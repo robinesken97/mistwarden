@@ -163,14 +163,14 @@ describe('Library › Options › Species', () => {
     expect(screen.getByText(/You build gadgets/)).toBeInTheDocument();
   });
 
-  it('says a book’s subrace is for the GM where this reader may not read that book, and still reads the other', async () => {
+  it('says a book’s subrace is for the DM where this reader may not read that book, and still reads the other', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, species: [SRD_GNOME, { ...BOOK_GNOME, description: null, featureTexts: null }] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Gnome/ }));
     await userEvent.click(screen.getByRole('button', { name: /^Deep Gnome/ }));
-    expect(screen.getByText('Description available to the GM')).toBeInTheDocument();
+    expect(screen.getByText('Description available to the DM')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Rock Gnome/ }));
-    expect(screen.queryByText('Description available to the GM')).toBeNull();
+    expect(screen.queryByText('Description available to the DM')).toBeNull();
     expect(screen.getByText(/You build gadgets/)).toBeInTheDocument();
   });
 

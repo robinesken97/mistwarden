@@ -29,7 +29,7 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { CAP, EX, FIELD, OnOff, ROW, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
-import { isCampaignOwner } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
 import { RowPill, StaticLibraryRow } from './LibraryRow';
@@ -50,9 +50,6 @@ interface CampaignSettingsProps {
 
 type SettingsTabId = 'campaign' | 'rules';
 
-/** A role's short form on a pill, and its full words in menus, dialogs, toasts and tooltips; the stored roles are still GM, PLAYER and SPECTATOR. */
-const ROLE_SHORT: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'PC', [CampaignRole.SPECTATOR]: 'SP' };
-const ROLE_FULL: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'Player', [CampaignRole.SPECTATOR]: 'Spectator' };
 /** What the Role picker beside a member offers, in its order. */
 const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const satisfies readonly AssignableCampaignRole[];
 
@@ -335,10 +332,10 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     try {
       await api.transferGM(campaign.id, promoted.userId);
       await refreshCampaign();
-      showToast(`${promoted.user?.displayName ?? 'They'} is now the DM`, 'success');
+      showToast(`${promoted.user?.displayName ?? 'They'} is now the ${ROLE_FULL[CampaignRole.GM]}`, 'success');
       // The caller is no longer the GM: the page falls back to the read-only Members.
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to transfer the DM role', 'error');
+      showToast(apiErrorMessage(err) ?? `Failed to transfer the ${ROLE_FULL[CampaignRole.GM]} role`, 'error');
     } finally {
       setPromotingMemberId(null);
     }
@@ -579,7 +576,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                       ) : (
                         <RowPill role on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
                       )}
-                      // One ⋯ menu: Make GM (anyone who is not the GM yet, a viewer included, to the GM or the owner) and Remove (not yourself, the GM or the owner).
+                      // One ⋯ menu: Make DM (anyone who is not the DM yet, a spectator included, to the DM or the owner) and Remove (not yourself, the GM or the owner).
                       action={menuItems(membership).length > 0 ? (
                         <ScenesMenu
                           label={`More for ${memberName}`}
@@ -697,11 +694,11 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
         onCancel={() => setMemberToRemove(null)}
       />
 
-      {/* Hand over the GM role: confirm dialog */}
+      {/* Hand over the Dungeon Master role: confirm dialog */}
       <ConfirmDialog
         isOpen={!!memberToPromote}
-        title="Hand over the DM role"
-        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the DM of "${campaign.name}"? They get the DM's controls and you become a player. You stay in the campaign, and this does not change who owns it. You can be made DM again later.`}
+        title={`Hand over the ${ROLE_FULL[CampaignRole.GM]} role`}
+        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the ${ROLE_FULL[CampaignRole.GM]} of "${campaign.name}"? They get the ${ROLE_FULL[CampaignRole.GM]}'s controls and you become a player. You stay in the campaign, and this does not change who owns it. You can be made ${ROLE_FULL[CampaignRole.GM]} again later.`}
         confirmLabel="Make them DM"
         cancelLabel="Cancel"
         onConfirm={handleConfirmMakeGm}

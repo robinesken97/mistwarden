@@ -154,7 +154,7 @@ describe('a whisper', () => {
     expect((await elsewhere).content).toBe('Over here');
   });
 
-  it('from the GM is a whisper, whatever type they ask for, and the other players are not sent it', async () => {
+  it('from the DM is a whisper, whatever type they ask for, and the other players are not sent it', async () => {
     const gm = await connect('gm');
     const ash = await connect('ash');
     const cole = await connect('cole');

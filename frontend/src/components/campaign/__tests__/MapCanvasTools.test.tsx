@@ -928,7 +928,7 @@ describe('the fog box tools', () => {
 describe('doors with no tool up', () => {
   const door = seg('d1', 100, 100, 200, 100, 'door-closed');
 
-  it('open on a click for the GM', () => {
+  it('open on a click for the DM', () => {
     h.set({ currentMap: mapWith({ wallSegments: [door] }) });
     render(<MapCanvas />);
 
@@ -1003,7 +1003,7 @@ describe('the ruler and the AoE template', () => {
     expect(rulerOn()).toBe(false);
   });
 
-  it("take the GM's click with the ruler up, so no token is picked up", () => {
+  it("take the DM's click with the ruler up, so no token is picked up", () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
@@ -1027,7 +1027,7 @@ describe('the ruler and the AoE template', () => {
 });
 
 describe('the right button', () => {
-  it('pans while a GM tool is up', () => {
+  it('pans while a DM tool is up', () => {
     render(<MapCanvas />);
     wallTool('Draw');
 
@@ -1118,7 +1118,7 @@ describe('switching tools', () => {
   });
 });
 
-describe("the GM's spirit token button", () => {
+describe("the DM's spirit token button", () => {
   it('says what a click will do', () => {
     render(<MapCanvas />);
     fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
@@ -1161,12 +1161,12 @@ describe('Preview Player View', () => {
     // The preview is on: Goblin is the one previewed, and the way back is offered.
     fireEvent.click(asPlayerButton()!);
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' })).toBeInTheDocument();
+    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toBeInTheDocument();
     fireEvent.click(asPlayerButton()!);
   }
 
   // Mistwarden: on every map, as the View menu holds the GM's own view's switches too.
-  it('is offered to the GM on every map, and not to a player', () => {
+  it('is offered to the DM on every map, and not to a player', () => {
     h.set({ currentMap: mapWith({ fogEnabled: true }) });
     const { unmount } = render(<MapCanvas />);
     expect(asPlayerButton()).toBeInTheDocument();
@@ -1217,20 +1217,20 @@ describe('Preview Player View', () => {
     // Each choice is named by its words alone; its line of help describes it.
     const choices = within(asPlayerList()).getAllByRole('button', { pressed: false }).concat(within(asPlayerList()).getAllByRole('button', { pressed: true }))
       .filter((b) => b.hasAttribute('data-menu-row'));
-    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Goblin', 'Nobody (GM view)']);
+    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Goblin', 'Nobody (DM view)']);
     expect(within(asPlayerList()).getByRole('button', { name: 'Follow my selection' })).toHaveAccessibleDescription('Look through whichever token you select');
-    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Goblin' }));
     // A row starts the preview and closes the list.
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' }));
+    fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' }));
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
-    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (GM view)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -1243,13 +1243,13 @@ describe('Preview Player View', () => {
     openGmTab('Fog');
     choose('Fog', 'Off');
 
-    await asPlayer('Nobody (GM view)');
+    await asPlayer('Nobody (DM view)');
     expect(asPlayerButton()).not.toHaveAttribute('aria-pressed');
     expect(asPlayerButton()).toHaveClass('border-ink/18');
     expect(asPlayerButton()).not.toHaveClass('bg-brand/20!');
   });
 
-  it('still places a light, so the GM sees its effect as the player does', async () => {
+  it('still places a light, so the DM sees its effect as the player does', async () => {
     h.set({ currentMap: mapWith({ lightingEnabled: true }) });
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
@@ -1347,7 +1347,7 @@ describe("a player's right-click on a token", () => {
     expect(tokenMenu()).toBeNull();
   });
 
-  it('still opens the menu for the GM', () => {
+  it('still opens the menu for the DM', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
 
@@ -1602,7 +1602,7 @@ describe('a press on a token beside a door', () => {
   });
 });
 
-describe("a player's door toggle during the GM's wall drag", () => {
+describe("a player's door toggle during the DM's wall drag", () => {
   const door = seg('d1', 500, 500, 600, 500, 'door-closed');
   const opened = { ...door, type: 'door-open' as const };
 

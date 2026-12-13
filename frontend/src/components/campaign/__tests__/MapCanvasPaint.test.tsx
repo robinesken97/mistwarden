@@ -296,7 +296,7 @@ async function pressSave() {
 
 /** Shows the GM's Fog, Walls and Lights stack, which the wide layout hides behind GM tools. */
 function openGmTools() {
-  const cell = screen.getByRole('button', { name: 'GM tools' });
+  const cell = screen.getByRole('button', { name: 'DM tools' });
   if (cell.getAttribute('aria-expanded') !== 'true') fireEvent.click(cell);
 }
 
@@ -346,7 +346,7 @@ afterEach(() => {
 });
 
 describe('where Paint is offered', () => {
-  it('on a drawn map, to the GM', async () => {
+  it('on a drawn map, to the DM', async () => {
     await showMap();
     expect(await screen.findByRole('button', { name: 'Mapmaker' })).toBeInTheDocument();
   });
@@ -2050,7 +2050,7 @@ describe('Paint owns the map', () => {
     expect(menus()).toHaveLength(0);
   });
 
-  it('puts itself away when a GM tool is armed from the stack', async () => {
+  it('puts itself away when a DM tool is armed from the stack', async () => {
     await showMap();
     await paintOn();
     openGmTools();
@@ -2087,7 +2087,7 @@ describe('on the table\'s map', () => {
     });
   };
 
-  it('sends the table nothing while the GM paints, fills and undoes', async () => {
+  it('sends the table nothing while the DM paints, fills and undoes', async () => {
     await showMap();
     await paintOn();
     h.sent.length = 0;
@@ -2243,7 +2243,7 @@ describe('drafts', () => {
   }
   const putBack = () => callsOn(pictureCanvas()).filter((c) => c.method === 'putImageData').map((c) => c.args.slice(1, 3));
 
-  it("keeps a saved room's walls in the draft while they are being added, should the GM paint meanwhile", async () => {
+  it("keeps a saved room's walls in the draft while they are being added, should the DM paint meanwhile", async () => {
     await showMap();
     await paintOn();
     const panel = () => within(screen.getByRole('region', { name: 'Mapmaker' }));
@@ -2849,7 +2849,7 @@ describe('drafts', () => {
     expect(usePaintStore.getState().unsaved).toBe(true);
   });
 
-  it('of a map no longer in the campaign, deleted from another device, is dropped as the GM opens the campaign', async () => {
+  it('of a map no longer in the campaign, deleted from another device, is dropped as the DM opens the campaign', async () => {
     const header = (mapId: string, userId = 'me') => ({ key: draftKey(userId, 'campaign-1', mapId, 'closed-tab'), userId, campaignId: 'campaign-1', mapId, tabId: 'closed-tab', baseUrl: '', width: 10, height: 10, savedAt: 0 });
     await drafts().put(header('map-gone'), [], true);
     await drafts().put(header('map-b'), [], true);
@@ -2859,7 +2859,7 @@ describe('drafts', () => {
     expect([...drafts().headers.values()].map((d) => `${d.userId} ${d.mapId}`).sort()).toEqual(['me map-b', 'someone-else map-gone']);
   });
 
-  it('is offered to no one but the GM', async () => {
+  it('is offered to no one but the DM', async () => {
     h.set({ userRole: 'PLAYER' });
     keepDraft('');
     await showMap();
@@ -3487,13 +3487,13 @@ describe('paint not saved, its map gone without asking', () => {
     expect(reload()).toBe(false);
   });
 
-  it('says why when the viewer is no longer the GM, and Discard drops it and its draft', async () => {
+  it('says why when the viewer is no longer the DM, and Discard drops it and its draft', async () => {
     await showMap();
     await paintOn();
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     act(() => { h.set({ userRole: 'PLAYER' }); });
     await waitFor(() => expect(offer()).toBeInTheDocument());
-    expect(within(offer()!).getByText(/You are no longer the GM, so your painting of Map A cannot be saved/)).toBeInTheDocument();
+    expect(within(offer()!).getByText(/You are no longer the DM, so your painting of Map A cannot be saved/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mapmaker' })).toBeNull();
     await act(async () => { fireEvent.click(within(offer()!).getByRole('button', { name: 'Discard my painting' })); });
     await waitFor(() => expect(offer()).toBeNull());

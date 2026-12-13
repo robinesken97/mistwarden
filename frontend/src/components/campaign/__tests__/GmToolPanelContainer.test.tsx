@@ -78,12 +78,12 @@ describe('GmToolPanelContainer', () => {
 
   // Mistwarden, 2026-11-27: one card in the toolbar's style, headed, its
   // grip in the heading in place of a bar of its own.
-  it('is one card in the toolbar\'s style, headed GM tools, the heading its handle', () => {
+  it('is one card in the toolbar\'s style, headed DM tools, the heading its handle', () => {
     const { container } = render(
       <GmToolPanelContainer containerRef={createRef<HTMLDivElement>()}><p>Fog of War</p></GmToolPanelContainer>
     );
     expect(classesOf(container.firstElementChild as Element)).toEqual(expect.arrayContaining(['glass-panel', 'p-2', 'bg-parchment/90']));
-    expect(screen.getByTitle(/Drag to move the panels/)).toHaveTextContent('GM tools');
+    expect(screen.getByTitle(/Drag to move the panels/)).toHaveTextContent('DM tools');
   });
 
   it('gives the heading it is told, for a player\'s Draw panel', () => {
@@ -149,7 +149,7 @@ function renderInMap(extra: { topLimit?: number } = {}) {
 // A dragged stack was fixed to the window: it stayed where it was dropped
 // when the map moved or shrank, and could be left outside the map with no
 // way back but a reload.
-describe('moving the GM tool panels', () => {
+describe('moving the DM tool panels', () => {
   beforeAll(() => {
     // jsdom has no pointer capture
     HTMLElement.prototype.setPointerCapture = () => {};
@@ -361,7 +361,7 @@ describe('a stack headed by its panel', () => {
 
   it('has no header of its own; the panel\'s header is the handle, kept in view', () => {
     render(<Headed onSave={vi.fn()} />);
-    expect(screen.queryByText('GM tools')).toBeNull();
+    expect(screen.queryByText('DM tools')).toBeNull();
     const handles = screen.getAllByTitle(/Drag to move the panels/);
     expect(handles).toHaveLength(1);
     expect(handles[0]).toHaveTextContent('Mapmaker');

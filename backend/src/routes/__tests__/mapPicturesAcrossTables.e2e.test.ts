@@ -278,14 +278,14 @@ describe('a picture in a handout', () => {
     }
   });
 
-  it("stays hidden in a campaign document of anyone but the campaign's GM", async () => {
+  it("stays hidden in a campaign document of anyone but the campaign's DM", async () => {
     for (const agent of [player, spectator]) {
       expect((await agent.get(`/api/assets/maps/${ids.playersHandout}`)).status).toBe(404);
       expect((await agent.get(`/api/assets/maps/${ids.deputysHandout}`)).status).toBe(404);
     }
   });
 
-  it('follows the GM seat: the new GM\'s handouts show, the former GM\'s no longer do', async () => {
+  it('follows the DM seat: the new DM\'s handouts show, the former DM\'s no longer do', async () => {
     const seat = (who: string, role: 'GM' | 'PLAYER') =>
       prisma.campaignMembership.update({ where: { userId_campaignId: { userId: who, campaignId: camp.a } }, data: { role } });
     await seat(user.gm, 'PLAYER');
@@ -301,7 +301,7 @@ describe('a picture in a handout', () => {
     }
   });
 
-  it('follows the handout when the GM saves its text', async () => {
+  it('follows the handout when the DM saves its text', async () => {
     const { assetId } = await prisma.campaignDocument.findFirstOrThrow({ where: { campaignId: camp.a }, select: { assetId: true } });
     const save = async (content: string) =>
       expect((await gm.put(`/api/assets/documents/${assetId}/content`).send({ content })).status).toBe(200);

@@ -52,7 +52,7 @@ function sheet(extra: Record<string, unknown> = {}): Record<string, unknown> {
 
 beforeAll(async () => {
   const gm = await prisma.user.create({
-    data: { email, passwordHash: 'not-used-by-socket-auth', displayName: 'Init advantage GM' },
+    data: { email, passwordHash: 'not-used-by-socket-auth', displayName: 'Init advantage DM' },
   });
   gmId = gm.id;
   const campaign = await prisma.campaign.create({

@@ -214,7 +214,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   // and an open note of the GM's that is no longer shared closes.
   const onScreen = useGameStore((s) => s.sessionShown && s.sessionTab === 'notes');
   const openRef = useRef<string | null>(null);
-  openRef.current = readOnly ? selectedId : null; // only the GM's lore can vanish from under the reader
+  openRef.current = readOnly ? selectedId : null; // only the DM's lore can vanish from under the reader
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
@@ -560,7 +560,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   /** A note's row: the ring icon, its name in bold, and under it what is worth knowing. A search hit also names its folder. */
   const noteRow = (note: PersonalNoteSummary, showFolder = false) => {
     const meta = [
-      note.fromGm ? 'From the GM' : isGm && note.shared ? 'Shared' : null,
+      note.fromGm ? 'From the DM' : isGm && note.shared ? 'Shared' : null,
       shortDate(note.updatedAt),
     ].filter(Boolean).join(' · ');
     return (
@@ -698,7 +698,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           {only ? 'Back to documents' : `All ${kindLabel.toLowerCase()}`}
         </button>
         {readOnly ? (
-          <StatusPill tone="brand" icon={BookOpen}>from the GM</StatusPill>
+          <StatusPill tone="brand" icon={BookOpen}>from the DM</StatusPill>
         ) : (
           <>
             <IconButton
@@ -736,7 +736,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           {(openSummary?.folder || openSummary?.updatedAt) && (
             <p className="text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">
               {openSummary.folder && <><Folder className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><span className="sr-only">In folder </span>{openSummary.folder} · </>}
-              {readOnly ? 'From the GM · ' : ''}{shortDate(openSummary.updatedAt)}
+              {readOnly ? 'From the DM · ' : ''}{shortDate(openSummary.updatedAt)}
             </p>
           )}
         </div>

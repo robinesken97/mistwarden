@@ -84,7 +84,7 @@ afterAll(async () => {
 const tableGoesToTheCrypt = () => prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: cryptId } });
 
 describe("a drag still going on the map the table has left", () => {
-  it('stops reaching players at the switch, and still reaches the GM', async () => {
+  it('stops reaching players at the switch, and still reaches the DM', async () => {
     const mover = await server.connectAndAuth(gmCookie, campaignId);
     const otherGmTab = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -132,7 +132,7 @@ describe('a drag let go on the map the table has left', () => {
 });
 
 describe('a map resent after the table has left it', () => {
-  it('reaches nobody, the GM included', async () => {
+  it('reaches nobody, the DM included', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const village = await prisma.map.findUniqueOrThrow({ where: { id: villageId } });
@@ -166,7 +166,7 @@ describe("a member's explored memory of a map", () => {
     return gm;
   }
 
-  it('the table is not on reaches only the GM previewing them, not their own screen', async () => {
+  it('the table is not on reaches only the DM previewing them, not their own screen', async () => {
     const preview = await previewing(cryptId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const quiet = expectNoEvent(player, 'exploration:state', 500);
@@ -187,7 +187,7 @@ describe("a member's explored memory of a map", () => {
   });
 });
 
-describe("the GM's report of a player's explored memory", () => {
+describe("the DM's report of a player's explored memory", () => {
   const remembered = (mapId: string) => prisma.mapExploration.count({ where: { mapId, userId: playerId } });
 
   it('of a map the table is not on is not stored, and answered with no error', async () => {

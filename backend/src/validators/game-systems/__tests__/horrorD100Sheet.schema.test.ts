@@ -93,7 +93,7 @@ describe('the rebuilt Horror d100 sheet', () => {
       story: [{ title: 'Background & History', text: 'Grew up by the sea.' }, { title: '', text: '' }],
       contacts: [{ name: 'Rook', role: 'Fence', notes: 'Owes a favour' }],
       appearance: { age: 34, height: 'Tall', weight: '', eyes: 'Grey', hair: 'Black', skin: 'Pale' },
-      notes: 'Only the GM reads this.',
+      notes: 'Only the DM reads this.',
       converted: conversion,
     };
     const result = HorrorD100SheetSchema.safeParse(played);

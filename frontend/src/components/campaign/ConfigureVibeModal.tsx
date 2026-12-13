@@ -347,7 +347,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
 
     const newSettings: VibeSettings = {
       ...(campaign.vibeSettings ?? {}),
-      enabled: true, // always keep enabled when GM is actively managing it
+      enabled: true, // always keep enabled when DM is actively managing it
       periods: periods.map((p) => ({
         ...p,
         name: p.name.trim(),

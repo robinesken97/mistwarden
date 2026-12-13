@@ -81,7 +81,7 @@ describe('POST /tokens', () => {
     expect(await storedTokens(mapId)).toEqual([]);
   });
 
-  it('takes the GM\'s position between squares, to hundredths', async () => {
+  it('takes the DM\'s position between squares, to hundredths', async () => {
     const mapId = await newMap();
 
     const res = await gm.post(tokens(mapId)).send({ name: 'Ogre', position: { x: 5.555, y: 3.1 } });
@@ -127,7 +127,7 @@ describe('PUT /tokens/:tokenId', () => {
     expect((await storedTokens(mapId))[0].position).toEqual({ x: 1, y: 1 });
   });
 
-  it('takes the GM\'s position between squares on a map whose tokens snap', async () => {
+  it('takes the DM\'s position between squares on a map whose tokens snap', async () => {
     const ogre = token({});
     const mapId = await newMap([ogre]);
 

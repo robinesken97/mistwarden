@@ -202,16 +202,16 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it('has a payload for every event the guide marks GM only, and none for any other', () => {
+it('has a payload for every event the guide marks DM only, and none for any other', () => {
   expect(Object.keys(PAYLOADS).sort()).toEqual(gmOnlyInGuide().sort());
 });
 
-it('knows what the table hears from the GM for every one of those events', () => {
+it('knows what the table hears from the DM for every one of those events', () => {
   expect(Object.keys(REACHES_TABLE_AS).sort()).toEqual(Object.keys(PAYLOADS).sort());
 });
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
-  it('is refused every GM-only event, and nobody else hears of it or sees it stored', async () => {
+  it('is refused every DM-only event, and nobody else hears of it or sees it stored', async () => {
     const gm = await server.connectAndAuth(cookies.GM, campaignId);
     const otherRole = role === 'PLAYER' ? 'SPECTATOR' : 'PLAYER';
     const other = await server.connectAndAuth(cookies[otherRole], campaignId);
@@ -238,7 +238,7 @@ describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
   });
 });
 
-describe('the GM, sending the same payloads', () => {
+describe('the DM, sending the same payloads', () => {
   let gm: ClientSocket;
   let player: ClientSocket;
 

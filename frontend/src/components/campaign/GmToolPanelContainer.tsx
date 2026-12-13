@@ -99,7 +99,7 @@ export function StackHandle({ children }: { children: ReactNode }) {
   );
 }
 
-export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'GM tools', corner: cornerAt }: GmToolPanelContainerProps) {
+export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'DM tools', corner: cornerAt }: GmToolPanelContainerProps) {
   // Where the stack was dropped, in pixels from the map container's top left
   // corner; null for its place in the top right corner. It was fixed to the
   // window, so it stayed put when the map moved or shrank and could be left

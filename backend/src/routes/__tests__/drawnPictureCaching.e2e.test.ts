@@ -51,7 +51,7 @@ async function stored(tags: string[]) {
 }
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Drawn caching GM' });
+  const user = await createTestUser({ displayName: 'Drawn caching DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Drawn caching' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

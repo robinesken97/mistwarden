@@ -171,14 +171,14 @@ describe('NewDrawingSchema', () => {
       }
     });
 
-    it('takes a drawing for the GM alone', () => {
+    it('takes a drawing for the DM alone', () => {
       expect(NewDrawingSchema.parse({ ...line, audience: 'GM' }).audience).toBe('GM');
     });
 
     // The refusal names the two values a client may send, as the chat's
     // and the role route's do.
     it('names the audiences it takes when it refuses one', () => {
-      expect(refusal({ ...line, audience: 'PLAYERS' })).toBe("A drawing's audience must be ALL or GM");
+      expect(refusal({ ...line, audience: 'PLAYERS' })).toBe("A drawing's audience must be ALL or DM");
     });
 
     it('fills only a rectangle, an ellipse or a polygon', () => {
@@ -238,7 +238,7 @@ describe('DrawingPreviewSchema', () => {
 // GM's, and the players' together. One decision for what a share has room
 // for, which the add and the import both ask.
 describe('drawingShare', () => {
-  it('puts a drawing for everyone in the GM\'s share when its author is the campaign\'s GM, and in the players\' otherwise', () => {
+  it('puts a drawing for everyone in the DM\'s share when its author is the campaign\'s DM, and in the players\' otherwise', () => {
     expect(drawingShare({ authorId: 'dm', audience: 'ALL' }, 'dm')).toBe('GM');
     expect(drawingShare({ authorId: 'mara', audience: 'ALL' }, 'dm')).toBe('PLAYERS');
     // A former GM's, a removed member's, one whose author's account is gone.
@@ -249,7 +249,7 @@ describe('drawingShare', () => {
 
   // The players' share holds only drawings a player is sent, so its refusal
   // tells a player nothing they cannot count.
-  it('puts every drawing for the GM alone in the GM\'s share, whoever wrote it', () => {
+  it('puts every drawing for the DM alone in the DM\'s share, whoever wrote it', () => {
     expect(drawingShare({ authorId: 'dm', audience: 'GM' }, 'dm')).toBe('GM');
     expect(drawingShare({ authorId: 'former-dm', audience: 'GM' }, 'dm')).toBe('GM');
     expect(drawingShare({ authorId: null, audience: 'GM' }, 'dm')).toBe('GM');
@@ -265,7 +265,7 @@ describe('archiveShare', () => {
     expect(archiveShare({ share: 'nobody' }, 'GM')).toBe('GM');
   });
 
-  it('is the GM\'s for a drawing for the GM alone, whatever share the archive names', () => {
+  it('is the DM\'s for a drawing for the DM alone, whatever share the archive names', () => {
     expect(archiveShare({ share: 'PLAYERS' }, 'GM')).toBe('GM');
   });
 });

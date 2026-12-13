@@ -363,7 +363,7 @@ export default function CreateMapModal({
               {/* Map Image. Upload New offers the GM's personal library,
                   selected at first, or the campaign's. Either way players
                   see the picture only once a map using it is on screen; a
-                  campaign picture stays with the table if the GM leaves. */}
+                  campaign picture stays with the table if the DM leaves. */}
               {!drawing && (<>
               <AssetPicker
                 label="Map Image"
@@ -648,7 +648,7 @@ export default function CreateMapModal({
                       <p id="snap-tokens-note-create" className="text-xs text-stone-gray mt-1">
                         {!squareGrid
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'}
                       </p>
                     </div>
                   </div>

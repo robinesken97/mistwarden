@@ -31,7 +31,7 @@ const WOLF = randomUUID();
 const hp = (temp: number) => ({ current: 11, max: 11, temp });
 
 beforeAll(async () => {
-  const gmUser = await createTestUser({ displayName: 'Temp HP GM' });
+  const gmUser = await createTestUser({ displayName: 'Temp HP DM' });
   const playerUser = await createTestUser({ displayName: 'Temp HP Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
@@ -72,7 +72,7 @@ const storedHp = async () =>
   readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens).find((t) => t.id === WOLF)?.hp;
 
 describe("a creature token's temporary hit points", () => {
-  it('are the GM to change', async () => {
+  it('are the DM to change', async () => {
     const res = await gm.put(tokenUrl()).send({ hp: hp(7) });
     expect(res.status).toBe(200);
     expect(await storedHp()).toEqual(hp(7));
@@ -81,7 +81,7 @@ describe("a creature token's temporary hit points", () => {
   it('are refused to a player, even the one the token names as its controller', async () => {
     const res = await player.put(tokenUrl()).send({ hp: hp(30) });
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe('Only the GM can update token field: hp');
+    expect(res.body.message).toBe('Only the DM can update token field: hp');
     expect((await storedHp())?.temp).not.toBe(30);
   });
 
@@ -95,9 +95,9 @@ describe("a creature token's temporary hit points", () => {
 
 // A token's layer is the GM's to change too, and the refusal says who may.
 describe("a creature token's layer", () => {
-  it('is refused to the player who controls it, naming the GM', async () => {
+  it('is refused to the player who controls it, naming the DM', async () => {
     const res = await player.put(tokenUrl()).send({ layer: 'spirit' });
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe('Only the GM can change token layer');
+    expect(res.body.message).toBe('Only the DM can change token layer');
   });
 });

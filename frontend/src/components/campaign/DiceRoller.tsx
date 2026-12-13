@@ -327,10 +327,10 @@ export default function DiceRoller() {
   useEffect(() => {
     if (!socket || userRole !== 'GM') return;
 
-    console.log('[DiceRoller] Setting up dice.rolled.secret listener for GM audit');
+    console.log('[DiceRoller] Setting up dice.rolled.secret listener for DM audit');
 
     const handleSecretRollAudit = (data: DiceRolledSecretEvent) => {
-      console.log('[DiceRoller] GM received secret roll audit:', data);
+      console.log('[DiceRoller] DM received secret roll audit:', data);
 
       // Add to history with audit marker (convert to DiceRolledEvent format)
       const auditRoll: DiceRolledEvent = {
@@ -376,7 +376,7 @@ export default function DiceRoller() {
     if (!socket) return;
 
     const handleHistoryCleared = () => {
-      console.log('[DiceRoller] Dice history cleared by GM');
+      console.log('[DiceRoller] Dice history cleared by DM');
       setRolls([]);
     };
 
@@ -1133,7 +1133,7 @@ export default function DiceRoller() {
         }
       >
         <p className="text-xs text-ink-muted -mt-4 mb-4">
-          {userRole === 'GM' ? 'Hidden from the players' : 'Hidden from other players — your GM can still see it'}
+          {userRole === 'GM' ? 'Hidden from the players' : 'Hidden from other players — your DM can still see it'}
         </p>
         {secretRollResult && (
           <div className="bg-paper rounded-lg p-3 shadow-inner">

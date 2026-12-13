@@ -322,7 +322,7 @@ export async function rollForMember(
         s.emit('dice.rolled.secret', {
           ...gmData,
           originalRoller: roller.userId,
-          isAuditView: true, // Flag so GM UI can style differently
+          isAuditView: true, // Flag so DM UI can style differently
         });
       }
     }

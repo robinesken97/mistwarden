@@ -14,7 +14,7 @@ const invitation: CampaignInvitation = {
   createdAt: '2026-10-18T00:00:00.000Z', expiresAt: null,
   campaign: {
     id: 'camp-1', name: 'Handed over', description: null, gameSystem: null, status: CampaignStatus.ACTIVE,
-    owner: { displayName: 'Olwen the Owner' }, gm: { displayName: 'Dara the GM' },
+    owner: { displayName: 'Olwen the Owner' }, gm: { displayName: 'Dara the DM' },
   },
 };
 
@@ -35,8 +35,8 @@ vi.mock('@/components/CreateCampaignModal', () => ({ default: () => null }));
 
 import DashboardPage from '../DashboardPage';
 
-it('names the member who runs the campaign as its GM', () => {
+it('names the member who runs the campaign as its DM', () => {
   render(<DashboardPage />);
-  expect(screen.getByText(/GM: Dara the GM/)).toBeTruthy();
+  expect(screen.getByText(/DM: Dara the DM/)).toBeTruthy();
   expect(screen.queryByText(/Olwen the Owner/)).toBeNull();
 });

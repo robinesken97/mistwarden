@@ -125,8 +125,8 @@ beforeEach(async () => {
 
 describe.each([
   ['wall:update', 'a player', () => playerCookie, 40, { segment: {} }],
-  ['light:add', 'the GM', () => gmCookie, 40, { light: {} }],
-  ['fog:operation', 'the GM', () => gmCookie, 10, { operation: {} }],
+  ['light:add', 'the DM', () => gmCookie, 40, { light: {} }],
+  ['fog:operation', 'the DM', () => gmCookie, 10, { operation: {} }],
 ])('%s', (event, who, cookie, ceiling, payload) => {
   it(`is one budget for ${who}, however many sockets they open`, async () => {
     const first = await server.connectAndAuth(cookie(), campaignId);

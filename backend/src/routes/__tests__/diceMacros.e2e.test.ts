@@ -54,7 +54,7 @@ describe('/api/campaigns/:campaignId/macros', () => {
     }
 
     const [gm, player, outsider] = await Promise.all([
-      createTestUser({ email: emails.gm, displayName: 'Macro GM' }),
+      createTestUser({ email: emails.gm, displayName: 'Macro DM' }),
       createTestUser({ email: emails.player, displayName: 'Macro Player' }),
       createTestUser({ email: emails.outsider, displayName: 'Macro Outsider' }),
     ]);
@@ -224,7 +224,7 @@ describe('/api/campaigns/:campaignId/macros', () => {
       expect(res.body.macros[0].name).toBe('Player only');
     });
 
-    it('hides a player\'s macros from the GM', async () => {
+    it('hides a player\'s macros from the DM', async () => {
       // Running the game is not a reason to read what a player saved for
       // themselves.
       const agent = await login(emails.gm);
@@ -236,7 +236,7 @@ describe('/api/campaigns/:campaignId/macros', () => {
       expect(read.status).toBe(404);
     });
 
-    it('refuses to let the GM edit or delete a player\'s macro', async () => {
+    it('refuses to let the DM edit or delete a player\'s macro', async () => {
       const agent = await login(emails.gm);
 
       expect((await agent.put(`/api/campaigns/${campaignId}/macros/${playerMacroId}`)
@@ -247,7 +247,7 @@ describe('/api/campaigns/:campaignId/macros', () => {
       expect(still?.name).toBe('Player only');
     });
 
-    it('refuses to let the GM give a player\'s macro a character or a purpose', async () => {
+    it('refuses to let the DM give a player\'s macro a character or a purpose', async () => {
       const agent = await login(emails.gm);
       const res = await agent.put(`/api/campaigns/${campaignId}/macros/${playerMacroId}`)
         .send({ characterName: 'Puppet', purpose: 'Hijacked' });

@@ -168,7 +168,7 @@ describe('POST /api/creatures/import-markdown', () => {
     await prisma.creatureTemplate.delete({ where: { id: srd.id } });
   });
 
-  it('is read by a campaign\'s GM, not changed by one, and never read by a player', async () => {
+  it('is read by a campaign\'s DM, not changed by one, and never read by a player', async () => {
     const [toad] = await imported();
     expect((await gm.agent.get(`/api/campaigns/${campaignId}/creatures/${toad.id}`)).status).toBe(200);
     expect((await gm.agent.put(`/api/campaigns/${campaignId}/creatures/${toad.id}`).send({ name: 'Renamed' })).status).toBe(403);

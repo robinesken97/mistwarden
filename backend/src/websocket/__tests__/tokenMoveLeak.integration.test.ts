@@ -98,7 +98,7 @@ afterAll(async () => {
 describe('on a lit map, in the player\'s line of sight', () => {
   beforeEach(() => resetMap(true));
 
-  it('a hidden token the GM moves is not sent to the player', async () => {
+  it('a hidden token the DM moves is not sent to the player', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
 
@@ -126,7 +126,7 @@ describe('on a lit map, in the player\'s line of sight', () => {
     player.disconnect();
   });
 
-  it('a visible token the GM moves arrives without the GM\'s notes', async () => {
+  it('a visible token the DM moves arrives without the DM\'s notes', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
 
@@ -262,7 +262,7 @@ describe('spirit-plane and hidden tokens on the move', () => {
     ['token.move.start', 'token.move.start', {}],
     ['token.move', 'token.moved', { x: 7, y: 5 }],
     ['token.move.end', 'token.moved', { x: 8, y: 5 }],
-  ])('a hidden spirit token the GM moves with %s reaches no player, even one who can see the spirit plane', async (sent, received, coords) => {
+  ])('a hidden spirit token the DM moves with %s reaches no player, even one who can see the spirit plane', async (sent, received, coords) => {
     await spiritMap(false, true);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);

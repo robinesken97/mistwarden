@@ -43,7 +43,7 @@ describe('mounting a token on another', () => {
   let player: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Mounting GM' });
+    const gmUser = await createTestUser({ displayName: 'Mounting DM' });
     gmId = gmUser.id;
     const campaign = await createTestCampaign(gmId, { name: 'Mounting' });
     campaignId = campaign.id;
@@ -127,13 +127,13 @@ describe('mounting a token on another', () => {
       expect((await stored()).map((t) => t.id)).toEqual(['horse', 'pony', 'rider', 'wolf']);
     });
 
-    it('lets the GM couple any two tokens', async () => {
+    it('lets the DM couple any two tokens', async () => {
       const res = await put(gm, 'rider', { mountedOn: 'horse' });
       expect(res.status).toBe(200);
       expect(await byId('rider')).toMatchObject({ mountedOn: 'horse', position: { x: 2, y: 2 } });
     });
 
-    it('lets a player take their rider off a mount the GM chose', async () => {
+    it('lets a player take their rider off a mount the DM chose', async () => {
       await put(gm, 'rider', { mountedOn: 'horse' });
       const res = await put(player, 'rider', { mountedOn: null });
       expect(res.status).toBe(200);
@@ -148,7 +148,7 @@ describe('mounting a token on another', () => {
   });
 
   describe('moving the pair', () => {
-    it('moves a GM-coupled horse when the player drags their own rider', async () => {
+    it('moves a DM-coupled horse when the player drags their own rider', async () => {
       await put(gm, 'rider', { mountedOn: 'horse' });
       const res = await put(player, 'rider', { position: { x: 4, y: 3 } });
       expect(res.status).toBe(200);
@@ -170,7 +170,7 @@ describe('mounting a token on another', () => {
   });
 
   describe('what a player is sent', () => {
-    it('names a hidden mount to nobody but the GM, and still sends its rider', async () => {
+    it('names a hidden mount to nobody but the DM, and still sends its rider', async () => {
       await put(gm, 'rider', { mountedOn: 'horse' });
       await put(gm, 'horse', { visible: false });
       const res = await player.get(`/api/campaigns/${campaignId}/maps/${mapId}`);

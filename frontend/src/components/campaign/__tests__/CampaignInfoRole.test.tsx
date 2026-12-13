@@ -22,7 +22,7 @@ vi.mock('../InvitePlayerModal', () => ({ default: () => null }));
 import CampaignInfo from '../CampaignInfo';
 
 it.each([
-  [CampaignRole.GM, 'GM'],
+  [CampaignRole.GM, 'Dungeon Master'],
   [CampaignRole.PLAYER, 'Player'],
   [CampaignRole.SPECTATOR, 'Spectator'],
 ])('names the role %s as %s', (role, label) => {
@@ -32,9 +32,8 @@ it.each([
   expect(badge?.textContent).toBe(label);
 });
 
-it('names the person running the game as the GM', () => {
+it('names the person running the game as the DM', () => {
   context.userRole = CampaignRole.PLAYER;
   render(<CampaignInfo onLeft={vi.fn()} />);
-  expect(screen.getByText('GM:')).toBeTruthy();
-  expect(screen.queryByText(/\bDM\b/)).toBeNull();
+  expect(screen.getByText('DM:')).toBeTruthy();
 });

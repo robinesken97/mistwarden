@@ -298,7 +298,7 @@ export async function canPlaceAssetAtScope(
     return {
       allowed: false,
       status: 403,
-      message: 'Only the GM can upload campaign assets',
+      message: 'Only the DM can upload campaign assets',
     };
   }
   return { allowed: true, campaignId };

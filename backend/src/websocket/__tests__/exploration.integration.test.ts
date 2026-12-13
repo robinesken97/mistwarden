@@ -148,8 +148,8 @@ describe('exploration:reveal', () => {
   });
 });
 
-describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
-  it('reaches a GM socket previewing that player as the player\'s memory grows', async () => {
+describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
+  it('reaches a DM socket previewing that player as the player\'s memory grows', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     // The preview asks for the player's memory by name when it starts.
@@ -169,7 +169,7 @@ describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
 
   // Closing the preview asks as nobody, which is how a GM socket stops
   // following the player it previewed.
-  it('stops following a player once the GM asks as nobody', async () => {
+  it('stops following a player once the DM asks as nobody', async () => {
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
@@ -192,7 +192,7 @@ describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
   // limit. The dropped request still names who the GM is now previewing, or
   // the socket went on following the previous player and never heard the
   // new one's memory grow.
-  it('follows the player a GM previews even when the request for them is over the limit', async () => {
+  it('follows the player a DM previews even when the request for them is over the limit', async () => {
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const p2 = await server.connectAndAuth(p2Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
@@ -215,7 +215,7 @@ describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
   // Each reveal carries the player's whole memory, a few times a second while
   // they move. A GM who is not previewing that player throws it away, so it
   // is not sent: before, every GM received every player's memory.
-  it("reaches no GM socket that is not previewing that player", async () => {
+  it("reaches no DM socket that is not previewing that player", async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const quiet = expectNoEvent(gm, 'exploration:state', 800);
@@ -227,7 +227,7 @@ describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
     gm.disconnect();
   });
 
-  it('lets the GM record cells for a named player, who receives them', async () => {
+  it('lets the DM record cells for a named player, who receives them', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const theirs = waitForEvent<StateEvent & { userId: string | null }>(p1, 'exploration:state');
@@ -244,7 +244,7 @@ describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
   // The page reports as the GM only for the player Player Preview shows. A
   // report of the GM's own, which a script could direct at every map of the
   // campaign, would write and send a whole map's memory each time.
-  it("takes no report of the GM's own memory, named or not, and sends nothing for it", async () => {
+  it("takes no report of the DM's own memory, named or not, and sends nothing for it", async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const quiet = expectNoEvent(gm, 'exploration:state', 1500);
     gm.emit('exploration:reveal', { mapId, cells: [1, 2] });
@@ -263,7 +263,7 @@ describe('exploration:reveal, seen by the GM and on a player\'s behalf', () => {
     p2.disconnect();
   });
 
-  it('refuses the GM naming someone who is not a member', async () => {
+  it('refuses the DM naming someone who is not a member', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const denial = waitForEvent<{ message: string }>(gm, 'error');
     gm.emit('exploration:reveal', { mapId, cells: [1], userId: randomUUID() });
@@ -319,7 +319,7 @@ describe('exploration:request', () => {
     p2.disconnect();
   });
 
-  it('lets the GM read a named player\'s memory', async () => {
+  it('lets the DM read a named player\'s memory', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const stored = waitForEvent<StateEvent>(p1, 'exploration:state');
@@ -346,7 +346,7 @@ describe('exploration:request', () => {
 });
 
 describe('exploration:reset', () => {
-  it('lets the GM forget every player\'s memory, and tells the room', async () => {
+  it('lets the DM forget every player\'s memory, and tells the room', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const stored = waitForEvent<StateEvent>(p1, 'exploration:state');
@@ -365,7 +365,7 @@ describe('exploration:reset', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const denial = waitForEvent<{ message: string }>(p1, 'error');
     p1.emit('exploration:reset', { mapId });
-    expect((await denial).message).toMatch(/GM/);
+    expect((await denial).message).toMatch(/DM/);
     p1.disconnect();
   });
 });

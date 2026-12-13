@@ -234,8 +234,8 @@ const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off
  * in it tells whether anyone else's tokens are there.
  */
 const NO_TOKEN_TO_SEE_THROUGH = {
-  material: 'You have no token on this map to see through. Ask your GM for one.',
-  spirit: 'You have no token in the spirit realm to see through. Ask your GM for one.',
+  material: 'You have no token on this map to see through. Ask your DM for one.',
+  spirit: 'You have no token in the spirit realm to see through. Ask your DM for one.',
 } as const satisfies Record<PreviewPlane, string>;
 
 /** How a note at the foot of the map looks: the ruler's, and the one saying there is no token to see through. */
@@ -5571,12 +5571,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       case 'gm':
         return (
           <RailCard
-            title="GM tools"
+            title="DM tools"
             onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }}
             strip={strip}
             tabs={(
               <CardTabs
-                label="GM tools"
+                label="DM tools"
                 value={gmTabShown}
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
@@ -5645,7 +5645,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   ];
   const railGm = [
     railGmCount > 0 && (
-      <RailCell key="gm-tools" label="GM tools" icon={Layers} tour="gm-tools" expanded={railCard === 'gm'} buttonRef={gmToolsButtonRef}
+      <RailCell key="gm-tools" label="DM tools" icon={Layers} tour="gm-tools" expanded={railCard === 'gm'} buttonRef={gmToolsButtonRef}
         onNameHeld={railHint.dismiss} onClick={() => (stackShown ? hideTools() : showTools())}>
         {besideCell('gm')}
       </RailCell>
@@ -5693,7 +5693,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     >
       <MenuHeading>Look through</MenuHeading>
       {isPreparing && <p className="px-4 pb-1 text-xs text-ink-muted">Off while you prepare a scene the table is not on.</p>}
-      <MenuChoice label="Nobody (GM view)" help="Your own view, as the switches below set it" checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
+      <MenuChoice label="Nobody (DM view)" help="Your own view, as the switches below set it" checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
       {previewChoices.some((o) => o.value === partyValue) && lookChoice(partyValue, 'All player tokens', 'What the party sees together')}
       {([['players', 'Players', 'Each as their own screen shows it'], ['tokens', 'Tokens', 'Through one token\'s eyes']] as const).map(([group, heading, help]) => {
         const entries = previewChoices.filter((o) => o.group === group && o.value !== partyValue);
@@ -5736,7 +5736,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* The hovered token's details (TokenDetailsCard), with only what this
           viewer may see. A player token follows its character sheet, which
           every campaign member can already read; an NPC's own hit points are
-          the GM's to reveal, so they appear only once the HP bar is turned
+          the DM's to reveal, so they appear only once the HP bar is turned
           on, the rule the bar on the token itself draws by. */}
       {hoverToken && hoverCoords && hoverCardShown && (
         <TokenDetailsCard
@@ -5896,7 +5896,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // Full opacity when fully active (global toggle or personal crossover)
           const overlayOpacity = (!isGM && !spiritActive && playerSpiritPersonal)
             ? 1.0   // player's own token is in spirit realm — full immersion
-            : (!spiritActive ? 0.4 : 1.0); // GM hint view vs full view
+            : (!spiritActive ? 0.4 : 1.0); // DM hint view vs full view
 
           return (
             <>
@@ -5943,7 +5943,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* The rail on the map's right edge, and the map's own rows in the top
           bar: As player ▾ and ⋯'s Mapmaker. On a phone in two columns the
-          Spirit Layer goes out with the GM's layers. */}
+          Spirit Layer goes out with the DM's layers. */}
       {/* Not while a dock taken up to the top bar leaves no map to work on. */}
       {!(mapCover > 0 && shownMapHeight < 2 * railCellPx) && <MapRail
           view={railView}
@@ -6151,7 +6151,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 <p className="text-sm font-semibold text-brand-ink truncate">{selectedArea.label ?? `${style.name} ${selectedArea.shape === 'sphere' ? 'circle' : selectedArea.shape}`}</p>
                 <p className="text-xs text-stone-gray">
                   {selectedArea.shape === 'line' ? `${selectedArea.sizeFt} ft × ${selectedArea.widthFt ?? 5} ft` : `${selectedArea.sizeFt} ft`} · {style.name}
-                  {selectedArea.audience === 'GM' ? ' · GM only' : ''}
+                  {selectedArea.audience === 'GM' ? ' · DM only' : ''}
                 </p>
               </div>
               <button
@@ -6230,7 +6230,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* The compact layout's dock at the foot of the map, from the top: why
           a lit map is dark for a player with no token, the ruler's hint, a
-          row of the square under the pointer at the left and the GM's
+          row of the square under the pointer at the left and the DM's
           Player Preview controls at the right, and the token's details.
           Laid out as a column from the foot, so each stands clear of the
           one below it whatever its height. It is the map's size, a size container, so the
@@ -6290,7 +6290,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <p className="text-xs text-stone-gray">
               {isGM
                 ? 'Choose one in Edit scene, or draw one with Mapmaker; its walls, tokens and fog are kept.'
-                : 'The GM has to choose one before the map can be shown.'}
+                : 'The DM has to choose one before the map can be shown.'}
             </p>
           </div>
         </div>
@@ -6314,7 +6314,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <Grid3x3 className="w-12 h-12 text-brand-ink/30 mx-auto mb-3" />
             <p className="text-sm text-warm-gray mb-2">No map loaded</p>
             <p className="text-xs text-stone-gray">
-              {!isGM ? 'The GM has not opened a scene yet.'
+              {!isGM ? 'The DM has not opened a scene yet.'
                 : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open a scene from Scenes in the Library.'
                 : 'Create a scene under Scenes in the Library to get started.'}
             </p>

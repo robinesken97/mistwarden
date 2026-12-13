@@ -113,12 +113,12 @@ describe('removing a token from the roster', () => {
   });
 
   it('says so when the server refuses, and keeps the token', async () => {
-    api.deleteToken.mockRejectedValue({ response: { status: 403, data: { message: 'Only the GM can remove tokens' } } });
+    api.deleteToken.mockRejectedValue({ response: { status: 403, data: { message: 'Only the DM can remove tokens' } } });
     render(<TokenRoster />);
     await choose('Remove from map');
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the GM can remove tokens', 'error'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the DM can remove tokens', 'error'));
     expect(useGameStore.getState().tokens['goblin']).toBeDefined();
   });
 });

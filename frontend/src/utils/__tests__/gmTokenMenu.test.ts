@@ -14,7 +14,7 @@ import { TokenType } from '@/types';
  * checked through the menu itself in MapCanvasInput.test.tsx.
  */
 describe('gmTokenControls', () => {
-  it('lets the GM hide any token from players, whatever its type', () => {
+  it('lets the DM hide any token from players, whatever its type', () => {
     for (const type of [TokenType.PLAYER, TokenType.NPC, TokenType.OBJECT]) {
       expect(gmTokenControls(type).hide).toBe(true);
     }
@@ -35,7 +35,7 @@ describe('gmTokenControls', () => {
     expect(gmTokenControls(TokenType.PLAYER).placeHidden).toBe(false);
   });
 
-  it('lets the GM obscure any token: what it is stays unknown until revealed', () => {
+  it('lets the DM obscure any token: what it is stays unknown until revealed', () => {
     // A monster the party has not identified, a disguised ally, a shape in
     // the dark: every kind can have its identity hidden while it stays visible.
     for (const type of [TokenType.PLAYER, TokenType.NPC, TokenType.OBJECT]) {

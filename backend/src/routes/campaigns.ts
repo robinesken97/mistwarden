@@ -1553,7 +1553,7 @@ router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: 
 /** What the GM is told when a removal is refused (services/campaignMembers.ts). */
 const REMOVAL_REFUSED: Record<TakeOutRefusal, { status: number; error: string; message: string }> = {
   'not-member': { status: 404, error: 'Not Found', message: 'User is not a member of this campaign' },
-  gm: { status: 400, error: 'Bad Request', message: 'Cannot remove the GM from the campaign' },
+  gm: { status: 400, error: 'Bad Request', message: 'Cannot remove the DM from the campaign' },
   owner: { status: 400, error: 'Bad Request', message: 'Cannot remove the campaign owner from their own campaign' },
 };
 
@@ -1602,7 +1602,7 @@ const LEAVE_REFUSED: Record<TakeOutRefusal, { status: number; error: string; mes
   gm: {
     status: 409,
     error: 'Conflict',
-    message: "You run this campaign. Hand the GM seat to someone else in the campaign's settings, then leave it.",
+    message: "You run this campaign. Hand the DM seat to someone else in the campaign's settings, then leave it.",
   },
 };
 
@@ -1693,7 +1693,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
 
       // CRITICAL: Cannot change the GM's role
       if (membership.role === 'GM') {
-        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'Cannot change the GM\'s role' } } as const;
+        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'Cannot change the DM\'s role' } } as const;
       }
 
       // CRITICAL: Cannot promote to GM while the campaign has one (only one GM per campaign)
@@ -1703,7 +1703,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
           refused: {
             status: 400,
             error: 'Bad Request',
-            message: 'Campaign already has a GM. Only one GM per campaign is allowed.',
+            message: 'Campaign already has a DM. Only one DM per campaign is allowed.',
           },
         } as const;
       }
@@ -1806,7 +1806,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
       if (!(await canTransferGM(callerId, campaignId, platformRole, tx))) {
         return {
           ok: false,
-          refused: { status: 403, error: 'Forbidden', message: 'Only the GM, the campaign owner, or an admin can transfer the GM role' },
+          refused: { status: 403, error: 'Forbidden', message: 'Only the DM, the campaign owner, or an admin can transfer the DM role' },
         } as const;
       }
 
@@ -1818,7 +1818,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         return { ok: false, refused: { status: 404, error: 'Not Found', message: 'That user is not a member of this campaign' } } as const;
       }
       if (incoming.role === 'GM') {
-        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'That member is already the GM' } } as const;
+        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'That member is already the DM' } } as const;
       }
 
       // Every GM row is stepped down, so a campaign an older version left with
@@ -1890,14 +1890,14 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
     });
 
     return res.status(200).json({
-      message: 'GM role transferred successfully',
+      message: 'DM role transferred successfully',
       memberships,
     });
   } catch (error) {
-    logger.error('Error transferring GM role', { err: error });
+    logger.error('Error transferring DM role', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to transfer the GM role',
+      message: 'Failed to transfer the DM role',
     });
   }
 }
@@ -2259,7 +2259,7 @@ const sharedGmLore = (campaignId: string) => ({
 
 /** What opening a note says about `shared`: refused unless the writer is the GM and the note is lore. */
 function sharedRefusal(res: Response, role: string | undefined, kind: string): Response | null {
-  if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the GM can share a note with the players' });
+  if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the DM can share a note with the players' });
   if (kind !== 'lore') return res.status(400).json({ error: 'Validation Error', message: 'Only a lore note can be shared' });
   return null;
 }

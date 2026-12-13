@@ -10,7 +10,7 @@ import type { GridFrame } from '../tokenCentre';
 const square: GridFrame = { width: 10, height: 10, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 
 describe('mayPlaceFreely', () => {
-  it('lets anyone on a square map whose tokens do not snap, the GM alone on one whose do, and nobody on a hex map', () => {
+  it('lets anyone on a square map whose tokens do not snap, the DM alone on one whose do, and nobody on a hex map', () => {
     expect(mayPlaceFreely('PLAYER', { gridType: 'square', snapTokens: false })).toBe(true);
     expect(mayPlaceFreely('PLAYER', { gridType: 'square', snapTokens: true })).toBe(false);
     expect(mayPlaceFreely('SPECTATOR', { gridType: 'square', snapTokens: true })).toBe(false);

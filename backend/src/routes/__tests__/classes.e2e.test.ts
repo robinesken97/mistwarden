@@ -217,7 +217,7 @@ describe('GET /api/campaigns/:campaignId/classes', () => {
     expect((await player.agent.get(`/api/campaigns/${campaignId}/classes/${otherCampaignClassId}`)).status).toBe(404);
   });
 
-  it("keeps an imported class's texts from a player until the GM lets players read them; its numbers always", async () => {
+  it("keeps an imported class's texts from a player until the DM lets players read them; its numbers always", async () => {
     const asPlayer = await player.agent.get(`/api/campaigns/${campaignId}/classes/${importedId}`);
     expect(asPlayer.status).toBe(200);
     expect(asPlayer.body).toMatchObject({ description: null, featureTexts: null, progression: { hitDie: 8 } });
@@ -255,7 +255,7 @@ describe('GET /api/campaigns/:campaignId/character-options', () => {
     expect((await otherGm.agent.get(`/api/campaigns/${campaignId}/character-options`)).status).toBe(403);
   });
 
-  it("keeps an imported option's texts from a player until the GM lets players read them; its numbers always", async () => {
+  it("keeps an imported option's texts from a player until the DM lets players read them; its numbers always", async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: false } });
     const kin = async (agent: request.Agent) => (await agent.get(`/api/campaigns/${campaignId}/character-options`)).body.species
       .find((s: { name: string }) => s.name === `Imported Kin ${run}`);

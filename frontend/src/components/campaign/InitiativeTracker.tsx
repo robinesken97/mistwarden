@@ -492,7 +492,7 @@ function CombatantRow({
       </div>
 
       {/* Actions. Rolling and removing are gated separately: a player may roll
-          for their own combatant, but only the GM decides who is in the fight. */}
+          for their own combatant, but only the DM decides who is in the fight. */}
       {(canRoll || isGM) && (
         <div className="flex items-center gap-1 shrink-0 pointer-coarse:ml-auto">
           {/* The grip's Up and Down arrow keys, as buttons, where a finger is

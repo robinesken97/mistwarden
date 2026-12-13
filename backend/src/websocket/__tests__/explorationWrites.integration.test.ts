@@ -154,7 +154,7 @@ describe('exploration:reveal', () => {
     player.disconnect();
   });
 
-  it('forgets reports still waiting to be written when the GM resets the map', async () => {
+  it('forgets reports still waiting to be written when the DM resets the map', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     player.emit('exploration:reveal', { mapId, cells: [7] });

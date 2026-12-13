@@ -382,7 +382,7 @@ describe("Members' role badges", () => {
       if (!found) throw new Error(`no row for ${name}`);
       return found;
     };
-    expect(within(row('Tolver')).getByText('DM')).toBeTruthy();
+    expect(within(row('Tolver')).getByText('DM').closest('[title]')).toHaveAttribute('title', 'Dungeon Master');
     expect(within(row('Pia')).getByText('PC')).toBeTruthy();
     expect(within(row('Sam')).getByText('SP').closest('[title]')).toHaveAttribute('title', 'Spectator');
   });
@@ -740,7 +740,7 @@ describe('the member rows', () => {
     current = { ...campaign(), memberships: [{ userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }] } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     pick('Pia', 'Make DM');
-    expect(await screen.findByRole('dialog', { name: 'Hand over the DM role' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Hand over the Dungeon Master role' })).toBeTruthy();
   });
 
   it('keep Delete campaign for the end, behind the typed name', () => {

@@ -383,7 +383,7 @@ export async function sendCampaignInvitationEmail(
       <tr>
         <td style="background-color:#F0EAD8;border:1px solid #C9B99A;border-radius:8px;padding:20px 24px;text-align:center;">
           <div style="font-size:20px;font-weight:bold;color:#3D6B4F;font-family:Georgia,'Times New Roman',serif;">${escapeHtml(campaignName)}</div>
-          ${gmName === null ? '' : `<div style="font-size:13px;color:#8B7355;margin-top:4px;font-family:Georgia,'Times New Roman',serif;">Game master: ${escapeHtml(gmName)}</div>`}
+          ${gmName === null ? '' : `<div style="font-size:13px;color:#8B7355;margin-top:4px;font-family:Georgia,'Times New Roman',serif;">Dungeon Master: ${escapeHtml(gmName)}</div>`}
         </td>
       </tr>
     </table>` +
@@ -401,7 +401,7 @@ export async function sendCampaignInvitationEmail(
     from: fromAddress,
     to: toEmail,
     subject: `You have a new campaign invitation on ${instanceName}`,
-    html: emailLayout(instanceName, content, `A game master on ${instanceName} has invited you to their campaign.`),
+    html: emailLayout(instanceName, content, `A Dungeon Master on ${instanceName} has invited you to their campaign.`),
   });
   logger.info('Email sent', { type: 'campaign_invitation', to: toEmail, campaign: campaignName });
 }

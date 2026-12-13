@@ -238,7 +238,7 @@ describe("a combatant's row, pressed and held by a finger", () => {
   });
 });
 
-describe("the GM's drag to reorder", () => {
+describe("the DM's drag to reorder", () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('starts anywhere on the row with a mouse, as before', () => {

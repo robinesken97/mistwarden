@@ -94,7 +94,7 @@ describe('POST /maps/:id/save-as-template', () => {
     expect((await gm.post(`${mapsUrl()}/${source.id}/save-as-template`).send({ isTemplate: false })).status).toBe(400);
   });
 
-  it('is the GM\'s alone', async () => {
+  it('is the DM\'s alone', async () => {
     const source = await newMap('Not yours');
     expect((await player.post(`${mapsUrl()}/${source.id}/save-as-template`).send({})).status).toBe(403);
   });
@@ -134,7 +134,7 @@ describe('a template', () => {
     expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).currentMapId).toBe(currentMapId);
   });
 
-  it('is listed for the GM with isTemplate, and never for a player', async () => {
+  it('is listed for the DM with isTemplate, and never for a player', async () => {
     const gmList = (await gm.get(mapsUrl())).body.maps as Array<{ id: string; isTemplate: boolean }>;
     expect(gmList.find((m) => m.id === templateId)?.isTemplate).toBe(true);
     expect(gmList.find((m) => m.id === currentMapId)?.isTemplate).toBe(false);
@@ -194,7 +194,7 @@ describe('the campaign setting useCreatureSize', () => {
     expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).useCreatureSize).toBe(false);
   });
 
-  it('is set by the GM with PUT /campaigns/:id, and refused when not a boolean', async () => {
+  it('is set by the DM with PUT /campaigns/:id, and refused when not a boolean', async () => {
     expect((await gm.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: 'yes' })).status).toBe(400);
     const res = await gm.put(`/api/campaigns/${campaignId}`).send({ useCreatureSize: true });
     expect(res.status).toBe(200);

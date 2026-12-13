@@ -70,7 +70,7 @@ describe('POST /api/campaigns/:campaignId/youtube/lookup', () => {
     expect(String(fetchSpy.mock.calls[0][0])).toMatch(/^https:\/\/www\.youtube\.com\/oembed\?/);
   });
 
-  it('answers a null title when YouTube cannot be asked, so the GM types one', async () => {
+  it('answers a null title when YouTube cannot be asked, so the DM types one', async () => {
     fetchSpy.mockRejectedValue(new TypeError('fetch failed'));
     const res = await lookup(gm, ID);
     expect(res.status).toBe(200);
@@ -89,7 +89,7 @@ describe('POST /api/campaigns/:campaignId/youtube/lookup', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('is the GM’s alone, until the GM lets players add to the queue', async () => {
+  it('is the DM’s alone, until the DM lets players add to the queue', async () => {
     expect((await lookup(player, ID)).status).toBe(403);
     expect(fetchSpy).not.toHaveBeenCalled();
     await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersMayQueue: true } } } });
@@ -100,7 +100,7 @@ describe('POST /api/campaigns/:campaignId/youtube/lookup', () => {
     }
   });
 
-  it('is not there while YouTube is switched off, for a player the GM lets add either', async () => {
+  it('is not there while YouTube is switched off, for a player the DM lets add either', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: { atmosphereAudio: { playersMayQueue: true } } } });
     process.env.YOUTUBE_ENABLED = 'false';
     expect((await lookup(player, ID)).status).toBe(404);

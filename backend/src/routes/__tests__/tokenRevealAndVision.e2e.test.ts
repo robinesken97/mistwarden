@@ -142,7 +142,7 @@ afterAll(async () => {
 });
 
 describe('an obscured token revealed to one player', () => {
-  it('is fetched unmasked by that player, masked by the other, and the list goes to the GM alone', async () => {
+  it('is fetched unmasked by that player, masked by the other, and the list goes to the DM alone', async () => {
     const [asA, asB, asGm] = await Promise.all([fetchMap(playerA), fetchMap(playerB), fetchMap(gm)]);
     expectUnmasked(tokenIn(asA.tokens, VEILED));
     // Revealed, not handed over: what only a controller is sent stays back.
@@ -167,7 +167,7 @@ describe('an obscured token revealed to one player', () => {
     expect(JSON.stringify(replyB.body)).not.toContain('revealedTo');
   });
 
-  it('can be revealed only by the GM, and only to players of the campaign', async () => {
+  it('can be revealed only by the DM, and only to players of the campaign', async () => {
     expect((await update(playerA, A_HERO, { revealedTo: [aId] })).status).toBe(403);
     expect((await update(playerB, B_HERO, { visionEnabled: false })).status).toBe(403);
     expect((await update(gm, VEILED, { revealedTo: ['not-a-uuid'] })).status).toBe(400);
@@ -345,7 +345,7 @@ describe('a token with its vision off', () => {
     expect(tokenIn(asGm.tokens, OWL)?.visionEnabled).toBe(false);
   });
 
-  it('is created seeing unless the GM says otherwise', async () => {
+  it('is created seeing unless the DM says otherwise', async () => {
     const res = await gm.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`)
       .send({ name: 'Mule', position: { x: 1, y: 5 }, size: { width: 1, height: 1 }, visionEnabled: false, revealedTo: [aId, strangerId] });
     expect(res.status).toBe(201);

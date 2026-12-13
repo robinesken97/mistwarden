@@ -33,7 +33,7 @@ const asset = (type: 'MAP' | 'TOKEN', scope: 'USER' | 'CAMPAIGN', uploadedById: 
 
 beforeAll(async () => {
   const [gm, player, otherGm, stranger] = await Promise.all(
-    ['Details GM', 'Details Player', 'Details Other GM', 'Details Stranger'].map((displayName) => createTestUser({ displayName })),
+    ['Details DM', 'Details Player', 'Details Other DM', 'Details Stranger'].map((displayName) => createTestUser({ displayName })),
   );
   users.push(gm.id, player.id, otherGm.id, stranger.id);
   const table = (await createTestCampaign(gm.id, { name: 'The Table' })).id;
@@ -77,7 +77,7 @@ afterAll(async () => {
 
 const details = (who: keyof typeof agents, id: string) => agents[who].get(`/api/assets/${id}`);
 
-it('shows a player the details of the GM\'s own map the table is showing', async () => {
+it('shows a player the details of the DM\'s own map the table is showing', async () => {
   const res = await details('player', ids.gmMap);
   expect(res.status).toBe(200);
   expect(res.body.asset).toMatchObject({ id: ids.gmMap, name: 'The ravine' });

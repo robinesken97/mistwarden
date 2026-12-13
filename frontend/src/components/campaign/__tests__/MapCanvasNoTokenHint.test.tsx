@@ -109,8 +109,8 @@ import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
-const ON_THIS_MAP = 'You have no token on this map to see through. Ask your GM for one.';
-const IN_THE_SPIRIT_REALM = 'You have no token in the spirit realm to see through. Ask your GM for one.';
+const ON_THIS_MAP = 'You have no token on this map to see through. Ask your DM for one.';
+const IN_THE_SPIRIT_REALM = 'You have no token in the spirit realm to see through. Ask your DM for one.';
 const RULER_NOTE = 'Place your character token on the map to use the ruler';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -242,7 +242,7 @@ describe('the line is not shown', () => {
     expect(hint()).toBeNull();
   });
 
-  it('to the GM, outside Player Preview', () => {
+  it('to the DM, outside Player Preview', () => {
     h.set({ userRole: 'GM' });
     render(<MapCanvas />);
     expect(hint()).toBeNull();
@@ -275,7 +275,7 @@ describe('a player in the spirit realm', () => {
   });
 });
 
-describe("the GM's Player Preview", () => {
+describe("the DM's Player Preview", () => {
   beforeEach(() => {
     h.set({ userRole: 'GM' });
   });
@@ -311,13 +311,13 @@ describe("the GM's Player Preview", () => {
     expect(screen.getByText(ON_THIS_MAP)).toBeInTheDocument();
   });
 
-  it('is gone once the GM goes back to the GM view', async () => {
+  it('is gone once the DM goes back to the DM view', async () => {
     render(<MapCanvas />);
     preview();
     expect(screen.getByText(ON_THIS_MAP)).toBeInTheDocument();
     // The list closes a moment after a row's press (TopBarMenu).
     await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
-    asPlayer('Nobody (GM view)');
+    asPlayer('Nobody (DM view)');
     expect(hint()).toBeNull();
   });
 });
@@ -343,7 +343,7 @@ describe('where the line sits', () => {
 
     const stack = screen.getByText(ON_THIS_MAP).parentElement!;
     expect(classesOf(stack)).toContain('bottom-19');
-    expect(screen.queryByRole('button', { name: /^(Preview Player View|GM View)$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Preview Player View|DM View)$/ })).toBeNull();
   });
 
   it('on the compact layout, in the dock at the map\'s foot, letting presses through', () => {

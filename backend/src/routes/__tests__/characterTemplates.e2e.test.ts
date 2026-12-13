@@ -226,20 +226,20 @@ describe('Character template routes', () => {
         data: {
           ...(getBlankCharacterTemplate(gameSystem) as Record<string, unknown>),
           playerName: 'Their Player',
-          ...(gameSystem === AppGameSystem.HORROR_D100 && { notes: 'The GM alone knows this' }),
+          ...(gameSystem === AppGameSystem.HORROR_D100 && { notes: 'The DM alone knows this' }),
         },
       })
     );
 
-    it('leaves out the player name and the GM\'s Notes when a template is published', async () => {
+    it('leaves out the player name and the DM\'s Notes when a template is published', async () => {
       for (const { gameSystem, data } of sheets) {
         const res = await createTemplate(otherAgent, { gameSystem, data });
         expect(res.status).toBe(201);
         expect(res.body.data).not.toHaveProperty('playerName');
-        expect(res.body.data).not.toHaveProperty('notes', 'The GM alone knows this');
+        expect(res.body.data).not.toHaveProperty('notes', 'The DM alone knows this');
         const stored = await prisma.characterTemplate.findUniqueOrThrow({ where: { id: res.body.id } });
         expect(stored.data).not.toHaveProperty('playerName');
-        expect(stored.data).not.toHaveProperty('notes', 'The GM alone knows this');
+        expect(stored.data).not.toHaveProperty('notes', 'The DM alone knows this');
       }
     });
 
@@ -252,7 +252,7 @@ describe('Character template routes', () => {
         expect(res.status).toBe(200);
         const stored = await prisma.characterTemplate.findUniqueOrThrow({ where: { id: created.body.id } });
         expect(stored.data).not.toHaveProperty('playerName');
-        expect(stored.data).not.toHaveProperty('notes', 'The GM alone knows this');
+        expect(stored.data).not.toHaveProperty('notes', 'The DM alone knows this');
       }
     });
 
@@ -265,15 +265,15 @@ describe('Character template routes', () => {
         const read = await otherAgent.get(`/api/character-templates/${created.body.id}`);
         expect(read.status).toBe(200);
         expect(read.body.data).not.toHaveProperty('playerName');
-        expect(read.body.data).not.toHaveProperty('notes', 'The GM alone knows this');
+        expect(read.body.data).not.toHaveProperty('notes', 'The DM alone knows this');
         const renamed = await authorAgent.put(`/api/character-templates/${created.body.id}`).send({ name: 'Renamed' });
         expect(renamed.status).toBe(200);
         expect(renamed.body.data).not.toHaveProperty('playerName');
-        expect(renamed.body.data).not.toHaveProperty('notes', 'The GM alone knows this');
+        expect(renamed.body.data).not.toHaveProperty('notes', 'The DM alone knows this');
       }
     });
 
-    it('keeps a Fantasy d20 sheet\'s own notes, which are not the GM\'s', async () => {
+    it('keeps a Fantasy d20 sheet\'s own notes, which are not the DM\'s', async () => {
       const res = await createTemplate(authorAgent, {
         gameSystem: GameSystem.FANTASY_D20,
         data: { ...(getBlankCharacterTemplate(AppGameSystem.FANTASY_D20) as Record<string, unknown>), notes: 'Keep the shield polished' },

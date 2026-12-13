@@ -23,7 +23,7 @@ let campaignId: string;
 let gm: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Map Delete GM' });
+  const user = await createTestUser({ displayName: 'Map Delete DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Map delete race' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

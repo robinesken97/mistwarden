@@ -27,7 +27,7 @@ const KIND_NAMES: Record<DrawingKind, string> = {
 
 export const DRAWING_KIND_REFUSAL = `A drawing must be one of: ${DRAWING_KINDS.join(', ')}`;
 export const DRAWING_LAYER_REFUSAL = 'Drawings can only be made on the MARKUP layer';
-export const DRAWING_AUDIENCE_REFUSAL = "A drawing's audience must be ALL or GM";
+export const DRAWING_AUDIENCE_REFUSAL = "A drawing's audience must be ALL or DM";
 
 /** A drawing's audience, the GM's value from an older version read as GM. */
 const AudienceSchema = z.preprocess(normaliseDrawingAudience, z.enum(DRAWING_AUDIENCES, { error: DRAWING_AUDIENCE_REFUSAL }));

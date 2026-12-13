@@ -75,7 +75,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'effect.accept', ack)) return;
-      if (socket.role !== 'GM') { refuse('Only the GM can accept an effect'); return; }
+      if (socket.role !== 'GM') { refuse('Only the DM can accept an effect'); return; }
       const parsed = EffectIdSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) is required');
       const outcome = await acceptEffect(io, member(), parsed.data.id);
@@ -112,7 +112,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'time.pass', ack)) return;
-      if (socket.role !== 'GM') { refuse('Only the GM can let time pass'); return; }
+      if (socket.role !== 'GM') { refuse('Only the DM can let time pass'); return; }
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
       const ended = await passTime(io, socket.campaignId, parsed.data);

@@ -195,7 +195,7 @@ describe('assets used in a campaign', () => {
       expect((await player.get(`/api/assets/tokens/${characterAssetId}`)).status).toBe(200);
     });
 
-    it("cannot read an asset of the GM's that the campaign does not use", async () => {
+    it("cannot read an asset of the DM's that the campaign does not use", async () => {
       expect((await player.get(`/api/assets/maps/${unusedAssetId}`)).status).toBe(404);
     });
 
@@ -286,7 +286,7 @@ describe('assets used in a campaign', () => {
 
   // A map the GM has prepared but not shown is the GM's alone, artwork and
   // token art included, until the campaign switches to it.
-  describe('a map the GM has prepared but not shown', () => {
+  describe('a map the DM has prepared but not shown', () => {
     let preparedMapAssetId: string;
     let preparedTokenAssetId: string;
     let preparedMapId: string;
@@ -319,7 +319,7 @@ describe('assets used in a campaign', () => {
       await prisma.asset.deleteMany({ where: { id: { in: [preparedMapAssetId, preparedTokenAssetId] } } });
     });
 
-    it('is readable by the GM', async () => {
+    it('is readable by the DM', async () => {
       expect((await gm.get(`/api/assets/maps/${preparedMapAssetId}`)).status).toBe(200);
     });
 

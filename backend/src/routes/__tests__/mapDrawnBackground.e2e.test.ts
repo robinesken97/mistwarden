@@ -46,7 +46,7 @@ let gm: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
   const stamp = Date.now();
-  const user = await createTestUser({ email: `drawn-colour-${stamp}@test.local`, displayName: 'Colour GM' });
+  const user = await createTestUser({ email: `drawn-colour-${stamp}@test.local`, displayName: 'Colour DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `Drawn colour ${stamp}` })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

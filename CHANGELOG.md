@@ -10,6 +10,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The ruleset, the rule parameters, the content policy and the books belong to the 5E system: the Create Campaign dialog (ruleset) and the Rules tab show them only for a 5E campaign, and what is stored stays untouched.
 - `SettingsPage`, `SettingsCard`, `SettingsRow`, `SettingsSegRow` and `OnOff` (components/ui/SettingsBlocks) are the shared page, card and row; the Rules tab uses them too. On/Off pills and settings buttons are 44 px high.
 
+### Changed (role names: DM and Dungeon Master)
+- Robin chose this wording on 13.12.: the role that runs a campaign is shown as "DM" in short places (badges, pills, chips) and "Dungeon Master" in sentences and headings, in the app, in the server's messages and refusals, in the invitation email and in the user guides. The player role's badge reads "PC" and the spectator's "SP", each with its full name as title and label ("Player Character", "Spectator"). The stored values (`GM`, `PLAYER`, `SPECTATOR`), the API, the routes and the MCP tool names are unchanged.
+- The Members tab and the invitation rows of the campaign settings page keep their old wording for now; a later change moves them.
+- The two wording checks in `scripts/tests` follow: the system-names check no longer rejects "Dungeon Master" (the publisher's guide by that name still counts), and the wording check now holds the user guides to DM and Dungeon Master instead of rejecting DM.
+
 ### Added (Ioun Stones: SRD 5.1)
 - An equipped and attuned Ioun Stone gives its static number: Protection +1 Armor Class, Mastery +1 proficiency bonus, Agility, Fortitude, Insight, Intellect, Leadership and Strength +2 to the ability score (to at most 20, a higher score stays). Written "Ioun Stone (Agility)" or "Ioun Stone of Agility". Absorption, Awareness, Greater Absorption, Regeneration, Reserve and Sustenance have no sheet number and are not mapped. New stat targets `score.<key>` and `proficiencyBonus` and a `max` on a `bonus` modifier: unlike `ability.<key>` (stored once at level-up) they are read on top of the stored value, in every modifier, save, skill, initiative, spell DC and the Strength check for armor. The score tile still shows the stored score.
 

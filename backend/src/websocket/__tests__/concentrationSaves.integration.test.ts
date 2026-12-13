@@ -119,7 +119,7 @@ describe('a save owed for damage', () => {
 });
 
 describe('concentration.roll', () => {
-  it('rolls the oldest once, logs it, and says the result to the owner and the GM only', async () => {
+  it('rolls the oldest once, logs it, and says the result to the owner and the DM only', async () => {
     await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
     const [owner, tab, other] = [await connect('owner'), await connect('owner'), await connect('other')];
     const result = waitForEvent<{ characterId: string; dc: number; total: number; passed: boolean; ended: boolean }>(owner, 'concentration.result');
@@ -189,7 +189,7 @@ describe('concentration.roll', () => {
 });
 
 describe('concentration.dismiss', () => {
-  it('takes the oldest off unrolled, for the owner or the GM', async () => {
+  it('takes the oldest off unrolled, for the owner or the DM', async () => {
     await setSheet(sheet(30, [{ dc: 10, damage: 4 }, { dc: 11, damage: 22 }]));
     const rolls = await prisma.diceRoll.count({ where: { campaignId } });
     const owner = await connect('owner');

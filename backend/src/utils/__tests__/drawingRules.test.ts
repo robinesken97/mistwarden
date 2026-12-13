@@ -21,7 +21,7 @@ const STATUSES = ['PREPARATION', 'ACTIVE', 'PAUSED', 'INACTIVE', 'COMPLETED', 'A
 const live = (status: string) => status !== 'PAUSED' && status !== 'INACTIVE';
 
 describe('canDraw', () => {
-  it.each(STATUSES)('lets the GM draw while the campaign is %s, with players kept from drawing', (status) => {
+  it.each(STATUSES)('lets the DM draw while the campaign is %s, with players kept from drawing', (status) => {
     expect(canDraw('GM', { status, playersMayDraw: false })).toBe(true);
   });
 
@@ -53,7 +53,7 @@ describe('drawRefusal', () => {
 });
 
 describe('canDrawOnLayer', () => {
-  it('gives the ground layer to the GM alone, and the markup layer to anyone', () => {
+  it('gives the ground layer to the DM alone, and the markup layer to anyone', () => {
     expect(canDrawOnLayer('GM', 'GROUND')).toBe(true);
     expect(canDrawOnLayer('GM', 'MARKUP')).toBe(true);
     expect(canDrawOnLayer('PLAYER', 'GROUND')).toBe(false);
@@ -67,7 +67,7 @@ describe('canEraseDrawing', () => {
   const orphan = { authorId: null, audience: 'ALL' };
   const mineForTheGm = { authorId: 'me', audience: 'GM' };
 
-  it('lets the GM erase any drawing, one whose author is gone and one for the GM alone included', () => {
+  it('lets the DM erase any drawing, one whose author is gone and one for the DM alone included', () => {
     for (const drawing of [mine, theirs, orphan, mineForTheGm]) expect(canEraseDrawing('GM', 'me', drawing)).toBe(true);
   });
 
@@ -81,7 +81,7 @@ describe('canEraseDrawing', () => {
   // A GM's notes for themselves go with the seat. One who has handed it
   // over, or had it taken, is a player who wrote drawings they are no longer
   // sent, and may not erase them.
-  it('lets a player erase none of their own drawings that are for the GM alone', () => {
+  it('lets a player erase none of their own drawings that are for the DM alone', () => {
     expect(canEraseDrawing('PLAYER', 'me', mineForTheGm)).toBe(false);
   });
 
@@ -104,7 +104,7 @@ describe('canEraseDrawing', () => {
 });
 
 describe('drawingSentTo', () => {
-  it('sends the GM every drawing and anyone else those for everyone', () => {
+  it('sends the DM every drawing and anyone else those for everyone', () => {
     expect(drawingSentTo('GM', { audience: 'GM' })).toBe(true);
     expect(drawingSentTo('GM', { audience: 'ALL' })).toBe(true);
     for (const role of ['PLAYER', 'SPECTATOR', undefined]) {

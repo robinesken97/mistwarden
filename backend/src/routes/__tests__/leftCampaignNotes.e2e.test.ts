@@ -78,7 +78,7 @@ describe('notes and macros from a campaign the person was removed from', () => {
   let stayerNoteId: string;
 
   beforeAll(async () => {
-    gm = await signedIn('Left GM');
+    gm = await signedIn('Left DM');
     leaver = await signedIn('Left Player');
     stayer = await signedIn('Staying Player');
     campaignId = await campaignWith('Curse of the Left', gm.user.id, [leaver.user.id, stayer.user.id]);
@@ -322,7 +322,7 @@ describe('notes and macros from a campaign the person was removed from', () => {
 });
 
 it('deletes them with the campaign', async () => {
-  const gm = await signedIn('Deleting GM');
+  const gm = await signedIn('Deleting DM');
   const leaver = await signedIn('Removed Before Deletion');
   const campaignId = await campaignWith('Doomed Table', gm.user.id, [leaver.user.id]);
   expect((await leaver.agent.post(`/api/campaigns/${campaignId}/notes`).send({ title: 'Gone soon' })).status).toBe(201);

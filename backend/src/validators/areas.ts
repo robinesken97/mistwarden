@@ -22,7 +22,7 @@ export const AREA_LABEL_REFUSAL = `An area's label is at most ${AREA_LIMITS.maxL
 export const AREA_SPELL_REFUSAL = `An area's spell is at most ${AREA_LIMITS.maxSpellIdLength} characters`;
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
-  GM: `This map holds ${AREA_LIMITS.perShare} areas of the GM's already. Erase one, then place it again.`,
+  GM: `This map holds ${AREA_LIMITS.perShare} areas of the DM's already. Erase one, then place it again.`,
   PLAYERS: `The players have placed ${AREA_LIMITS.perShare} areas on this map already. Erase one, then place it again.`,
 } as const;
 

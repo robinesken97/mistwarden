@@ -4,7 +4,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_SHORT, CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { Info, Users, Crown, Calendar, UserPlus, KeyRound} from 'lucide-react';
 import { CampaignRole } from '@/types';
@@ -143,7 +143,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
       <div className="space-y-2 text-sm">
         <div className="flex items-center gap-2 text-stone-gray">
           <Crown className="w-4 h-4 text-brand-ink" />
-          <span className="text-warm-gray">{CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}:</span>
+          <span className="text-warm-gray">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}:</span>
           <span className="text-stone-gray font-medium">{gmName}</span>
         </div>
 

@@ -338,6 +338,6 @@ export function removePersonalFilesAfterwards(personal: PersonalAsset[]): void {
 export function runsCampaignsMessage(runs: BlockingCampaign[], whose: 'you' | 'they'): string {
   const list = runs.map((c) => `"${c.name}"`).join(', ');
   return whose === 'you'
-    ? `You run ${list}. Hand the GM seat to someone else in the campaign's settings, or delete the campaign, then delete your account.`
-    : `This user runs ${list}. Hand each one's GM seat to another member, or delete it, then delete the user.`;
+    ? `You run ${list}. Hand the DM seat to someone else in the campaign's settings, or delete the campaign, then delete your account.`
+    : `This user runs ${list}. Hand each one's DM seat to another member, or delete it, then delete the user.`;
 }

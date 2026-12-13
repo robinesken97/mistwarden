@@ -8,7 +8,7 @@ import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
-import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
@@ -119,7 +119,7 @@ export default function InvitationModal({
               </div>
               {invitation.campaign?.gm && (
                 <div>
-                  <span className="text-warm-gray">{CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}:</span>{' '}
+                  <span className="text-warm-gray">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}:</span>{' '}
                   <span className="font-medium text-stone-gray">
                     {invitation.campaign.gm.displayName}
                   </span>

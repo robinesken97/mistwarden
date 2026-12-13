@@ -64,7 +64,7 @@ async function makeAsset(type: AssetType): Promise<string> {
 }
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Token Picture GM' });
+  const user = await createTestUser({ displayName: 'Token Picture DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Token picture types' })).id;
   otherCampaignId = (await createTestCampaign(gmId, { name: 'Token picture copies' })).id;

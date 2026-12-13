@@ -59,7 +59,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     ? isCurrentUser
       ? '(you rolled)'
       : rollerIsGM
-        ? '(GM rolled)'
+        ? '(DM rolled)'
         : `(rolled by ${roller})`
     // A plain dice-panel roll still heads with the person, where "(You)" is
     // about identity and reads correctly.
@@ -118,9 +118,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
   // players, when you are the GM, who has no GM to see it), and the one you
   // are reading as GM is somebody else's.
   const secretTitle = isCurrentUser
-    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your GM can still see it'
-    : 'A player rolled this secretly; you see it as GM';
-  const secretWhose = isCurrentUser ? '' : ' (GM view)';
+    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it'
+    : 'A player rolled this secretly; you see it as DM';
+  const secretWhose = isCurrentUser ? '' : ' (DM view)';
 
   // Format timestamp
   const formatTimestamp = (ts: string) => {
@@ -275,7 +275,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               <span className="font-medium text-ink">{subject}</span>
               {hiddenMark}
               {/* Every secret roll in the list is labelled, whoever is looking.
-                  It used to be marked only on someone *else's* roll — the GM's
+                  It used to be marked only on someone *else's* roll — the DM's
                   audit view — which left your own secret rolls indistinguishable
                   from open ones now that they appear in the list at all. */}
               {secret && (

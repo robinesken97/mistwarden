@@ -80,7 +80,7 @@ function heard(client: Socket): string[] {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 700));
 
 beforeAll(async () => {
-  const gm = await createTestUser({ displayName: 'Secrets GM' });
+  const gm = await createTestUser({ displayName: 'Secrets DM' });
   const player = await createTestUser({ displayName: 'Secrets Player' });
   gmId = gm.id;
   playerId = player.id;
@@ -145,7 +145,7 @@ describe('opening a map', () => {
 });
 
 describe('a live edit', () => {
-  it('tells a player of a door the GM locks as a closed door', async () => {
+  it('tells a player of a door the DM locks as a closed door', async () => {
     const mapId = await newMap();
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -222,7 +222,7 @@ describe('a live edit', () => {
  * a light they never had was there.
  */
 describe('a change a player cannot see', () => {
-  it('sends a player nothing when the GM locks or unlocks a closed door', async () => {
+  it('sends a player nothing when the DM locks or unlocks a closed door', async () => {
     const mapId = await newMap();
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -245,7 +245,7 @@ describe('a change a player cannot see', () => {
     player.disconnect();
   });
 
-  it('sends a player nothing when the GM deletes a light that is off, and the light going when it is on', async () => {
+  it('sends a player nothing when the DM deletes a light that is off, and the light going when it is on', async () => {
     const mapId = await newMap();
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -296,7 +296,7 @@ describe('a change a player cannot see', () => {
  * changed where they could not see.
  */
 describe('a change a player cannot see, on a lit map', () => {
-  it('sends a player no map when the GM unlocks or locks a closed door, and the map when the GM opens it', async () => {
+  it('sends a player no map when the DM unlocks or locks a closed door, and the map when the DM opens it', async () => {
     const mapId = await newMap(true);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -319,7 +319,7 @@ describe('a change a player cannot see, on a lit map', () => {
     player.disconnect();
   });
 
-  it('sends a player no map when the GM adds, changes or deletes a light that is off, and the map when one is on', async () => {
+  it('sends a player no map when the DM adds, changes or deletes a light that is off, and the map when one is on', async () => {
     const mapId = await newMap(true);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -348,7 +348,7 @@ describe('a change a player cannot see, on a lit map', () => {
 
   // Each reached the player as an event and a map sent again, though nothing
   // they hold had changed.
-  it('sends a player nothing when the GM sets a light that is on to the values it has', async () => {
+  it('sends a player nothing when the DM sets a light that is on to the values it has', async () => {
     const mapId = await newMap(true);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);

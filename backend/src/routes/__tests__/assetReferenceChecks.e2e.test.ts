@@ -53,7 +53,7 @@ async function makeAsset(uploadedById: string, label: string, type: 'TOKEN' | 'M
 }
 
 beforeAll(async () => {
-  const gmUser = await createTestUser({ displayName: 'Refs GM' });
+  const gmUser = await createTestUser({ displayName: 'Refs DM' });
   const playerUser = await createTestUser({ displayName: 'Refs Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
@@ -103,7 +103,7 @@ const WRITES: Array<[string, (address: string) => Promise<request.Response>, () 
   ['a creature template', (a) => gm.post(url(`${base}/creatures`)).send({ name: 'Imp', statBlock: commoner, imageUrl: a }), () => ownTokenId],
 ];
 
-describe('a reference to an asset the GM cannot read', () => {
+describe('a reference to an asset the DM cannot read', () => {
   it.each(WRITES)('is refused by %s, and the asset stays private', async (_route, write) => {
     const res = await write(`/api/assets/tokens/${privateId}`);
     expect(res.status).toBe(403);
@@ -111,13 +111,13 @@ describe('a reference to an asset the GM cannot read', () => {
   });
 });
 
-describe("a reference to the GM's own asset", () => {
+describe("a reference to the DM's own asset", () => {
   it.each(WRITES)('is stored by %s', async (_route, write, own) => {
     expect((await write(`/api/assets/tokens/${own()}`)).status).toBeLessThan(300);
   });
 });
 
-describe('an update naming an asset the GM cannot read', () => {
+describe('an update naming an asset the DM cannot read', () => {
   const privateUrl = () => `/api/assets/tokens/${privateId}`;
 
   it('is refused for a token, a token template and a creature template', async () => {
@@ -255,12 +255,12 @@ describe('creating a map', () => {
 // Storing a reference opens the asset to everyone at the table, so it needs
 // more than an administrator's right to read any file: the GM must be able to
 // read it as the GM, as setting a scene's music already requires.
-describe('a GM who is also an administrator', () => {
+describe('a DM who is also an administrator', () => {
   let adminCampaignId: string;
   let adminMapId: string;
   let admin: ReturnType<typeof request.agent>;
   beforeAll(async () => {
-    const adminUser = await createTestUser({ displayName: 'Refs Admin GM', role: PlatformRole.ADMIN });
+    const adminUser = await createTestUser({ displayName: 'Refs Admin DM', role: PlatformRole.ADMIN });
     adminId = adminUser.id;
     adminCampaignId = (await createTestCampaign(adminId, { name: 'Admin refs' })).id;
     await prisma.campaignMembership.createMany({

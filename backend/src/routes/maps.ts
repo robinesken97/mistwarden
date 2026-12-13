@@ -334,7 +334,7 @@ async function afterSheetConditions(campaignId: string, sheet: Character, userId
 }
 
 /** Refused a player changing, on a token they control, the conditions of a sheet that is not theirs. */
-const NOT_YOUR_SHEET_CONDITIONS = 'Only the character\'s owner or the GM can change the conditions its sheet records';
+const NOT_YOUR_SHEET_CONDITIONS = 'Only the character\'s owner or the DM can change the conditions its sheet records';
 
 // The token shape lives in websocket/shared.ts — see the note there on why this
 // file no longer keeps its own copy.
@@ -2285,7 +2285,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (!isGM) {
         return res.status(403).json({
           error: 'Forbidden',
-          message: 'Only the GM can change token layer',
+          message: 'Only the DM can change token layer',
         });
       }
 
@@ -2322,7 +2322,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
-          return res.status(403).json({ error: 'Forbidden', message: `Only the GM can update token field: ${field}` });
+          return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
         }
       }
     }

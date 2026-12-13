@@ -76,7 +76,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
       // ownership here refused the actual GM after a handover and let the former
       // GM, now a player, keep clearing the panel for everyone.
       if (socket.role !== 'GM') {
-        refuse('Only the GM can clear roll history');
+        refuse('Only the DM can clear roll history');
         return;
       }
 

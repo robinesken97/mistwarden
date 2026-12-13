@@ -36,8 +36,8 @@ const IMG = '<img src=x onerror=alert(1)>';
 const SCRIPT = '<script>alert(1)</script>';
 
 describe('email HTML escaping', () => {
-  it('campaign invitation: name, GM, campaign and description are escaped', async () => {
-    await sendCampaignInvitationEmail('p@x.test', IMG, '<i>Tilted</i> "Campaign"', `Bob & <GM>`, SCRIPT);
+  it('campaign invitation: name, DM, campaign and description are escaped', async () => {
+    await sendCampaignInvitationEmail('p@x.test', IMG, '<i>Tilted</i> "Campaign"', `Bob & <DM>`, SCRIPT);
     const { html } = sent();
     expect(html).not.toContain(IMG);
     expect(html).not.toContain(SCRIPT);
@@ -45,10 +45,10 @@ describe('email HTML escaping', () => {
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('&lt;i&gt;Tilted&lt;/i&gt; &quot;Campaign&quot;');
-    expect(html).toContain('Bob &amp; &lt;GM&gt;');
+    expect(html).toContain('Bob &amp; &lt;DM&gt;');
   });
 
-  it('campaign invitation: the subject and inbox preview carry no text the GM chose', async () => {
+  it('campaign invitation: the subject and inbox preview carry no text the DM chose', async () => {
     await sendCampaignInvitationEmail('p@x.test', 'Player', 'Verify your account at evil.example', 'Support Team', null);
     const { html, subject } = sent();
     expect(subject).not.toMatch(/evil\.example|Support Team/);
@@ -59,13 +59,12 @@ describe('email HTML escaping', () => {
   });
 
   // The role is named in words a newcomer knows.
-  it('campaign invitation: names the sender as the game master', async () => {
+  it('campaign invitation: names the sender as the Dungeon Master', async () => {
     await sendCampaignInvitationEmail('p@x.test', 'Player', 'The Lantern Road', 'Ada', null);
     const { html, subject } = sent();
-    expect(html).toContain('Game master: Ada');
-    expect(html).toContain('A game master on ');
-    expect(`${subject}\n${html}`).not.toMatch(/\bDMs?\b/);
-    expect(html).not.toMatch(/dungeon\s+master/i);
+    expect(html).toContain('Dungeon Master: Ada');
+    expect(html).toContain('A Dungeon Master on ');
+    expect(`${subject}\n${html}`).not.toMatch(/\bGMs?\b|game\s+master/i);
   });
 
   // The inviter's name comes from their account as the invitation is made.
@@ -73,8 +72,8 @@ describe('email HTML escaping', () => {
   it("campaign invitation: leaves out who sent it when the sender's name cannot be read", async () => {
     await sendCampaignInvitationEmail('p@x.test', 'Player', 'The Lantern Road', null, null);
     const { html } = sent();
-    expect(html).not.toContain('Game master:');
-    expect(html).not.toContain('Your game master');
+    expect(html).not.toContain('Dungeon Master:');
+    expect(html).not.toContain('Your Dungeon Master');
     expect(html).toContain('You have been invited to join a campaign on ');
     expect(html).toContain('The Lantern Road');
   });

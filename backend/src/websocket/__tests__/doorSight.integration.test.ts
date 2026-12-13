@@ -61,7 +61,7 @@ async function newMap(lightingEnabled: boolean, fog?: Fog): Promise<string> {
 }
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `doors-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Door GM' } });
+  const gm = await prisma.user.create({ data: { email: `doors-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Door DM' } });
   const player = await prisma.user.create({ data: { email: `doors-pl-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Door Player' } });
   gmId = gm.id;
   playerId = player.id;
@@ -159,7 +159,7 @@ describe('under manual fog', () => {
     player.disconnect();
   });
 
-  it('leaves the GM free to open any door', async () => {
+  it('leaves the DM free to open any door', async () => {
     const mapId = await newMap(false, { revealed: [] });
     const gmCookie = await server.loginAs(gmId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
@@ -235,7 +235,7 @@ describe('the sight check and the map\'s lock', () => {
     player.disconnect();
   });
 
-  it('refuses a door the GM moves out of the player\'s sight meanwhile, judged where it is now', async () => {
+  it('refuses a door the DM moves out of the player\'s sight meanwhile, judged where it is now', async () => {
     const mapId = await newMap(true);
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const beyond = { ...NEAR, x1: 800, x2: 800 };
@@ -254,7 +254,7 @@ describe('the sight check and the map\'s lock', () => {
     player.disconnect();
   });
 
-  it('refuses a door the GM locks meanwhile, judged on what it is now', async () => {
+  it('refuses a door the DM locks meanwhile, judged on what it is now', async () => {
     const mapId = await newMap(true);
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const meanwhile = whileSightIsWorkedOut(moveDoor(mapId, { ...NEAR, type: 'door-locked' }));

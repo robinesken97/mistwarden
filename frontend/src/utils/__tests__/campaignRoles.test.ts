@@ -18,6 +18,7 @@ import { CampaignRole } from '@/types';
 import type { Campaign, CampaignMembership } from '@/types';
 import {
   CAMPAIGN_ROLE_LABEL,
+  CAMPAIGN_ROLE_SHORT,
   campaignGmMembership,
   campaignOwnerMembership,
   campaignGmName,
@@ -67,7 +68,7 @@ const untouched = {
 
 describe('campaignRoles', () => {
   describe('after a handover', () => {
-    it('names the GM as the person now running it', () => {
+    it('names the DM as the person now running it', () => {
       expect(campaignGmName(handedOver)).toBe('New Storyteller');
     });
 
@@ -75,16 +76,16 @@ describe('campaignRoles', () => {
       expect(campaignOwnerName(handedOver)).toBe('Original Creator');
     });
 
-    it('finds the GM by role, not by matching ownerId', () => {
+    it('finds the DM by role, not by matching ownerId', () => {
       expect(campaignGmMembership(handedOver)?.userId).toBe('runner');
       expect(campaignOwnerMembership(handedOver)?.userId).toBe('creator');
     });
 
-    it('reports that the owner and the GM have come apart', () => {
+    it('reports that the owner and the DM have come apart', () => {
       expect(ownerDiffersFromGm(handedOver)).toBe(true);
     });
 
-    it('treats the new GM as the GM and the old one as not', () => {
+    it('treats the new DM as the DM and the old one as not', () => {
       expect(isCampaignGm(handedOver, 'runner')).toBe(true);
       expect(isCampaignGm(handedOver, 'creator')).toBe(false);
     });
@@ -110,7 +111,7 @@ describe('campaignRoles', () => {
       expect(campaignOwnerName(summary)).toBe('Unknown');
     });
 
-    it('claims no divergence when there is no GM row to compare against', () => {
+    it('claims no divergence when there is no DM row to compare against', () => {
       const dmless = {
         id: 'c4',
         ownerId: 'creator',
@@ -139,18 +140,23 @@ describe('campaignRoles', () => {
       expect(isCampaignGm(summary, 'anyone')).toBe(true);
     });
 
-    it('does not call someone a GM when the server said otherwise', () => {
+    it('does not call someone a DM when the server said otherwise', () => {
       const summary = { id: 'c6', ownerId: 'creator', userRole: 'PLAYER' } as unknown as Campaign;
       expect(isCampaignGm(summary, 'creator')).toBe(false);
     });
   });
 });
 
-// Each stored role by the name the page gives it; the GM's is the short form of game master.
-describe('CAMPAIGN_ROLE_LABEL', () => {
+// Each stored role by the name the page gives it, short for badges and long for sentences.
+describe('CAMPAIGN_ROLE_SHORT and CAMPAIGN_ROLE_LABEL', () => {
   it('names each stored role as the page shows it', () => {
+    expect(CAMPAIGN_ROLE_SHORT).toEqual({
+      [CampaignRole.GM]: 'DM',
+      [CampaignRole.PLAYER]: 'PC',
+      [CampaignRole.SPECTATOR]: 'SP',
+    });
     expect(CAMPAIGN_ROLE_LABEL).toEqual({
-      [CampaignRole.GM]: 'GM',
+      [CampaignRole.GM]: 'Dungeon Master',
       [CampaignRole.PLAYER]: 'Player',
       [CampaignRole.SPECTATOR]: 'Spectator',
     });

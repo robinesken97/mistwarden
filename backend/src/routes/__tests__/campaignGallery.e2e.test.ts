@@ -90,7 +90,7 @@ const opens = async (who: 'a' | 'b') => ({
 const change = (body: object) => agents.gm.patch(`/api/campaigns/${campaignId}/gallery/${pictureId}`).send(body);
 
 describe('the campaign gallery', () => {
-  it('files a picture for the GM and shows it to nobody yet', async () => {
+  it('files a picture for the DM and shows it to nobody yet', async () => {
     const res = await agents.gm.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: 'The crypt', folder: 'Act 1' });
     expect(res.status).toBe(201);
     pictureId = res.body.picture.id;
@@ -142,7 +142,7 @@ describe('the campaign gallery', () => {
     expect(res.body.message).toMatch(/players of this campaign/);
   });
 
-  it('lets only the GM change the gallery', async () => {
+  it('lets only the DM change the gallery', async () => {
     expect((await agents.a.patch(`/api/campaigns/${campaignId}/gallery/${pictureId}`).send({ shownToAll: true })).status).toBe(403);
     expect((await agents.a.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: 'x' })).status).toBe(403);
   });

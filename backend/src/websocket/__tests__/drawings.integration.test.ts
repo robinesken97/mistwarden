@@ -129,7 +129,7 @@ afterAll(async () => {
 });
 
 describe('drawing:add', () => {
-  it('stores the GM\'s drawing, answers with its id, and sends it to everyone with the opId and previewId', async () => {
+  it('stores the DM\'s drawing, answers with its id, and sends it to everyone with the opId and previewId', async () => {
     const table = await seat();
     const heard = (['gm', 'p1', 'p2', 'spectator'] as const).map((who) => waitForEvent<Record<string, unknown>>(table[who], 'drawing:added'));
     const answer = await ask(table.gm, 'drawing:add', { mapId: shownId, drawing: line(), opId: 'op-1', previewId: 'stroke-1' });
@@ -149,7 +149,7 @@ describe('drawing:add', () => {
     leave(table);
   });
 
-  it('sends a drawing for the GM alone to the GM\'s sockets and to nobody else', async () => {
+  it('sends a drawing for the DM alone to the DM\'s sockets and to nobody else', async () => {
     const table = await seat();
     const secondTab = await server.connectAndAuth(cookies.gm, campaignId);
     const nothing = (['p1', 'p2', 'spectator'] as const).map((who) => expectNoEvent(table[who], 'drawing:added', 800));
@@ -196,7 +196,7 @@ describe('drawing:add', () => {
     p1.disconnect();
   });
 
-  it('lets the GM draw while paused with Players may draw off', async () => {
+  it('lets the DM draw while paused with Players may draw off', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'PAUSED', playersMayDraw: false } });
     const gm = await server.connectAndAuth(cookies.gm, campaignId);
     expect((await ask(gm, 'drawing:add', { mapId: shownId, drawing: line() })).ok).toBe(true);
@@ -226,7 +226,7 @@ describe('drawing:add', () => {
     gm.disconnect();
   });
 
-  it('refuses a player on a prepared map, and sends the GM\'s drawing there to the GM alone', async () => {
+  it('refuses a player on a prepared map, and sends the DM\'s drawing there to the DM alone', async () => {
     const table = await seat();
     expect(await ask(table.p1, 'drawing:add', { mapId: preparedId, drawing: line() })).toEqual({ ok: false, error: 'Map not found' });
     const quiet = expectNoEvent(table.p1, 'drawing:added', 800);
@@ -269,7 +269,7 @@ describe('drawing:add', () => {
       });
     const stroke = (n: number) => Array.from({ length: n }, (_, i) => [i % 400, Math.floor(i / 400)]);
 
-    it('refuses a player past the players\' share, counting every player\'s and neither the GM\'s nor another layer', async () => {
+    it('refuses a player past the players\' share, counting every player\'s and neither the DM\'s nor another layer', async () => {
       await many(playersShare.drawings - 2, ids.p2);
       await many(1, null);
       await many(10, ids.gm);
@@ -280,7 +280,7 @@ describe('drawing:add', () => {
       p1.disconnect();
     });
 
-    it('lets the GM draw while the players\' share is full, and a player while the GM\'s is', async () => {
+    it('lets the DM draw while the players\' share is full, and a player while the DM\'s is', async () => {
       await many(playersShare.drawings, ids.p1);
       const gm = await server.connectAndAuth(cookies.gm, campaignId);
       expect((await ask(gm, 'drawing:add', { mapId: shownId, drawing: line() })).ok).toBe(true);
@@ -296,14 +296,14 @@ describe('drawing:add', () => {
 
     // A player filling theirs to learn what the GM holds is told the same
     // whatever the GM's share holds.
-    it('tells a player nothing of the GM\'s drawings when the players\' share is full', async () => {
+    it('tells a player nothing of the DM\'s drawings when the players\' share is full', async () => {
       await many(playersShare.drawings, ids.p2);
       const p1 = await server.connectAndAuth(cookies.p1, campaignId);
       const withNone = await ask(p1, 'drawing:add', { mapId: shownId, drawing: line() });
       await many(gmShare.drawings, ids.gm, { audience: 'GM' });
       const withAll = await ask(p1, 'drawing:add', { mapId: shownId, drawing: line() });
       expect(withAll).toEqual(withNone);
-      expect(errorOf(withAll)).not.toMatch(/\d|GM/);
+      expect(errorOf(withAll)).not.toMatch(/\d|DM/);
       p1.disconnect();
     });
 
@@ -360,7 +360,7 @@ describe('drawing:add', () => {
     // The players' share holds only drawings a player is sent: every note
     // for the GM alone is the GM's, a former GM's and an authorless one too,
     // so a hand-over changes nothing a player can count.
-    it('counts every drawing for the GM alone to the GM\'s share, whoever wrote it, before a hand-over and after', async () => {
+    it('counts every drawing for the DM alone to the DM\'s share, whoever wrote it, before a hand-over and after', async () => {
       const seatTo = (userId: string, role: 'GM' | 'PLAYER') =>
         prisma.campaignMembership.update({ where: { userId_campaignId: { userId, campaignId } }, data: { role } });
       await many(playersShare.drawings - 10, ids.p1);
@@ -383,7 +383,7 @@ describe('drawing:add', () => {
 
     // An older version could leave a campaign with two GM rows: the shares
     // count by the one seated first, the same from one add to the next.
-    it('counts by the GM seated first when a campaign has two GM rows', async () => {
+    it('counts by the DM seated first when a campaign has two DM rows', async () => {
       const where = { userId_campaignId: { userId: ids.p2, campaignId } };
       const { joinedAt } = await prisma.campaignMembership.findUniqueOrThrow({ where, select: { joinedAt: true } });
       await prisma.campaignMembership.update({ where, data: { role: 'GM', joinedAt: new Date('2020-01-01T00:00:00.000Z') } });
@@ -424,7 +424,7 @@ describe('drawing:remove', () => {
     p1.disconnect();
   });
 
-  it('refuses a player another player\'s drawing, and the GM\'s, and one whose author is gone', async () => {
+  it('refuses a player another player\'s drawing, and the DM\'s, and one whose author is gone', async () => {
     const theirs = await stored(shownId, ids.p2);
     const gms = await stored(shownId, ids.gm);
     const orphan = await stored(shownId, null);
@@ -436,7 +436,7 @@ describe('drawing:remove', () => {
     p1.disconnect();
   });
 
-  it('answers a player about a drawing for the GM alone as about one that does not exist', async () => {
+  it('answers a player about a drawing for the DM alone as about one that does not exist', async () => {
     const secret = await stored(shownId, ids.gm, { audience: 'GM' });
     const p1 = await server.connectAndAuth(cookies.p1, campaignId);
     const unknown = await ask(p1, 'drawing:remove', { mapId: shownId, drawingId: randomUUID() });
@@ -455,7 +455,7 @@ describe('drawing:remove', () => {
     gm.disconnect();
   });
 
-  it('lets the GM erase any drawing, and tells only the GM of one for the GM alone', async () => {
+  it('lets the DM erase any drawing, and tells only the DM of one for the DM alone', async () => {
     const secret = await stored(shownId, ids.gm, { audience: 'GM' });
     const orphan = await stored(shownId, null);
     const table = await seat();
@@ -527,11 +527,11 @@ describe('drawing:clear_mine', () => {
 // The GM's seat moves: the owner or an administrator may take it. A GM who
 // leaves it is a player who wrote drawings for the GM alone, which they are
 // no longer sent; they may erase none of them, one at a time or all at once.
-describe('a GM who has left the seat', () => {
+describe('a DM who has left the seat', () => {
   const asRole = (userId: string, role: 'GM' | 'PLAYER') =>
     prisma.campaignMembership.update({ where: { userId_campaignId: { userId, campaignId } }, data: { role } });
 
-  it('may not erase or clear the drawings for the GM alone they wrote, and remove and clear mine agree', async () => {
+  it('may not erase or clear the drawings for the DM alone they wrote, and remove and clear mine agree', async () => {
     // p1 holds the seat and writes a note for the GM alone and one for everyone.
     await asRole(ids.gm, 'PLAYER');
     await asRole(ids.p1, 'GM');
@@ -557,7 +557,7 @@ describe('a GM who has left the seat', () => {
 });
 
 describe('drawing:clear', () => {
-  it('erases every drawing on the markup layer for the GM, and tells everyone', async () => {
+  it('erases every drawing on the markup layer for the DM, and tells everyone', async () => {
     await stored(shownId, ids.p1);
     await stored(shownId, ids.gm, { audience: 'GM' });
     const ground = await stored(shownId, ids.gm, { layer: 'GROUND' });
@@ -569,7 +569,7 @@ describe('drawing:clear', () => {
     leave(table);
   });
 
-  it('tells only the GM when every drawing cleared was for the GM alone', async () => {
+  it('tells only the DM when every drawing cleared was for the DM alone', async () => {
     await stored(shownId, ids.gm, { audience: 'GM' });
     const table = await seat();
     const quiet = expectNoEvent(table.p1, 'drawings:cleared', 600);
@@ -583,7 +583,7 @@ describe('drawing:clear', () => {
   it('refuses a player, and the ground layer', async () => {
     await stored(shownId, ids.p1);
     const table = await seat();
-    expect(await ask(table.p1, 'drawing:clear', { mapId: shownId, layer: 'MARKUP' })).toEqual({ ok: false, error: 'Only the GM can clear the drawings' });
+    expect(await ask(table.p1, 'drawing:clear', { mapId: shownId, layer: 'MARKUP' })).toEqual({ ok: false, error: 'Only the DM can clear the drawings' });
     expect(await ask(table.gm, 'drawing:clear', { mapId: shownId, layer: 'GROUND' })).toEqual({ ok: false, error: DRAWING_LAYER_REFUSAL });
     expect(await prisma.mapDrawing.count({ where: { mapId: shownId } })).toBe(1);
     leave(table);
@@ -613,7 +613,7 @@ describe('drawing:clear naming one member', () => {
     leave(table);
   });
 
-  it('erases every drawing of the GM\'s own when it names the GM, those for the GM alone too', async () => {
+  it('erases every drawing of the DM\'s own when it names the DM, those for the DM alone too', async () => {
     await stored(shownId, ids.gm);
     await stored(shownId, ids.gm, { audience: 'GM' });
     const mara = await stored(shownId, ids.p1);
@@ -637,7 +637,7 @@ describe('drawing:clear naming one member', () => {
   it('refuses a player who names a member, as any clear', async () => {
     await stored(shownId, ids.p2);
     const table = await seat();
-    expect(await ask(table.p1, 'drawing:clear', { mapId: shownId, layer: 'MARKUP', authorId: ids.p2 })).toEqual({ ok: false, error: 'Only the GM can clear the drawings' });
+    expect(await ask(table.p1, 'drawing:clear', { mapId: shownId, layer: 'MARKUP', authorId: ids.p2 })).toEqual({ ok: false, error: 'Only the DM can clear the drawings' });
     expect(await prisma.mapDrawing.count({ where: { mapId: shownId } })).toBe(1);
     leave(table);
   });
@@ -645,7 +645,7 @@ describe('drawing:clear naming one member', () => {
 });
 
 describe('drawings:request', () => {
-  it('answers the GM with every drawing and a player with those for everyone, in drawing order', async () => {
+  it('answers the DM with every drawing and a player with those for everyone, in drawing order', async () => {
     const late = await stored(shownId, ids.p1, { sortKey: 5 });
     const first = await stored(shownId, ids.gm, { sortKey: -3 });
     const secret = await stored(shownId, ids.gm, { audience: 'GM' });
@@ -681,7 +681,7 @@ describe('drawings:request', () => {
     }
   });
 
-  it('answers a player nothing about a prepared map or another campaign\'s, and the GM about a prepared one', async () => {
+  it('answers a player nothing about a prepared map or another campaign\'s, and the DM about a prepared one', async () => {
     await stored(preparedId, ids.gm);
     const table = await seat();
     const silence = expectNoEvent(table.p1, 'drawings:state', 600);
@@ -715,7 +715,7 @@ describe('drawing:preview', () => {
     leave(table);
   });
 
-  it('sends the GM\'s frame for the GM alone to the GM\'s other sockets only, and the laser pointer to everyone', async () => {
+  it('sends the DM\'s frame for the DM alone to the DM\'s other sockets only, and the laser pointer to everyone', async () => {
     const table = await seat();
     const secondTab = await server.connectAndAuth(cookies.gm, campaignId);
     const quiet = expectNoEvent(table.p1, 'drawing:previewed', 600);
@@ -745,7 +745,7 @@ describe('drawing:preview', () => {
     leave(table);
   });
 
-  it('drops a player\'s frame on a prepared map, and sends the GM\'s there to the GM alone', async () => {
+  it('drops a player\'s frame on a prepared map, and sends the DM\'s there to the DM alone', async () => {
     const table = await seat();
     const secondTab = await server.connectAndAuth(cookies.gm, campaignId);
     const quietGm = expectNoEvent(secondTab, 'drawing:previewed', 600);

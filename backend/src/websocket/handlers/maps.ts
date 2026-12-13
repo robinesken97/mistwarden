@@ -22,7 +22,7 @@ export function registerMapHandlers(io: Server, socket: AuthenticatedSocket): vo
 
       // GM only
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can change the map' });
+        socket.emit('error', { message: 'Only DMs can change the map' });
         return;
       }
 

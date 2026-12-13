@@ -56,7 +56,7 @@ vi.mock('@/services/api', () => ({ api: { getCharacter } }));
 vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
   default: ({ character, publicName, secretRolls }: { character: { id: string }; publicName?: string; secretRolls?: boolean }) => (
     <div role="dialog" aria-label={`Sheet of ${character.id}`}>
-      {`named ${publicName ?? 'by the sheet'}, ${secretRolls ? 'to the GM alone' : 'to the table'}`}
+      {`named ${publicName ?? 'by the sheet'}, ${secretRolls ? 'to the DM alone' : 'to the table'}`}
     </div>
   ),
 }));
@@ -81,7 +81,7 @@ function fight(...combatants: CombatantEntry[]) {
   useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants });
 }
 
-describe("a combatant whose token is on the table's map, while the GM prepares another", () => {
+describe("a combatant whose token is on the table's map, while the DM prepares another", () => {
   it('offers its character sheet and no rolls', async () => {
     fight(entry('aldra', 'Aldra', 'map-table', 'char-aldra'));
     render(<InitiativeTracker />);
@@ -106,7 +106,7 @@ describe("a combatant whose token is on the table's map, while the GM prepares a
 });
 
 describe('a combatant whose token is on a map the table is not on', () => {
-  it('opens its character sheet, whose rolls go to the GM alone', async () => {
+  it('opens its character sheet, whose rolls go to the DM alone', async () => {
     seat.viewedMapId = 'map-table';
     useGameStore.getState().setTokens(seat.tableTokens);
     fight(entry('mira', 'Mira', 'map-prepared', 'char-mira'));
@@ -116,7 +116,7 @@ describe('a combatant whose token is on a map the table is not on', () => {
     expect(menuItem('Roll...')).not.toBeInTheDocument();
     fireEvent.click(menuItem('View Character Sheet')!);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toHaveTextContent('to the GM alone');
+    expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toHaveTextContent('to the DM alone');
   });
 });
 

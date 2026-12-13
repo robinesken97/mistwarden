@@ -161,15 +161,15 @@ describe('a character without a campaign', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
-  it('is its own GM for inspiration and XP only: no GM banner, secret rolls, level-up or approval', async () => {
+  it('is its own DM for inspiration and XP only: no DM banner, secret rolls, level-up or approval', async () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
     expect(screen.getByRole('button', { name: 'Give inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
-    expect(screen.queryByText(/as GM/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/as DM/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Waiting for your GM/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for your DM/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Level up' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Play$/ })).not.toBeInTheDocument();
   });

@@ -56,7 +56,7 @@ const sizeRefusal = (day: string, night: string) =>
 beforeAll(async () => {
   const stamp = Date.now();
   const [gmUser, playerUser] = await Promise.all([
-    createTestUser({ email: `night-dm-${stamp}@test.mistwarden.local`, displayName: 'Night GM' }),
+    createTestUser({ email: `night-dm-${stamp}@test.mistwarden.local`, displayName: 'Night DM' }),
     createTestUser({ email: `night-player-${stamp}@test.mistwarden.local`, displayName: 'Night Player' }),
   ]);
   gmId = gmUser.id;
@@ -201,7 +201,7 @@ describe('a player reading night pictures', () => {
     expect((await player.get(mapPath(pic.templateNight))).status).toBe(404);
   });
 
-  it("reads the GM's personal picture as the table map's night picture only while the table is there", async () => {
+  it("reads the DM's personal picture as the table map's night picture only while the table is there", async () => {
     expect((await gm.put(at(`/maps/${ids.other}`)).send({ nightImageUrl: pic.personalNight })).status).toBe(200);
     expect((await player.get(mapPath(pic.personalNight))).status).toBe(404);
     expect((await gm.put(at(`/maps/${ids.other}/set-current`))).status).toBe(200);

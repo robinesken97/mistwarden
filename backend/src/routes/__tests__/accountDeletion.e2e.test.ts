@@ -67,7 +67,7 @@ afterAll(async () => {
 });
 
 it('deletes a player who has rolled and uploaded, keeping the rolls and campaign files with no owner', async () => {
-  const gm = await member('Deletion GM');
+  const gm = await member('Deletion DM');
   const leaver = await member('Deletion Player');
   const campaignId = await campaignRunBy(gm.user.id, gm.user.id, [leaver.user.id]);
   const rolled = await roll(leaver.user.id, campaignId);
@@ -82,7 +82,7 @@ it('deletes a player who has rolled and uploaded, keeping the rolls and campaign
 });
 
 it('keeps what a deleted player drew on a map, with no author', async () => {
-  const gm = await member('Deletion GM');
+  const gm = await member('Deletion DM');
   const leaver = await member('Deletion Artist');
   const campaignId = await campaignRunBy(gm.user.id, gm.user.id, [leaver.user.id]);
   const map = await prisma.map.create({
@@ -165,7 +165,7 @@ describe('the personal files of a deleted account', () => {
 
   it('keeps a personal file a campaign uses, and a document shared into a campaign, with no owner', async () => {
     const owner = await member('Files Owner');
-    const leaver = await member('Files Former GM');
+    const leaver = await member('Files Former DM');
     const campaignId = await campaignRunBy(owner.user.id, owner.user.id, [leaver.user.id]);
     const mapArt = await personalFile(leaver.user.id, 'MAP');
     const url = `/api/assets/maps/${mapArt.id}`;
@@ -186,7 +186,7 @@ describe('the personal files of a deleted account', () => {
   // map kept for one campaign showed as missing to its table. It now becomes
   // that campaign's own.
   it('gives a personal map that one campaign uses to that campaign, so its players still see it', async () => {
-    const gm = await member('Files Heir GM');
+    const gm = await member('Files Heir DM');
     const player = await member('Files Heir Player');
     const leaver = await member('Files Map Owner');
     const campaignId = await campaignRunBy(gm.user.id, gm.user.id, [player.user.id, leaver.user.id]);
@@ -207,7 +207,7 @@ describe('the personal files of a deleted account', () => {
   });
 
   it('leaves a personal file two campaigns use as it is, and names it in the activity log', async () => {
-    const gm = await member('Files Two Tables GM');
+    const gm = await member('Files Two Tables DM');
     const leaver = await member('Files Two Tables Owner');
     const leaverEmail = leaver.user.email;
     const first = await campaignRunBy(gm.user.id, gm.user.id, [leaver.user.id]);
@@ -242,7 +242,7 @@ describe('the personal files of a deleted account', () => {
   // and a use anywhere else leaves the file personal.
   describe('used by someone else in a campaign the account was not in', () => {
     async function scene(label: string) {
-      const gm = await member(`${label} GM`);
+      const gm = await member(`${label} DM`);
       const leaver = await member(`${label} Leaver`);
       const taker = await member(`${label} Taker`);
       const shared = await campaignRunBy(gm.user.id, gm.user.id, [leaver.user.id, taker.user.id]);
@@ -305,7 +305,7 @@ describe('the personal files of a deleted account', () => {
   });
 
   it('gives a document shared into one of the account\'s campaigns, and used nowhere else, to that campaign', async () => {
-    const gm = await member('Files Handout GM');
+    const gm = await member('Files Handout DM');
     const leaver = await member('Files Handout Owner');
     const campaignId = await campaignRunBy(gm.user.id, gm.user.id, [leaver.user.id]);
     const handout = await personalFile(leaver.user.id, 'DOCUMENT');
@@ -337,7 +337,7 @@ describe('the personal files of a deleted account', () => {
 
 it('lets an admin delete such a user too', async () => {
   const admin = await member('Deletion Admin', PlatformRole.ADMIN);
-  const gm = await member('Deletion GM 2');
+  const gm = await member('Deletion DM 2');
   const target = await member('Deletion Target');
   const campaignId = await campaignRunBy(gm.user.id, gm.user.id, [target.user.id]);
   await roll(target.user.id, campaignId);
@@ -346,7 +346,7 @@ it('lets an admin delete such a user too', async () => {
   expect(await prisma.user.findUnique({ where: { id: target.user.id } })).toBeNull();
 });
 
-it('passes a campaign the person owns to the GM running it', async () => {
+it('passes a campaign the person owns to the DM running it', async () => {
   const owner = await member('Deletion Owner');
   const runner = await member('Deletion Runner');
   const campaignId = await campaignRunBy(owner.user.id, runner.user.id);
@@ -356,7 +356,7 @@ it('passes a campaign the person owns to the GM running it', async () => {
 });
 
 it('refuses while the person runs a campaign of their own, and changes nothing', async () => {
-  const owner = await member('Deletion Sole GM');
+  const owner = await member('Deletion Sole DM');
   const player = await member('Deletion Their Player');
   const campaignId = await campaignRunBy(owner.user.id, owner.user.id, [player.user.id]);
   const name = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).name;
@@ -367,9 +367,9 @@ it('refuses while the person runs a campaign of their own, and changes nothing',
   expect(await prisma.user.findUnique({ where: { id: owner.user.id } })).not.toBeNull();
 });
 
-it('refuses while the person sits in the GM seat of a campaign they do not own, and changes nothing', async () => {
+it('refuses while the person sits in the DM seat of a campaign they do not own, and changes nothing', async () => {
   const owner = await member('Deletion Former Owner');
-  const gm = await member('Deletion Seated GM');
+  const gm = await member('Deletion Seated DM');
   const campaignId = await campaignRunBy(owner.user.id, gm.user.id);
   const name = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).name;
 
@@ -387,7 +387,7 @@ it('refuses while the person sits in the GM seat of a campaign they do not own, 
 describe('an admin deleting a user who runs their own campaigns', () => {
   it('is told which campaigns and members, and can then clear the way', async () => {
     const admin = await member('Deletion Admin 2', PlatformRole.ADMIN);
-    const stubborn = await member('Deletion Stubborn GM');
+    const stubborn = await member('Deletion Stubborn DM');
     const heir = await member('Deletion Heir');
     const shared = await campaignRunBy(stubborn.user.id, stubborn.user.id, [heir.user.id]);
     const solo = await campaignRunBy(stubborn.user.id, stubborn.user.id);
@@ -427,10 +427,10 @@ describe('documents the person shared into a campaign', () => {
       },
     }).then((asset) => { documentIds.push(asset.id); return asset; });
 
-  it('stay shared, passed to the GM, when a former GM deletes their account', async () => {
+  it('stay shared, passed to the DM, when a former DM deletes their account', async () => {
     const owner = await member('Docs Owner');
-    const former = await member('Docs Former GM');
-    const current = await member('Docs Current GM');
+    const former = await member('Docs Former DM');
+    const current = await member('Docs Current DM');
     const campaignId = await campaignRunBy(owner.user.id, current.user.id, [former.user.id]);
     const doc = await documentOf(former.user.id);
     const link = await prisma.campaignDocument.create({ data: { campaignId, assetId: doc.id, linkedById: former.user.id } });
@@ -446,11 +446,11 @@ describe('documents the person shared into a campaign', () => {
   // The reported case: a GM uploads a document into the campaign, hands the GM
   // seat on, and an admin deletes them. The document is the campaign's own, so
   // it is listed with its uploader as the one who shared it, and there is none.
-  it('one uploaded into the campaign stays listed with nobody named, and the GM can delete it', async () => {
+  it('one uploaded into the campaign stays listed with nobody named, and the DM can delete it', async () => {
     const admin = await member('Docs Admin', PlatformRole.ADMIN);
     const owner = await member('Docs Owner 3');
-    const former = await member('Docs Uploading GM');
-    const current = await member('Docs New GM');
+    const former = await member('Docs Uploading DM');
+    const current = await member('Docs New DM');
     const campaignId = await campaignRunBy(owner.user.id, current.user.id, [former.user.id]);
     const doc = await prisma.asset.create({
       data: {
@@ -476,7 +476,7 @@ describe('documents the person shared into a campaign', () => {
 
   // A sitting GM cannot delete their account (gmSeatRaces.e2e.test.ts),
   // so the owner inherits a share only when nobody sits in the GM seat.
-  it('pass to the owner when the campaign has nobody in the GM seat', async () => {
+  it('pass to the owner when the campaign has nobody in the DM seat', async () => {
     const owner = await member('Docs Owner 2');
     const sharer = await member('Docs Sharing Player');
     const campaign = await createTestCampaign(owner.user.id, { name: `Deletion ${randomUUID().slice(0, 6)}` });

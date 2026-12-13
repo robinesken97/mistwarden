@@ -148,14 +148,14 @@ describe('leveling by XP', () => {
     expect(levelUp(false, 2699, 'xp')).toMatchObject({ disabled: true, hint: 'Needs 2,700 XP' });
     expect(levelUp(false, 2700, 'xp')).toMatchObject({ disabled: false, hint: undefined });
   });
-  it('is open to the GM at any XP, and to the owner in a milestone campaign', () => {
+  it('is open to the DM at any XP, and to the owner in a milestone campaign', () => {
     expect(levelUp(true, 0, 'xp').disabled).toBe(false);
     expect(levelUp(false, 0, 'milestone').disabled).toBe(false);
   });
-  it('still waits for the GM when approval is required', () => {
-    expect(levelUp(false, 2700, 'xp', { requireLevelUpApproval: true })).toMatchObject({ disabled: true, hint: 'Waiting for your GM' });
+  it('still waits for the DM when approval is required', () => {
+    expect(levelUp(false, 2700, 'xp', { requireLevelUpApproval: true })).toMatchObject({ disabled: true, hint: 'Waiting for your DM' });
   });
-  it('gives only the GM the XP award', () => {
+  it('gives only the DM the XP award', () => {
     expect(setup({ isGm: true }).hook.result.current.sheetProps.live!.awardXp).toBeTypeOf('function');
     expect(setup({ isGm: false }).hook.result.current.sheetProps.live!.awardXp).toBeUndefined();
   });

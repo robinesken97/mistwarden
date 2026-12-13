@@ -327,8 +327,8 @@ export async function campaignEffectsMode(campaignId: string): Promise<'auto' | 
 export async function applyEffect(io: Server, member: EffectMember, data: EffectApply): Promise<EffectOutcome<{ applied: string[]; pending: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
-  if (!gm && data.hidden) return refuse('Only the GM can apply a hidden effect');
-  if (!gm && (data.sourceTokenId || data.clockTokenId)) return refuse('Only the GM can name a source token or a clock');
+  if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
+  if (!gm && (data.sourceTokenId || data.clockTokenId)) return refuse('Only the DM can name a source token or a clock');
 
   // The source, where the GM may name any creature of the campaign and a player only a character of their own.
   let sourceCharacterId = data.sourceCharacterId ?? null;
@@ -365,7 +365,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 
   const mode = gm ? 'auto' : await campaignEffectsMode(member.campaignId);
   const foreign = resolved.targets.filter((t) => !t.controlled);
-  if (!gm && foreign.length > 0 && mode === 'manual') return refuse('This campaign keeps effects on other creatures by hand. Ask the GM.');
+  if (!gm && foreign.length > 0 && mode === 'manual') return refuse('This campaign keeps effects on other creatures by hand. Ask the DM.');
   const pendingFor = (t: Target) => !gm && !t.controlled && mode === 'suggest';
 
   const applied: string[] = [];
@@ -381,7 +381,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     const wantsPending = resolved.targets.filter(pendingFor).length;
     if (wantsPending > 0) {
       const waiting = await tx.activeEffect.count({ where: { campaignId: member.campaignId, appliedById: member.userId, pending: true } });
-      if (waiting + wantsPending > PENDING_PER_USER_MAX) return refuse('You have too many effects waiting for the GM. Wait for an answer first.');
+      if (waiting + wantsPending > PENDING_PER_USER_MAX) return refuse('You have too many effects waiting for the DM. Wait for an answer first.');
     }
     const rows = resolved.targets.map((t): Prisma.ActiveEffectCreateManyInput => {
       const isPending = pendingFor(t);
@@ -435,7 +435,7 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
 
 /** The GM accepts a player's proposal: it is in force from now. */
 export async function acceptEffect(io: Server, member: EffectMember, id: string): Promise<EffectOutcome> {
-  if (member.role !== 'GM') return refuse('Only the GM can accept an effect');
+  if (member.role !== 'GM') return refuse('Only the DM can accept an effect');
   if ((await prisma.activeEffect.deleteMany({ where: { id, ...expired(member.campaignId) } })).count > 0) {
     await resendEffects(member.campaignId, io);
     return refuse('That proposal has expired.');

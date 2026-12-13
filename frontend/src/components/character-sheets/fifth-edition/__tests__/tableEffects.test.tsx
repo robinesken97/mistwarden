@@ -57,11 +57,11 @@ describe('the list', () => {
     expect(new Set(rows.map((li) => li.className.match(/grid-cols-\[[^\]]+\]/)?.[0])).size).toBe(1);
   });
 
-  it('says a proposal waits for the GM, lets the GM accept it in a slot of its own, and lists no button where the sheet is read outside a table', async () => {
+  it('says a proposal waits for the DM, lets the DM accept it in a slot of its own, and lists no button where the sheet is read outside a table', async () => {
     useGameStore.setState({ effects: [proposal] });
     const { unmount } = render(<FifthEditionCharacterView character={character()} />);
     const row = within(list()).getByText('Haste').closest('li')!;
-    expect(row.textContent).toContain('Waiting for the GM');
+    expect(row.textContent).toContain('Waiting for the DM');
     await userEvent.click(within(row).getByRole('button', { name: 'Accept Haste' }));
     expect(socket.emitEffectAccept).toHaveBeenCalledWith('fx-bane');
     await userEvent.click(within(row).getByRole('button', { name: 'Decline Haste' }));
@@ -97,7 +97,7 @@ describe('the numbers', () => {
     expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Shield of Faith 2');
   });
 
-  it('counts a proposal waiting for the GM in nothing', () => {
+  it('counts a proposal waiting for the DM in nothing', () => {
     useGameStore.setState({ effects: [proposal] });
     render(<FifthEditionCharacterView character={character()} />);
     expect(within(tile('Armor Class')).getByText('10')).toBeTruthy();

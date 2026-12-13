@@ -85,7 +85,7 @@ it('moves the picture with the arrow keys, and zooms with a native slider the ke
 });
 
 it('resets to the whole picture, and shows why a save was refused', async () => {
-  setAssetFraming.mockRejectedValue({ response: { data: { message: "Only the picture's owner, its campaign's GM or an admin can change its framing" } } });
+  setAssetFraming.mockRejectedValue({ response: { data: { message: "Only the picture's owner, its campaign's DM or an admin can change its framing" } } });
   const { slider, onClose } = setup();
   await waitFor(() => expect(slider().value).toBe('2'));
   await userEvent.click(screen.getByRole('button', { name: 'Reset' }));

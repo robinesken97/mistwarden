@@ -106,7 +106,7 @@ describe.each([
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(pair()), ...lighting } });
   });
 
-  it('takes the GM-coupled horse along, and tells the GM, the rider and another player of both', async () => {
+  it('takes the DM-coupled horse along, and tells the DM, the rider and another player of both', async () => {
     const owner = await server.connectAndAuth(cookies.owner, campaignId);
     const other = await server.connectAndAuth(cookies.other, campaignId);
     const gm = await server.connectAndAuth(cookies.gm, campaignId);

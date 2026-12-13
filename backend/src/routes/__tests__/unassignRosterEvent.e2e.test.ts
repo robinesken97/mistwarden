@@ -29,7 +29,7 @@ let characterId: string;
 let player: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  gmId = (await createTestUser({ displayName: 'Unassign GM' })).id;
+  gmId = (await createTestUser({ displayName: 'Unassign DM' })).id;
   const playerUser = await createTestUser({ displayName: 'Unassign Player' });
   playerId = playerUser.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Unassign' })).id;

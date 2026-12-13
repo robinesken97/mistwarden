@@ -119,7 +119,7 @@ const sheetOf = async (characterId: string): Promise<Sheet> =>
 
 beforeAll(async () => {
   const gm = await prisma.user.create({
-    data: { email: `ceiling-dm-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: 'Ceiling GM' },
+    data: { email: `ceiling-dm-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: 'Ceiling DM' },
   });
   gmId = gm.id;
   users.push(gmId);
@@ -464,7 +464,7 @@ describe('sockets per user', () => {
   });
 });
 
-describe("the GM's events", () => {
+describe("the DM's events", () => {
   /**
    * Each refused for its payload after the ceiling is checked, so the
    * answers that are not ceiling refusals count what got past it.

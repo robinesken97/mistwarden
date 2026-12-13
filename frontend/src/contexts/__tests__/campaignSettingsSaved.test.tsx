@@ -63,7 +63,7 @@ beforeEach(() => {
   socketOn.mockReset();
 });
 
-it('takes the chat cooldown, name and description the GM saved', async () => {
+it('takes the chat cooldown, name and description the DM saved', async () => {
   await open();
   saved(settings);
 

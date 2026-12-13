@@ -4,7 +4,7 @@
 
 # Mistwarden
 
-Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in person or online. It runs in the browser, works by touch on tablets and phones as well as with a mouse, and keeps your maps, characters, music and notes on your own server. The server decides what each player is sent: hidden tokens, the GM's notes and stat blocks never leave it, and with dynamic lighting on a player gets only the tokens their characters can see.
+Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in person or online. It runs in the browser, works by touch on tablets and phones as well as with a mouse, and keeps your maps, characters, music and notes on your own server. The server decides what each player is sent: hidden tokens, the DM's notes and stat blocks never leave it, and with dynamic lighting on a player gets only the tokens their characters can see.
 
 > **You run it, you secure it.** Mistwarden is community software under the [AGPL-3.0](LICENSE), with no warranty and no central support. Read the [hardening checklist](docs/DEPLOYMENT.md#hardening-checklist) before you put it on the internet; otherwise keep it on your local network or a private network such as Tailscale. Report security issues privately per [SECURITY.md](SECURITY.md).
 
@@ -12,16 +12,16 @@ Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in perso
 
 The table shots show the built-in practice campaign, whose maps and pictures are Mistwarden's own; the night picture and the music tracks were made for these shots.
 
-![The GM's table: the practice courtyard with tokens, spell areas and the Initiative panel](docs/screenshots/map-table.png)
+![The DM's table: the practice courtyard with tokens, spell areas and the Initiative panel](docs/screenshots/map-table.png)
 
 | | |
 |---|---|
 | ![The Scenes panel with pinned scenes and scene folders](docs/screenshots/scenes.png) | ![The Library's Spells tab: search, sort, add, and the level, range and source filters](docs/screenshots/library.png) |
 | Scenes: search, add, import, Folders or All scenes | Library › Spells: search, sort, filters |
-| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![A crypt hall with walls, doors and braziers: the GM's view with fog partly revealed on the left, what a player sees by the light of one brazier on the right](docs/screenshots/fog-lighting.png) |
-| Stat block card with roll buttons | Walls, light and fog: GM (left), player (right) |
-| ![The Atmosphere panel: Now playing with its seek bar, Up next, moods, playlists and weather](docs/screenshots/atmosphere.png) | ![The GM tools panel for fog, walls and lights, with Undo and Redo for fog](docs/screenshots/gm-tools.png) |
-| Atmosphere: music, queue, moods, weather | GM tools: fog (with undo), walls, lights |
+| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![A crypt hall with walls, doors and braziers: the DM's view with fog partly revealed on the left, what a player sees by the light of one brazier on the right](docs/screenshots/fog-lighting.png) |
+| Stat block card with roll buttons | Walls, light and fog: DM (left), player (right) |
+| ![The Atmosphere panel: Now playing with its seek bar, Up next, moods, playlists and weather](docs/screenshots/atmosphere.png) | ![The DM tools panel for fog, walls and lights, with Undo and Redo for fog](docs/screenshots/gm-tools.png) |
+| Atmosphere: music, queue, moods, weather | DM tools: fog (with undo), walls, lights |
 | ![The View menu: look through a player or a token, fog tint, lighting preview, hidden tokens](docs/screenshots/gm-view-menu.png) | |
 | View menu: look through a player or token | |
 | ![The 5E character sheet, Overview tab](docs/screenshots/character-sheet-5e.png) | ![A tablet in landscape: tab column, Initiative panel and the map](docs/screenshots/tablet-layout.png) |
@@ -32,8 +32,8 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 ## Features
 
 ### Table and map
-- Several campaigns per server; roles Platform Admin, GM, Player and Spectator.
-- Scenes with folders, search, up to six pinned scenes, duplicates and templates. The GM can prepare a scene on their own screen while the table plays, then bring everyone over.
+- Several campaigns per server; roles Platform Admin, DM, Player and Spectator.
+- Scenes with folders, search, up to six pinned scenes, duplicates and templates. The DM can prepare a scene on their own screen while the table plays, then bring everyone over.
 - Square and hex grids with offset, auto-detection and a per-scene look; tokens snap to the grid or rest between squares.
 - Tokens with HP bars, conditions, sizes 1×1 to 4×4, facing, riders on mounts, hidden and obscured tokens, and a Select tool to move several at once.
 - Universal VTT import and export (`.uvtt`, `.dd2vtt`, `.df2vtt`) with walls, doors and lights, and a built-in Mapmaker.
@@ -47,13 +47,13 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 - Lights with colours and presets, carried lights (a torch follows its token), darkvision per token, vision on or off per token.
 - Global light per map. A time-of-day period can let **lights decide**: while it is in force, Global light is off on every scene with dynamic lighting, so players see only what lights and darkvision show.
 - Fog of war by box, brush or lasso; explored areas are remembered per player and can be reset.
-- The GM's **Lighting preview** (`V`) and **As player** show the map as the table sees it.
+- The DM's **Lighting preview** (`V`) and **As player** show the map as the table sees it.
 
 ### Music and atmosphere
 - Your own audio (MP3, Ogg, WAV), uploaded for a campaign or for yourself.
-- Playlists with crossfade and shuffle. The server keeps what is playing, so the music goes on when the GM's tab closes, and a late joiner comes in at the same point.
-- **Your own playlists**, made on the Dashboard: each user builds their own, and as GM plays them at the table in every campaign they run.
-- **Up next** queue for the whole table; the GM can let players add tracks.
+- Playlists with crossfade and shuffle. The server keeps what is playing, so the music goes on when the DM's tab closes, and a late joiner comes in at the same point.
+- **Your own playlists**, made on the Dashboard: each user builds their own, and as DM plays them at the table in every campaign they run.
+- **Up next** queue for the whole table; the DM can let players add tracks.
 - **Moods**: one tap sets the map's tint, the weather and a playlist. Six to start with; make your own.
 - Weather overlays: rain, mist, leaves, sparkles, snow, wind.
 - Optional YouTube links as table music (`YOUTUBE_ENABLED=true`), in YouTube's own visible player.
@@ -67,23 +67,23 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 - Dice notation (`1d20+5`, `4d6kh3`, advantage/disadvantage), secret rolls, saved rolls, a roll log and 3D dice.
 
 ### Players and devices
-- Players join by invitation: the GM finds them by display name; an email is optional.
+- Players join by invitation: the DM finds them by display name; an email is optional.
 - Wide screens get a tab column and a tool rail; below 1,024 px (a tablet held upright, a phone) the tabs move to a dock under the map. Controls are at least 44 px.
 - Mouse: click to select, drag to move, right-click for the menu, wheel or trackpad to pan and zoom. Touch: tap, slide, press and hold, pinch.
 - Installable to the home screen (web app manifest). Display settings per device, themes and fonts per user, keyboard and screen reader support.
 - Two-factor authentication (TOTP), required for administrators.
 
-### GM tools
+### DM tools
 - Gallery pictures shown to chosen players; documents (PDF, Markdown, text) with a built-in PDF reader; notes in folders; chat and whispers.
 - Sessions with start, pause, end and a recap for the players.
 - Campaign export and import as `.mistwarden` archives (without the gallery).
-- A practice campaign for every user with a sample of every feature, resettable; guided tours for GMs and players.
+- A practice campaign for every user with a sample of every feature, resettable; guided tours for DMs and players.
 - Admin Panel: users, invitations, settings, activity log, uploaded files, backups.
-- Optional writing help for the GM through an AI provider you configure (`AI_PROVIDER`); off by default, the key stays on the server.
+- Optional writing help for the DM through an AI provider you configure (`AI_PROVIDER`); off by default, the key stays on the server.
 
 ### Automation and MCP
-- An [MCP server](mcp/README.md) lets an AI assistant build scenes from your notes and map pictures, and, if you allow it, help run the table as co-GM.
-- REST routes for the GM's table actions; see the [API reference](docs/API_REFERENCE.md).
+- An [MCP server](mcp/README.md) lets an AI assistant build scenes from your notes and map pictures, and, if you allow it, help run the table as co-DM.
+- REST routes for the DM's table actions; see the [API reference](docs/API_REFERENCE.md).
 
 ## Quick start (Docker)
 
@@ -144,13 +144,13 @@ Full reference: [Environment Configuration](docs/DEPLOYMENT.md#environment-confi
 
 ## MCP server
 
-`mcp/` holds a stdio MCP server that runs on your computer and signs in with your own GM session (it never sees your password). It reads files only from one folder you name, acts only in campaigns you GM, and by default changes only what it created, out of the players' sight. Three opt-in switches widen that: `MISTWARDEN_MCP_COGM=1` (co-GM: game state, initiative, chat, dice, sessions), `MISTWARDEN_MCP_PLAYER_VISIBLE=1` (changes on the map the players see) and `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1` (objects it did not create). Deletes need a recent `create_backup`. Setup, tools and safety model: [mcp/README.md](mcp/README.md).
+`mcp/` holds a stdio MCP server that runs on your computer and signs in with your own DM session (it never sees your password). It reads files only from one folder you name, acts only in campaigns you DM, and by default changes only what it created, out of the players' sight. Three opt-in switches widen that: `MISTWARDEN_MCP_COGM=1` (co-DM: game state, initiative, chat, dice, sessions), `MISTWARDEN_MCP_PLAYER_VISIBLE=1` (changes on the map the players see) and `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1` (objects it did not create). Deletes need a recent `create_backup`. Setup, tools and safety model: [mcp/README.md](mcp/README.md).
 
 Mistwarden's HTTP and WebSocket routes are what the web client calls, not a public API: they are not versioned and can change in any release.
 
 ## Development
 
-Dev stack with hot reload: `docker compose -f docker-compose.dev.yml up`. Running outside Docker, and the tests: [DEVELOPMENT.md](docs/DEVELOPMENT.md). See also [Architecture](docs/ARCHITECTURE.md), [Contributing](docs/CONTRIBUTING.md), [API reference](docs/API_REFERENCE.md), the [GM guide](docs/GM_GUIDE.md), [Player guide](docs/PLAYER_GUIDE.md), [User guide](docs/USER_GUIDE.md) and the [Changelog](CHANGELOG.md).
+Dev stack with hot reload: `docker compose -f docker-compose.dev.yml up`. Running outside Docker, and the tests: [DEVELOPMENT.md](docs/DEVELOPMENT.md). See also [Architecture](docs/ARCHITECTURE.md), [Contributing](docs/CONTRIBUTING.md), [API reference](docs/API_REFERENCE.md), the [DM guide](docs/GM_GUIDE.md), [Player guide](docs/PLAYER_GUIDE.md), [User guide](docs/USER_GUIDE.md) and the [Changelog](CHANGELOG.md).
 
 Stack: React 19, Vite and Tailwind in the frontend; Node.js, Express, Prisma, PostgreSQL and Socket.io in the backend.
 

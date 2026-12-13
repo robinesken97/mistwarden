@@ -24,9 +24,10 @@ browser's copy of its alias table, and the migrations. The changelog is read
 whole, and may quote one in a code span, as an entry does that says what a
 screen or a script showed at the time.
 
-No tracked path names a game either, and none writes the GM's role as DM,
-but the page at the GM guide's old address. A path is read as words, split
-also where a file name joins them as an identifier does.
+No tracked path names a game either. A path is read as words, split also
+where a file name joins them as an identifier does. The role that runs a
+campaign is the DM since 13.12., so "dungeon master" alone is not a name
+here, only the publisher's guide by that name.
 """
 
 import os
@@ -34,12 +35,12 @@ import re
 import subprocess
 import unittest
 
-from test_gm_wording import CODE_SPAN, POINTER as GUIDE_POINTER
+from test_gm_wording import CODE_SPAN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 GROUPS = {
-    'fifth': re.compile(bytes.fromhex('4426283f3a616d703b293f447c5c62446e445c627c44756e67656f6e735b5c735f2d5d2b283f3a26283f3a616d703b293f7c616e64295b5c735f2d5d2b447261676f6e737c57697a617264735b5c735f2d5d2b6f665b5c735f2d5d2b7468655b5c735f2d5d2b436f6173747c5c62576f74435c627c5c625374726168645c627c5c625068616e64656c7665725c627c5c624c6f73745b5c735f2d5d2b4d696e65733f5c627c283f693a5c62706c61796572283f3a5b27e280995d737c735b27e280995d3f293f5b5c735f2d5d2b68616e64626f6f6b5c627c5c626d6f6e737465725b5c735f2d5d2b6d616e75616c5c627c5c6264756e67656f6e5b5c735f2d5d2b6d6173746572283f3a5b27e280995d737c735b27e280995d3f293f5b5c735f2d5d2b67756964655c62297c5c624261726f7669615c627c5c62486172706572735c627c417263616e655b5c735f2d5d2b42726f74686572686f6f647c283f693a5c6264756e67656f6e5b5c735f2d5d2b6d6173746572733f5c62297c283f693a283f3c215b5c772e2f5d29646e64283f215b412d5a612d7a302d395f5d2929').decode()),
+    'fifth': re.compile(bytes.fromhex('4426283f3a616d703b293f447c5c62446e445c627c44756e67656f6e735b5c735f2d5d2b283f3a26283f3a616d703b293f7c616e64295b5c735f2d5d2b447261676f6e737c57697a617264735b5c735f2d5d2b6f665b5c735f2d5d2b7468655b5c735f2d5d2b436f6173747c5c62576f74435c627c5c625374726168645c627c5c625068616e64656c7665725c627c5c624c6f73745b5c735f2d5d2b4d696e65733f5c627c283f693a5c62706c61796572283f3a5b27e280995d737c735b27e280995d3f293f5b5c735f2d5d2b68616e64626f6f6b5c627c5c626d6f6e737465725b5c735f2d5d2b6d616e75616c5c627c5c6264756e67656f6e5b5c735f2d5d2b6d6173746572283f3a5b27e280995d737c735b27e280995d3f293f5b5c735f2d5d2b67756964655c62297c5c624261726f7669615c627c5c62486172706572735c627c417263616e655b5c735f2d5d2b42726f74686572686f6f647c283f693a283f3c215b5c772e2f5d29646e64283f215b412d5a612d7a302d395f5d2929').decode()),
     'fantasy': re.compile(bytes.fromhex('5c625061746866696e6465725c627c5c625046325b65455d3f5c627c5c625061697a6f5c627c5c62476f6c6172696f6e5c627c5c62416273616c6f6d5c627c5c62546f7261675c627c5c624e65746879735c627c41726368697665735b5c735f2d5d2b6f665b5c735f2d5d2b4e65746879737c5c62436f72655b5c735f2d5d2b52756c65626f6f6b5c627c5c62506c617965725b5c735f2d5d2b436f72655c627c5c62474d5b5c735f2d5d2b436f72655c627c5c624d6f6e737465725b5c735f2d5d2b436f72655c627c5c624c6f73745b5c735f2d5d2b4f6d656e735c627c5c624d616761616d6279615c627c5c624d77616e67695b5c735f2d5d2b457870616e73655c627c283f693a283f3c215b5c772e2f5d29283f3a7061746866696e6465727c7061697a6f7c676f6c6172696f6e29283f215b412d5a612d7a5f5d29297c5c625365656c61685c627c5c6256616c65726f735c627c5c62457a72656e5c627c5c624d6572697369656c5c627c5c62486172736b5c627c5c6253656f6e695c627c5c6246656979615c627c283f693a5c626e616b7564616d615c62297c283f693a283f3c215b5c772e2f5d29706632653f283f215b412d5a612d7a302d395f5d2929').decode()),
     'horror': re.compile(bytes.fromhex('43616c6c5b5c735f2d5d2b6f665b5c735f2d5d2b437468756c68757c5c62437468756c68755c627c5c62436f435c627c5c624368616f7369756d5c627c5c624d7974686f735c627c5c624d69736b61746f6e69635c627c5c6241726b68616d5c627c5c624e7961726c6174686f7465705c627c456c6465725b5c735f2d5d2b5369676e7c59656c6c6f775b5c735f2d5d2b5369676e7c5c62566f6f726973685c627c5c624c6f76656372616674283f3a69616e293f5c627c5c624e6563726f6e6f6d69636f6e5c627c5c6253686f67676f7468733f5c627c5c62596f672d536f74686f74685c627c5c62417a6174686f74685c627c5c624861737475725c627c5c62525b27e280995d6c7965685c627c5c62496e6e736d6f7574685c627c5c62446565705b5c735f2d5d2b4f6e65733f5c627c283f693a5c626b6565706572283f3a5b27e280995d737c735b27e280995d3f293f5b5c735f2d5d2b72756c65626f6f6b5c627c5c62696e76657374696761746f72283f3a5b27e280995d737c735b27e280995d3f293f5b5c735f2d5d2b68616e64626f6f6b5c627c5c626d616c6c6575735b5c735f2d5d2b6d6f6e7374726f72756d5c627c5c626772616e645b5c735f2d5d2b6772696d6f6972655c62297c4f726e655b5c735f2d5d2b4c6962726172797c5c6257686174656c6579733f5c627c5c6244725c2e3f5b5c735f2d5d2b41726d69746167655c627c5c6248656e72795b5c735f2d5d2b41726d69746167655c627c5c6252616e646f6c70685b5c735f2d5d2b4361727465725c627c283f693a283f3c215b5c772e2f5d29283f3a637468756c68757c6368616f7369756d29283f215b412d5a612d7a5f5d29297c5c626d7974686f73283f215b612d7a5d297c283f3c3d5b612d7a302d395d29283f3c21637468756c687529283f3c217370656c6c73416e64294d7974686f737c283f3c215b412d5a612d7a5d294d5954484f537c283f3c3d5b612d7a302d395d294b6565706572283f3d5b412d5a5d7c5c62297c283f693a5c626b6565706572283f3a5b27e280995d73293f5b5c735f2d5d2a283f3a6e6f7465737c6f6e6c7929297c283f693a283f3c215b5c772e2f5d29636f63283f215b412d5a612d7a302d395f5d29297c283f3c215b412d5a612d7a302d395f5d29636f63283f3d5b412d5a5d29').decode()),
     'retired': re.compile(bytes.fromhex('283f6929736861646f7772756e7c5c625352365c627c5c62737236').decode()),
@@ -111,8 +112,6 @@ STORED_NAMES_ALLOWED = ('backend/src/legacy/', 'frontend/src/legacy/gameSystemAl
 # Where the stored group's values may be quoted in a code span and nowhere
 # else: an entry of the time says what a screen or a script showed.
 STORED_NAMES_QUOTED = 'CHANGELOG.md'
-# The role's older short name, as a word of a path. The app says GM.
-ROLE_IN_A_PATH = re.compile(r'\bDM\b')
 
 
 def stored_names_allowed(name):
@@ -199,10 +198,6 @@ class SystemNames(unittest.TestCase):
     def test_no_path_names_a_game(self):
         self.assertEqual(paths_naming(GROUPS.values()), [], f'these paths use a name that is {NOT_A_SYSTEM_NAME}')
 
-    def test_no_path_names_the_role_dm(self):
-        # The page at the GM guide's old address keeps its name, so a link to it still opens.
-        self.assertEqual([name for name in paths_naming([ROLE_IN_A_PATH]) if name != GUIDE_POINTER], [], 'these paths do not call the game master the GM')
-
     def test_a_path_is_read_as_the_words_its_names_join(self):
         # Folders and file stems, each joining a game's name to its edition or
         # to the next word a different way. Encoded, like the patterns.
@@ -222,19 +217,12 @@ class SystemNames(unittest.TestCase):
         ]:
             with self.subTest(sample=sample):
                 self.assertTrue(path_names(bytes.fromhex(sample).decode(), GROUPS.values()))
-        for sample in ['campaign/DmFogControls.tsx', 'utils/dmTokenMenu.ts', 'preparedMapsDmOnly.e2e.test.ts', 'docs/DM_GUIDE.md',
-                       'campaign/DMToolPanel.tsx', 'utils/requireDMOrPlayer.ts']:
-            with self.subTest(sample=sample):
-                self.assertTrue(path_names(sample, [ROLE_IN_A_PATH]))
-        # The systems' own names, the GM's, and paths that hold the letters of none.
+        # The systems' own names, the DM's, and paths that hold the letters of none.
         for sample in ['assets/AssetUploadModal.tsx', 'hooks/useReducedMotion.ts', 'admin/AdminPage.tsx',
                        'Examples/5e_character.json', 'storedSheets/5e.json', 'fantasy-d20/FantasyD20CharacterView.tsx',
                        'rules/horrorD100.ts', 'campaign/GmFogControls.tsx']:
             with self.subTest(sample=sample):
-                self.assertFalse(path_names(sample, [*GROUPS.values(), ROLE_IN_A_PATH]))
-
-    def test_the_guide_pointer_is_a_file_that_exists(self):
-        self.assertIn(GUIDE_POINTER, set(tracked_files()))
+                self.assertFalse(path_names(sample, GROUPS.values()))
 
     def test_the_exemptions_name_files_that_exist(self):
         tracked = set(tracked_files())
@@ -497,11 +485,11 @@ class SystemNames(unittest.TestCase):
                 with self.subTest(group=group, sample=sample):
                     self.assertRegex(bytes.fromhex(sample).decode(), GROUPS[group])
 
-    def test_the_spelled_out_role_name_counts(self):
-        # The app says game master, or GM. Encoded, like the patterns.
+    def test_the_spelled_out_role_name_is_allowed(self):
+        # The app says Dungeon Master, or DM (13.12.). Only the publisher's guide by that name counts. Encoded, like the patterns.
         for sample in ['44756e67656f6e204d6173746572', '64756e67656f6e206d617374657273', '44554e47454f4e2d4d4153544552', '7468652044756e67656f6e5f4d6173746572']:
             with self.subTest(sample=sample):
-                self.assertRegex(bytes.fromhex(sample).decode(), GROUPS['fifth'])
+                self.assertNotRegex(bytes.fromhex(sample).decode(), GROUPS['fifth'])
 
     def test_the_fantasy_games_characters_and_ancestry_count(self):
         # Its iconic characters, matched with their capitals, and an ancestry of

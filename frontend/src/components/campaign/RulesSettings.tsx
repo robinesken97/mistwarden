@@ -246,13 +246,13 @@ export default function RulesSettings() {
               className={SEG}
             />
           </SettingsSegRow>
-          <SettingsRow label="GM approves level-ups">
-            <OnOff label="GM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
+          <SettingsRow label="DM approves level-ups">
+            <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
               v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
           </SettingsRow>
         </SettingsCard>
 
-        <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the GM. A number can always be typed over, for real dice." className="xl:col-span-2">
+        <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice." className="xl:col-span-2">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
         </SettingsCard>

@@ -108,7 +108,7 @@ it('refuses a player every route with 403', async () => {
 });
 
 describe('chat', () => {
-  it('sends a GM message to every player with the fields the socket sends', async () => {
+  it('sends a DM message to every player with the fields the socket sends', async () => {
     const viaSocket = [waitForEvent<Payload>(p1, 'chat.message'), waitForEvent<Payload>(p2, 'chat.message')];
     gm.emit('chat.message', { content: 'by socket' });
     const socketShape = keys((await Promise.all(viaSocket))[0]);
@@ -123,7 +123,7 @@ describe('chat', () => {
     }
   });
 
-  it('sends a whisper to its recipient and the GM who sent it, and to no other player', async () => {
+  it('sends a whisper to its recipient and the DM who sent it, and to no other player', async () => {
     const toP1 = waitForEvent<Payload>(p1, 'chat.message');
     const toGm = waitForEvent<Payload>(gm, 'chat.message');
     const notP2 = expectNoEvent(p2, 'chat.message', 500);
@@ -139,7 +139,7 @@ describe('chat', () => {
     expect((await gmRest.post(`${base()}/messages`).send({ content: '   ' })).status).toBe(400);
   });
 
-  it('holds the GM to the campaign chat cooldown, shared with the socket', async () => {
+  it('holds the DM to the campaign chat cooldown, shared with the socket', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { chatCooldownEnabled: true, chatCooldownSeconds: 30 } });
     try {
       const first = await gmRest.post(`${base()}/messages`).send({ content: 'one' });
@@ -168,7 +168,7 @@ describe('dice', () => {
     expect(keys(event)).toEqual(socketShape);
   });
 
-  it('sends a secret roll to the GM and to no player', async () => {
+  it('sends a secret roll to the DM and to no player', async () => {
     const toGm = waitForEvent<Payload>(gm, 'dice.rolled');
     const silent = [p1, p2].flatMap((p) => [expectNoEvent(p, 'dice.rolled', 500), expectNoEvent(p, 'dice.rolled.secret', 500)]);
     const res = await gmRest.post(`${base()}/dice-rolls`).send({ expression: '1d20', secret: true });
@@ -239,7 +239,7 @@ describe('atmosphere', () => {
 });
 
 describe('the music queue', () => {
-  it('adds the GM\'s track for every player, reads the queue back, and refuses a track that is not there', async () => {
+  it('adds the DM\'s track for every player, reads the queue back, and refuses a track that is not there', async () => {
     const assetId = (await prisma.asset.create({
       data: {
         type: 'AUDIO', scope: 'USER', uploadedById: ids.gm, filename: `rest-${runId}.ogg`, originalName: `rest-${runId}.ogg`,
@@ -301,7 +301,7 @@ describe('spell areas', () => {
     expect((await gmRest.delete(`${base()}/maps/${mapId}/areas/${res.body.id}`)).status).toBe(404);
   });
 
-  it('sends an area for the GM alone to the GM and to no player', async () => {
+  it('sends an area for the DM alone to the DM and to no player', async () => {
     const toGm = waitForEvent<Payload>(gm, 'area:added');
     const silent = [expectNoEvent(p1, 'area:added', 500), expectNoEvent(p2, 'area:added', 500)];
     const res = await gmRest.post(`${base()}/maps/${mapId}/areas`).send({ area: cone('GM') });

@@ -194,7 +194,7 @@ describe('Asset deletion permissions', () => {
       expect(res.status).toBe(200);
     });
 
-    it('lets the campaign GM delete a member\'s upload', async () => {
+    it('lets the campaign DM delete a member\'s upload', async () => {
       const asset = await makeAsset({ scope: AssetScope.CAMPAIGN, uploadedById: strangerId, campaignId });
       const res = await gmAgent.delete(`/api/assets/${asset.id}`);
       expect(res.status).toBe(200);

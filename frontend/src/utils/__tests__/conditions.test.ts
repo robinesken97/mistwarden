@@ -101,7 +101,7 @@ describe('condition abbreviations', () => {
 
   // Hexed was listed until 1.7.0. A token that carries it shows it as one
   // of the GM's own.
-  it('gives an effect the list no longer offers the first two letters, as any of the GM\'s own', () => {
+  it('gives an effect the list no longer offers the first two letters, as any of the DM\'s own', () => {
     expect(conditionAbbreviation('Hexed')).toBe('HE');
   });
 

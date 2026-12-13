@@ -29,7 +29,7 @@ describe('campaign overview map metadata', () => {
   let player: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Map Meta GM' });
+    const gmUser = await createTestUser({ displayName: 'Map Meta DM' });
     gmId = gmUser.id;
     const campaign = await createTestCampaign(gmId, { name: 'Map Meta' });
     campaignId = campaign.id;
@@ -78,7 +78,7 @@ describe('campaign overview map metadata', () => {
     expect(JSON.stringify(res.body)).not.toContain('spirit-secret');
   });
 
-  it('gives the GM the address', async () => {
+  it('gives the DM the address', async () => {
     const res = await gm.get(`/api/campaigns/${campaignId}`);
     expect(res.status).toBe(200);
     expect(res.body.campaign.maps[0].spiritLayerUrl).toBe('/api/assets/maps/spirit-secret');

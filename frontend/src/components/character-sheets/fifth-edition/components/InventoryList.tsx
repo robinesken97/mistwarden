@@ -245,7 +245,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
         <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
           {unproficient && (
             <div data-proficiency-warning className="text-warning-ink">
-              <p className="font-semibold">Not proficient. Fine if your GM allows it.</p>
+              <p className="font-semibold">Not proficient. Fine if your DM allows it.</p>
               <p className="text-ink-secondary">{unproficient.effect}</p>
             </div>
           )}
@@ -293,7 +293,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         </span>
       </h3>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
-      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="-mt-1 mb-2 text-[12.5px] text-warning-ink">Fine if your GM allows it</p>}
+      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="-mt-1 mb-2 text-[12.5px] text-warning-ink">Fine if your DM allows it</p>}
       {currency && <Coins currency={currency} live={live} />}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>

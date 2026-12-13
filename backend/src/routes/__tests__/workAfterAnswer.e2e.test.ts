@@ -31,7 +31,7 @@ describe('the end of a test file, after a token change', () => {
   let gm: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Late Work GM' });
+    const gmUser = await createTestUser({ displayName: 'Late Work DM' });
     gmId = gmUser.id;
     campaignId = (await createTestCampaign(gmId, { name: 'Late Work' })).id;
     await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

@@ -184,7 +184,7 @@ it('offers the 5E effects in a group of their own under the conditions', async (
   await waitFor(() => expect(sentConditions()).toEqual(['Hasted']));
 });
 
-it("takes an effect's listed spelling when it is typed, and a typed effect of the GM's own still works", async () => {
+it("takes an effect's listed spelling when it is typed, and a typed effect of the DM's own still works", async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   open();
   await waitForDialogFocus();

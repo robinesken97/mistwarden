@@ -278,7 +278,7 @@ describe('Fantasy d20 initiative', () => {
       .toMatchObject({ expression: '1d20+9' });
   });
 
-  it('uses the named skill when the GM calls for one', () => {
+  it('uses the named skill when the DM calls for one', () => {
     expect(fantasyD20InitiativeBonus(fantasyD20('stealth', 9, 4))).toBe(4);
     expect(resolveCharacterInitiative('FANTASY_D20', fantasyD20('stealth', 9, 4)))
       .toMatchObject({ expression: '1d20+4' });

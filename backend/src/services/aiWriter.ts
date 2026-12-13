@@ -53,17 +53,17 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig | null 
 
 const SHAPE: Record<AiKind, string> = {
   npc:
-    'Describe one non-player character the GM can use at the table: appearance, manner and voice, what they want, ' +
-    'and one secret. About 150 words of prose, then three short bullet points the GM can glance at mid-scene.',
+    'Describe one non-player character the DM can use at the table: appearance, manner and voice, what they want, ' +
+    'and one secret. About 150 words of prose, then three short bullet points the DM can glance at mid-scene.',
   'read-aloud':
-    'Write a passage the GM reads aloud to the players: present tense, addressed to the players as a group, concrete ' +
+    'Write a passage the DM reads aloud to the players: present tense, addressed to the players as a group, concrete ' +
     'sensory detail, 80 to 150 words. Describe only what the characters can perceive; no rules, numbers or secrets.',
-  note: 'Write concise notes for the GM in Markdown: short headings and bullet points, no preamble.',
+  note: 'Write concise notes for the DM in Markdown: short headings and bullet points, no preamble.',
 };
 
 function systemPrompt(kind: AiKind, campaign: { name: string; gameSystem: string | null }): string {
   return [
-    'You help the game master of a tabletop role-playing game prepare a session.',
+    'You help the Dungeon Master of a tabletop role-playing game prepare a session.',
     `The campaign is "${campaign.name}"${campaign.gameSystem ? `, played with ${campaign.gameSystem}` : ''}.`,
     SHAPE[kind],
     'Answer in the language the request is written in. Give only the text itself, without an introduction or closing remark.',

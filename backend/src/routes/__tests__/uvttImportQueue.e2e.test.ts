@@ -81,7 +81,7 @@ const users: string[] = [];
 const campaigns: string[] = [];
 
 async function gmWithCampaign(): Promise<{ agent: request.Agent; campaignId: string }> {
-  const user = await createTestUser({ displayName: 'UVTT queue GM' });
+  const user = await createTestUser({ displayName: 'UVTT queue DM' });
   users.push(user.id);
   const campaignId = (await createTestCampaign(user.id)).id;
   campaigns.push(campaignId);
@@ -135,7 +135,7 @@ afterAll(async () => {
   fs.rmSync(UPLOAD_DIR, { recursive: true, force: true });
 });
 
-describe('POST /api/campaigns/:campaignId/maps/import-uvtt from several GMs at once', () => {
+describe('POST /api/campaigns/:campaignId/maps/import-uvtt from several DMs at once', () => {
   it('imports every file, one at a time', async () => {
     const gms = [await gmWithCampaign(), await gmWithCampaign(), await gmWithCampaign()];
     thumbs.most = 0;

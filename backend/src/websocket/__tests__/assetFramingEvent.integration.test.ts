@@ -42,7 +42,7 @@ afterAll(async () => {
 });
 
 it('reaches the members who may read the picture, and no one else', async () => {
-  const gm = await createTestUser({ displayName: 'Framing Event GM' });
+  const gm = await createTestUser({ displayName: 'Framing Event DM' });
   const player = await createTestUser({ displayName: 'Framing Event Player' });
   userIds.push(gm.id, player.id);
   const campaignId = (await createTestCampaign(gm.id, { name: 'Framing Events' })).id;

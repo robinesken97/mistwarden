@@ -156,7 +156,7 @@ export default function GmFogControls({
       </>)}
 
       {/* Explored memory is separate from fog: it is what players' own
-          vision has uncovered on a lit map, and only the GM can forget it. */}
+          vision has uncovered on a lit map, and only the DM can forget it. */}
       {onResetExploration && (
         <CardButton
           onClick={reset.press}

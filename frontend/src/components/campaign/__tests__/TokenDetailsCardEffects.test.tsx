@@ -63,11 +63,11 @@ describe('what the card lists', () => {
     expect(screen.queryByRole('list', { name: 'Effects' })).toBeNull();
   });
 
-  it('lets the GM accept a proposal, in a slot of its own, and says it waits', async () => {
+  it('lets the DM accept a proposal, in a slot of its own, and says it waits', async () => {
     useGameStore.setState({ effects: [effect('e1', 'Bane', { pending: true, canAccept: true })] });
     show(token(), { onClose: vi.fn() });
     const row = screen.getByText('Bane').closest('li')!;
-    expect(row.textContent).toContain('Waiting for the GM');
+    expect(row.textContent).toContain('Waiting for the DM');
     await userEvent.click(within(row).getByRole('button', { name: 'Accept Bane' }));
     expect(socket.emitEffectAccept).toHaveBeenCalledWith('e1');
     expect(within(row).getByRole('button', { name: 'Decline Bane' })).toBeTruthy();

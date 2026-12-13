@@ -134,7 +134,7 @@ describe.each(['PAUSED', 'INACTIVE'] as const)('while the campaign is %s', (stat
     gm.disconnect();
   });
 
-  it('still lets the GM move a token, to set the scene', async () => {
+  it('still lets the DM move a token, to set the scene', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const done = waitForEvent<{ tokenId: string }>(gm, 'token.moved');
     gm.emit('token.move.end', { tokenId: NPC, mapId, x: 7, y: 7 });

@@ -77,7 +77,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('a GM who does not own the campaign', () => {
+describe('a DM who does not own the campaign', () => {
   it('cannot remove the owner', async () => {
     const res = await coHost.delete(`/api/campaigns/${campaignId}/members/${ownerId}`);
     expect(res.status).toBe(400);
@@ -101,16 +101,16 @@ describe('a GM who does not own the campaign', () => {
     // An owner in the GM seat is refused for the seat, which is checked first.
     const self = await owner.delete(`/api/campaigns/${campaignId}/members/${ownerId}`);
     expect(self.status).toBe(400);
-    expect(self.body).toEqual({ error: 'Bad Request', message: 'Cannot remove the GM from the campaign' });
+    expect(self.body).toEqual({ error: 'Bad Request', message: 'Cannot remove the DM from the campaign' });
 
     // Put the co-host back in the seat for the test that follows.
     await owner.put(`/api/campaigns/${campaignId}/gm`).send({ userId: coHostId });
   });
 
-  it('cannot remove themselves, the GM', async () => {
+  it('cannot remove themselves, the DM', async () => {
     const res = await coHost.delete(`/api/campaigns/${campaignId}/members/${coHostId}`);
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'Bad Request', message: 'Cannot remove the GM from the campaign' });
+    expect(res.body).toEqual({ error: 'Bad Request', message: 'Cannot remove the DM from the campaign' });
   });
 
   it('answers 404 for someone who is not a member', async () => {

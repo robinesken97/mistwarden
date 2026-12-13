@@ -116,7 +116,7 @@ const gms = (campaignId: string) =>
   helpers.prisma.campaignMembership.findMany({ where: { campaignId, role: 'GM' }, select: { userId: true } });
 
 describe('two hand-overs at the same moment', () => {
-  it('leave one GM', async () => {
+  it('leave one DM', async () => {
     const t = await table();
     let second: request.Response | undefined;
     // Dan hands the seat to Bob; while his request has read that he is the
@@ -196,7 +196,7 @@ describe('a leave racing a hand-over', () => {
 
     expect(handover?.status).toBe(200);
     expect(leave.status).toBe(409);
-    expect(leave.body.message).toMatch(/Hand the GM seat/);
+    expect(leave.body.message).toMatch(/Hand the DM seat/);
     expect(await gms(t.campaignId)).toEqual([{ userId: t.bob.id }]);
   });
 });
@@ -226,7 +226,7 @@ describe('a leave racing a removal', () => {
 });
 
 describe('deleting an account', () => {
-  it('is refused for a GM who does not own the campaign, naming it', async () => {
+  it('is refused for a DM who does not own the campaign, naming it', async () => {
     const t = await table();
     const admin = await helpers.createTestUser({ role: 'ADMIN' });
     users.push(admin.id);
@@ -241,13 +241,13 @@ describe('deleting an account', () => {
     expect(await gms(t.campaignId)).toEqual([{ userId: t.dan.id }]);
   });
 
-  it('is refused when that GM deletes their own account', async () => {
+  it('is refused when that DM deletes their own account', async () => {
     const t = await table();
 
     const res = await t.asDan.delete('/api/auth/account').send({ password: TEST_PASSWORD });
 
     expect(res.status).toBe(409);
-    expect(res.body.message).toMatch(/Hand the GM seat/);
+    expect(res.body.message).toMatch(/Hand the DM seat/);
     expect(await gms(t.campaignId)).toEqual([{ userId: t.dan.id }]);
   });
 

@@ -125,7 +125,7 @@ describe('the mover of an obscured token', () => {
     ['token.move.start', 'token.move.start', {}],
     ['token.move', 'token.moved', { x: 4, y: 4 }],
     ['token.move.end', 'token.moved', { x: 5, y: 5 }],
-  ])('is not named to another player by %s, and is to the GM', async (sent, received, coords) => {
+  ])('is not named to another player by %s, and is to the DM', async (sent, received, coords) => {
     const owner = await server.connectAndAuth(ownerCookie, campaignId);
     const other = await server.connectAndAuth(otherCookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);

@@ -64,7 +64,7 @@ async function mapWithPicture(name: string, bytes: number, recordedBytes = bytes
 }
 
 beforeAll(async () => {
-  const gm = await createTestUser({ displayName: 'Export Stream GM' });
+  const gm = await createTestUser({ displayName: 'Export Stream DM' });
   gmId = gm.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Big Maps' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

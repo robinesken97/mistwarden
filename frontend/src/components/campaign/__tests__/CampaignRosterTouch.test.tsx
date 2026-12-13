@@ -154,7 +154,7 @@ describe("a character's row, pressed and held by a finger", () => {
   }
 
   it.each([
-    ['the GM, on a player\'s character', 'GM', 'dm', "Ash's hero", ['View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Add to Map', 'Remove from Campaign']],
+    ['the DM, on a player\'s character', 'GM', 'dm', "Ash's hero", ['View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Add to Map', 'Remove from Campaign']],
     ['a player, on their own character', 'PLAYER', 'p1', "Ash's hero", ['View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Remove from Campaign']],
     ["a player, on another player's character", 'PLAYER', 'p1', "Bo's hero", ['View Character Sheet']],
   ])('opens the menu a right-click opens, item for item, for %s', async (_who, role, userId, name, items) => {
@@ -256,7 +256,7 @@ describe("a character's row, pressed and held by a finger", () => {
   });
 });
 
-describe("the GM's drag of a character onto the map", () => {
+describe("the DM's drag of a character onto the map", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

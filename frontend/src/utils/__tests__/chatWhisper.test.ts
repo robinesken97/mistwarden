@@ -6,6 +6,7 @@
  * chat shows for members, which never let two look the same.
  */
 
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { describe, it, expect } from 'vitest';
 import { CampaignRole } from '@/types';
 import type { CampaignMembership, Character } from '@/types';
@@ -84,13 +85,13 @@ describe('the names the chat shows for members', () => {
     expect(labels(
       [member('dm', 'Mara', CampaignRole.GM, at(1)), member('p1', ' mara', CampaignRole.PLAYER, at(2), ['nesk']), member('s1', 'MARA', CampaignRole.SPECTATOR, at(3))],
       [character('nesk', 'p1', 'Nesk')]
-    )).toEqual({ dm: 'Mara (GM)', p1: ' mara (Player, Nesk)', s1: 'MARA (Spectator)' });
+    )).toEqual({ dm: 'Mara (DM)', p1: ' mara (PC, Nesk)', s1: 'MARA (SP)' });
   });
 
   it('tells two characterless players of one name apart by the day each joined', () => {
     expect(labels([member('p1', 'Mara', CampaignRole.PLAYER, at(3)), member('p2', 'Mara', CampaignRole.PLAYER, at(9))])).toEqual({
-      p1: `Mara (Player, joined ${day(3)})`,
-      p2: `Mara (Player, joined ${day(9)})`,
+      p1: `Mara (PC, joined ${day(3)})`,
+      p2: `Mara (PC, joined ${day(9)})`,
     });
   });
 
@@ -98,31 +99,31 @@ describe('the names the chat shows for members', () => {
     expect(labels(
       [member('p1', 'Mara', CampaignRole.PLAYER, at(3), ['a']), member('p2', 'Mara', CampaignRole.PLAYER, at(9), ['b'])],
       [character('a', 'p1', 'Nesk'), character('b', 'p2', 'Nesk')]
-    )).toEqual({ p1: `Mara (Player, Nesk, joined ${day(3)})`, p2: `Mara (Player, Nesk, joined ${day(9)})` });
+    )).toEqual({ p1: `Mara (PC, Nesk, joined ${day(3)})`, p2: `Mara (PC, Nesk, joined ${day(9)})` });
   });
 
   it('numbers those who joined on the same day in the order they joined, the earlier keeping 1', () => {
     const later = '2026-10-03T18:00:00.000Z';
     const earlier = '2026-10-03T09:00:00.000Z';
     expect(labels([member('p2', 'Mara', CampaignRole.PLAYER, later), member('p1', 'Mara', CampaignRole.PLAYER, earlier)])).toEqual({
-      p1: `Mara (Player, joined ${joinedDay(earlier)}, 1)`,
-      p2: `Mara (Player, joined ${joinedDay(later)}, 2)`,
+      p1: `Mara (PC, joined ${joinedDay(earlier)}, 1)`,
+      p2: `Mara (PC, joined ${joinedDay(later)}, 2)`,
     });
   });
 
-  it('cannot let a character named GM pass a player off as the GM', () => {
+  it('cannot let a character named DM pass a player off as the DM', () => {
     expect(labels(
       [member('dm', 'Dana', CampaignRole.GM, at(1)), member('p1', 'Dana', CampaignRole.PLAYER, at(2), ['x'])],
-      [character('x', 'p1', 'GM')]
-    )).toEqual({ dm: 'Dana (GM)', p1: 'Dana (Player, GM)' });
+      [character('x', 'p1', CAMPAIGN_ROLE_SHORT[CampaignRole.GM])]
+    )).toEqual({ dm: 'Dana (DM)', p1: 'Dana (PC, DM)' });
   });
 
   it('never gives two members equal names, however a name is written', () => {
     const members = [
       member('p1', 'Mara', CampaignRole.PLAYER, at(3)),
       member('p2', 'Mara', CampaignRole.PLAYER, at(3)),
-      member('p3', `Mara (Player, joined ${day(3)}, 1)`, CampaignRole.PLAYER, at(4)),
-      member('p4', 'Mara (Player)', CampaignRole.PLAYER, at(5)),
+      member('p3', `Mara (PC, joined ${day(3)}, 1)`, CampaignRole.PLAYER, at(4)),
+      member('p4', 'Mara (PC)', CampaignRole.PLAYER, at(5)),
     ];
     const shown = Object.values(labels(members)).map((l) => l.trim().toLowerCase());
     expect(new Set(shown).size).toBe(shown.length);

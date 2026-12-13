@@ -112,7 +112,7 @@ beforeEach(async () => {
 });
 
 describe('applyRoleToLiveSockets', () => {
-  it('takes GM powers off an open connection without waiting for a reconnect', async () => {
+  it('takes DM powers off an open connection without waiting for a reconnect', async () => {
     const gmClient = await server.connectAndAuth(gmCookie, campaignId);
 
     // Baseline: this connection really does hold GM powers.
@@ -124,7 +124,7 @@ describe('applyRoleToLiveSockets', () => {
     expect(await attemptClear(gmClient)).toBe('refused');
   });
 
-  it('grants GM powers to an open connection that had none', async () => {
+  it('grants DM powers to an open connection that had none', async () => {
     const playerClient = await server.connectAndAuth(playerCookie, campaignId);
 
     expect(await attemptClear(playerClient)).toBe('refused');
