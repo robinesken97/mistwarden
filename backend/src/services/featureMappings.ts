@@ -58,40 +58,80 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
 const named = (names: string[]) => ({ OR: names.map((n) => ({ name: { equals: n, mode: 'insensitive' as const } })) });
 
-/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own. */
-export async function originLibrary(sheet: unknown, campaignId: string | null): Promise<OriginLibrary> {
+/** The names a sheet holds that the library is read by. */
+export interface OriginNames { classes: string[]; subclasses: string[]; race?: string; background?: string }
+
+/** The names of a sheet's classes, subclasses, species and background. */
+export function sheetOriginNames(sheet: unknown): OriginNames {
   const s = rec(sheet);
-  const scope = { OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] };
-  const classNames = sheetClassLevels(s).map((c) => c.name);
-  const subclassNames = (Array.isArray(s.classes) ? s.classes : []).map((c) => rec(c).subclass).filter((n): n is string => typeof n === 'string' && !!n.trim());
-  const background = typeof s.background === 'string' && s.background.trim() ? [s.background.trim()] : [];
-  const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
-    classNames.length ? prisma.classTemplate.findMany({ where: { AND: [scope, named(classNames)] }, select: { name: true, progression: true } }) : [],
-    subclassNames.length ? prisma.subclassTemplate.findMany({ where: { AND: [scope, named(subclassNames)] }, select: { name: true, progression: true } }) : [],
-    typeof s.race === 'string' && s.race.trim() ? prisma.speciesTemplate.findMany({ where: scope, select: { name: true, data: true } }) : [],
-    background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { name: true, data: true } }) : [],
-    prisma.featTemplate.findMany({ where: scope, select: { name: true } }),
-  ]);
+  const subclasses = (Array.isArray(s.classes) ? s.classes : []).map((c) => rec(c).subclass).filter((n): n is string => typeof n === 'string' && !!n.trim());
   return {
-    classes: classes.map((c) => ({
+    classes: sheetClassLevels(s).map((c) => c.name), subclasses,
+    ...(typeof s.race === 'string' && s.race.trim() && { race: s.race }),
+    ...(typeof s.background === 'string' && s.background.trim() && { background: s.background.trim() }),
+  };
+}
+
+/** The library rows an OriginLibrary is read from (the fields of each row it needs). */
+export interface OriginRows {
+  classes: Array<{ name: string; progression: unknown }>;
+  subclasses: Array<{ name: string; progression: unknown }>;
+  species: Array<{ name: string; data: unknown }>;
+  backgrounds: Array<{ name: string; data: unknown }>;
+  feats: Array<{ name: string }>;
+}
+
+/** What inferOrigin reads of those rows. One shape for the re-sync and for GET /api/feature-mappings/origins. */
+export function shapeOriginLibrary(rows: OriginRows): OriginLibrary {
+  return {
+    classes: rows.classes.map((c) => ({
       name: c.name,
       features: (Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
     })),
-    subclasses: subclasses.map((c) => ({
+    subclasses: rows.subclasses.map((c) => ({
       name: c.name,
       features: (Array.isArray(rec(c.progression).features) ? (rec(c.progression).features as unknown[]) : []).flatMap((f) => {
         const { name, level } = rec(f);
         return typeof name === 'string' && typeof level === 'number' ? [{ name, level }] : [];
       }),
     })),
-    species: species.map((row) => ({
+    species: rows.species.map((row) => ({
       name: row.name,
       traits: strings(rec(row.data).traits),
       subspecies: (Array.isArray(rec(row.data).subspecies) ? (rec(row.data).subspecies as unknown[]) : []).flatMap((x) => (typeof rec(x).name === 'string' ? [{ name: rec(x).name as string, traits: strings(rec(x).traits) }] : [])),
     })),
-    backgrounds: backgrounds.map((b) => ({ name: b.name, ...(typeof rec(b.data).feature === 'string' && { feature: rec(b.data).feature as string }) })),
-    feats: feats.map((f) => f.name),
+    backgrounds: rows.backgrounds.map((b) => ({ name: b.name, ...(typeof rec(b.data).feature === 'string' && { feature: rec(b.data).feature as string }) })),
+    feats: rows.feats.map((f) => f.name),
   };
+}
+
+const lower = (s: string) => s.trim().toLowerCase();
+/** The rows the names point at: a class, subclass or background of a name, every species (the sheet's race may be a subspecies) where there is a race, every feat. */
+export function pickOriginRows(all: OriginRows, names: OriginNames): OriginRows {
+  const has = (list: string[]) => (row: { name: string }) => list.some((n) => lower(n) === lower(row.name));
+  return {
+    classes: all.classes.filter(has(names.classes)),
+    subclasses: all.subclasses.filter(has(names.subclasses)),
+    species: names.race ? all.species : [],
+    backgrounds: all.backgrounds.filter(has(names.background ? [names.background] : [])),
+    feats: all.feats,
+  };
+}
+
+/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own, as the re-sync reads them (the owner's own sheet: no source switch applies). */
+export async function originLibrary(sheet: unknown, campaignId: string | null): Promise<OriginLibrary> {
+  const names = sheetOriginNames(sheet);
+  const scope = { OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] };
+  const { classes: classNames, subclasses: subclassNames } = names;
+  const background = names.background ? [names.background] : [];
+  const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
+    classNames.length ? prisma.classTemplate.findMany({ where: { AND: [scope, named(classNames)] }, select: { name: true, progression: true } }) : [],
+    subclassNames.length ? prisma.subclassTemplate.findMany({ where: { AND: [scope, named(subclassNames)] }, select: { name: true, progression: true } }) : [],
+    names.race ? prisma.speciesTemplate.findMany({ where: scope, select: { name: true, data: true } }) : [],
+    background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { name: true, data: true } }) : [],
+    prisma.featTemplate.findMany({ where: scope, select: { name: true } }),
+  ]);
+  return shapeOriginLibrary({ classes, subclasses, species, backgrounds, feats });
 }
 
 // ── The re-sync of one character ──

@@ -48,3 +48,13 @@ export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;
 
 /** POST /api/characters/:id/feature-sync */
 export const FeatureSyncSchema = z.object({ dryRun: z.boolean().optional() }).strict();
+
+const names = z.preprocess((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), z.array(z.string().trim().min(1).max(100)).max(20));
+/** GET /api/feature-mappings/origins: the names a sheet holds (`class`, `subclass` repeat), and the campaign whose own library rows count too. */
+export const OriginsQuerySchema = z.object({
+  class: names,
+  subclass: names,
+  race: z.string().trim().min(1).max(100).optional(),
+  background: z.string().trim().min(1).max(100).optional(),
+  campaignId: z.string().uuid().optional(),
+});

@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   getCampaignClass: vi.fn(),
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
+  listFeatureMappings: vi.fn().mockResolvedValue([]),
   listCampaignItems: vi.fn().mockResolvedValue({ items: [] }),
   listCampaignSpells: vi.fn().mockResolvedValue({ spells: [] }),
 }));
