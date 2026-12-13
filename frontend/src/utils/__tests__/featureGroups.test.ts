@@ -82,7 +82,7 @@ describe('groupFeatures', () => {
 
   describe('with the library the sheet\'s names point at', () => {
     const library = {
-      classes: [{ name: 'Barbarian', features: [{ name: 'Rage', level: 1 }, { name: 'Reckless Attack', level: 2 }, { name: 'Danger Sense', level: 2 }, { name: 'Extra Attack', level: 5 }] }],
+      classes: [{ name: 'Barbarian', features: [{ name: 'Lantern Drill', level: 2 }, { name: 'Rage', level: 1 }, { name: 'Reckless Attack', level: 2 }, { name: 'Danger Sense', level: 2 }, { name: 'Extra Attack', level: 5 }] }],
       subclasses: [{ name: 'Path of the Wild', features: [{ name: 'Wild Cry', level: 3 }] }],
       species: [{ name: 'Halfling', traits: ['Lucky'], subspecies: [{ name: 'Lightfoot Halfling', traits: ['Naturally Stealthy'] }] }],
       backgrounds: [{ name: 'Acolyte', feature: 'Shelter of the Faithful' }],
@@ -91,7 +91,7 @@ describe('groupFeatures', () => {
     const barb = sheet({ class: 'Barbarian', race: 'Lightfoot Halfling', background: 'Acolyte', classes: [{ name: 'Barbarian', level: 5, subclass: 'Path of the Wild' }] });
     const plain = (...n: string[]): FeatureEntry[] => n.map((name) => ({ name, description: 'Copied text.' }));
 
-    it('puts the features the SRD table has no key for under their class, subclass, species, background and Feats', () => {
+    it('puts the features the library lists under their class, subclass, species, background and Feats', () => {
       const groups = groupFeatures(barb, plain('Reckless Attack', 'Danger Sense', 'Wild Cry', 'Lucky', 'Naturally Stealthy', 'Shelter of the Faithful', 'Alert', 'Hand Made'), library);
       expect(names(groups)).toEqual([
         ['Species', 'Lightfoot Halfling', undefined, ['Lucky', 'Naturally Stealthy']], ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
@@ -103,7 +103,7 @@ describe('groupFeatures', () => {
     });
 
     it('is the same without it for what the SRD table maps, and leaves the others in Other until it is there', () => {
-      expect(names(groupFeatures(barb, plain('Reckless Attack', 'Rage')))).toEqual([['Class', 'Barbarian', 5, ['Rage']], ['Other', 'Other', undefined, ['Reckless Attack']]]);
+      expect(names(groupFeatures(barb, plain('Lantern Drill', 'Rage')))).toEqual([['Class', 'Barbarian', 5, ['Rage']], ['Other', 'Other', undefined, ['Lantern Drill']]]);
     });
 
     it('keeps a stored origin and a sentence before the library, and a feature the library does not list in Other', () => {
@@ -113,7 +113,8 @@ describe('groupFeatures', () => {
 
     it('does not place a feature above the sheet\'s level in the class', () => {
       const low = sheet({ class: 'Barbarian', classes: [{ name: 'Barbarian', level: 1 }] });
-      expect(names(groupFeatures(low, plain('Danger Sense'), library))).toEqual([['Other', 'Other', undefined, ['Danger Sense']]]);
+      const book = { ...library, classes: [{ name: 'Barbarian', features: [{ name: 'Lantern Drill', level: 3 }] }] };
+      expect(names(groupFeatures(low, plain('Lantern Drill'), book))).toEqual([['Other', 'Other', undefined, ['Lantern Drill']]]);
     });
   });
 });
