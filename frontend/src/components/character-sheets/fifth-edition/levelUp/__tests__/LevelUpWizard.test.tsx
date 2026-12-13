@@ -20,8 +20,9 @@ const api = vi.hoisted(() => ({
   getCharacter: vi.fn(),
   updateCharacter: vi.fn(),
   listFeatureMappings: vi.fn(),
+  listCampaignSpells: vi.fn(),
 }));
-vi.mock('@/services/api', () => ({ default: api }));
+vi.mock('@/services/api', () => ({ default: api, api }));
 
 const levels = (features: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] }));
 const row = (id: string, name: string, source: string, features: Record<number, string[]>): ClassListRow => ({
@@ -58,6 +59,7 @@ async function nextUntil(title: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.listFeatureMappings.mockResolvedValue([]);
+  api.listCampaignSpells.mockResolvedValue([]);
   api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [] });
   api.getCampaignClass.mockResolvedValue(detail(FIGHTER, { 'Action Surge': 'Starting at 2nd level, you can push yourself beyond your normal limits for a moment.' }));
 });
@@ -141,6 +143,29 @@ describe('the level-up wizard', () => {
     expect(saved.skills?.history.proficient).toBe(true);
     expect(saved.skills?.athletics.proficient).toBe(false);
     expect(saved.proficiencies).toMatchObject({ armor: expect.stringContaining('Heavy armor') });
+  });
+
+  it("offers only the druid list's cantrips for Bonus Cantrip, in the spell library picker", async () => {
+    const druid: ClassListRow = { ...row('c-druid', 'Druid', 'srd', { 2: ['Druid Circle'] }), progression: { ...row('c-druid', 'Druid', 'srd', {}).progression, hitDie: 8, casterKind: 'full', subclassLevel: 2, levels: levels({ 2: ['Druid Circle'] }) } };
+    const land = { id: 's-land', name: 'Circle of the Land', className: 'Druid', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z', description: null, progression: { features: [{ level: 2, name: 'Bonus Cantrip' }] } };
+    api.listCampaignClasses.mockResolvedValue({ classes: [druid], subclasses: [land] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(druid, {}), subclasses: [land] });
+    const spell = (id: string, name: string, level: number, classes: string[]) => ({ id, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+    api.listCampaignSpells.mockResolvedValue([
+      spell('sp-1', 'Shillelagh', 0, ['Druid']), spell('sp-2', 'Fire Bolt', 0, ['Sorcerer', 'Wizard']), spell('sp-3', 'Druidcraft', 0, ['Druid']), spell('sp-4', 'Light', 0, ['Cleric', 'Wizard']),
+    ]);
+    open(character({ class: 'Druid', classes: [{ name: 'Druid', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    const select = await screen.findByRole('combobox');
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Circle of the Land' })).toBeInTheDocument());
+    fireEvent.change(select, { target: { value: 'Circle of the Land' } });
+    await nextUntil('Spells');
+    expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    expect(await screen.findByRole('button', { name: 'Add Shillelagh' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Light' })).not.toBeInTheDocument();
   });
 
   it('keeps the choices and says so when someone else saved first', async () => {
