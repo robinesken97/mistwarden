@@ -58,17 +58,32 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
 const named = (names: string[]) => ({ OR: names.map((n) => ({ name: { equals: n, mode: 'insensitive' as const } })) });
 
-/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own. */
-export async function originLibrary(sheet: unknown, campaignId: string | null): Promise<OriginLibrary> {
+/** The names a sheet holds that the library is read by. */
+export interface OriginNames { classes: string[]; subclasses: string[]; race?: string; background?: string }
+
+/** The names of a sheet's classes, subclasses, species and background. */
+export function sheetOriginNames(sheet: unknown): OriginNames {
   const s = rec(sheet);
+  const subclasses = (Array.isArray(s.classes) ? s.classes : []).map((c) => rec(c).subclass).filter((n): n is string => typeof n === 'string' && !!n.trim());
+  return {
+    classes: sheetClassLevels(s).map((c) => c.name), subclasses,
+    ...(typeof s.race === 'string' && s.race.trim() && { race: s.race }),
+    ...(typeof s.background === 'string' && s.background.trim() && { background: s.background.trim() }),
+  };
+}
+
+/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own. */
+export const originLibrary = (sheet: unknown, campaignId: string | null): Promise<OriginLibrary> => originLibraryOf(sheetOriginNames(sheet), campaignId);
+
+/** The same, by the names alone: what GET /api/feature-mappings/origins reads for the browser's sheet. */
+export async function originLibraryOf(names: OriginNames, campaignId: string | null): Promise<OriginLibrary> {
   const scope = { OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] };
-  const classNames = sheetClassLevels(s).map((c) => c.name);
-  const subclassNames = (Array.isArray(s.classes) ? s.classes : []).map((c) => rec(c).subclass).filter((n): n is string => typeof n === 'string' && !!n.trim());
-  const background = typeof s.background === 'string' && s.background.trim() ? [s.background.trim()] : [];
+  const { classes: classNames, subclasses: subclassNames } = names;
+  const background = names.background ? [names.background] : [];
   const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
     classNames.length ? prisma.classTemplate.findMany({ where: { AND: [scope, named(classNames)] }, select: { name: true, progression: true } }) : [],
     subclassNames.length ? prisma.subclassTemplate.findMany({ where: { AND: [scope, named(subclassNames)] }, select: { name: true, progression: true } }) : [],
-    typeof s.race === 'string' && s.race.trim() ? prisma.speciesTemplate.findMany({ where: scope, select: { name: true, data: true } }) : [],
+    names.race ? prisma.speciesTemplate.findMany({ where: scope, select: { name: true, data: true } }) : [],
     background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { name: true, data: true } }) : [],
     prisma.featTemplate.findMany({ where: scope, select: { name: true } }),
   ]);

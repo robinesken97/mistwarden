@@ -24,6 +24,7 @@ import {
 import Modal from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -246,6 +247,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const pointsPlaced = placed.reduce((sum, [, n]) => sum + n, 0);
   const asi: LevelUpChoices['asi'] = preview?.asi && improvement !== 'feat' && !skipped.has('asi') && pointsPlaced === 2
     ? Object.fromEntries(placed) : undefined;
+  // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
+  const mappings = useFeatureMappingsQuery().data;
   const choices: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
@@ -256,6 +259,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ...(needsSplit ? { classes } : {}),
     library,
     ...(edition ? { edition } : {}),
+    ...(mappings ? { mappings } : {}),
   } : null;
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.

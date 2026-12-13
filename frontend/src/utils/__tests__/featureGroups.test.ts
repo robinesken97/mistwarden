@@ -1,6 +1,6 @@
 /** The features grouped by origin for display: the stored origin, else the library row a held-back text points at, else Other. SRD names only. */
 import { describe, it, expect } from 'vitest';
-import { groupFeatures } from '../featureGroups';
+import { groupFeatures, originNames } from '../featureGroups';
 import { readFeatureEntries, type FeatureEntry } from '../featureEntries';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -78,5 +78,49 @@ describe('groupFeatures', () => {
     expect(groupFeatures(barb, [rage])[0].library).toBe('class library');
     // A "*" owner is a single class's only; two classes leave it in Other, a stored origin still wins.
     expect(names(groupFeatures(sheet({ classes: [{ name: 'Fighter', level: 2 }, { name: 'Barbarian', level: 1 }] }), [extra]))).toEqual([['Other', 'Other', undefined, ['Great Weapon Fighting']]]);
+  });
+
+  describe('with the library the sheet\'s names point at', () => {
+    const library = {
+      classes: [{ name: 'Barbarian', features: [{ name: 'Rage', level: 1 }, { name: 'Reckless Attack', level: 2 }, { name: 'Danger Sense', level: 2 }, { name: 'Extra Attack', level: 5 }] }],
+      subclasses: [{ name: 'Path of the Wild', features: [{ name: 'Wild Cry', level: 3 }] }],
+      species: [{ name: 'Halfling', traits: ['Lucky'], subspecies: [{ name: 'Lightfoot Halfling', traits: ['Naturally Stealthy'] }] }],
+      backgrounds: [{ name: 'Acolyte', feature: 'Shelter of the Faithful' }],
+      feats: ['Alert'],
+    };
+    const barb = sheet({ class: 'Barbarian', race: 'Lightfoot Halfling', background: 'Acolyte', classes: [{ name: 'Barbarian', level: 5, subclass: 'Path of the Wild' }] });
+    const plain = (...n: string[]): FeatureEntry[] => n.map((name) => ({ name, description: 'Copied text.' }));
+
+    it('puts the features the SRD table has no key for under their class, subclass, species, background and Feats', () => {
+      const groups = groupFeatures(barb, plain('Reckless Attack', 'Danger Sense', 'Wild Cry', 'Lucky', 'Naturally Stealthy', 'Shelter of the Faithful', 'Alert', 'Hand Made'), library);
+      expect(names(groups)).toEqual([
+        ['Species', 'Lightfoot Halfling', undefined, ['Lucky', 'Naturally Stealthy']], ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
+        ['Class', 'Barbarian', 5, ['Reckless Attack', 'Danger Sense']], ['Subclass', 'Path of the Wild', undefined, ['Wild Cry']],
+        ['Feat', 'Feats', undefined, ['Alert']], ['Other', 'Other', undefined, ['Hand Made']],
+      ]);
+      expect(groups[2].library).toBe('class library');
+      expect(groups[0].library).toBe('character options');
+    });
+
+    it('is the same without it for what the SRD table maps, and leaves the others in Other until it is there', () => {
+      expect(names(groupFeatures(barb, plain('Reckless Attack', 'Rage')))).toEqual([['Class', 'Barbarian', 5, ['Rage']], ['Other', 'Other', undefined, ['Reckless Attack']]]);
+    });
+
+    it('keeps a stored origin and a sentence before the library, and a feature the library does not list in Other', () => {
+      const [stored] = readFeatureEntries([{ name: 'Reckless Attack', description: 'Text.', origin: { kind: 'class', owner: 'Fighter' } }]);
+      expect(names(groupFeatures(barb, [stored, ...plain('Unlisted')], library))).toEqual([['Class', 'Fighter', undefined, ['Reckless Attack']], ['Other', 'Other', undefined, ['Unlisted']]]);
+    });
+
+    it('does not place a feature above the sheet\'s level in the class', () => {
+      const low = sheet({ class: 'Barbarian', classes: [{ name: 'Barbarian', level: 1 }] });
+      expect(names(groupFeatures(low, plain('Danger Sense'), library))).toEqual([['Other', 'Other', undefined, ['Danger Sense']]]);
+    });
+  });
+});
+
+describe('originNames', () => {
+  it('reads the names the server looks the library up by, as it reads a sheet', () => {
+    expect(originNames(sheet())).toEqual({ classes: ['Wizard', 'Fighter'], subclasses: ['School of Evocation'], race: 'High Elf', background: 'Acolyte' });
+    expect(originNames(sheet({ classes: undefined, class: 'Rogue 3 / Wizard 2', race: ' ', background: undefined }))).toEqual({ classes: ['Rogue', 'Wizard'], subclasses: [] });
   });
 });
