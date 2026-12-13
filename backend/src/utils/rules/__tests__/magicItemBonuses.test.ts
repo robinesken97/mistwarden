@@ -2,7 +2,7 @@
 /** Magic items' flat bonuses: "+N" in a name or the library's bonus, on attacks and Armor Class, and the SRD items with fixed bonuses. */
 import { collectModifiers, deriveAttacks, magicNameBonus, type LibraryWeapon } from '../effects';
 import { CreateItemSchema } from '../../../validators/items';
-import { armorOf, fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown } from '../fifthEdition';
+import { armorOf, sheetAbilityModifier, sheetProficiencyBonus, fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown } from '../fifthEdition';
 
 const scores = { strength: { score: 16 }, dexterity: { score: 14 }, constitution: { score: 10 }, intelligence: { score: 10 }, wisdom: { score: 12 }, charisma: { score: 10 } };
 /** Level 5 (+3 proficiency), Strength +3, Dexterity +2. */
@@ -114,6 +114,46 @@ describe('SRD magic items with fixed bonuses', () => {
     expect(fifthEditionSaveBreakdown(sheet(inv), 'dexterity').terms).toContainEqual({ label: 'Stone of Good Luck', amount: 1 });
     expect(fifthEditionSkillBreakdown(sheet(inv), 'perception').terms).toContainEqual({ label: 'Stone of Good Luck', amount: 1 });
     expect(ac(inv).total).toBe(12);
+  });
+});
+
+describe('Ioun Stones', () => {
+  const stone = (name: string, more: Record<string, unknown> = {}) => worn(name, { requiresAttunement: true, attuned: true, ...more });
+
+  it.each([
+    ['Ioun Stone (Agility)', 'dexterity', 14, 16], ['Ioun Stone of Fortitude', 'constitution', 10, 12], ['ioun stone (insight)', 'wisdom', 12, 14],
+    ['Ioun Stone (Intellect)', 'intelligence', 10, 12], ['Ioun Stone of Leadership', 'charisma', 10, 12], ['Ioun Stone (Strength)', 'strength', 16, 18],
+  ])('%s raises %s by 2', (name, ability, before, after) => {
+    const inv = [stone(name)];
+    expect(sheetAbilityModifier(sheet([]), ability)).toBe(Math.floor((before - 10) / 2));
+    expect(sheetAbilityModifier(sheet(inv), ability)).toBe(Math.floor((after - 10) / 2));
+  });
+
+  it('Agility counts in Armor Class, and stops at 20', () => {
+    expect(ac([stone('Ioun Stone (Agility)')]).total).toBe(13);
+    const high = (dexterity: number) => ({ ...sheet([stone('Ioun Stone of Agility')]), stats: { ...scores, dexterity: { score: dexterity } } });
+    expect(sheetAbilityModifier(high(19), 'dexterity')).toBe(5);
+    expect(sheetAbilityModifier(high(22), 'dexterity')).toBe(6);
+  });
+
+  it('Protection: +1 AC; Mastery: +1 proficiency bonus', () => {
+    expect(ac([stone('Ioun Stone (Protection)')]).total).toBe(13);
+    expect(ac([stone('Ioun Stone of Protection')]).total).toBe(13);
+    expect(sheetProficiencyBonus(sheet([stone('Ioun Stone (Mastery)')]))).toBe(4);
+    expect(fifthEditionSaveBreakdown({ ...sheet([stone('Ioun Stone (Mastery)')]), saves: { wisdom: { proficient: true } } }, 'wisdom').total).toBeGreaterThan(0);
+  });
+
+  it('needs to be attuned, and the other variants give no number', () => {
+    expect(ac([worn('Ioun Stone (Protection)', { requiresAttunement: true })]).total).toBe(12);
+    expect(sheetProficiencyBonus(sheet([worn('Ioun Stone (Mastery)', { requiresAttunement: true })]))).toBe(3);
+    expect(ac([stone('Ioun Stone (Absorption)'), stone('Ioun Stone'), stone('Ioun Stone (Sustenance)')]).total).toBe(12);
+  });
+  it('a sheet without an Ioun Stone reads exactly its stored numbers', () => {
+    const plain = sheet([worn('Chain Mail', { armor: chain }), worn('Ring of Protection', { requiresAttunement: true, attuned: true })]);
+    expect(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => sheetAbilityModifier(plain, a))).toEqual([3, 2, 0, 0, 1, 0]);
+    expect(sheetProficiencyBonus(plain)).toBe(3);
+    expect(fifthEditionArmorClassBreakdown(plain).total).toBe(17);
+    expect(fifthEditionSaveBreakdown(plain, 'wisdom').total).toBe(1 + 1);
   });
 });
 
