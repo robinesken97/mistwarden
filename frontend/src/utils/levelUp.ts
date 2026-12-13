@@ -40,6 +40,7 @@ import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { mappedEntry, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
@@ -122,6 +123,11 @@ export interface LevelUpChoices {
   edition?: string;
   /** The instance's feature mappings (rules/effects/resync.ts), read before the SRD table; the SRD table alone where absent. */
   mappings?: MappingRow[];
+  /**
+   * The player's picks for the proficiencies and expertise this level's features give, by offer id
+   * (utils/profGrants.ts; the offers come from prepareLevelUpWithOffers). Fixed grants need none; a pick not made grants nothing.
+   */
+  grantPicks?: GrantPicks;
 }
 
 export const ASI_FEATURE = 'Ability Score Improvement';
@@ -420,6 +426,11 @@ export function learnOffers(sheet: FifthEditionCharacterData, choices: LevelUpCh
  * to two.
  */
 export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoices): PendingLevelUp {
+  return prepareLevelUpWithOffers(sheet, choices).entry;
+}
+
+/** prepareLevelUp, and the choices this level's features offer for proficiencies and expertise (profGrants.ts), with what `choices.grantPicks` chose. */
+export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choices: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[] } {
   if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   // A subclass that casts where its class does not (a third caster) makes the class a caster: the one chosen now, or the one the sheet has.
   const heldSubclass = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
@@ -562,7 +573,14 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     out.spellcasting = spellcasting;
   }
 
-  const result = withDerivedTotals(sheet, out);
+  // Proficiencies and expertise the new features give, and a new class's first-level subset (SRD "Multiclassing"): added to what the sheet has.
+  const sources = [
+    ...(!existing && before.length > 0 ? [multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from)] : []),
+    ...grantSources(features, choices.mappings ?? [], kept),
+  ].filter((s): s is NonNullable<typeof s> => !!s);
+  const derived = withDerivedTotals(sheet, out);
+  const offers = grantOffers(derived, sources, choices.grantPicks);
+  const result = applyGrants(derived, sources, choices.grantPicks);
   const entry: LevelUpEntry = {
     at: (choices.at ?? new Date()).toISOString(),
     className: levelled.name,
@@ -579,7 +597,7 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     },
     changes: sheetChanges(sheet, result),
   };
-  return entry;
+  return { entry, offers };
 }
 
 /** An entry with its spent uses and pool points left out, for matching a feature however many are spent. */

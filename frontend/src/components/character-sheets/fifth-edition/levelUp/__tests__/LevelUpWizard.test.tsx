@@ -6,7 +6,7 @@
  * SRD 5.1's (Fighter); the imported class is made up.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -110,6 +110,35 @@ describe('the level-up wizard', () => {
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
     const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
     expect((saved.featuresAndTraits as Array<{ name: string; uses?: { max: unknown } }>).find((f) => f.name === 'Lantern Drill')?.uses).toMatchObject({ max: 4, recharge: 'short' });
+  });
+
+  it("offers the proficiencies a feature gives as pills in the features step, and writes the picks to the sheet", async () => {
+    const fighter = row('c-fighter', 'Fighter', 'srd', { 2: ['Lantern Drill'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [fighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(fighter, {}));
+    api.listFeatureMappings.mockResolvedValue([{ kind: 'class', owner: 'fighter', name: 'lantern drill', mapping: { grants: [{ what: 'skill', pick: { count: 2 } }, { what: 'armor', give: ['Heavy armor'] }] } }]);
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
+    await nextUntil('New features');
+    const group = await screen.findByRole('group', { name: 'Choose two skills' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Arcana' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'History' }));
+    expect(within(group).getByRole('button', { name: 'Arcana' })).toHaveAttribute('aria-pressed', 'true');
+    await nextUntil('Summary');
+    expect(screen.getByText(/Proficiency: Arcana, History/)).toBeInTheDocument();
+    expect(screen.getByText(/Proficiencies: Heavy armor/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
+
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+    expect(saved.skills?.arcana).toMatchObject({ proficient: true, expertise: false });
+    expect(saved.skills?.history.proficient).toBe(true);
+    expect(saved.skills?.athletics.proficient).toBe(false);
+    expect(saved.proficiencies).toMatchObject({ armor: expect.stringContaining('Heavy armor') });
   });
 
   it('keeps the choices and says so when someone else saved first', async () => {

@@ -30,6 +30,8 @@ import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { abilityModifier, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { hitDiceMaximum } from '@/utils/hitDice';
+import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import {
   ASI_FEATURE,
@@ -42,6 +44,7 @@ import {
   learnOffers,
   levelPreview,
   prepareLevelUp,
+  prepareLevelUpWithOffers,
   withSubclassCasting,
   proposeClassSplit,
   type Ability,
@@ -221,6 +224,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState({ name: '', description: '' });
   const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
+  const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
   const [stepIndex, setStepIndex] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -266,16 +270,17 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     subclasses: subclassRows,
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
+    ...(Object.keys(grantPicks).length ? { grantPicks } : {}),
   } : null;
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
   const prepared = (() => {
     if (!choices) return null;
     try {
-      const entry = prepareLevelUp(sheet, choices);
-      return { entry, after: applyLevelUp(sheet, entry), error: null };
+      const { entry, offers } = prepareLevelUpWithOffers(sheet, choices);
+      return { entry, offers, after: applyLevelUp(sheet, entry), error: null };
     } catch (err) {
-      return { entry: null, after: null, error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
+      return { entry: null, offers: [] as GrantOffer[], after: null, error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
     }
   })();
 
@@ -421,7 +426,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={setRoll} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
             )}
             {step === 'features' && cls && preview && (
-              <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading} />
+              <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
+                offers={prepared?.offers ?? []} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))} />
             )}
             {notNeeded && <p className="text-sm text-ink-muted">{notNeeded}</p>}
             {step === 'asi' && !notNeeded && (
@@ -744,13 +750,16 @@ function HpStep({ sheet, cls, mode, roll, onMode, onRoll, gain, after }: {
   );
 }
 
-function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading }: {
+function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading, offers, onPick }: {
   cls: LibraryClass;
   subclass: (LibraryClass & { name: string }) | undefined | { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null };
   preview: ReturnType<typeof levelPreview>;
   existingSubclass?: string;
   feat?: { name: string; description?: string };
   loading: boolean;
+  /** Proficiencies and expertise the new features let the player choose. */
+  offers: GrantOffer[];
+  onPick: (id: string, names: string[]) => void;
 }) {
   const sub = subclass && 'features' in subclass.progression ? subclass as { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null } : undefined;
   const subFeatures = sub ? sub.progression.features.filter((f) => (existingSubclass ? f.level === preview.classLevel : f.level <= preview.classLevel)) : [];
@@ -762,7 +771,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading 
     ...(feat ? [{ key: 'feat', name: feat.name, border: 'border-warning-ink/60', text: feat.description }] : []),
   ];
   if (loading) return <p className="text-sm text-ink-muted">Loading the feature texts...</p>;
-  if (cards.length === 0) return <p className="text-sm leading-5 text-ink-muted">No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p>;
+  if (cards.length === 0 && offers.length === 0) return <p className="text-sm leading-5 text-ink-muted">No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p>;
   return (
     <div className="flex flex-col gap-[0.625rem]">
       {cards.map((c) => (
@@ -775,7 +784,36 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading 
           {'next' in c && <div className="mt-[0.375rem] text-[0.8125rem] leading-[1.125rem] text-brand-ink">Chosen in the next step.</div>}
         </article>
       ))}
+      {offers.map((o) => <GrantOfferCard key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}
     </div>
+  );
+}
+
+/** A choice of proficiencies a feature gives: the options as pills (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. */
+function GrantOfferCard({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
+  const full = offer.chosen.length >= offer.count;
+  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
+  return (
+    <article className="rounded-[0.875rem] border-2 border-info-ink/60 bg-canvas p-u16" aria-label={`${offer.feature}: choose ${offerLabel(offer)}`}>
+      <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{offer.feature}</h4>
+      <div className="mt-[0.375rem] text-sm leading-[1.3125rem] text-ink-muted">Choose {offerLabel(offer)} ({offer.chosen.length} of {offer.count}). Optional, you can also enter it on the sheet.</div>
+      {offer.from ? (
+        <div role="group" aria-label={`Choose ${offerLabel(offer)}`} className="mt-u12 flex flex-wrap gap-u8">
+          {offer.from.map((name) => {
+            const on = offer.chosen.includes(name);
+            return (
+              <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
+                className={cn('inline-flex h-11 items-center rounded-full border-2 px-u16 text-base focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/12 text-ink' : 'border-ink/12 text-ink-muted hover:border-ink/25')}>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <Input aria-label={`Choose ${offerLabel(offer)}`} className="mt-u12 h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
+          defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
+      )}
+    </article>
   );
 }
 
@@ -944,9 +982,21 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   );
 }
 
+/** What the level adds to the proficiencies: the skills and expertise picked, and the entries new in the four boxes. */
+function proficiencyLines(before: FifthEditionCharacterData, after: FifthEditionCharacterData, offers: GrantOffer[]) {
+  const was = readProficiencyGroups(before);
+  const now = readProficiencyGroups(after);
+  const skills = offers.filter((o) => o.what === 'skill' && o.chosen.length);
+  const boxes = (Object.keys(now) as Array<keyof typeof now>).filter((k) => now[k] !== was[k]).map((k) => now[k].slice(was[k].length).replace(/^,\s*/, ''));
+  return [
+    ...skills.map((o) => ({ key: `prof-${o.id}`, children: <>{o.expertise ? 'Expertise' : 'Proficiency'}: {o.chosen.join(', ')}</> })),
+    ...(boxes.length ? [{ key: 'prof-boxes', children: <>Proficiencies: {boxes.join(', ')}</> }] : []),
+  ];
+}
+
 function SummaryStep({ sheet, prepared, skipped }: {
   sheet: FifthEditionCharacterData;
-  prepared: { entry: ReturnType<typeof prepareLevelUp> | null; after: FifthEditionCharacterData | null; error: string | null } | null;
+  prepared: { entry: ReturnType<typeof prepareLevelUp> | null; offers: GrantOffer[]; after: FifthEditionCharacterData | null; error: string | null } | null;
   skipped: ReadonlySet<StepId>;
 }) {
   if (!prepared?.entry || !prepared.after) return <p className="text-sm text-ink-muted">{prepared?.error ?? 'Choose a class first.'}</p>;
@@ -975,6 +1025,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
     ...(chosen.asi ? [{ key: 'asi', children: <>{ASI_FEATURE}: {Object.entries(chosen.asi).map(([a, n]) => `${capital(a)} +${n}`).join(', ')}</> }] : []),
     ...(chosen.feat ? [{ key: 'feat', dot: 'bg-warning-ink', children: <>Feat: {chosen.feat}</> }] : []),
     ...(chosen.spells?.length ? [{ key: 'spells', children: <>Spells: {chosen.spells.join(', ')}</> }] : []),
+    ...proficiencyLines(sheet, after, prepared.offers),
     { key: 'hp', children: <>Hit points {chosen.hp === 'average' ? 'by average' : `rolled (${entry.hpRoll})`}, {signed(entry.hpGain)}</> },
     ...(skipped.size ? [{ key: 'skipped', dot: 'bg-ink-muted', children: <span className="text-ink-muted">Skipped: {[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}</span> }] : []),
   ];
