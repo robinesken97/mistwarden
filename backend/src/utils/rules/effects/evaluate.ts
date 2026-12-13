@@ -352,3 +352,27 @@ export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.
 export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
   return statTerms([`ability.${key}`], sheetModifiers(data), data).reduce((total, term) => total + term.amount, 0);
 }
+
+/**
+ * The terms `hpMax` bonuses add to the hit point maximum (Aid: +5), labelled
+ * by source. Read through on every view and every change, never written: the
+ * stored maximum stays as it is, so ending the effect needs no undo
+ * (hitPoints.ts hitPointsWithMaxBonus).
+ */
+export function hpMaxTerms(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): BreakdownTerm[] {
+  return statTerms(['hpMax'], mods, data);
+}
+
+/** What `hpMax` bonuses add to the hit point maximum, in all. */
+export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return hpMaxTerms(data, mods).reduce((total, term) => total + term.amount, 0);
+}
+
+/**
+ * The farthest reach in feet of a sense among these effects (Darkvision: 60),
+ * 0 for none. Senses do not add up: the strongest counts, as a creature with
+ * darkvision of its own gains nothing from a shorter one.
+ */
+export function strongestSense(effects: readonly Effect[] | undefined, sense: Extract<Modifier, { kind: 'sense' }>['sense']): number {
+  return sourced(effects).reduce((best, { modifier: m }) => (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best ? m.feet : best), 0);
+}

@@ -54,6 +54,18 @@ export interface Lit {
 
 export type Tier = 'bright' | 'dim' | 'dark';
 
+/**
+ * How far a token makes things out unlit, in grid squares: its own sight
+ * (the sheet's darkvision, or the GM's number) or what the effects on it
+ * give (`effectSightRadius`, a Darkvision spell), whichever reaches farther.
+ * They never add up. 0 means none.
+ */
+export function sightSquares(token: { sightRadius?: unknown; effectSightRadius?: unknown }): number {
+  const own = typeof token.sightRadius === 'number' && Number.isFinite(token.sightRadius) ? token.sightRadius : 0;
+  const fromEffects = typeof token.effectSightRadius === 'number' && Number.isFinite(token.effectSightRadius) ? token.effectSightRadius : 0;
+  return Math.max(0, own, fromEffects);
+}
+
 function distance(p: RulePoint, o: { cx: number; cy: number }): number {
   return Math.hypot(p.x - o.cx, p.y - o.cy);
 }

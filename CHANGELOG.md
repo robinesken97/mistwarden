@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (effects: hit point maximum, sight, buff spells)
+- The `hpMax` effect target is read through: the sheet and the roster show the stored maximum plus the effects' bonus (Aid: +5), healing stops there, the stored maximum never changes, and when the effect ends current hit points above the stored maximum are capped to it.
+- A `sense` (darkvision) effect gives a token sight in the dark while it lasts: the token keeps a copy (`effectSightRadius`, never typed), the server sends by the farther of it and the token's own sight, the controller is sent that sight, and it goes when the effect ends.
+- SRD 5.1 spell rows: Aid, Bless, Darkvision, Haste (+2 AC, advantage on Dexterity saves), Longstrider, Mage Armor, Shield of Faith. Left out for want of an effect kind: Bane, Barkskin, Haste's doubled speed and extra action.
+
 ### Changed (Library › Items: filter bar, meta line, price slot)
 - Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
 

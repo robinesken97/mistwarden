@@ -54,6 +54,8 @@ export interface Token {
   notes?: string;
   initiative?: number | null;
   sightRadius?: number;
+  /** Sight in squares the effects on the creature give (a Darkvision spell); a copy kept by utils/sheetConditions.ts tokensFollowEffectSight, never typed. */
+  effectSightRadius?: number;
   displayMode?: 'pog' | 'top-down' | 'full-art';
   statBlock?: Record<string, unknown> | null;
   creatureTemplateId?: string | null;
