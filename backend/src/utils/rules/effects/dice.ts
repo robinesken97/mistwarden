@@ -52,7 +52,7 @@ function leftOf(entry: FeatureEntry, sheet: unknown): number | undefined {
 }
 
 /**
- * The sheet's features after the dice action of feature `index` is paid for:
+ * The sheet's features after the dice action of feature `index` is charged for:
  * `amount` points from the payer's pool (1 where the action gives none), else
  * one of its uses; nothing for a feature that counts neither, unless another
  * feature pays (`from`), which must count something. A problem in words when
@@ -66,20 +66,20 @@ export function dieCostAfter(features: readonly FeatureEntry[], index: number, s
   const amount = action.amount ?? 1;
   const pool = readFeaturePool(entry.pool);
   const uses = readFeatureUses(entry.uses);
-  let paid: FeatureEntry;
+  let charged: FeatureEntry;
   if (pool) {
     const left = poolRemaining(pool, sheet);
     if (left < amount) return { problem: `${payer.name} has ${left} left, and this costs ${amount}` };
-    paid = { ...entry, pool: spendFromPool(pool, amount, sheet).pool };
+    charged = { ...entry, pool: spendFromPool(pool, amount, sheet).pool };
   } else if (uses) {
     if (uses.used >= uses.max) return { problem: `No uses of ${payer.name} left` };
-    paid = { ...entry, uses: { ...uses, used: uses.used + 1 } };
+    charged = { ...entry, uses: { ...uses, used: uses.used + 1 } };
   } else if (payer.at !== index) {
     return { problem: `${payer.name} counts no uses` };
   } else {
     return { features: [...features] };
   }
-  return { features: features.map((f, i) => (i === payer.at ? paid : f)) };
+  return { features: features.map((f, i) => (i === payer.at ? charged : f)) };
 }
 
 /**
@@ -95,8 +95,8 @@ export function dieChoices(sheet: unknown, kind: string | null | undefined, whos
     const sides = dieActionSides(action, sheet);
     const payer = payerOf(features, index);
     const left = typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
-    const paid = dieCostAfter(features, index, sheet);
-    const problem = action.do !== 'set20' && sides === undefined ? `${f.name} gives no die at this level` : 'problem' in paid ? paid.problem : undefined;
+    const charged = dieCostAfter(features, index, sheet);
+    const problem = action.do !== 'set20' && sides === undefined ? `${f.name} gives no die at this level` : 'problem' in charged ? charged.problem : undefined;
     return [{ index, name: f.name, action, sides, left, ...(problem && { problem }) }];
   });
 }

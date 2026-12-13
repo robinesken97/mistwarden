@@ -161,9 +161,9 @@ export async function takeDieCost(tx: Prisma.TransactionClient, characterId: str
   const action = features[index]?.die;
   if (features[index]?.name !== name || !action) return refused(`The features changed meanwhile: ${name} is no longer there`);
   if (action.do !== expected.do || dieActionSides(action, sheet) !== expected.sides) return refused(`${name} changed meanwhile`);
-  const paid = dieCostAfter(features, index, sheet);
-  if ('problem' in paid) return refused(paid.problem);
-  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, paid.features)) } }) };
+  const charged = dieCostAfter(features, index, sheet);
+  if ('problem' in charged) return refused(charged.problem);
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }) };
 }
 
 export type Granted = { ok: true; giver: Character; recipient: Character; die: GrantedDie; warning?: string } | Refusal;

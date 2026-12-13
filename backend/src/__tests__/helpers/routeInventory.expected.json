@@ -1379,6 +1379,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/characters/:id/feature-dice/spend",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/characters/:id/feature-sync",
       "handlers": [
         "requireAuth",

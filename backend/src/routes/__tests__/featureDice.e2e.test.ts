@@ -3,7 +3,7 @@
  *
  * - `dice.roll` with `dieAction`: the server reads the die off the feature, pays its cost (a use, pool points, or a use of
  *   another feature) and rolls it alone ("add", "reduce"), or rolls the d20 test with its d20 counted as 20 ("set20");
- *   paid and stored are one step.
+ *   charged and stored are one step.
  * - `POST /characters/:id/feature-dice/spend`: the same payment for a sheet with no table.
  * - `character.die.grant` with a cantrip's name: Guidance and Resistance give a die for one kind of roll.
  *
@@ -185,7 +185,7 @@ describe('a die added to a roll', () => {
     expect((await feature(0)).uses?.used).toBe(1);
   });
 
-  it('keeps the use when storing the roll fails: paid and stored are one step', async () => {
+  it('keeps the use when storing the roll fails: charged and stored are one step', async () => {
     const socket = await connect(owner);
     const before = await rollCount();
     expect((await act(socket, 0, 'Edge', { purpose: 'Athletics boom' })).ok).toBe(false);

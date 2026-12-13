@@ -51,9 +51,9 @@ describe('what a dice action costs', () => {
 
   it('takes a use of the feature itself, and refuses with none left', () => {
     const features = entries({ name: 'Edge', die: luck, uses: { max: 1, used: 0, recharge: 'short' } });
-    const paid = dieCostAfter(features, 0, sheet([]));
-    expect('features' in paid && paid.features[0].uses?.used).toBe(1);
-    expect(dieCostAfter('features' in paid ? paid.features : features, 0, sheet([]))).toEqual({ problem: 'No uses of Edge left' });
+    const charged = dieCostAfter(features, 0, sheet([]));
+    expect('features' in charged && charged.features[0].uses?.used).toBe(1);
+    expect(dieCostAfter('features' in charged ? charged.features : features, 0, sheet([]))).toEqual({ problem: 'No uses of Edge left' });
   });
 
   it('takes points from its pool, the amount it names or 1, and refuses with too few', () => {
@@ -132,7 +132,7 @@ describe('the SRD mappings', () => {
     expect(srdMappingByName('Dark One\u2019s Own Luck')?.key).toBe("subclass:*:dark one's own luck");
   });
 
-  it('Peerless Skill adds and Cutting Words subtracts a Bardic Inspiration die, each paid by a use of Bardic Inspiration', () => {
+  it('Peerless Skill adds and Cutting Words subtracts a Bardic Inspiration die, each charged by a use of Bardic Inspiration', () => {
     const lore = sheet([{ name: 'Peerless Skill', ...srdFeatureBlocks('Peerless Skill') }, { name: 'Cutting Words', ...srdFeatureBlocks('Cutting Words') }, { name: 'Bardic Inspiration', uses: { max: 2, used: 0, recharge: 'long' } }]);
     expect(dieChoices(lore, 'check', 'own')).toMatchObject([{ name: 'Peerless Skill', sides: 8, left: 2 }]);
     expect(dieChoices(lore, 'damage', 'other')).toMatchObject([{ name: 'Cutting Words', sides: 8, left: 2 }]);
