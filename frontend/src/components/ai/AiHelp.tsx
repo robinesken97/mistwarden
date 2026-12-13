@@ -35,7 +35,7 @@ export function useAiHelpStatus(campaignId: string | null | undefined) {
   return { status, failed, afterDraft };
 }
 
-const BUTTON = 'inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] px-4 text-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
+const BUTTON = 'inline-flex h-11 min-w-0 whitespace-nowrap items-center justify-center gap-2 rounded-[10px] px-4 text-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 /** The strong action of a panel. */
 export const AI_PRIMARY = cn(BUTTON, 'w-full bg-brand font-semibold text-brand-text hover:bg-brand/90');
 /** A quiet action: soft filled, no border. */

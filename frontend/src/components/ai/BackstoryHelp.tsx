@@ -76,7 +76,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse }: Pro
         >
           <div className="flex flex-col gap-1.5">
             <label htmlFor={keywordsId} className="text-sm text-ink-muted">Keywords (optional)</label>
-            <Input id={keywordsId} value={keywords} maxLength={500} onChange={(e) => setKeywords(e.target.value)} placeholder="A few words: hometown, a loss, a goal" className="h-12 rounded-[10px] bg-canvas! text-base" />
+            <Input id={keywordsId} value={keywords} maxLength={500} onChange={(e) => setKeywords(e.target.value)} placeholder="Hometown, a loss, a goal" className="h-12 rounded-[10px] bg-canvas! text-base" />
           </div>
           <div className="flex flex-col gap-1.5">
             <ChoiceSegments label="Length" value={length} options={LENGTHS} onChange={setLength} className={TRACK_SEG} />

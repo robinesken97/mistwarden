@@ -5440,6 +5440,195 @@ paths:
         '503':
           description: No provider is configured
 
+  # Mistwarden, 2026-12-13: a player's writing help.
+  /api/campaigns/{campaignId}/ai/player-help:
+    get:
+      tags:
+        - AI
+      summary: What a member may ask the AI for today
+      description: >-
+        For a GM or player (not a spectator): whether the server has an AI
+        (`serverEnabled`), whether this member may use it (`allowed`: the DM
+        turned it on for players, always true for the DM) and their drafts
+        used and left today (UTC day) against the campaign's limit.
+      operationId: getAiHelpStatus
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serverEnabled: { type: boolean }
+                  allowed: { type: boolean }
+                  limit: { type: integer }
+                  used: { type: integer }
+                  left: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/ai/backstory:
+    post:
+      tags:
+        - AI
+      summary: Write a character's backstory
+      description: >-
+        For a GM or player. Sends the character's name, species, class,
+        background and alignment and the keywords to the server's AI and
+        answers the draft, which is also kept for the DM (`GET .../ai/drafts`).
+        With `characterId` only that character's owner or the DM may ask. 403
+        when the DM has not turned the help on for players, 503 when the
+        server has no AI, 429 at the daily limit or while the player's last
+        draft is still being written, 502 when the provider fails (not
+        counted).
+      operationId: writeBackstory
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, species, className, background, alignment]
+              additionalProperties: false
+              properties:
+                characterId: { type: string, format: uuid }
+                name: { type: string, maxLength: 100 }
+                species: { type: string, maxLength: 100 }
+                className: { type: string, maxLength: 100 }
+                background: { type: string, maxLength: 100 }
+                alignment: { type: string, maxLength: 50 }
+                keywords: { type: string, maxLength: 500 }
+                length: { type: string, enum: [short, medium, long], default: medium }
+      responses:
+        '200':
+          description: The draft and what is left today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: { type: string }
+                  left: { type: integer }
+                  limit: { type: integer }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: The provider declined or failed
+        '503':
+          description: No provider is configured
+
+  /api/campaigns/{campaignId}/ai/session-summary:
+    post:
+      tags:
+        - AI
+      summary: Summarise a session note
+      description: >-
+        For a GM or player. Summarises the caller's own session note and/or
+        the chat and dice log lines the caller could see in the campaign
+        session the note belongs to (whispers to others and other players'
+        secret rolls never go in). Answers the draft, also kept for the DM.
+        Refusals as for the backstory.
+      operationId: summarizeSession
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [noteId, useNotes, useLog]
+              additionalProperties: false
+              properties:
+                noteId: { type: string, format: uuid }
+                useNotes: { type: boolean }
+                useLog: { type: boolean }
+      responses:
+        '200':
+          description: The draft and what is left today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: { type: string }
+                  left: { type: integer }
+                  limit: { type: integer }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: The provider declined or failed
+        '503':
+          description: No provider is configured
+
+  /api/campaigns/{campaignId}/ai/drafts:
+    get:
+      tags:
+        - AI
+      summary: The drafts the AI wrote in a campaign
+      description: >-
+        Newest first, at most 200: every player's for the DM, only the caller's
+        own for a player.
+      operationId: listAiDrafts
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The drafts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  drafts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [backstory, session-summary] }
+                        label: { type: string, nullable: true }
+                        text: { type: string }
+                        createdAt: { type: string, format: date-time }
+                        user:
+                          type: object
+                          properties:
+                            id: { type: string }
+                            displayName: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   # Mistwarden, 2026-11-27: the campaign gallery.
   /api/campaigns/{campaignId}/gallery:
     get:
