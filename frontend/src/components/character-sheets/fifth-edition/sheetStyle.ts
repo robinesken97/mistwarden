@@ -70,7 +70,7 @@ export function sheetAccentVariables(themeColor: string | undefined): CSSPropert
 // scale (index.css) grows them with the rest.
 
 /** A section's heading: small capitals in the accent over a thin accent rule. */
-export const SECTION_HEADING = 'mb-2 flex font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
+export const SECTION_HEADING = 'mb-2 flex flex-wrap gap-y-1 font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-1 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
 /** What a heading says on its right, in plain text: "1 / 3 attuned · 38 / 120 lb". */
 export const SECTION_NOTE = 'text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case';
 /** A sheet button: 34 px with a mouse, 44 px and 16 px text on a touch screen. */
@@ -95,7 +95,7 @@ export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
 export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
 export const PIP_ON = 'bg-(--sheet-accent)';
 /** A display pill on a list row (Attuned, Equipped, Action). */
-export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap';
+export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 pointer-coarse:px-2 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap';
 /** The same pill when off: grey border, muted text, no fill. */
 export const ROW_PILL_OFF = 'inline-flex min-h-7 items-center justify-center rounded-full border border-ink/20 px-2.5 text-xs pointer-coarse:text-base font-medium text-ink-secondary whitespace-nowrap';
 /** A list row's short separator: 28 px, centred in its 1 px column. */
