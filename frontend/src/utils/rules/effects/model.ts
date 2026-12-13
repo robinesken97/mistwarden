@@ -173,6 +173,10 @@ export interface EffectSource { kind: (typeof EFFECT_SOURCE_KINDS)[number]; name
 export const EFFECT_UNTIL = ['short', 'long', 'dawn', 'manual', 'concentration'] as const;
 export type EffectDuration = { rounds: number } | { until: (typeof EFFECT_UNTIL)[number] };
 
+/** Whether an effect helps, harms or is neither, as the map's state badges sort it; worked out from the effect where it names none (map/tokenStates.ts). */
+export const EFFECT_TONES = ['beneficial', 'harmful', 'neutral'] as const;
+export type EffectTone = (typeof EFFECT_TONES)[number];
+
 /** The one shape. Definitions omit an id and a target; instances will carry them. */
 export interface Effect {
   name: string;
@@ -184,6 +188,8 @@ export interface Effect {
   trigger?: Trigger;
   /** Kept but not evaluated: the owner's per-source switch. */
   off?: true;
+  /** Helps, harms or neither, where the effect cannot say so itself. */
+  tone?: EffectTone;
 }
 
 export const EFFECTS_PER_SOURCE_MAX = 10;

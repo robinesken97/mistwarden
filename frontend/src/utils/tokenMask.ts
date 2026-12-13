@@ -59,7 +59,11 @@ export interface MaskableToken {
   nameHidden?: boolean;
   visionEnabled?: boolean;
   revealedTo?: string[];
-  /** Worked out by tokenSentTo, never stored: at 0 hit points or fewer, sent where `hp` is not. */
+  /** Mistwarden, 2026-12-13: the conditions of `conditions` only the GM sees; itself never sent. */
+  hiddenConditions?: string[];
+  /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
+  elevation?: number;
+  /** Never stored, and since 2026-12-13 never sent: a player is told nothing of hit points kept from them. */
   down?: boolean;
 }
 
@@ -158,6 +162,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'mountedOn',
   'icon',
   'visionEnabled',
+  'elevation',
 ] as const satisfies readonly (keyof MaskableToken)[];
 
 /**
@@ -184,26 +189,31 @@ export const PLAYER_TOKEN_FIELDS = [
  * recipient (its `revealedTo`, itself never sent) reaches them unmasked and
  * as not obscured, so their client draws it as any other token; it is not
  * theirs, so hit points, darkvision and a hidden name stay as for anyone. *
- * Mistwarden, 2026-12-05: a token whose hit points are kept back is sent
- * `down: true` once they are 0 or fewer, never the numbers, so the table sees
- * a creature drop with its bar off. The mask leaves it out like everything
- * else; where `hp` is sent, the client works it out from that.
+ * Mistwarden, 2026-12-13 (Robin): a player sees a token's real hit points
+ * (its own, or the bar on) or nothing about them: no bar, no health state
+ * and no `down` flag (sent from 2026-12-05 until now). Where `hp` is sent,
+ * the client works out down from it.
+ *
+ * Mistwarden, 2026-12-13: the conditions the GM marks DM only
+ * (`hiddenConditions`, itself never sent) are taken out of `conditions` for
+ * every player, the controller too, matched as the badges match a name
+ * (trimmed, any case).
  */
 export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
   if (!mountSent) delete sent.mountedOn;
-  if (!(own || token.showHpBar === true)) {
-    delete sent.hp;
-    const hp = token.hp as { current?: unknown } | null | undefined;
-    if (typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
-  }
+  if (!(own || token.showHpBar === true)) delete sent.hp;
   // A hidden name hides the creature type too: only a symbol the GM chose goes out.
   const icon = token.icon || (!own && token.nameHidden === true ? null : statBlockIcon(token.statBlock));
   if (icon) sent.icon = icon;
   else delete sent.icon;
   if (!own && token.nameHidden === true) sent.name = '';
+  if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
+    const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
+    sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
+  }
   if (!own) {
     delete sent.sightRadius;
     delete sent.visionEnabled;

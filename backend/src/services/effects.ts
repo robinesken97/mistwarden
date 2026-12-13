@@ -123,7 +123,10 @@ export interface Viewer {
  * - the effect without its turn hooks and trigger, and with the source's
  *   name replaced by "Unknown" (and its id dropped) when the creature it
  *   came from is not one they are sent;
- * - none of who applied it, what holds it, or whose clock it runs on.
+ * - none of who applied it, what holds it, or whose clock it runs on;
+ * - the source's token or character id only where the source is one they
+ *   are sent (Mistwarden, 2026-12-13: the map links a caster to its target
+ *   and marks the caster concentrating).
  */
 export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>): EffectView[] {
   const out: EffectView[] = [];
@@ -165,6 +168,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, canEnd, canAccept: false,
       effect: { ...shown, source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' } },
+      ...(sourceKnown && row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
+      ...(sourceKnown && row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
     });
   }
   return out;
@@ -442,6 +447,15 @@ export async function acceptEffect(io: Server, member: EffectMember, id: string)
   }
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId, pending: true }, data: { pending: false } });
   if (count === 0) return refuse('That effect is not waiting for you');
+  await resendEffects(member.campaignId, io);
+  return { ok: true };
+}
+
+/** The GM marks an effect DM only, or shows it to the table again: a DM-only one is sent to no player (projectEffects). */
+export async function setEffectHidden(io: Server, member: EffectMember, id: string, hidden: boolean): Promise<EffectOutcome> {
+  if (member.role !== 'GM') return refuse('Only the DM can hide an effect');
+  const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { hidden } });
+  if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
   return { ok: true };
 }

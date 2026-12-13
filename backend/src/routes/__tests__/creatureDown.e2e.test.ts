@@ -1,13 +1,11 @@
 // Added for Mistwarden on 2026-12-05.
 /**
- * A creature that drops is shown to the table as down, even with its hit
- * point bar off.
- *
- * A player not sent a token's hit points is sent `down: true` once they are
- * 0 or fewer, never the numbers. Not for a token they are not sent at all
- * (hidden), nor for an obscured one masked from them; for one revealed to
- * them, yes. Where hit points are sent, the client works it out from them.
- * It follows the token live, on the map re-sent and in the initiative order.
+ * Hit points kept from a player are kept whole: a player sees a token's real
+ * hit points (its own, or the bar on) or nothing about them (Robin,
+ * 2026-12-13). A token at 0 hit points with its bar off reaches them with no
+ * hit points and no `down` flag, on the map, re-sent live, and in the
+ * initiative order. Where hit points are sent, the client works out down
+ * from them. (From 2026-12-05 until then a `down: true` was sent.)
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -128,10 +126,11 @@ afterAll(async () => {
 });
 
 describe('a token whose hit points a player is not sent', () => {
-  it('is sent down at 0 hit points, with no hit points, to both players', async () => {
+  it('is sent at 0 hit points with no hit points and no down flag, to both players', async () => {
     for (const agent of [playerA, playerB]) {
       const ogre = tokenIn(await fetchTokens(agent), OGRE);
-      expect(ogre).toMatchObject({ name: 'Marsh Ogre', down: true });
+      expect(ogre).toMatchObject({ name: 'Marsh Ogre' });
+      expect(ogre).not.toHaveProperty('down');
       expect(ogre).not.toHaveProperty('hp');
       expect(ogre).not.toHaveProperty('showHpBar', true);
     }
@@ -154,10 +153,11 @@ describe('a token whose hit points a player is not sent', () => {
     }
   });
 
-  it('is not sent down while obscured from a player, and is to the one it is revealed to', async () => {
+  it('is not sent down while obscured from a player, nor to the one it is revealed to', async () => {
     const [asA, asB] = await Promise.all([fetchTokens(playerA), fetchTokens(playerB)]);
     const toA = tokenIn(asA, VEILED);
-    expect(toA).toMatchObject({ name: 'Hooded Figure', obscured: false, down: true });
+    expect(toA).toMatchObject({ name: 'Hooded Figure', obscured: false });
+    expect(toA).not.toHaveProperty('down');
     expect(toA).not.toHaveProperty('hp');
     const toB = tokenIn(asB, VEILED);
     expect(toB).toMatchObject({ name: '', obscured: true, hp: null });
@@ -171,10 +171,10 @@ describe('a token whose hit points a player is sent', () => {
     // The bar is on: everyone has the numbers.
     expect(tokenIn(asB, SHOWN)).toMatchObject({ hp: hp(0, 4) });
     expect(tokenIn(asB, SHOWN)).not.toHaveProperty('down');
-    // Their own token: the controller has the numbers, the other player the flag.
+    // Their own token: the controller has the numbers, the other player nothing.
     expect(tokenIn(asA, A_HERO)).toMatchObject({ hp: hp(0, 12) });
     expect(tokenIn(asA, A_HERO)).not.toHaveProperty('down');
-    expect(tokenIn(asB, A_HERO)).toMatchObject({ down: true });
+    expect(tokenIn(asB, A_HERO)).not.toHaveProperty('down');
     expect(tokenIn(asB, A_HERO)).not.toHaveProperty('hp');
   });
 
@@ -186,26 +186,27 @@ describe('a token whose hit points a player is sent', () => {
 });
 
 describe('a change of hit points', () => {
-  it('reaches each player live on the map re-sent, as down and back up', async () => {
+  it('reaches each player live on the map re-sent, with neither hit points nor down', async () => {
     const clients: ClientSocket[] = [];
     type Changed = { mapData: { tokens: SentToken[] } };
     const wolfIn = (event: Changed) => tokenIn(event.mapData.tokens, WOLF);
     try {
       const [a, b] = await Promise.all([server.connectAndAuth(aCookie, campaignId), server.connectAndAuth(bCookie, campaignId)]);
       clients.push(a, b);
-      let seen = [a, b].map((c) => next<Changed>(c, 'map.changed', (e) => wolfIn(e)?.down === true));
-      expect((await update(WOLF, { hp: hp(0, 10) })).status).toBe(200);
-      for (const event of await Promise.all(seen)) expect(wolfIn(event)).not.toHaveProperty('hp');
-
-      seen = [a, b].map((c) => next<Changed>(c, 'map.changed', (e) => wolfIn(e) !== undefined && wolfIn(e)?.down === undefined));
-      expect((await update(WOLF, { hp: hp(4, 10) })).status).toBe(200);
-      for (const event of await Promise.all(seen)) expect(wolfIn(event)).not.toHaveProperty('hp');
+      for (const value of [0, 4]) {
+        const seen = [a, b].map((c) => next<Changed>(c, 'map.changed', (e) => wolfIn(e) !== undefined));
+        expect((await update(WOLF, { hp: hp(value, 10) })).status).toBe(200);
+        for (const event of await Promise.all(seen)) {
+          expect(wolfIn(event)).not.toHaveProperty('hp');
+          expect(wolfIn(event)).not.toHaveProperty('down');
+        }
+      }
     } finally {
       for (const c of clients) c.disconnect();
     }
   });
 
-  it('reaches each player in the initiative order, as down and with no hit points; the DM gets the numbers', async () => {
+  it('reaches each player in the initiative order with no hit points and no down; the DM gets the numbers', async () => {
     const clients: ClientSocket[] = [];
     type Combatant = { tokenId: string; name: string; hp: unknown; down?: boolean };
     type State = { combatants: Combatant[] };
@@ -222,11 +223,12 @@ describe('a change of hit points', () => {
       for (const state of await Promise.all(listed)) expect(wolfIn(state)).toMatchObject({ hp: null });
       for (const state of await Promise.all(listed)) expect(wolfIn(state)).not.toHaveProperty('down');
 
-      const players = [a, b].map((c) => next<State>(c, 'initiative.state', (s) => wolfIn(s)?.down === true));
+      const players = [a, b].map((c) => next<State>(c, 'initiative.state', (s) => wolfIn(s) !== undefined));
       const toGm = next<State>(g, 'initiative.state', (s) => (wolfIn(s)?.hp as { current?: number } | null)?.current === 0);
       expect((await update(WOLF, { hp: hp(0, 10) })).status).toBe(200);
       for (const state of await Promise.all(players)) {
-        expect(wolfIn(state)).toMatchObject({ name: 'Grey Wolf', hp: null, down: true });
+        expect(wolfIn(state)).toMatchObject({ name: 'Grey Wolf', hp: null });
+        expect(wolfIn(state)).not.toHaveProperty('down');
         expect(JSON.stringify(state)).not.toContain('"current"');
       }
       expect(wolfIn(await toGm)).not.toHaveProperty('down');

@@ -580,6 +580,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, []);
   const mistDrifts = mist === 'mist' && !prefersReducedMotion;
   // This device's name plates (map/namePlates.ts).
+  // The table's effects, for the state badges and source links on the tokens.
+  const tableEffects = useGameStore((s) => s.effects);
   const [nameMode, setNameMode] = useState(tokenNameMode);
   const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   useEffect(() => {
@@ -712,6 +714,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Never on a map being prepared: a preview records the previewed player's
   // explored memory, of ground they have never been sent.
   const previewing = isGM && gmPreviewPlayerView && previewSelection !== null && !isPreparing;
+  const previewEffects = useMemo(() => tableEffects.filter((e) => !e.hidden), [tableEffects]);
   // Opening a map to prepare turns it off, so Back to the table comes back
   // to the GM's own view.
   useEffect(() => {
@@ -2487,9 +2490,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         classIcons,
         nameMode,
         hpNumbers,
+        // A preview shows what the player is sent: no DM-only effect.
+        effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -2822,7 +2827,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     markDirty('tokens');
     if (currentMap?.lightingEnabled) markDirty('overlay');
-  }, [markDirty, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
+  }, [markDirty, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
 
   // Publish this map's own token hover so the initiative tracker can tint the
   // matching row — the other half of the cross-highlight.
@@ -5763,6 +5768,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           onClose={() => setSelectionDetailsClosedFor(selectionDetails.id)}
           onEndEffect={(id) => socket.emitEffectEnd(id)}
           onAcceptEffect={(id) => socket.emitEffectAccept(id)}
+          onHideEffect={isGM && !previewing ? (id, hidden) => socket.emitEffectHide(id, hidden) : undefined}
           onStatBlock={statBlockFor ? () => openStatBlock(statBlockFor) : undefined}
           statBlockLabel={statBlockFor?.characterId ? 'Sheet' : 'Stat block'}
           statBlockIconOnly={compact}

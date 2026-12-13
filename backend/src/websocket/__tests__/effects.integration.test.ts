@@ -159,6 +159,21 @@ describe('the DM applies', () => {
     expect(gm.state().find((e) => e.effect.name === 'Curse')?.hidden).toBe(true);
   });
 
+  it('lets the DM mark an effect DM only and show it again; a player is sent it only while shown', async () => {
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    const answer = await call(gm.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Bane'), sourceTokenId: 'gob' });
+    const id = answer.applied![0];
+    await eventually(() => p1.state(), (rows) => rows.length === 1);
+    // The source is a token the player is sent, so they are told which: the map links it.
+    expect(p1.state()[0]).toMatchObject({ sourceTokenId: 'gob' });
+    expect(await call(p1.socket, 'effect.hide', { id, hidden: true })).toMatchObject({ ok: false });
+    expect(await call(gm.socket, 'effect.hide', { id, hidden: true })).toMatchObject({ ok: true });
+    await eventually(() => p1.state(), (rows) => rows.length === 0);
+    expect(gm.state().find((e) => e.id === id)?.hidden).toBe(true);
+    expect(await call(gm.socket, 'effect.hide', { id, hidden: false })).toMatchObject({ ok: true });
+    await eventually(() => p1.state(), (rows) => rows.length === 1);
+  });
+
   it('refuses what is not there or not valid', async () => {
     const gm = await seat('gm');
     expect(await call(gm.socket, 'effect.apply', { targets: [{ tokenId: 'nobody' }], effect: effect('Bane') })).toMatchObject({ ok: false, error: 'Token not found' });
@@ -326,7 +341,7 @@ describe('who may end one', () => {
 });
 
 describe('what a player is sent', () => {
-  it('an allowlist: no hooks, no ids of who applied it or what holds it, and the source named Unknown when its token is not sent', async () => {
+  it('an allowlist: no hooks, no ids of who applied it or what holds it, and the source named Unknown (and no id) when its token is not sent', async () => {
     const [gm, p1] = [await seat('gm'), await seat('p1')];
     await call(gm.socket, 'effect.apply', {
       targets: [{ characterId: charB }], sourceTokenId: 'lurker', concentration: true,
@@ -339,7 +354,10 @@ describe('what a player is sent', () => {
     expect(hold.effect.hooks).toBeUndefined();
     expect(hold.concentration).toBe(true);
     expect(p1.state().find((e) => e.effect.name === 'Bane')!.effect.source.name).toBe('Bane');
-    for (const secret of ['appliedById', 'concentrationOf', 'clockTokenId', 'sourceTokenId', 'sourceCharacterId', 'lurker', 'lib-secret', 'Save again', gmId]) {
+    // The source's id only where the player is sent the source (the map links the two).
+    expect(hold).not.toHaveProperty('sourceTokenId');
+    expect(p1.state().find((e) => e.effect.name === 'Bane')).toMatchObject({ sourceTokenId: 'gob' });
+    for (const secret of ['appliedById', 'concentrationOf', 'clockTokenId', 'lurker', 'lib-secret', 'Save again', gmId]) {
       expect(p1.raw()).not.toContain(secret);
     }
     // The GM is told all of it.

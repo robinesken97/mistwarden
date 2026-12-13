@@ -2,12 +2,12 @@
 // ============================================
 // Name plates: a token's name in a small dark pill under it, readable on a
 // light map and a dark one. A device setting (Display on this device) shows
-// them always, on the token pointed at or tapped, or never; a token smaller
-// than NAME_PLATE_MIN_TOKEN_PX on screen gets none. Drawn in screen pixels,
-// so a plate keeps its size at any zoom.
+// them always (the default since 2026-12-13), on the token pointed at or
+// tapped, or never. Drawn in screen pixels at the approved token mock's sizes
+// (13.12.) on a token of a full cell, smaller with a smaller one: `scale`.
 // ============================================
 
-import { hpBarSpans } from '@/utils/hpBar';
+import { drawStateGlyph } from './stateBadges';
 import { optionalStorage } from '@/utils/optionalStorage';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
@@ -16,10 +16,10 @@ export const TOKEN_NAMES_KEY = 'mistwarden.tokenNames';
 /** Sent when this device's choice changes, so the map redraws without a reload. */
 export const TOKEN_NAMES_EVENT = 'mistwarden:tokennames';
 
-/** This device's choice; on the token pointed at or tapped unless it chose otherwise. */
+/** This device's choice; always unless it chose otherwise (Robin, 2026-12-13: the name is always under the token). */
 export const tokenNameMode = (): TokenNameMode => {
   const value = optionalStorage.getItem(TOKEN_NAMES_KEY);
-  return TOKEN_NAME_MODES.some((m) => m === value) ? (value as TokenNameMode) : 'hover';
+  return TOKEN_NAME_MODES.some((m) => m === value) ? (value as TokenNameMode) : 'always';
 };
 
 export function setTokenNameMode(mode: TokenNameMode): void {
@@ -36,11 +36,19 @@ export function setHpNumbersShown(shown: boolean): void {
   window.dispatchEvent(new Event(TOKEN_NAMES_EVENT));
 }
 
-/** The room between the token, its HP bar and its name, in screen pixels. */
-export const UNDER_TOKEN_GAP = 4;
+/** The room between the token and its name plate, in screen pixels at full size; a flying token's plate hangs lower. */
+export const UNDER_TOKEN_GAP = 3;
+export const UNDER_FLYING_TOKEN_GAP = 12;
+/** The room between the HP bar and the token under it. */
+export const OVER_TOKEN_GAP = 2;
 
-/** A token narrower than this on screen, in CSS pixels, gets no plate. */
-export const NAME_PLATE_MIN_TOKEN_PX = 28;
+/**
+ * How big a token's bar, plate and badges are drawn: the mock's sizes where
+ * one cell is FULL_SIZE_CELL_PX on screen or more, smaller in step with the
+ * map zoomed out, so a crowded map stays a map.
+ */
+export const FULL_SIZE_CELL_PX = 56;
+export const furnitureScale = (cellPx: number): number => Math.max(0.25, Math.min(1, cellPx / FULL_SIZE_CELL_PX));
 
 // ── Plates: the one look of every label on the map ──────────────────────
 // A translucent pill in the panels' dark tone (--rgb-bg-surface of the default
@@ -116,12 +124,17 @@ export function drawLabelPlate(
   return w;
 }
 
-const FONT = plateFont(13);
-const HEIGHT = 22;
-const PAD_X = 9;
+const FONT = plateFont(12);
+/** A name plate at full size: 22 px tall, its text 12 px, 6 px in from each end. */
+export const NAME_PLATE_HEIGHT = 22;
+const PAD_X = 6;
 const MAX_TEXT = 120;
 /** Room for the GM's hidden-name mark, left of the name. */
 const MARK = 14;
+/** The flying mark: wings 14 px wide, 4 px either side, then the height in the elevation blue. */
+const WING = 14;
+const WING_GAP = 4;
+export const ELEVATION_INK = 'rgb(129, 170, 230)';
 
 /** Each name as it fits a plate, with its width: measured once, not every frame. */
 const fitted = new Map<string, { text: string; width: number }>();
@@ -151,109 +164,157 @@ function fit(ctx: CanvasRenderingContext2D, name: string): { text: string; width
   return entry;
 }
 
+export interface NamePlateMarks {
+  /** The GM keeps the name from the table: a dashed amber edge and a crossed eye, on the GM's screen only. */
+  nameHidden?: boolean;
+  /** The token is hidden from the players (GM's screen): a bright edge. */
+  tokenHidden?: boolean;
+  /** How high it flies, in feet: wings and the height after the name. */
+  elevation?: number;
+}
+
 /**
- * A plate centred under `x`, its top at `y` (map units), at `zoom`. `hidden`
- * marks a name the GM keeps from the table: a dashed amber edge and a
- * crossed eye, on the GM's screen only.
+ * A plate centred under `x`, its top at `y` (map units), at `zoom`, drawn
+ * `scale` times its full size.
  */
-export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, hidden: boolean): void {
+export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, marks: NamePlateMarks = {}, scale = 1): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(1 / zoom, 1 / zoom);
+  ctx.scale(scale / zoom, scale / zoom);
   ctx.font = FONT;
   const { text, width } = fit(ctx, name);
-  const mark = hidden ? MARK : 0;
-  const w = width + PAD_X * 2 + mark;
+  if (capHeight === null) capHeight = ctx.measureText('H').actualBoundingBoxAscent || 8.6;
+  const flying = (marks.elevation ?? 0) > 0;
+  const height = flying ? String(marks.elevation) : '';
+  const heightW = flying ? ctx.measureText(height).width : 0;
+  const mark = marks.nameHidden ? MARK : 0;
+  const w = width + PAD_X * 2 + mark + (flying ? WING_GAP * 2 + WING + heightW : 0);
   const left = -w / 2;
-  fillPlate(ctx, left, 0, w, HEIGHT, 1);
-  if (hidden) {
+  const h = NAME_PLATE_HEIGHT;
+  const cy = h / 2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(left, 0, w, h, h / 2);
+  else ctx.rect(left, 0, w, h);
+  ctx.fillStyle = marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : 'rgba(35, 33, 38, 0.88)';
+  ctx.fill();
+  // The mock's inset edge: a 1 px line just inside the pill.
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(left + 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
+  else ctx.rect(left + 0.5, 0.5, w - 1, h - 1);
+  ctx.strokeStyle = marks.tokenHidden ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.18)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (marks.nameHidden) {
     ctx.setLineDash([3, 2]);
     ctx.strokeStyle = 'rgba(217, 180, 74, 0.95)';
-    ctx.lineWidth = 1;
     ctx.stroke();
     ctx.setLineDash([]);
     // A crossed eye: an almond, its pupil, and a stroke through both.
     const ex = left + PAD_X + 5;
-    const ey = HEIGHT / 2;
     ctx.strokeStyle = 'rgba(244, 241, 234, 0.85)';
     ctx.beginPath();
-    ctx.ellipse(ex, ey, 5, 3, 0, 0, Math.PI * 2);
-    ctx.moveTo(ex + 1.2, ey);
-    ctx.arc(ex, ey, 1.2, 0, Math.PI * 2);
-    ctx.moveTo(ex - 5, ey + 4);
-    ctx.lineTo(ex + 5, ey - 4);
+    ctx.ellipse(ex, cy, 5, 3, 0, 0, Math.PI * 2);
+    ctx.moveTo(ex + 1.2, cy);
+    ctx.arc(ex, cy, 1.2, 0, Math.PI * 2);
+    ctx.moveTo(ex - 5, cy + 4);
+    ctx.lineTo(ex + 5, cy - 4);
     ctx.stroke();
   }
   ctx.textAlign = 'left';
-  // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
+  // Centred on the capitals, not on 'middle', which sits Inter a pixel or two
+  // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
-  if (capHeight === null) capHeight = ctx.measureText('H').actualBoundingBoxAscent || 9;
-  ctx.fillStyle = hidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
-  ctx.fillText(text, left + PAD_X + mark, (HEIGHT + capHeight) / 2);
+  ctx.fillStyle = marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
+  const nameX = left + PAD_X + mark;
+  ctx.fillText(text, nameX, cy + capHeight / 2);
+  if (flying) {
+    const wingX = nameX + width + WING_GAP + WING / 2;
+    drawStateGlyph(ctx, 'wing', wingX, cy, WING, PLATE_INK);
+    ctx.fillStyle = ELEVATION_INK;
+    ctx.fillText(height, wingX + WING / 2 + WING_GAP, cy + capHeight / 2);
+  }
   ctx.restore();
 }
 
-const HP_FONT = "600 12px 'Inter', system-ui, sans-serif";
-/** The HP bar's height on screen: tall enough for its numbers, or a thin bar without them. */
-const HP_BAR_HEIGHT = 16;
+/** The HP bar at full size: 12 px tall with its numbers in 10 px, 6 px without; at least 36 px wide. */
+const HP_BAR_HEIGHT = 12;
 const HP_BAR_THIN = 6;
-/** Its width: the token's, but never narrower than its numbers need nor wider than this. */
-const HP_BAR_MIN = 56;
-const HP_BAR_MAX = 200;
-const HP_TRACK = 'rgba(15, 15, 15, 0.85)';
+const HP_BAR_MIN = 36;
+const HP_FONT = "700 10px 'Inter', system-ui, sans-serif";
+const HP_TRACK = '#17161b';
+/** Temporary hit points: their own pill after the bar, "+x" in dark ink. */
+export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
+const TEMP_HP_INK = 'rgb(27, 26, 29)';
+const TEMP_GAP = 3;
+const TEMP_PAD = 4;
 
-/** The HP bar's height on screen, with its numbers or without. */
+/** The HP bar's height on screen at full size, with its numbers or without. */
 export const hpBarHeight = (numbers: boolean): number => (numbers ? HP_BAR_HEIGHT : HP_BAR_THIN);
 
+const pill = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, h / 2);
+  else ctx.rect(x, y, w, h);
+};
+
 /**
- * An HP bar centred under `x`, its top at `y` (map units), at `zoom`, as wide
- * as the token (`tokenPx` on screen): a dark track, the part left in `fill`,
- * temporary HP straight after the fill in `tempFill`, and with `numbers` the
- * current and maximum written in it. Returns its height on screen.
+ * An HP bar centred on `x`, its top at `y` (map units), at `zoom`, as wide
+ * as the token's disc (`discPx` on screen) and `scale` times its full size:
+ * a dark track, the part left in `fill`, with `numbers` the current and
+ * maximum written in it, and temporary hit points as "+x" in a pill of their
+ * own after it (damage takes them first).
  */
 export function drawHpBar(
-  ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, tokenPx: number,
-  hp: { current: number; max: number; temp: number }, fill: string, tempFill: string, numbers: boolean,
-): number {
+  ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, discPx: number,
+  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1,
+): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(1 / zoom, 1 / zoom);
-  ctx.font = HP_FONT;
-  const label = `${hp.current}/${hp.max}${hp.temp > 0 ? ` +${hp.temp}` : ''}`;
+  ctx.scale(scale / zoom, scale / zoom);
   const h = hpBarHeight(numbers);
-  const w = Math.min(HP_BAR_MAX, Math.max(tokenPx, numbers ? Math.max(HP_BAR_MIN, ctx.measureText(label).width + 16) : 0));
+  const w = Math.max(HP_BAR_MIN, discPx / scale);
   const left = -w / 2;
-  const span = hpBarSpans(hp);
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(left, 0, w, h, h / 2);
-  else ctx.rect(left, 0, w, h);
+  // The mock's 1 px dark edge round the track.
+  pill(ctx, left - 1, -1, w + 2, h + 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+  ctx.fill();
+  pill(ctx, left, 0, w, h);
   ctx.fillStyle = HP_TRACK;
   ctx.fill();
-  // The fill and the temporary HP inside the track's rounded ends.
-  ctx.save();
-  ctx.clip();
-  if (span.hp > 0) {
+  const share = hp.max > 0 ? Math.max(0, Math.min(1, hp.current / hp.max)) : 0;
+  if (share > 0) {
+    ctx.save();
+    ctx.clip();
     ctx.fillStyle = fill;
-    ctx.fillRect(left, 0, w * span.hp, h);
+    ctx.fillRect(left, 0, w * share, h);
+    ctx.restore();
   }
-  if (span.temp > 0) {
-    ctx.fillStyle = tempFill;
-    ctx.fillRect(left + w * span.hp, 0, w * span.temp, h);
-  }
-  ctx.restore();
+  ctx.font = HP_FONT;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'center';
+  const cap = ctx.measureText('8').actualBoundingBoxAscent || 7.3;
+  const baseline = (h + cap) / 2;
   if (numbers) {
-    // Light figures with a dark edge, readable on every fill colour and on the track.
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    const cap = ctx.measureText('8').actualBoundingBoxAscent || 9;
-    const baseline = (h + cap) / 2;
+    // Light figures on a dark edge, readable on every fill colour and on the track.
+    const label = `${hp.current}/${hp.max}`;
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(10, 10, 15, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     ctx.strokeText(label, 0, baseline);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, 0, baseline);
   }
+  if (hp.temp > 0) {
+    const label = `+${hp.temp}`;
+    const tw = numbers ? ctx.measureText(label).width + TEMP_PAD * 2 : h;
+    const tx = w / 2 + TEMP_GAP;
+    pill(ctx, tx, 0, tw, h);
+    ctx.fillStyle = TEMP_HP_PILL;
+    ctx.fill();
+    if (numbers) {
+      ctx.fillStyle = TEMP_HP_INK;
+      ctx.fillText(label, tx + tw / 2, baseline);
+    }
+  }
   ctx.restore();
-  return h;
 }

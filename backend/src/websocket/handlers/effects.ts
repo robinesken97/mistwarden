@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / accept, effects.request_state, time.pass.
+// effect.apply / end / accept / hide, effects.request_state, time.pass.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -11,8 +11,8 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { EffectApplySchema, EffectIdSchema, TimePassSchema } from '../../validators/effects';
-import { acceptEffect, applyEffect, endEffect, sendEffectsState, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { EffectApplySchema, EffectHideSchema, EffectIdSchema, TimePassSchema } from '../../validators/effects';
+import { acceptEffect, applyEffect, endEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import { ackFrom, refuseRequest } from '../ack';
@@ -89,6 +89,27 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
+   * EFFECT.HIDE — the GM marks an effect DM only, or shows it to the table again.
+   * Takes `{ id, hidden }`. A DM-only effect is sent to no player.
+   */
+  socket.on('effect.hide', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.hide', ack)) return;
+      const parsed = EffectHideSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) and hidden (boolean) are required');
+      const outcome = await setEffectHidden(io, member(), parsed.data.id, parsed.data.hidden);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('effect.hide failed', { err: error });
+      refuse('Failed to hide the effect');
+    }
+  });
+
+    /**
    * EFFECTS.REQUEST_STATE — a client asks for the effects it may see.
    * Sent on (re)connect and when the tokens the client is sent change.
    */
