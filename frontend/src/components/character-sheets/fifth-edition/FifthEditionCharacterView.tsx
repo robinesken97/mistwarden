@@ -25,7 +25,7 @@ import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
-import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
+import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeatureGroups } from './components/FeatureGroups';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
@@ -738,12 +738,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   };
 
   // ── Spells ──
+  // A character who casts, or whose features give a spell without a slot (a Tiefling fighter's Infernal Legacy).
+  const innateCount = innateEntries(data).length;
+  const showsSpells = hasSpellcasting(data) || innateCount > 0;
   const renderSpellsTab = () => (
     // `data.spellcasting` is an object on every sheet, including a barbarian's;
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
-    hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+    showsSpells ? (
+      <SpellcastingBlock spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
     )
@@ -787,7 +790,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const counts = spellCounts(data.spellcasting);
   const tabs: SheetTab<TabId>[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'spells', label: 'Spells', badge: hasSpellcasting(data) ? String(counts.spells) : undefined },
+    { id: 'spells', label: 'Spells', badge: showsSpells ? String(counts.spells + innateCount) : undefined },
   ];
   // Only these two; anything else held (an older sheet's tab) shows the Overview.
   const shownTab: TabId = tabs.some((tab) => tab.id === activeTab) ? activeTab : 'overview';

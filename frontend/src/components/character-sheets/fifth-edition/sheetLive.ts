@@ -21,7 +21,7 @@ export interface CastRequest {
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
   damage?: { expression: string; purpose: string };
   /** A spell a feature gives without a slot (utils/innateSpells.ts): `spend` then spends the feature's use, not a slot. */
-  innate?: { key: string; source: string };
+  innate?: { key: string; source: string; /** The level the feature gives it at. */ level: number };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */

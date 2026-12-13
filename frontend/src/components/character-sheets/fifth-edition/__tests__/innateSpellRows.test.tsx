@@ -35,7 +35,7 @@ describe('an innate spell row', () => {
     const cast = vi.fn();
     show(tiefling(5), { cast });
     fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
-    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hellish Rebuke', spellLevel: 2, slotLevel: null, spend: true, ritual: false, innate: { key: 'infernal legacy|hellish rebuke', source: 'Infernal Legacy' } }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hellish Rebuke', spellLevel: 2, slotLevel: null, spend: true, ritual: false, innate: { key: 'infernal legacy|hellish rebuke', source: 'Infernal Legacy', level: 2 } }));
   });
   it('casts Thaumaturgy at will, spending nothing', () => {
     const cast = vi.fn();

@@ -302,7 +302,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
     const innate = request.innate;
     const spends = request.spend && request.slotLevel !== null;
-    const how = innate ? { source: innate.source, ...(request.spellLevel > 0 ? { level: request.spellLevel } : {}) }
+    const how = innate ? { source: innate.source, ...(innate.level > 0 ? { level: innate.level } : {}) }
       : request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
     const change = (sheet: FifthEditionCharacterData) => {
       // An innate spell spends its own use, not a slot.

@@ -12,7 +12,7 @@
 
 import React, { useState } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
-import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
@@ -58,6 +58,18 @@ interface SpellcastingBlockProps {
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
+}
+
+/**
+ * The spells a feature gives without a slot that the Spells tab shows: those with a spell named (a pick made), but not a cantrip
+ * cast at will that the sheet already lists.
+ */
+export function innateEntries(sheet: FifthEditionCharacterData | undefined): InnateSpell[] {
+  if (!sheet) return [];
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const own = spellRows(sheet.spellcasting ?? {});
+  const typed = typedCantrips(sheet.spellcasting ?? {});
+  return innateSpells(sheet).filter((i) => i.spell && !(!i.uses && i.level === 0 && (own.some((s) => same(s.name, i.spell!)) || typed.some((name) => same(name, i.spell!)))));
 }
 
 /** A stored slot, or null when it is not one with a usable count. */
@@ -221,10 +233,10 @@ const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[13.5px] point
  * not a button), and each damage entry to roll, a cantrip's grown for the character's level. Each chip
  * rolls through the sheet's roll path; without one they are shown only.
  */
-function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }: {
-  spell: Spell; linked: SpellSummary | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler;
+function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }: {
+  spell: Spell; linked: SpellSummary | null; /** The level an innate spell goes at where it is not its own. */ castLevel?: number; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler;
 }) {
-  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, spellLevel: spell.level, characterLevel }), spell, linked, spell.level, sheet, mods);
+  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, spellLevel: spell.level, slotLevel: castLevel, characterLevel }), spell, linked, castLevel ?? spell.level, sheet, mods);
   if (!linked?.attackType && !linked?.saveAbility && damage.length === 0) return null;
   const bonus = `${attackBonus >= 0 ? '+' : ''}${attackBonus}`;
   const chip = 'min-h-8.5';
@@ -292,16 +304,15 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
 
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
   const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean): CastRequest => {
-    if (innate) return {
-      name: spell.name, spellLevel: spell.level, slotLevel: null, ritual: false, spend: spend && !!innate.uses, innate: { key: innate.key, source: innate.source },
-      ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
-    };
-    const raised = slotLevel !== null && slotLevel > spell.level && linked?.damage
-      ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel, characterLevel })[0] : undefined;
-    const grown = raised && modifiedDamage([raised], spell, linked, slotLevel!, sheet, mods)[0];
+    // The level it goes at: the slot's, or for an innate spell the level its feature gives (Hellish Rebuke as a 2nd-level spell).
+    const at = innate ? innate.level : slotLevel;
+    const raised = at !== null && at > spell.level && linked?.damage
+      ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel })[0] : undefined;
+    const grown = raised && modifiedDamage([raised], spell, linked, at!, sheet, mods)[0];
     return {
-      name: spell.name, spellLevel: spell.level, slotLevel, ritual: slotLevel === null && spell.level > 0, spend,
-      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')) } } : {}),
+      name: spell.name, spellLevel: spell.level, slotLevel: innate ? null : slotLevel, ritual: !innate && slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
+      ...(innate ? { innate: { key: innate.key, source: innate.source, level: innate.level } } : {}),
+      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(at!), ...grown.terms.map(spellTermText)].join(', ')) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
     };
   };
@@ -340,7 +351,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
         ) : live && (
           <button type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} disabled={noUseLeft} title={noUseLeft ? 'No use left' : undefined}
             className={cn(CAST_BUTTON, picking && 'border-(--sheet-accent) bg-(--sheet-accent-bg)', noUseLeft && 'cursor-not-allowed border-dashed border-ink/25 bg-ink/[.04] text-ink-secondary hover:bg-ink/[.04]')}
-            onClick={() => (castsAtOnce ? live.cast(build(null, spendMode === 'spend', false)) : setPicking(!picking))}>
+            onClick={() => (castsAtOnce ? live.cast(build(null, !!innate && spendMode === 'spend', false)) : setPicking(!picking))}>
             <span className={CAP}>{spell.level > 0 && spell.ritual ? 'Cast · Ritual' : 'Cast'}</span>
           </button>
         )}
@@ -367,7 +378,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
               <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />
             </div>
           )}
-          <SpellChips spell={spell} linked={linked} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+          <SpellChips spell={spell} linked={linked} castLevel={innate?.level} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
           {live && spell.concentration && (
             held?.spell === spell.name
@@ -376,7 +387,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
           )}
           {higher && <p className="text-ink-secondary">{higher}</p>}
           {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
-          {linked && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
+          {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
           {linked && <div className="-mx-3.5 -mb-3"><SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={!!higher} /></div>}
           {!spell.description && !linked && <p className="text-ink-muted">No description.</p>}
           <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
@@ -579,14 +590,16 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const attackBonus = character ? fifthEditionSpellAttackBonus(character) : (spellcasting.spellAttackBonus ?? 0);
   const spells = spellRows(spellcasting);
   const typed = typedCantrips(spellcasting);
-  // Spells a feature gives without a slot, each in its level's group. A spell of the sheet's own by that name lends its text and library link;
-  // a cantrip cast at will that the sheet already lists is not shown twice.
-  const innateRows: Row[] = (sheet ? innateSpells(sheet) : []).flatMap((innate): Row[] => {
-    if (!innate.spell) return [];
+  // Spells a feature gives without a slot, each in the group of the level it goes at. A spell of the sheet's own by that name lends its text and link,
+  // else the library's spell of that name is read (the wrapper links them after the sheet's own rows).
+  const innateRows: Row[] = innateEntries(sheet).map((innate, k): Row => {
     const at = spells.findIndex((own) => own.name.toLowerCase() === innate.spell!.toLowerCase());
-    if (!innate.uses && innate.level === 0 && (at >= 0 || typed.some((name) => name.toLowerCase() === innate.spell!.toLowerCase()))) return [];
     const own = at >= 0 ? spells[at] : undefined;
-    return [{ spell: { ...own, name: own?.name ?? innate.spell, level: innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration, alwaysPrepared: undefined }, linked: at >= 0 ? linked[at] ?? null : null, index: -1, innate }];
+    const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
+    return {
+      spell: { ...own, name: own?.name ?? innate.spell!, level: lib?.level ?? own?.level ?? innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id },
+      linked: lib, index: -1, innate,
+    };
   });
   const rows: Row[] = [
     ...spells.map((spell, i) => ({ spell, linked: linked[i] ?? null, index: i })),
@@ -601,7 +614,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   for (const [level, stored] of Object.entries(spellcasting.slots ?? {})) addSlots(Number(level), Number(level), readSlot(stored));
   const pactLevel = spellcasting.pactSlots?.level;
   if (pactLevel) addSlots(pactLevel, 'pact', readSlot(spellcasting.pactSlots));
-  const levels = [...new Set([...rows.map((row) => row.spell.level), ...slots.keys()])].sort((a, b) => a - b);
+  const groupOf = (row: Row) => row.innate?.level ?? row.spell.level;
+  const levels = [...new Set([...rows.map(groupOf), ...slots.keys()])].sort((a, b) => a - b);
   const costs = rows.some((row) => spellCost(castingTimeOf(row)));
   const filters: Array<[Filter, string]> = [
     ['all', 'All'],
@@ -611,7 +625,9 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   ];
   const shows = (row: Row) => filter === 'all'
     || (filter === 'ritual' ? row.spell.ritual : filter === 'concentration' ? row.spell.concentration : spellCost(castingTimeOf(row))?.cost === filter);
-  const limit = fifthEditionPreparedMax(character ?? { spellcasting }, edition);
+  // The sheet's own save DC, attack and prepared spells only for a character who casts: a fighter with an innate spell has the spell's own (in its opened row).
+  const casts = !character || hasSpellcasting(character);
+  const limit = { ...fifthEditionPreparedMax(character ?? { spellcasting }, edition), ...(casts ? {} : { prepares: false }) };
   const prepared = spells.filter(countsAsPrepared).length;
   const over = limit.prepares && limit.max !== undefined && prepared > limit.max;
   const countText = `${limit.max === undefined ? prepared : `${prepared} / ${limit.max}`} prepared`;
@@ -621,8 +637,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   // The note line with a button: 26 px high (44 on a touch screen). The value's line box is 31 px (the mockup's), which puts the note at 62 px.
   const noteLine = 'flex min-h-6.5 items-center justify-center gap-2 pointer-coarse:min-h-11';
   const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode }> = [
-    { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
-    { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
+    ...(casts ? [
+      { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
+      { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
+    ] : []),
     ...(held ? [{
       key: 'concentrating', label: 'Concentrating', value: <i className="wrap-break-word">{held.spell}</i>,
       note: <div className={cn(TILE_NOTE, noteLine)}>
@@ -666,7 +684,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         </div>
       )}
       {/* The tiles share the row: one column each from 40 rem; narrower, two to a line (an odd last one takes the whole line). */}
-      <div className={cn('mt-2.5 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3.5', tiles.length === 3 && '@min-[40rem]:grid-cols-3 @max-[39.99rem]:[&>:last-child]:col-span-2', tiles.length === 4 && '@min-[40rem]:grid-cols-4')}>
+      {tiles.length > 0 && <div className={cn('mt-2.5 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3.5', tiles.length === 3 && '@min-[40rem]:grid-cols-3 @max-[39.99rem]:[&>:last-child]:col-span-2', tiles.length === 4 && '@min-[40rem]:grid-cols-4')}>
         {tiles.map(({ key, label, value, note }) => (
           <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', 'pb-2')}>
             <div data-tile-label className={TILE_LABEL}>{label}</div>
@@ -674,7 +692,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             {React.isValidElement(note) ? note : note ? <div className={TILE_NOTE}>{note}</div> : null}
           </div>
         ))}
-      </div>
+      </div>}
       {recovering && recovery && live && <RecoverPanel recovery={recovery} live={live} onClose={() => setRecovering(false)} />}
       <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
         {filters.map(([value, label]) => (
@@ -691,7 +709,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         ))}
       </div>
       {levels.map((level) => {
-        const shown = rows.filter((row) => row.spell.level === level && shows(row));
+        const shown = rows.filter((row) => groupOf(row) === level && shows(row));
         const pools = slots.get(level);
         if (shown.length === 0 && (filter !== 'all' || !pools)) return null;
         return (
@@ -715,11 +733,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
 
 /** Reads the links only where there are some, so a sheet without a campaign never asks the server. */
 const LinkedSpells: React.FC<SpellcastingBlockProps> = (props) => {
-  const { linked } = useLinkedSpells(props.campaignId ?? null, spellRows(props.spellcasting));
+  // The sheet's own rows, then the spells its features give without a slot, linked by name (SpellsBody reads them in that order).
+  const rows = [...spellRows(props.spellcasting), ...innateEntries(props.character as FifthEditionCharacterData | undefined).map((i) => ({ byName: i.spell! }))];
+  const { linked } = useLinkedSpells(props.campaignId ?? null, rows);
   return <SpellsBody {...props} linked={linked} />;
 };
 
 export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = (props) =>
-  useLibraryReadable(props.campaignId ?? null) && spellRows(props.spellcasting).some((spell) => spell.librarySpellId)
+  useLibraryReadable(props.campaignId ?? null) && (spellRows(props.spellcasting).some((spell) => spell.librarySpellId) || innateEntries(props.character as FifthEditionCharacterData | undefined).length > 0)
     ? <LinkedSpells {...props} />
     : <SpellsBody {...props} linked={[]} />;
