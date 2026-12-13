@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption } from '@/test/select';
 import OptionsLibrary, { speciesEntries } from '../OptionsLibrary';
 import type { CharacterOptions } from '@/types/characterOptions';
 
@@ -177,7 +178,7 @@ describe('Library › Options › Species', () => {
   it('hides a book’s subraces when the Source filter leaves the book out', async () => {
     renderLibrary();
     await screen.findByRole('button', { name: /^Gnome/ });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'srd');
+    chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     const gnome = screen.getByRole('button', { name: /^Gnome/ });
     expect(within(gnome).getByText('2 subraces')).toBeInTheDocument();
     await userEvent.click(gnome);

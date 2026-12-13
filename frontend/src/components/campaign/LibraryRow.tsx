@@ -183,21 +183,15 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
 
 /**
  * A filter select of a tab's filter row (LibraryFilterRow). The closed select
- * shows `short`, centred between its left edge and the chevron: "CR", "Level",
- * the choice made ("Lv 3") in the same words. The select's own text is
- * transparent and centred as well (`text-align-last`, Safari 16 and up, for a
- * select), with the chevron's room kept on the right and nothing on the
- * left; the list, the value a screen reader reads and the aria-label stay
- * the full words.
+ * shows `short`, centred between its left edge and the chevron (8 px of room
+ * on either side): "CR", "Level", the choice made ("Lv 3") in the same words.
+ * The menu, the value a screen reader reads and the aria-label stay the full
+ * words.
  */
 export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
   return (
     <div className="relative min-w-0">
-      <Select {...props} className={cn('pl-0! text-center text-sm text-transparent [text-align-last:center] [&_optgroup]:text-ink [&_option]:text-ink', className)} />
-      {/* 2.25rem right: the select's padding for its chevron (index.css). */}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 right-9 flex items-center justify-center px-2 text-sm text-ink">
-        <span className="truncate">{short}</span>
-      </span>
+      <Select {...props} display={short} className={cn('pl-2! text-center! text-sm', className)} />
     </div>
   );
 }
@@ -212,14 +206,16 @@ export function useSourceTitles(campaignId: string | null): ReadonlyMap<string, 
   return useMemo(() => new Map((query.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [query.data]);
 }
 
-/** A tab's source filter, its imports: all of them (`imported`), then each import's tag. */
+/** A tab's source filter, its imports: all of them (`imported`), then the books under "Books" by title, each with its tag. */
 export function ImportedSourceOptions({ sources }: { sources: Iterable<string> }) {
   const titles = useSourceTitles(useCampaign().campaign?.id ?? null);
   return (
-    <optgroup label="Imported">
+    <>
       <option value="imported">All imported</option>
-      {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </optgroup>
+      <optgroup label="Books">
+        {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value} data-short={o.short} data-hint={o.label === o.short ? undefined : o.short}>{o.label}</option>)}
+      </optgroup>
+    </>
   );
 }
 

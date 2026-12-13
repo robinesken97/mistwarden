@@ -8,7 +8,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import { FantasyD20CharacterView } from '../FantasyD20CharacterView';
 import { FantasyD20CharacterEditor } from '../FantasyD20CharacterEditor';
 import type { Character, CharacterData } from '../../../../types';
@@ -78,8 +79,8 @@ describe('a Fantasy d20 sheet with no Class DC', () => {
 
   it('saves the whole Class DC once a key attribute is chosen', async () => {
     const onSave = openEditor();
-    fireEvent.change(screen.getByLabelText('Key Attribute'), { target: { value: 'strength' } });
-    fireEvent.change(screen.getByLabelText('Proficiency in Class DC'), { target: { value: 'trained' } });
+    chooseOption(screen.getByLabelText('Key Attribute'), 'strength');
+    chooseOption(screen.getByLabelText('Proficiency in Class DC'), 'trained');
 
     // 10 + trained 3 at level 1 + Strength 4.
     expect(classDCShown()).toBe('17');
@@ -91,8 +92,9 @@ describe('a Fantasy d20 sheet with no Class DC', () => {
     openEditor();
     const rank = screen.getByLabelText('Proficiency in Class DC');
     expect(rank).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Key Attribute'), { target: { value: 'charisma' } });
+    chooseOption(screen.getByLabelText('Key Attribute'), 'charisma');
     expect(rank).toBeEnabled();
-    expect(within(rank).getByRole('option', { name: 'Untrained' })).toHaveProperty('selected', true);
+    expect(rank).toHaveValue('untrained');
+    expect(rank).toHaveTextContent('Untrained');
   });
 });

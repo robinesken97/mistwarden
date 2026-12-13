@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import AssetUploadModal from '../AssetUploadModal';
 import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
 import { AssetType } from '@/types';
@@ -76,13 +77,13 @@ describe('switching to a kind of asset the chosen campaign does not take', () =>
     render(<AssetUploadModal isOpen onClose={() => undefined} onSuccess={() => undefined} />);
     fireEvent.click(await screen.findByText('Token'));
     fireEvent.click(await screen.findByText('Campaign'));
-    const select = await screen.findByRole('combobox');
-    fireEvent.change(select, { target: { value: 'friday' } });
-    expect((select as HTMLSelectElement).value).toBe('friday');
+    const select = await screen.findByRole<HTMLButtonElement>('combobox');
+    chooseOption(select, 'friday');
+    expect(select.value).toBe('friday');
 
     fireEvent.click(screen.getByText('Map'));
 
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('');
+    expect((screen.getByRole('combobox') as HTMLButtonElement).value).toBe('');
   });
 });
 

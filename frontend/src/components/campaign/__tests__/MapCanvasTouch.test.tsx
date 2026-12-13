@@ -139,6 +139,7 @@ vi.mock('@/services/api', () => {
 import MapCanvas from '../MapCanvas';
 import { choose, gmCard, gmMode, radio } from '@/test/railCards';
 import CharacterContextMenu from '../CharacterContextMenu';
+import { chooseOption } from '@/test/select';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
@@ -2557,7 +2558,7 @@ describe('the AoE template by touch', () => {
       addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
     }));
     await shown();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), { target: { value: 'cone' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Shape' }), 'cone');
     expect(screen.getByText(/Snap Off places it freely, off the grid\./)).toBeInTheDocument();
 
     tap(1, px(125, 125));
@@ -2572,7 +2573,7 @@ describe('the AoE template by touch', () => {
     ['west', -75, (x: number) => x < 100],
   ])('aims a cone by the drag, %s, and keeps the aim after the lift', async (_way, toX, onThatSide) => {
     await shown();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), { target: { value: 'cone' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Shape' }), 'cone');
 
     swipe(1, px(125, 125), px(125 + (toX - 125) / 2, 125), px(toX, 125));
 

@@ -15,6 +15,7 @@ import SpellAreaPicker from '../map/SpellAreaPicker';
 import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import type { SpellSummary } from '@/types/spells';
+import { chooseOption } from '@/test/select';
 
 const api = vi.hoisted(() => ({ listCampaignSpells: vi.fn() }));
 vi.mock('@/services/api', () => ({ api, default: api }));
@@ -80,7 +81,7 @@ describe('From spell in the AoE panel', () => {
     wrap(<SpellAreaPicker campaignId="c1" onPick={() => {}} />);
     await userEvent.click(screen.getByRole('button', { name: /From spell/ }));
     await screen.findByRole('button', { name: /Cone of Cold/ });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Spell level' }), '5');
+    chooseOption(screen.getByRole('combobox', { name: 'Spell level' }), '5');
     expect(screen.getByRole('button', { name: /Cone of Cold/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Magic Missile/ })).not.toBeInTheDocument();
   });

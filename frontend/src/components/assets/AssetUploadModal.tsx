@@ -7,7 +7,7 @@ import { api } from '../../services/api';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import campaignService from '../../services/campaign.service';
-import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { Button, DIALOG_ACTIONS, Modal, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
@@ -493,11 +493,11 @@ export default function AssetUploadModal({
                 <label className="block text-sm font-medium text-brand-ink mb-2">
                   Select Campaign
                 </label>
-                <select
+                <Select
                   value={selectedCampaignId}
                   onChange={(e) => setSelectedCampaignId(e.target.value)}
                   disabled={uploading}
-                  className="w-full px-4 py-2 bg-paper-white border border-moss-green/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-warm-amber text-stone-gray disabled:opacity-50"
+                  className="w-full"
                 >
                   <option value="">-- Select a campaign --</option>
                   {dropdownCampaigns.map((campaign) => (
@@ -505,7 +505,7 @@ export default function AssetUploadModal({
                       {campaign.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {dropdownCampaigns.length === 0 && (
                   <p className="mt-2 text-sm text-stone-gray">
                     {assetType === AssetType.TOKEN

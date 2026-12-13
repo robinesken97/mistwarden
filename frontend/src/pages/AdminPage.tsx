@@ -104,6 +104,7 @@ import SheetFormPanel from '@/components/admin/SheetFormPanel';
 import { LogActor, LogChanges } from '@/components/admin/AdminLogDetails';
 import { formatDuration, formatFileSize, formatRelativeTime, type FileSizeOptions } from '@/utils/format';
 import { tabKeyTarget } from '@/utils/tabKeys';
+import { Select } from '@/components/ui/Input';
 
 /** The four colours the appearance form edits. */
 interface AppearanceColors {
@@ -1786,22 +1787,22 @@ export default function AdminPage() {
               </div>
 
               {/* Scope filter */}
-              <select
+              <Select
                 value={adminAssetsScope}
                 onChange={e => setAdminAssetsScope(e.target.value)}
-                className="input-field text-sm"
+                className="w-auto text-sm"
               >
                 <option value="">All Scopes</option>
                 <option value="GLOBAL">Global</option>
                 <option value="USER">Personal</option>
                 <option value="CAMPAIGN">Campaign</option>
-              </select>
+              </Select>
 
               {/* Type filter */}
-              <select
+              <Select
                 value={adminAssetsType}
                 onChange={e => setAdminAssetsType(e.target.value)}
-                className="input-field text-sm"
+                className="w-auto text-sm"
                 aria-label="Type"
               >
                 <option value="">All Types</option>
@@ -1810,19 +1811,19 @@ export default function AdminPage() {
                 <option value="AUDIO">Audio</option>
                 <option value="AVATAR">Avatar</option>
                 <option value="DOCUMENT">Document</option>
-              </select>
+              </Select>
 
               {/* Uploader filter: an asset whose uploader was deleted, in no
                   campaign, is readable by admins alone */}
-              <select
+              <Select
                 value={adminAssetsOwner}
                 onChange={e => setAdminAssetsOwner(e.target.value)}
-                className="input-field text-sm"
+                className="w-auto text-sm"
                 aria-label="Uploader"
               >
                 <option value="">Any Uploader</option>
                 <option value="none">No Uploader (account deleted)</option>
-              </select>
+              </Select>
             </div>
 
             {adminAssetsError && (
@@ -1938,7 +1939,7 @@ export default function AdminPage() {
                                 <div className="flex items-center justify-end gap-2">
                                   {/* Scope change dropdown */}
                                   <div className="relative">
-                                    <select
+                                    <Select
                                       value={asset.scope}
                                       disabled={isChangingScope || isDeleting}
                                       onChange={e => {
@@ -1949,13 +1950,13 @@ export default function AdminPage() {
                                           handleAdminAssetScopeChange(asset, newScope);
                                         }
                                       }}
-                                      className="text-xs py-1 px-2 pr-6 rounded-sm border border-moss-green/30 text-stone-gray bg-paper-white hover:border-moss-green/60 cursor-pointer disabled:opacity-50 appearance-none"
+                                      className="w-auto text-xs"
                                       title="Change scope"
                                     >
                                       <option value={AssetScope.GLOBAL}>Global</option>
                                       <option value={AssetScope.USER}>Personal</option>
                                       <option value={AssetScope.CAMPAIGN}>Campaign…</option>
-                                    </select>
+                                    </Select>
                                     {isChangingScope && (
                                       <Loader2 className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 animate-spin text-brand-ink pointer-events-none" />
                                     )}
@@ -1987,17 +1988,17 @@ export default function AdminPage() {
                                   <div className="flex items-center gap-3 max-w-lg">
                                     <Users className="w-4 h-4 text-accent-ink shrink-0" />
                                     <p className="text-xs text-stone-gray font-medium whitespace-nowrap">Move to campaign:</p>
-                                    <select
+                                    <Select
                                       value={assetScopePicker?.campaignId ?? ''}
                                       onChange={e => setAssetScopePicker(p => p ? { ...p, campaignId: e.target.value } : null)}
-                                      className="input-field text-xs flex-1"
+                                      className="text-xs flex-1"
                                       autoFocus
                                     >
                                       <option value="">— select campaign —</option>
                                       {adminCampaigns.map(c => (
                                         <option key={c.id} value={c.id}>{c.name}</option>
                                       ))}
-                                    </select>
+                                    </Select>
                                     <Button
                                       onClick={() => {
                                       if (assetScopePicker?.campaignId) {

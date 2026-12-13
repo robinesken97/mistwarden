@@ -5,6 +5,7 @@
  */
 import { it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import { DisplaySettingsButton } from '../DisplaySettings';
 
 const followChoice = (name: 'Off' | 'On') => within(screen.getByRole('radiogroup', { name: 'Lights follow while dragging' })).getByRole('radio', { name });
@@ -52,7 +53,7 @@ it('keeps the token names choice on this device, always until changed', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
   const names = screen.getByRole('combobox', { name: 'Token names' });
   expect(names).toHaveValue('always');
-  fireEvent.change(names, { target: { value: 'hover' } });
+  chooseOption(names, 'hover');
   expect(window.localStorage.getItem('mistwarden.tokenNames')).toBe('hover');
   expect(heard).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:tokennames', heard);

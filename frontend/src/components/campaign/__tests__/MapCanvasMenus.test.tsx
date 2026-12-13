@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
+import { chooseOption } from '@/test/select';
 import { contact, mouse } from '@/test/pointer';
 import { openCharacterMenu } from '@/test/characterMenuRows';
 
@@ -707,14 +708,14 @@ describe('what each item does', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.change(within(theMenu()).getByRole('combobox', { name: 'Size' }), { target: { value: '2' } });
+    chooseOption(within(theMenu()).getByRole('combobox', { name: 'Size' }), '2');
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
     expect(useGameStore.getState().tokens['tok-goblin']).toMatchObject({ size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
     expect(openMenu()).not.toBeNull();
-    const size = within(theMenu()).getByRole<HTMLSelectElement>('combobox', { name: 'Size' });
+    const size = within(theMenu()).getByRole<HTMLButtonElement>('combobox', { name: 'Size' });
     expect(size.value).toBe('2');
-    fireEvent.change(size, { target: { value: '1' } });
+    chooseOption(size, '1');
     expect(h.api.updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 1, height: 1 }, position: { x: 0, y: 19 } });
   });
 

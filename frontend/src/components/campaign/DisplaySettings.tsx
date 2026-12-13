@@ -21,6 +21,7 @@ import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
 import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
+import { Select } from '@/components/ui/Input';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
 
@@ -28,8 +29,7 @@ const DICE_LABELS: Record<DiceMode, string> = { '3d': '3D', simple: 'Simple', of
 const MIST_LABELS: Record<FogMistMode, string> = { mist: 'Mist', still: 'Still mist', flat: 'Flat' };
 const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'On hover or tap', never: 'Never' };
 
-// A height, not a min-height: WebKit ignores min-height on a styled select.
-const SELECT = 'w-full px-2 py-1 pointer-coarse:h-11 text-sm border border-warm-amber/30 rounded-ui bg-parchment/60';
+const SELECT = 'w-full text-sm';
 
 /** The choices, each with a line saying what it does. */
 export function DisplaySettings() {
@@ -50,7 +50,7 @@ export function DisplaySettings() {
     <div className="space-y-3">
       <div>
         <label htmlFor={fogId} className="block text-sm font-semibold text-ink">Fog</label>
-        <select
+        <Select
           id={fogId}
           aria-describedby={`${fogId}-help`}
           defaultValue={fogMistMode()}
@@ -58,12 +58,12 @@ export function DisplaySettings() {
           className={`mt-1 ${SELECT}`}
         >
           {FOG_MIST_MODES.map((mode) => <option key={mode} value={mode}>{MIST_LABELS[mode]}</option>)}
-        </select>
+        </Select>
         <p id={`${fogId}-help`} className="mt-1 text-xs text-ink-muted">Drifting mist, the same mist held still, or plain dark fog for a slower device.</p>
       </div>
       <div>
         <label htmlFor={diceId} className="block text-sm font-semibold text-ink">Dice animation</label>
-        <select
+        <Select
           id={diceId}
           aria-describedby={`${diceId}-help`}
           defaultValue={diceMode()}
@@ -71,7 +71,7 @@ export function DisplaySettings() {
           className={`mt-1 ${SELECT}`}
         >
           {DICE_MODES.map((mode) => <option key={mode} value={mode}>{DICE_LABELS[mode]}</option>)}
-        </select>
+        </Select>
         <p id={`${diceId}-help`} className="mt-1 text-xs text-ink-muted">How rolls tumble across the screen. The result in the log is the same either way.</p>
       </div>
       <div>
@@ -86,7 +86,7 @@ export function DisplaySettings() {
       </div>
       <div>
         <label htmlFor={namesId} className="block text-sm font-semibold text-ink">Token names</label>
-        <select
+        <Select
           id={namesId}
           aria-describedby={`${namesId}-help`}
           defaultValue={tokenNameMode()}
@@ -94,7 +94,7 @@ export function DisplaySettings() {
           className={`mt-1 ${SELECT}`}
         >
           {TOKEN_NAME_MODES.map((mode) => <option key={mode} value={mode}>{NAME_LABELS[mode]}</option>)}
-        </select>
+        </Select>
         <p id={`${namesId}-help`} className="mt-1 text-xs text-ink-muted">A name under each token, under the one pointed at or tapped, or none. Too small a token shows none.</p>
       </div>
       <div>
