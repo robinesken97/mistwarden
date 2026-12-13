@@ -48,7 +48,7 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
   const name = shownName(source);
   const ring = source.builtIn ? RING.builtIn : source.edition === '2024' ? RING.next : RING.imported;
   return (
-    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 border-t border-ink/10 py-3">
+    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 border-t border-ink/10 py-4">
       <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
         <Book className="size-5" aria-hidden="true" />
       </span>
@@ -61,11 +61,10 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
   );
 }
 
-/** Books filled column by column: one column on a phone, two from the tablet, three from 1280 px. */
+/** The books of one edition, one row each, the switch in the column every other switch of the page uses. */
 function BookGroup({ title, note, sources, disabled, onToggle }: {
   title: string; note: string; sources: CampaignLibrarySource[]; disabled: boolean; onToggle: (tag: string, allowed: boolean) => void;
 }) {
-  const n = sources.length;
   return (
     <div role="group" aria-label={title}>
       <div className={ROW}>
@@ -74,12 +73,7 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
           <span className="text-sm text-ink-muted">{note}</span>
         </span>
       </div>
-      <div
-        className="grid grid-flow-col grid-rows-[repeat(var(--rows-1),auto)] gap-x-6 md:grid-cols-2 md:grid-rows-[repeat(var(--rows-2),auto)] xl:grid-cols-3 xl:grid-rows-[repeat(var(--rows-3),auto)]"
-        style={{ '--rows-1': n, '--rows-2': Math.ceil(n / 2), '--rows-3': Math.ceil(n / 3) } as React.CSSProperties}
-      >
-        {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
-      </div>
+      {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
     </div>
   );
 }
@@ -260,8 +254,6 @@ export default function RulesSettings() {
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
         </SettingsCard>
-        </div>
-        </div>
 
         {is5e && (
           <SettingsCard
@@ -279,6 +271,9 @@ export default function RulesSettings() {
             )}
           </SettingsCard>
         )}
+        </div>
+        </div>
+
       </div>
 
       <ConfirmDialog

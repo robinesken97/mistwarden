@@ -24,6 +24,8 @@ export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside a pill, a dot or an icon: the lowercase body centred. */
 export const EX = '[text-box:trim-both_ex_alphabetic]';
+/** A field label: cap top to the bottom of the letters that hang (y, p, g), so the 6 px to the field are measured from its ink. */
+const LABEL = '[text-box:trim-both_cap_text]';
 
 // The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
 //   head   the bold heading, 24 px high; an action at its right (a 44 px button) overhangs it by 10 px above and below, so titles line up across sections
@@ -163,7 +165,7 @@ interface SettingsFieldProps {
 export function SettingsField({ label, htmlFor, hint, grow, className, children }: SettingsFieldProps) {
   return (
     <div className={cn('flex flex-col [&+&]:mt-3', grow && 'flex-1', className)}>
-      <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={EX}>{label}</span></label>
+      <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={LABEL}>{label}</span></label>
       {children}
       {hint && <p className="mt-1.5 text-xs text-ink-muted">{hint}</p>}
     </div>
