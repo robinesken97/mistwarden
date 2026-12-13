@@ -3,8 +3,9 @@
 // MenuPanel: the app's one open menu (Robin 13.12., mock B in
 // .claude/mock-selectcmp, `.xmenu`/`.xmi`), used by Select and by the
 // Library's FilterBar. A rounded panel (radius 12, card surface, 1 px line,
-// shadow, 6 px inside) 8 px under its trigger, at least as wide as it and at
-// most the screen less 16 px a side; rows of 40 px (44 on a touch screen),
+// shadow, 6 px inside) 8 px under its trigger, at least as wide as it, at
+// most 20 rem (or the trigger), never past the panel it sits in or the screen
+// less 16 px a side, long names wrapping (balanced); rows of 40 px (44 on a touch screen),
 // 12 px in from the sides, radius 8, the row under the pointer or the keys and
 // the chosen one filled, a check in the brand colour at the right of the
 // chosen one, a long name wrapping inside its row. No heading and no lines;
@@ -55,6 +56,8 @@ export interface MenuPanelProps {
 
 const GAP = 8;
 const EDGE = 16;
+/** The widest a menu grows for its words, in rem, unless its trigger is wider. */
+const MAX_REM = 20;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, ...label },
@@ -73,19 +76,34 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       const r = a.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      panel.style.minWidth = `${Math.min(r.width, vw - 2 * EDGE)}px`;
+      // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side.
+      let left = EDGE;
+      let right = vw - EDGE;
+      for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY)) {
+          const b = e.getBoundingClientRect();
+          left = Math.max(left, b.left);
+          right = Math.min(right, b.right);
+          break;
+        }
+      }
+      const room = Math.max(right - left, Math.min(r.width, vw - 2 * EDGE));
+      // As wide as the trigger at least, as wide as its words up to MAX_REM (or the trigger); longer names wrap.
+      panel.style.minWidth = `${Math.min(r.width, room)}px`;
+      panel.style.maxWidth = `${Math.min(room, Math.max(r.width, MAX_REM * rem))}px`;
       // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
       const below = vh - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
       const want = Math.min(panel.scrollHeight, 20 * rem);
       const up = want > below && above > below;
-      const room = Math.max(0, up ? above : below);
-      const height = Math.min(want, room);
-      panel.style.maxHeight = `${Math.min(20 * rem, room)}px`;
+      const space = Math.max(0, up ? above : below);
+      const height = Math.min(want, space);
+      panel.style.maxHeight = `${Math.min(20 * rem, space)}px`;
       const top = up ? r.top - GAP - height : r.bottom + GAP;
       const width = panel.offsetWidth;
       panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
-      panel.style.left = `${Math.max(EDGE, Math.min(r.left, vw - EDGE - width))}px`;
+      panel.style.left = `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
     };
     place();
@@ -121,7 +139,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           e.stopPropagation();
         }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed left-0 top-0 z-100 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
+        className="fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
       >
         {items.map((it, i) => {
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
@@ -151,7 +169,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               >
                 {dots && <i aria-hidden="true" className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} />}
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
-                <span className={cn('min-w-0 [overflow-wrap:anywhere]', dots ? EX : CAP)}>{it.label}</span>
+                <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots ? EX : CAP)}>{it.label}</span>
                 {it.selected && <Check aria-hidden="true" className="size-4 text-brand-ink" />}
               </div>
             </div>
