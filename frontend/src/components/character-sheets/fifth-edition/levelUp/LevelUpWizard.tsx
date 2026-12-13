@@ -164,7 +164,7 @@ function Stat({ label, icon: Icon, before, value, note, dim = false, className }
   const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
   return (
     <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-[0.875rem] text-center sm:px-u16', dim && 'opacity-55', className)}>
-      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate max-sm:text-[0.6875rem] max-sm:tracking-normal">{label}</span></div>
+      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate text-[0.6875rem] sm:text-xs max-sm:tracking-normal">{label}</span></div>
       <div className={cn('whitespace-nowrap font-heading font-bold leading-none text-ink', long ? 'text-[1.625rem]' : 'text-[2.0625rem]')}>
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
       </div>
