@@ -6,7 +6,7 @@
 import { useState, useCallback, FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
-import type { Campaign, GameSystem } from '@/types';
+import { GameSystem, type Campaign } from '@/types';
 import type { ContentPolicy, LibraryEdition, RuleParams } from '@/types/librarySources';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, type Ruleset } from '@/constants/ruleset';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
@@ -138,37 +138,39 @@ export default function CreateCampaignModal({
           )}
         </Field>
 
-        <div role="group" aria-labelledby="create-ruleset" className="space-y-2">
-          <div>
-            <div id="create-ruleset" className="text-sm font-medium text-ink">Ruleset</div>
-            <p className="mt-1 text-sm text-ink-muted">Sets the rule parameters and the books the Library lists. Custom lets you change each one.</p>
-          </div>
-          <RulesetSegments
-            className="bg-canvas! ring-1 ring-inset ring-ink/10"
-            value={ruleset}
-            onPick={(v) => {
-              if (v === 'custom') setCustomOpen(true);
-              else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
-            }}
-          />
-          {ruleset === 'custom' && (
+        {gameSystem === GameSystem.FIFTH_EDITION && (
+          <div role="group" aria-labelledby="create-ruleset" className="space-y-2">
             <div>
-              <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
-              <div className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink">
-                <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
-                <ChoiceSegments
-                  label="Content policy"
-                  hideLabel
-                  value={ruleValues.contentPolicy}
-                  onChange={(contentPolicy) => setRuleValues((v) => ({ ...v, contentPolicy }))}
-                  options={CONTENT_POLICY_OPTIONS}
-                  disabled={loading}
-                  className="w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10"
-                />
-              </div>
+              <div id="create-ruleset" className="text-sm font-medium text-ink">Ruleset</div>
+              <p className="mt-1 text-sm text-ink-muted">Sets the rule parameters and the books the Library lists. Custom lets you change each one.</p>
             </div>
-          )}
-        </div>
+            <RulesetSegments
+              className="bg-canvas! ring-1 ring-inset ring-ink/10"
+              value={ruleset}
+              onPick={(v) => {
+                if (v === 'custom') setCustomOpen(true);
+                else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
+              }}
+            />
+            {ruleset === 'custom' && (
+              <div>
+                <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
+                <div className="flex min-h-[52px] flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink">
+                  <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
+                  <ChoiceSegments
+                    label="Content policy"
+                    hideLabel
+                    value={ruleValues.contentPolicy}
+                    onChange={(contentPolicy) => setRuleValues((v) => ({ ...v, contentPolicy }))}
+                    options={CONTENT_POLICY_OPTIONS}
+                    disabled={loading}
+                    className="w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <Field label="Description" hint="Brief overview of your campaign's story and setting">
           {(field) => (

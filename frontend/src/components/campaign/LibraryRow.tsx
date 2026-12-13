@@ -66,6 +66,46 @@ export default function LibraryRow({ symbol, name, source, type, line, expanded,
   );
 }
 
+export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
+  symbol: ReactNode;
+  name: string;
+  /** Line 2, grey; one short cell. */
+  line: string;
+  /** The role slot: a RowPill or a Select (class `library-row-pill`). */
+  pill: ReactNode;
+  /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
+  action?: ReactNode;
+}
+
+/**
+ * A library row that is not a button: the symbol, the name over line 2 and
+ * the role slot and one action slot at the right (index.css, .library-row-static). For
+ * lists whose rows carry actions: the campaign settings' members and invitations.
+ */
+export function StaticLibraryRow({ symbol, name, line, pill, action, className, ...li }: StaticLibraryRowProps) {
+  return (
+    <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
+      <div className="library-row library-row-static">
+        <span className="library-row-symbol">{symbol}</span>
+        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className={LINE_2}><span>{line}</span></span>
+        {pill}
+        {action && <span className="library-row-slot">{action}</span>}
+      </div>
+    </li>
+  );
+}
+
+/** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
+export function RowPill({ on, full, role, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; /** A role's short form: drawn in the size of the role picker's words. */ role?: boolean; children: ReactNode }) {
+  return (
+    <span title={full} className={cn('library-row-source library-row-pill grid h-7 items-center', role ? 'library-row-pill-role text-sm pointer-coarse:text-base' : 'text-xs font-medium', on && 'library-row-pill-on')}>
+      <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+      {full && <span className="sr-only">{full}</span>}
+    </span>
+  );
+}
+
 /** Where a tab's sort is kept, per device. */
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 

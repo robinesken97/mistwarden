@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (campaign settings: two tabs, one block)
+- Campaign settings has two tabs, Campaign and Rules. Campaign holds General, Chat, Export, Members, Invitations and Delete campaign as cards; everything saves at once (a refused save is put back with a toast), there are no Save buttons. Members and invitations are library-style rows with fixed slots: role (the Role picker, or a pill), Make GM, Remove or Withdraw.
+- Members and invitations: one slim role slot of one width in every row (a picker, or the GM and Invited pills, the label centred in the room left of a small chevron), 12 px between the name and the role, and one 44 px action slot: a ⋯ menu on a member's row to hand over the game or remove the member (Remove keeps its confirmation), the single Withdraw button on an invitation. The spectator reads Viewer on this page, in its dialogs and toasts (the stored role and the tooltips are unchanged). A name breaks only where it must: at spaces and hyphens, and a single word too long for the line goes on under itself.
+- The ruleset, the rule parameters, the content policy and the books belong to the 5E system: the Create Campaign dialog (ruleset) and the Rules tab show them only for a 5E campaign, and what is stored stays untouched.
+- `SettingsPage`, `SettingsCard`, `SettingsRow`, `SettingsSegRow` and `OnOff` (components/ui/SettingsBlocks) are the shared page, card and row; the Rules tab uses them too. On/Off pills and settings buttons are 44 px high.
+
 ### Changed (role names: DM and Dungeon Master)
 - Robin chose this wording on 13.12.: the role that runs a campaign is shown as "DM" in short places (badges, pills, chips) and "Dungeon Master" in sentences and headings, in the app, in the server's messages and refusals, in the invitation email and in the user guides. The player role's badge reads "PC" and the spectator's "SP", each with its full name as title and label ("Player Character", "Spectator"). The stored values (`GM`, `PLAYER`, `SPECTATOR`), the API, the routes and the MCP tool names are unchanged.
 - The Members tab and the invitation rows of the campaign settings page keep their old wording for now; a later change moves them.
