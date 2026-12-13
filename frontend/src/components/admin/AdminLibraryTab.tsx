@@ -257,7 +257,7 @@ export default function AdminLibraryTab() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-6 min-[820px]:grid-cols-2 min-[820px]:gap-x-8">
+      <div className="grid grid-cols-1 gap-6 min-[820px]:grid-cols-2">
         <section data-card="" className={CARD} aria-labelledby="lib-texts">
           <h3 id="lib-texts" className={H3}>Who reads book texts</h3>
           <p className={SUB}>Outside a campaign. In a campaign, its DM decides.</p>
@@ -302,7 +302,7 @@ export default function AdminLibraryTab() {
           <p className={SUB}>{classRows.length} after duplicates. The icon shows in the Library, the builder and on sheets.</p>
           {/* Column-first from 820 px: as many rows as half the classes, rounded up. */}
           <div
-            className="mt-3 grid grid-cols-1 min-[820px]:grid-flow-col min-[820px]:grid-cols-2 min-[820px]:grid-rows-(--rows) min-[820px]:gap-x-8 lg:gap-x-10"
+            className="mt-3 grid grid-cols-1 min-[820px]:grid-flow-col min-[820px]:grid-cols-2 min-[820px]:grid-rows-(--rows) min-[820px]:gap-x-6"
             style={{ '--rows': `repeat(${Math.ceil(classRows.length / 2)},auto)` } as React.CSSProperties}
           >
             {classRows.map((c) => (

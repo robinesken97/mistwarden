@@ -28,3 +28,13 @@ export function gmMode(tab: GmTab, mode: string) {
   openGmTab(tab);
   choose('Mode', mode, gmCard());
 }
+
+/** The switch named `name` (a card's yes/no setting), within `scope`. */
+export const switchOf = (name: string, scope: HTMLElement = document.body) => within(scope).getByRole('switch', { name });
+
+/** Turn the switch named `name` on or off: it must be the other way first, as pressing a segment changed it. */
+export function turn(name: string, on: boolean, scope?: HTMLElement) {
+  const sw = switchOf(name, scope);
+  if ((sw.getAttribute('aria-checked') === 'true') === on) throw new Error(`${name} is already ${on ? 'on' : 'off'}`);
+  fireEvent.click(sw);
+}

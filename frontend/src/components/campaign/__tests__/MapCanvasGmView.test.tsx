@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } 
 import { render, act, fireEvent, screen, within } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import { recordDrawing, nextFrame, pictures } from '@/test/recordingCanvas';
-import { choose, gmMode } from '@/test/railCards';
+import { gmMode, turn } from '@/test/railCards';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -284,7 +284,7 @@ describe('Markers', () => {
 
   it('turn on and off from the Grid card and with W, on this device', async () => {
     await shown();
-    choose('Markers', 'Shown', openGrid());
+    turn('Markers', true, openGrid());
     await nextFrame();
     expect(window.localStorage.getItem('mistwarden.gmMarkers')).toBe('on');
     expect(lastWalls()).toMatchObject({ showMarkers: true });
@@ -313,7 +313,7 @@ describe('Lighting preview', () => {
   it('draws the map as its lights fall, under the tokens, through no viewer, with the fog tint only as its own switch says, and explores nothing', async () => {
     h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
     await shown(token('tok-a', 'A', 5, 5));
-    choose('Lighting preview', 'On', openGrid());
+    turn('Lighting preview', true, openGrid());
     await nextFrame();
     expect(window.localStorage.getItem('mistwarden.gmLightingPreview')).toBe('on');
     const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
@@ -365,8 +365,8 @@ describe('Lighting preview', () => {
     h.set({ preparing: true });
     await shown(token('tok-a', 'A', 5, 5));
     const grid = openGrid();
-    choose('Lighting preview', 'On', grid);
-    choose('Markers', 'Shown', grid);
+    turn('Lighting preview', true, grid);
+    turn('Markers', true, grid);
     await nextFrame();
     const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
     expect(ctx.canvas).toBe(terrain());
@@ -380,8 +380,8 @@ describe('Lighting preview', () => {
     h.set({ currentMap: mapWith({ ...MARKED, lightingEnabled: false }) });
     await shown();
     const grid = openGrid();
-    expect(within(grid).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toContain('Markers');
-    expect(within(grid).queryByRole('radiogroup', { name: 'Lighting preview' })).toBeNull();
+    expect(within(grid).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toContain('Markers');
+    expect(within(grid).queryByRole('switch', { name: 'Lighting preview' })).toBeNull();
   });
 
   it('changes nothing on a player\'s screen, nor do Markers', async () => {
@@ -391,8 +391,8 @@ describe('Lighting preview', () => {
     const mine = { ...token('tok-me', 'Me', 5, 5), controlledBy: 'me' } as Token;
     await shown(mine);
     const grid = openGrid();
-    expect(within(grid).queryByRole('radiogroup', { name: 'Markers' })).toBeNull();
-    expect(within(grid).queryByRole('radiogroup', { name: 'Lighting preview' })).toBeNull();
+    expect(within(grid).queryByRole('switch', { name: 'Markers' })).toBeNull();
+    expect(within(grid).queryByRole('switch', { name: 'Lighting preview' })).toBeNull();
     const [ctx, state] = last(vi.mocked(drawDynamicLighting).mock.calls);
     expect(ctx.canvas).not.toBe(terrain());
     expect(state.myTokens.map((t) => t.id)).toEqual(['tok-me']);
@@ -422,9 +422,9 @@ describe('the View menu\'s switches', () => {
     await shown(token('tok-a', 'A', 5, 5));
     const before = h.sent.length;
     fireEvent.click(eye());
-    for (const [group, value] of [['Fog tint', 'Off'], ['Lighting preview', 'On'], ['Hidden tokens', 'Hidden'], ['Markers', 'Shown'],
-      ['Fog tint', 'On'], ['Lighting preview', 'Off'], ['Hidden tokens', 'Shown'], ['Markers', 'Hidden']]) {
-      choose(group, value, list());
+    for (const [name, on] of [['Fog tint', false], ['Lighting preview', true], ['Hidden tokens', false], ['Markers', true],
+      ['Fog tint', true], ['Lighting preview', false], ['Hidden tokens', true], ['Markers', false]] as const) {
+      turn(name, on, list());
       await nextFrame();
     }
     expect(list()).toBeInTheDocument();
@@ -438,13 +438,13 @@ describe('the View menu\'s switches', () => {
     expect(dot()).toBeNull();
     act(() => { useGameStore.getState().selectTokens(['tok-a', 'sneak']); });
     fireEvent.click(eye());
-    choose('Hidden tokens', 'Hidden', list());
+    turn('Hidden tokens', false, list());
     await nextFrame();
     expect(window.localStorage.getItem('mistwarden.gmHiddenTokens')).toBe('off');
     expect(drawnIds()).toEqual(['tok-a']);
     expect([...useGameStore.getState().selectedTokenIds]).toEqual(['tok-a']);
     expect(dot()).not.toBeNull();
-    choose('Hidden tokens', 'Shown', list());
+    turn('Hidden tokens', true, list());
     await nextFrame();
     expect(drawnIds()).toEqual(['tok-a', 'sneak']);
     expect(dot()).toBeNull();
@@ -455,7 +455,7 @@ describe('the View menu\'s switches', () => {
     await shown(token('tok-a', 'A', 5, 5));
     expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(true);
     fireEvent.click(eye());
-    choose('Fog tint', 'Off', list());
+    turn('Fog tint', false, list());
     vi.mocked(drawFog).mockClear();
     act(() => { useGameStore.getState().setTokens([token('tok-a', 'A', 6, 5)]); });
     await nextFrame();

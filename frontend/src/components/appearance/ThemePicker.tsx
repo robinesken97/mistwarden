@@ -9,7 +9,7 @@
  * User.preferences).
  */
 
-import { Palette, Settings, AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, Check } from 'lucide-react';
 import {
   PRESET_THEMES,
   FONT_OPTIONS,
@@ -96,7 +96,6 @@ export default function ThemePicker({
       {/* Theme Picker */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <Palette className="w-4 h-4 text-accent-ink" />
           <h3 className="font-body text-[1rem] leading-5 text-ink">Color Theme</h3>
         </div>
 
@@ -225,7 +224,6 @@ export default function ThemePicker({
       {/* Font Picker */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <Settings className="w-4 h-4 text-accent-ink" />
           <h3 className="font-body text-[1rem] leading-5 text-ink">Font Family</h3>
         </div>
 

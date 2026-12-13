@@ -137,7 +137,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, radio } from '@/test/railCards';
+import { choose, gmCard, gmMode, radio, turn } from '@/test/railCards';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -1854,7 +1854,7 @@ describe('the details of the selected token', () => {
       expect(card()).not.toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
-      choose('Spirit tokens', 'Hidden');
+      turn('Spirit tokens', false);
 
       // The Spirit Layer card names the spirit tokens too; the details are what must go.
       const spiritCard = screen.getByRole('region', { name: 'Spirit Layer' });

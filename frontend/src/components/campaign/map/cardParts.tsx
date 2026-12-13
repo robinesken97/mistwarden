@@ -11,6 +11,8 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
+import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { EX, OnOff } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
@@ -92,7 +94,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
         aria-disabled={disabled || undefined}
         data-tour={tour}
         onKeyDown={onKeyDown}
-        className="grid shrink-0 gap-1 rounded-xl bg-ink/5 p-1"
+        className={cn('grid shrink-0', SEGMENT_TRACK)}
         style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
       >
         {options.map((o, i) => {
@@ -113,8 +115,8 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
                 'flex min-w-0 items-center justify-center rounded-lg px-2 whitespace-nowrap transition-colors select-none',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
                 tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : 'h-8 pointer-coarse:h-11 gap-2 text-sm',
-                // The chosen segment as ChoiceSegments (ui/ChoiceSegments.tsx) shows it, so every Off | On reads alike.
-                on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
+                // The chosen segment as ChoiceSegments (ui/ChoiceSegments.tsx) shows it: filled, style B.
+                on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
               {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
@@ -127,10 +129,19 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
   );
 }
 
-/** Off | On, or two named states, as two segments. */
-export function Binary({ label, caption, value, onChange, off = 'Off', on = 'On', disabled, tour }: {
-  label: string; caption?: ReactNode; value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; disabled?: boolean; tour?: string;
+/**
+ * A yes/no setting: its label at the left and the shared switch at the right (style B, Robin 13.12.).
+ * Two named choices that are not on and off (Everyone | Only me) pass choices and stay two segments.
+ */
+export function Binary({ label, caption, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
+  label: string; caption?: ReactNode; value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; choices?: boolean; disabled?: boolean; tour?: string;
 }) {
+  if (!choices) return (
+    <div data-tour={tour} className="flex min-h-11 items-center justify-between gap-3 text-sm leading-5 text-ink">
+      {caption !== null && <span className={cn('min-w-0', EX)}>{caption ?? label}</span>}
+      <OnOff label={label} checked={value} disabled={disabled} onChange={onChange} />
+    </div>
+  );
   return (
     <Seg<boolean>
       label={label}

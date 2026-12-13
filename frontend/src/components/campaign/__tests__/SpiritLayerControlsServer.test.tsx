@@ -11,7 +11,7 @@
 
 import { it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
-import { radio } from '@/test/railCards';
+import { switchOf } from '@/test/railCards';
 import userEvent from '@testing-library/user-event';
 import { useGameStore } from '@/stores/gameStore';
 import { TokenLayer, type Token } from '@/types';
@@ -61,13 +61,14 @@ beforeEach(() => {
 
 it('asks the server to open the veil and leaves the page as it is until the server says so', async () => {
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  await userEvent.click(radio('Spirit realm', 'Open'));
+  expect(switchOf('Spirit realm')).not.toBeChecked();
+  await userEvent.click(switchOf('Spirit realm'));
 
   expect(emitSpiritLayerToggle).toHaveBeenCalledWith({ visible: true });
   expect(updateCampaignSpiritLayer).not.toHaveBeenCalled();
-  expect(radio('Spirit realm', 'Closed')).toHaveAttribute('aria-checked', 'true');
+  expect(switchOf('Spirit realm')).not.toBeChecked();
   // It waits for the server's answer before it can be pressed again.
-  expect(radio('Spirit realm', 'Open')).toBeDisabled();
+  expect(switchOf('Spirit realm')).toBeDisabled();
 });
 
 it('puts the style back when the server refuses it', async () => {
@@ -95,10 +96,11 @@ it('keeps a veil opened while a style was being saved', async () => {
   expect(updateCampaignSpiritLayer).toHaveBeenLastCalledWith(true, 'shadow');
 });
 
-it('sets this screen\'s spirit tokens from its two segments', async () => {
+it('sets this screen\'s spirit tokens from its switch', async () => {
   const onSpiritTokensShownChange = vi.fn();
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={onSpiritTokensShownChange} />);
-  await userEvent.click(radio('Spirit tokens', 'Hidden'));
+  expect(switchOf('Spirit tokens')).toBeChecked();
+  await userEvent.click(switchOf('Spirit tokens'));
   expect(onSpiritTokensShownChange).toHaveBeenCalledWith(false);
 });
 
@@ -111,6 +113,7 @@ it("toggles a spirit token of the map on screen", async () => {
   } as unknown as Token], 'map-1');
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
   expect(screen.getByText('Spirits in the realm (1)')).toBeInTheDocument();
-  await userEvent.click(radio('Shade', 'Shown'));
+  expect(switchOf('Shade')).not.toBeChecked();
+  await userEvent.click(switchOf('Shade'));
   expect(emitSpiritLayerTokenToggle).toHaveBeenCalledWith('map-1', 'shade', true);
 });

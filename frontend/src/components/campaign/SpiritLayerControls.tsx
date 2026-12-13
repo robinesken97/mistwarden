@@ -255,7 +255,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       {errorMsg && <p role="alert" className="m-0 rounded-xl border border-danger/20 bg-danger/10 px-3 py-2 text-sm text-danger-ink">{errorMsg}</p>}
 
       <GroupHeading>Only on your screen</GroupHeading>
-      <Binary label="Planes" off="Active" on="Both" value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
+      <Binary label="Planes" off="Active" on="Both" choices value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
       <Binary label="Spirit tokens" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
 
       <Sep />
