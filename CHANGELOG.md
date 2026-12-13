@@ -10,6 +10,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The ruleset, the rule parameters, the content policy and the books belong to the 5E system: the Create Campaign dialog (ruleset) and the Rules tab show them only for a 5E campaign, and what is stored stays untouched.
 - `SettingsPage`, `SettingsCard`, `SettingsRow`, `SettingsSegRow` and `OnOff` (components/ui/SettingsBlocks) are the shared page, card and row; the Rules tab uses them too. On/Off pills and settings buttons are 44 px high.
 
+### Changed (sheet tiles, headers and the initiative list)
+- Spellcasting: Concentrating and Arcane Recovery (Natural Recovery) are one tile per row at every width, the text (label, value, note) at the top left and the End or Recover button in a fixed slot at the right, centred on the text block. Spell Save DC and Spell Attack stay two-up. Before, all tiles shared one row from 40 rem and the buttons squeezed the text on a phone.
+- Sheet headings (Spellcasting, Inventory, Features, Actions, Proficiencies and the spell level heads) keep 8 px of air above and below their hairline. The Features groups and the first spell row of a level follow, so the same holds under them. The level heads no longer have a fixed 40 px height.
+- Initiative list: the small gold dot before the token symbol of the active combatant is gone. The active turn shows in the gold card and ring, and the banner above.
+
 ### Added (features give proficiencies and expertise: SRD 5.1)
 - A feature mapping's `grants` (rules/effects/srdFeatures.ts `ProfGrant`, instance rows and the SRD table): skills, saving throws, tools, weapons, armor and languages given outright or for the player to pick, and expertise on a skill held. The level-up and the builder write them once into the sheet's flags and boxes, as the spells a feature teaches are written; nothing is evaluated later, so existing sheets stay as they are. Grants only add: what the sheet has stays, nothing is taken away, a name a box holds is not added twice, and every value stays editable by hand. A pick not made grants nothing.
 - SRD rows: Expertise (Rogue, Bard), Bonus Proficiencies (College of Lore: three skills), Bonus Proficiency (Life Domain: heavy armor), Dwarven Combat Training, Tool Proficiency (Dwarf: one of three tools), Keen Senses, Menacing, Elf Weapon Training.

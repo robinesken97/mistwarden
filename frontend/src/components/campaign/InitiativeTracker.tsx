@@ -342,36 +342,31 @@ function CombatantRow({
               : 'hover:bg-moss-green/5 border border-transparent'
       } ${rowDrags ? 'cursor-grab active:cursor-grabbing' : ''}`}
     >
-      {/* Drag handle (GM) or active dot (players). The handle also takes the
-          Up and Down arrow keys, which move the row one place. It drags with
-          every pointer, and is the only part of the row a finger drags. */}
-      {isGM
-        ? (
-          <button
-            type="button"
-            data-grip-token={entry.tokenId}
-            data-drag-grip
-            draggable
-            aria-label={`Move ${name}`}
-            aria-describedby={reorderHintId}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                // The map nudges selected walls on these keys at the window.
-                e.preventDefault();
-                e.stopPropagation();
-                onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
-              }
-            }}
-            className="shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
-          >
-            <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
-          </button>
-        )
-        : <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />
-      }
-
-      {/* Active dot always shown for GM too, alongside grip */}
-      {isGM && <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />}
+      {/* Drag handle (GM). The handle also takes the Up and Down arrow keys,
+          which move the row one place. It drags with every pointer, and is
+          the only part of the row a finger drags. The active turn shows in
+          the row's gold card and ring alone. */}
+      {isGM && (
+        <button
+          type="button"
+          data-grip-token={entry.tokenId}
+          data-drag-grip
+          draggable
+          aria-label={`Move ${name}`}
+          aria-describedby={reorderHintId}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              // The map nudges selected walls on these keys at the window.
+              e.preventDefault();
+              e.stopPropagation();
+              onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
+            }
+          }}
+          className="shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+        >
+          <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
+        </button>
+      )}
 
       {/* Token image */}
       <div className="relative shrink-0">
