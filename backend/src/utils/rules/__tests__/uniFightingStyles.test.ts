@@ -96,7 +96,7 @@ describe('Ki-Empowered Strikes', () => {
     expect(row.properties).toContain('magical (Ki-Empowered Strikes)');
     const hit = weaponHitTraits(row.name, row.properties);
     expect(hit.magical).toBe(true);
-    expect(damageAfterDefenses(10, 'bludgeoning', hit, target)).toEqual({ amount: 10, level: null, sources: [] });
+    expect(damageAfterDefenses(10, 'bludgeoning', hit, target)).toEqual({ amount: 10, level: null, sources: [], bypassed: { by: 'magical', sources: ['Stoneskin'] } });
   });
 
   it('at 5th level it is not, and the resistance holds', () => {

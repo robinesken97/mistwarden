@@ -31,6 +31,7 @@ import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
+import { registerDamageHandlers } from './handlers/damage';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -341,6 +342,7 @@ export function registerEventHandlers(io: Server): void {
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
+    registerDamageHandlers(io, socket);
 
     // ============================================
     // DISCONNECT EVENT

@@ -27,6 +27,7 @@ import {
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
 import { featureEffectFields } from '../effects';
+import { DAMAGE_TYPES } from '../../utils/rules/effects/model';
 
 /**
  * Accepts either shape.
@@ -127,6 +128,10 @@ export const damageRiderSchema = z
     slot: z.object({ fromLevel: whole(1, 9), perLevel: whole(0, 10), maxDice: whole(1, RIDER_DICE_MAX) }).optional(),
     versus: z.object({ types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length), dice: whole(1, 10) }).optional(),
     oncePer: z.literal('turn').optional(),
+    // A spell's rider (effects/srdSpells.ts): its damage type, only against its mark, spent on the first hit.
+    type: z.enum(DAMAGE_TYPES).optional(),
+    onlyMarked: z.literal(true).optional(),
+    oneHit: z.literal(true).optional(),
   })
   .refine((r) => r.dice !== undefined || r.bonus !== undefined, { message: 'A rider adds dice, a bonus, or both' })
   .refine((r) => r.dice !== undefined || (r.slot === undefined && r.versus === undefined), { message: 'A rider with a slot or a creature type adds dice' });

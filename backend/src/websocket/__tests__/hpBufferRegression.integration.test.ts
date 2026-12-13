@@ -200,7 +200,7 @@ describe('resistance, immunity and vulnerability: character.hp.update', () => {
   it('resistance halves the hit before temporary hit points (9 fire is 4)', async () => {
     const { sheet, event } = await typedHit(tiefling(hp), -9, null);
     expect(sheet.hp).toMatchObject({ current: 10, temporary: 1 });
-    expect(event.defense).toEqual({ type: 'fire', level: 'resistance', applied: true, from: 9, to: 4, sources: ['Hellish Resistance'] });
+    expect(event.defense).toEqual({ type: 'fire', level: 'resistance', applied: true, from: 9, to: 4, sources: ['Hellish Resistance'], line: 'Resisted: fire ×½ (9 → 4)' });
   });
 
   it('resistance halves the hit before a buffer pool (12 fire is 6, all taken by the ward)', async () => {

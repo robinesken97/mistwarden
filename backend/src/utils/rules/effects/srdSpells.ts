@@ -6,7 +6,8 @@
  * Only spells with a mechanic the effect model carries are listed.
  *
  * shortcut: no upcasting (False Life's +5 per slot level above 1st, Aid's +5
- * per slot level above 2nd), and Aid's +5 to current hit points on the cast
+ * per slot level above 2nd, Branding Smite's +1d6 per slot level above 2nd,
+ * Hunter's Mark's longer duration), and Aid's +5 to current hit points on the cast
  * is the caster's to heal by hand (only the maximum is read through). The
  * temporary hit points an effect granted go when it ends, while they are
  * still its own (tempHp.ts tempHpAfterEffectEnds, services/effects.ts).
@@ -109,6 +110,23 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   'mage armor': {
     name: 'Mage Armor', source: { kind: 'spell', name: 'Mage Armor' }, duration: { rounds: 4800 },
     modifiers: [{ kind: 'set', target: 'ac', value: 13, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }],
+  },
+  // Riders: put on the caster, whose weapon attacks they add to (attacks.ts AttackRider).
+  // "Extra 1d6 damage to the target whenever you hit it with a weapon attack". Up to 1 hour, concentration; the mark is the instance's markTargetId.
+  "hunter's mark": {
+    name: "Hunter's Mark", source: { kind: 'spell', name: "Hunter's Mark" }, duration: { rounds: 600 }, concentration: true,
+    modifiers: [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }],
+  },
+  // "Your weapon attacks deal an extra 1d4 radiant damage on a hit". Up to 1 minute, concentration.
+  'divine favor': {
+    name: 'Divine Favor', source: { kind: 'spell', name: 'Divine Favor' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'rider', rider: { dice: { count: 1, sides: 4 }, type: 'radiant' } }],
+  },
+  // "The next time you hit a creature with a weapon attack ... an extra 2d6 radiant damage". Up to 1 minute, concentration.
+  // Spent on that hit, and the effect then ends (the table's choice; the target's light is the GM's to tell).
+  'branding smite': {
+    name: 'Branding Smite', source: { kind: 'spell', name: 'Branding Smite' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'rider', rider: { dice: { count: 2, sides: 6 }, type: 'radiant', oneHit: true } }],
   },
   // "+2 bonus to AC". Up to 10 minutes, concentration.
   'shield of faith': {

@@ -30,6 +30,7 @@ import {
 import { sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
 import { DICE_SIDES, type DamageType, type Formula } from './model';
+import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
 // The SRD 5.1 weapon table
@@ -177,6 +178,21 @@ export function libraryWeaponStats(item: LibraryWeapon): WeaponStats | undefined
   };
 }
 
+/** What an Item Library row reads as here: a weapon's name, properties, damage ("1d8 piercing"), magic bonus and rarity. */
+export interface HitItem { name: string; properties?: readonly string[]; damage?: string | null; bonus?: number | null; rarity?: string | null }
+
+/**
+ * The damage type and traits of a hit made with a library item (the hand
+ * damage's "Weapon"): the type its damage names, and res.ts weaponHitTraits
+ * of its name, properties and magic bonus (weaponBonus), magical too where it
+ * has a rarity (a magic item, as services/effectClock.ts sourceIsMagical reads it).
+ */
+export function itemHit(item: HitItem): { type: DamageType | null; traits: HitTraits } {
+  const traits = weaponHitTraits(item.name, item.properties ?? [], weaponBonus(item.name, item));
+  const words = (item.damage ?? '').trim().split(/\s+/);
+  return { type: readDamageType(words[words.length - 1]), traits: { ...traits, magical: traits.magical || (typeof item.rarity === 'string' && item.rarity.trim() !== '') } };
+}
+
 // ---------------------------------------------------------------------------
 // Feature attacks
 // ---------------------------------------------------------------------------
@@ -210,10 +226,37 @@ export interface AttackOrigin {
   feature?: string;
 }
 
-/** A rider the roll menu offers on this attack's damage, as today: offered, never added by itself. */
+/**
+ * A rider on this attack's damage. A running spell's rider (an effect of
+ * source kind `spell`, that spends no slot and is not once a turn) is `on` by
+ * default where the target fits; a feature's (Sneak Attack, Divine Smite,
+ * Rage) is offered and `off`, for the player to add. `reasonOff` says why a
+ * spell's rider is off: its mark is on another creature, or no target is
+ * picked.
+ */
 export interface AttackRider {
   name: string;
   damage: RiderDamage | { problem: string };
+  /** The effect that carries it (its name; the caller maps it to the table's row, `effectId`). */
+  effectName: string;
+  /** Whether its dice are in the damage by default (attackDamage). */
+  on: boolean;
+  reasonOff?: string;
+  /** The damage type of its dice; null for the weapon's own. */
+  type: DamageType | null;
+  /** Spent on the first hit: its effect ends then (ridersSpent). */
+  oneHit?: true;
+  /** The creature its mark is on, for an `onlyMarked` rider. */
+  markTargetId?: string;
+  /** The table's effect row, where the caller knows it (frontend utils/sheetAttacks.ts). */
+  effectId?: string;
+}
+
+/** The creature an attack is made against, where it is picked: its token, the character the token stands for, its creature type. */
+export interface AttackTarget {
+  tokenId?: string;
+  characterId?: string | null;
+  creatureType?: string;
 }
 
 /** One worked-out attack row. Its fields match a stored attack row's, so the sheet draws both alike. */
@@ -261,6 +304,8 @@ export interface DeriveOptions {
    * weapon counts as proficient.
    */
   proficient?: (row: Record<string, unknown>, index: number) => boolean | null;
+  /** The attack's target, which decides whether a marked rider is on and a rider's dice against a creature type. */
+  target?: AttackTarget;
 }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -308,9 +353,60 @@ function bonusDice(targets: readonly string[], mods: readonly SourcedModifier[],
   });
 }
 
-/** The riders the sheet's effects carry, worked out without a slot or a target. */
-function ridersOf(mods: readonly SourcedModifier[], data: unknown): AttackRider[] {
-  return mods.flatMap(({ source, modifier: m }) => (m.kind === 'rider' ? [{ name: source.name, damage: riderDamage(source.name, m.rider, data) }] : []));
+export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
+export const RIDER_OFF_NO_TARGET = 'Off: pick the marked target';
+
+/** The riders the sheet's effects carry, worked out without a slot, against `target` where one is picked. */
+function ridersOf(mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): AttackRider[] {
+  const targetIds = [target?.tokenId, target?.characterId].filter((id): id is string => typeof id === 'string' && id !== '');
+  return mods.flatMap(({ source, effectName, modifier: m, markTargetId }) => {
+    if (m.kind !== 'rider') return [];
+    const r = m.rider;
+    const spell = source.kind === 'spell' && !r.slot && !r.oncePer;
+    const reasonOff = !spell || !r.onlyMarked ? undefined
+      : !targetIds.length ? RIDER_OFF_NO_TARGET
+      : !markTargetId || !targetIds.includes(markTargetId) ? RIDER_OFF_NOT_MARKED
+      : undefined;
+    const damage = riderDamage(source.name, r, data, { targetType: target?.creatureType });
+    return [{
+      name: source.name,
+      damage,
+      effectName,
+      on: spell && !reasonOff && 'expression' in damage,
+      ...(reasonOff && { reasonOff }),
+      type: r.type ?? null,
+      ...(r.oneHit && { oneHit: true as const }),
+      ...(r.onlyMarked && markTargetId && { markTargetId }),
+    }];
+  });
+}
+
+/** One typed part of an attack's damage: the weapon's dice and flat amount, or a rider's dice. */
+export interface AttackDamagePart { label: string; expression: string; type: DamageType | null }
+
+/**
+ * An attack's damage with its riders that are on: `on` overrides a rider's
+ * default by name (the player's switch). One expression to roll, and the
+ * same as typed parts, to roll each and send as one hit (res.ts
+ * hitAfterDefenses). A rider without a type of its own takes the weapon's.
+ * `critical` doubles every die (SRD 5.1, "Critical Hits": the riders' too).
+ * `spent` names the effects of the one-hit riders in it, for the caller to
+ * end once the attack hits (Branding Smite). The stored row's `damageRoll`
+ * never holds a rider: it stays the weapon's alone.
+ */
+export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean } = {}): { expression: string; parts: AttackDamagePart[]; spent: string[] } {
+  const weaponType = readDamageType(attack.damageType);
+  const crit = (e: string) => (options.critical ? critExpression(e) : e);
+  const riders = attack.riders.filter((r) => (options.on?.[r.name] ?? r.on) && 'expression' in r.damage);
+  const parts: AttackDamagePart[] = [
+    { label: attack.name, expression: crit(attack.damageRoll), type: weaponType },
+    ...riders.map((r) => ({ label: r.name, expression: crit((r.damage as RiderDamage).expression.slice(1)), type: r.type ?? weaponType })),
+  ];
+  return {
+    expression: parts.map((p, i) => (i === 0 ? p.expression : `+${p.expression}`)).join(''),
+    parts,
+    spent: riders.filter((r) => r.oneHit).map((r) => r.effectName),
+  };
 }
 
 /** The lowest d20 that crits by the sheet's `critRange` modifiers (the lowest counts), or undefined for 20 alone. */
@@ -417,7 +513,8 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
  * where proficient, a magic bonus in the name, and the effects' `attack.*`
  * bonuses. Damage: the dice, the ability, the magic bonus and the effects'
  * `damage.*` bonuses. A bonus of dice alone (Bless) is listed, not added.
- * Riders are listed as the roll menu offers them, never added.
+ * Riders are listed, each `on` or off (AttackRider), and never in
+ * `damageRoll`: attackDamage adds those that are on.
  * Every row carries the critical range the features give (`critRange`,
  * isCriticalHit), and each row made with the Attack action the number of
  * attacks it allows (`attacksPerAction`). An unarmed strike a feature makes
@@ -426,7 +523,7 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
 export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], library?: ReadonlyArray<LibraryWeapon | null | undefined>, options: DeriveOptions = {}): DerivedAttack[] {
   const data = rec(sheet);
   const stored = list(data.attacks).map(rec) as StoredAttackRow[];
-  const riders = ridersOf(mods, sheet);
+  const riders = ridersOf(mods, sheet, options.target);
   const out: DerivedAttack[] = [];
 
   // The inventory marks no hand, so the first two equipped light melee weapons are taken for one in each hand,

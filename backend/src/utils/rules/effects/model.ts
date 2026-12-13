@@ -214,6 +214,11 @@ export interface Effect {
   off?: true;
   /** Helps, harms or neither, where the effect cannot say so itself. */
   tone?: EffectTone;
+  /**
+   * Instances only: the creature an `onlyMarked` rider holds against (Hunter's Mark), a character's id, or a
+   * token's for a token with no character. Set at the cast and moved by `effect.mark`.
+   */
+  markTargetId?: string;
 }
 
 export const EFFECTS_PER_SOURCE_MAX = 10;

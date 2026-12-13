@@ -106,11 +106,11 @@ describe('deriveAttacks', () => {
     expect(row.damageRoll).toBe('1d8+5');
   });
 
-  it('a rider is listed as the roll menu offers it, never added', () => {
+  it('a feature\'s rider is listed as the roll menu offers it, off and never added', () => {
     const rage: Effect = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'rider', rider: { bonus: 2 } }] };
     const [row] = derive(sheet([equipped('Greataxe')]), [rage]);
     expect(row.damageRoll).toBe('1d12+3');
-    expect(row.riders).toEqual([{ name: 'Rage', damage: expect.objectContaining({ expression: '+2', bonus: 2 }) }]);
+    expect(row.riders).toEqual([{ name: 'Rage', effectName: 'Rage', on: false, type: null, damage: expect.objectContaining({ expression: '+2', bonus: 2 }) }]);
   });
 
   it('skips a weapon put away, or not attuned where it asks', () => {

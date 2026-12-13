@@ -35,6 +35,10 @@ export interface DefenseResult {
   level: DefenseLevel | 'both' | null;
   /** The effects and features behind it, each once. */
   sources: string[];
+  /** Where a defense that holds only against nonmagical damage changed it: that, and the weapon that would get through (`except`). */
+  nonmagical?: { except?: 'silvered' | 'adamantine' };
+  /** Where a defense against the type did not hold because of what the hit is made with: what got it through, and whose defense it was. */
+  bypassed?: { by: 'magical' | 'silvered' | 'adamantine'; sources: string[] };
 }
 
 /** The damage types a hit is of, as the sheet's attacks name them ("Slashing" or "slashing"); null for anything else. */
@@ -56,15 +60,28 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   if (!type) return { amount, level: null, sources: [] };
   const traits = traitsOf(hit);
   const by: Record<DefenseLevel, string[]> = { immunity: [], resistance: [], vulnerability: [] };
+  const held: Resist[] = [];
+  const missed: Array<{ m: Resist; name: string }> = [];
   for (const { source, modifier: m } of mods) {
-    if (m.kind === 'resist' && holds(m, type, traits) && !by[m.level].includes(source.name)) by[m.level].push(source.name);
+    if (m.kind !== 'resist' || !m.damage.includes(type)) continue;
+    if (!holds(m, type, traits)) { missed.push({ m, name: source.name }); continue; }
+    held.push(m);
+    if (!by[m.level].includes(source.name)) by[m.level].push(source.name);
   }
-  if (by.immunity.length) return { amount: 0, level: 'immunity', sources: by.immunity };
+  // What a reader is told beside the numbers: a defense against nonmagical damage only, and one the hit got through.
+  const onlyNonmagical = held.find((m) => m.nonmagical && m.level !== 'vulnerability');
+  const passed = missed.filter(({ m }) => m.level !== 'vulnerability');
+  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except!);
+  const notes = {
+    ...(onlyNonmagical && { nonmagical: onlyNonmagical.except ? { except: onlyNonmagical.except } : {} }),
+    ...(by0 && { bypassed: { by: by0, sources: [...new Set(passed.map((p) => p.name))] } }),
+  };
+  if (by.immunity.length) return { amount: 0, level: 'immunity', sources: by.immunity, ...notes };
   const half = by.resistance.length > 0;
   const double = by.vulnerability.length > 0;
-  if (!half && !double) return { amount, level: null, sources: [] };
+  if (!half && !double) return { amount, level: null, sources: [], ...notes };
   const after = (half ? Math.floor(amount / 2) : amount) * (double ? 2 : 1);
-  return { amount: after, level: half && double ? 'both' : half ? 'resistance' : 'vulnerability', sources: [...by.resistance, ...by.vulnerability] };
+  return { amount: after, level: half && double ? 'both' : half ? 'resistance' : 'vulnerability', sources: [...by.resistance, ...by.vulnerability], ...notes };
 }
 
 export interface HitPart { amount: number; type: DamageType | null | undefined }
