@@ -8,7 +8,7 @@
  * else, which iOS sends as the finger of a long-press lifts.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
 import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
@@ -215,5 +215,78 @@ describe('where it is drawn', () => {
     const popup = screen.getByRole('menu', { name: 'Stealth Check' });
     expect(popup.closest('[data-group]')).toBeNull();
     expect(popup.parentElement).toBe(document.body);
+  });
+});
+
+describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
+  const luck = { name: "Dark One's Own Luck", description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'add', on: ['check', 'save'], die: 10, whose: 'own' } };
+  const stroke = { name: 'Stroke of Luck', description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'set20', on: ['check'], whose: 'own' } };
+  const spare = { name: 'Spare Roll', description: '', uses: { max: 2, used: 1, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check', 'save'] } };
+  const withFeatures = (rules: Record<string, unknown> = {}) => fifthEditionCharacter({ featuresAndTraits: [luck, stroke], grantedDice: [{ die: 4, from: 'Cleo', featureName: 'Guidance', on: ['check'] }], ...rules });
+  const open = (character: Character, name: RegExp | string, rollRules?: Record<string, unknown>) => {
+    const rollWithDie = vi.fn();
+    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} rollWithDie={rollWithDie} rollRules={rollRules} />);
+    fireEvent.contextMenu(typeof name === 'string' ? screen.getByText(name) : screen.getByRole('button', { name }), at(40, 40));
+    return rollWithDie;
+  };
+
+  it('lists the modes first and one row per feature, granted die and d20 that counts as 20 under them, in the menu\'s own style', () => {
+    open(withFeatures(), 'Athletics');
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage', "Add d10 (Dark One's Own Luck, 1 left)", 'The d20 counts as 20 (Stroke of Luck, 1 left)', 'Add d4 (Guidance from Cleo)']);
+    const rows = document.querySelector('[data-roll-dice]')!;
+    expect(rows.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
+    expect(rows.className).toContain('border-t');
+    expect(rows.querySelector('button')!.className).toBe(screen.getByRole('menuitem', { name: 'Normal' }).className);
+  });
+
+  it('rolls a row at once for the roll the menu was opened on, and closes', () => {
+    const rollWithDie = open(withFeatures(), 'Athletics');
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Add d10/ }));
+    expect(rollWithDie).toHaveBeenCalledWith({ type: 'die', index: 0, name: "Dark One's Own Luck", do: 'add', sides: 10 }, expect.stringMatching(/^1d20/), 'Athletics Check');
+    expect(menu()).toBeNull();
+  });
+
+  it('offers a save only what fits a save: the d10, not the d20 that counts as 20 or the check\'s granted die', () => {
+    open(withFeatures(), /^Dexterity Save/);
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage', "Add d10 (Dark One's Own Luck, 1 left)"]);
+  });
+
+  it('lists none for a use spent, and none where the sheet gives no way to roll one', () => {
+    open(withFeatures({ featuresAndTraits: [{ ...luck, uses: { max: 1, used: 1, recharge: 'short' } }], grantedDice: undefined }), 'Athletics');
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
+    cleanup();
+    render(<FifthEditionCharacterView character={withFeatures()} onRoll={vi.fn()} />);
+    fireEvent.contextMenu(screen.getByText('Athletics'), at(40, 40));
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
+  });
+
+  it('keeps the rows where the campaign suggests, and is only a note where it keeps conditions on rolls by hand: a hint for each kind of row, no row', () => {
+    open(withFeatures(), 'Athletics', { automation: { conditionsOnRolls: 'suggest' } });
+    expect(items()).toHaveLength(6);
+    cleanup();
+    open(withFeatures({ featuresAndTraits: [luck, stroke, spare] }), 'Athletics', { automation: { conditionsOnRolls: 'manual' } });
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
+    const hints = [
+      "Dark One's Own Luck: Add d10 to the roll \\(1 left\\)",
+      'Stroke of Luck: The d20 counts as 20 \\(1 left\\)',
+      'Guidance from Cleo: Add d4 to the roll',
+      'Spare Roll: Roll an extra d20 \\(1 left\\)',
+    ];
+    for (const hint of hints) expect(screen.getByRole('menu')).toHaveAccessibleDescription(new RegExp(hint));
+  });
+
+  it('leaves the menu as it was for a sheet with nothing to add', () => {
+    open(fifthEditionCharacter(), 'Athletics');
+    expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
+    expect(document.querySelector('[data-roll-dice]')).toBeNull();
+  });
+
+  it('draws the rows from the popup alone, each a menu item that closes it', () => {
+    const onDie = vi.fn();
+    const onClose = vi.fn();
+    render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Stealth Check" gameSystem="FIFTH_EDITION" onRoll={vi.fn()} dice={[{ key: 'a', label: 'Add d8 (Pool, 3 left)' }]} onDie={onDie} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add d8 (Pool, 3 left)' }));
+    expect(onDie).toHaveBeenCalledWith('a');
+    expect(onClose).toHaveBeenCalled();
   });
 });

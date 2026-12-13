@@ -39,7 +39,7 @@ import { dropProposal, propose, sendProposals, openProposals, takeProposal, type
 import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
 import { deathSaveBonus } from '../../utils/rules/effects';
-import { grantDie, grantRefusal } from '../../utils/featureSpend';
+import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
 import { campaignEffectsMode, endConcentration, resendEffects } from '../../services/effects';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
@@ -645,12 +645,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       if (!withinCeiling(socket, 'character.die.grant', ack)) return;
-      const { fromCharacterId, featureIndex, featureName, toCharacterId } = (data ?? {}) as Record<string, unknown>;
+      const { fromCharacterId, featureIndex, featureName, toCharacterId, spell } = (data ?? {}) as Record<string, unknown>;
+      // A cantrip that gives a die (Guidance, Resistance) in place of a feature: `{ fromCharacterId, spell, toCharacterId }`.
+      const bySpell = typeof spell === 'string' && spell.length > 0;
       if (
         typeof fromCharacterId !== 'string' || !fromCharacterId || typeof toCharacterId !== 'string' || !toCharacterId
-        || typeof featureName !== 'string' || !featureName || typeof featureIndex !== 'number' || !Number.isInteger(featureIndex) || featureIndex < 0
+        || (!bySpell && (typeof featureName !== 'string' || !featureName || typeof featureIndex !== 'number' || !Number.isInteger(featureIndex) || featureIndex < 0))
       ) {
-        refuse('fromCharacterId, toCharacterId, featureName (strings) and featureIndex (a whole number) are required');
+        refuse('fromCharacterId, toCharacterId and either spell, or featureName (strings) and featureIndex (a whole number), are required');
         return;
       }
       const member = { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role };
@@ -659,7 +661,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         refuse(refused.error);
         return;
       }
-      const granted = await grantDie(fromCharacterId, featureIndex, featureName, toCharacterId);
+      const granted = bySpell ? await grantSpellDie(fromCharacterId, spell, toCharacterId) : await grantDie(fromCharacterId, featureIndex as number, featureName as string, toCharacterId);
       if (!granted.ok) {
         refuse(granted.error);
         return;

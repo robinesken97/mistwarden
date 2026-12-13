@@ -160,6 +160,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     hitDiceBySave: true,
     rollTotal: canRoll ? rolls.rollTotal : undefined,
     rollForetold: canRoll ? rolls.rollForetold : undefined,
+    rollWithDie: canRoll ? rolls.rollWithDie : undefined,
     rollForetoldDice: canRoll ? rolls.rollForetoldDice : undefined,
     ownsCharacter: character.userId === me.id,
     socket: canRoll && joined ? socket : null,

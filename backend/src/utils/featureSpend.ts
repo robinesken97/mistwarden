@@ -17,7 +17,8 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
-import { addGrantedDie, grantDieSides, readGrantedDice, spendGrantedDie, type GrantedDie } from './rules/fifthEdition';
+import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
+import { dieCostAfter, spellDie } from './rules/effects/dice';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
 export type Spent = { ok: true; character: Character } | Refusal;
@@ -66,14 +67,17 @@ const sheetOf = (character: Character): Record<string, unknown> =>
 /**
  * Takes the granted die `die` at `index` off the character's sheet, under the
  * row's lock: refused when the sheet no longer holds that very die there
- * (spent in another tab, or never granted). Runs in the caller's
- * transaction; the caller has checked who may (spendRefusal).
+ * (spent in another tab, or never granted), or when it names the rolls it
+ * fits (a cantrip's die) and `kind`, the roll's, is not one. Runs in the
+ * caller's transaction; the caller has checked who may (spendRefusal).
  */
-export async function takeGrantedDie(tx: Prisma.TransactionClient, characterId: string, index: number, die: GrantedDie): Promise<Spent> {
+export async function takeGrantedDie(tx: Prisma.TransactionClient, characterId: string, index: number, die: GrantedDie, kind?: string | null): Promise<Spent> {
   const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
-  const spent = spendGrantedDie(readGrantedDice(sheet), index, die);
+  const held = readGrantedDice(sheet);
+  if (held[index] && !grantedDieFits(held[index], kind)) return refused(`The ${held[index].featureName} die is not for this roll`);
+  const spent = spendGrantedDie(held, index, die);
   if ('problem' in spent) return refused(spent.problem);
   const { grantedDice: _old, ...rest } = sheet;
   const data = spent.dice.length ? { ...rest, grantedDice: spent.dice } : rest;
@@ -116,6 +120,50 @@ export async function takeExtraD20Use(tx: Prisma.TransactionClient, characterId:
   });
   if (typeof data === 'string') return refused(data);
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }) };
+}
+
+/** The sheet's features written back as the editor writes them (featuresAndTraits, `features` folded in). */
+function withFeatures(sheet: Record<string, unknown>, features: FeatureEntry[]): Record<string, unknown> {
+  const { features: _templates, ...rest } = sheet;
+  return { ...rest, featuresAndTraits: features };
+}
+
+/**
+ * The dice action of feature `index` (`name`) on character `characterId`'s
+ * sheet, as it reads now, with the die it rolls: for the roll to build its
+ * expression before it spends. A refusal in words when the feature is not
+ * there by that name, has no such action, or the action does not fit a roll
+ * of `kind`.
+ */
+export async function dieActionOf(characterId: string, index: number, name: string, kind: string | null): Promise<{ ok: true; action: DieAction; sides: number | undefined } | Refusal> {
+  const found = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } });
+  if (!found) return notHere;
+  const entry = collectSheetFeatures(found.data)[index];
+  if (!entry || entry.name !== name) return refused(`The features changed meanwhile: ${name} is no longer there`);
+  if (!entry.die) return refused(`${entry.name} rolls no die`);
+  if (!entry.die.on.includes(kind as never)) return refused(`${entry.name} is not for this roll`);
+  const sides = dieActionSides(entry.die, found.data);
+  if (!dieRollsNone(entry.die.do) && sides === undefined) return refused(`${entry.name} gives no die at this level`);
+  return { ok: true, action: entry.die, sides };
+}
+
+/**
+ * Pays for the dice action of feature `index` (`name`), under the row's lock:
+ * refused when the feature is not there by that name, its action is not the
+ * one the roll was built from (`sides` and `do` read before), or what pays
+ * for it has too little left (rules/effects/dice.ts dieCostAfter).
+ */
+export async function takeDieCost(tx: Prisma.TransactionClient, characterId: string, index: number, name: string, expected: { do: DieAction['do']; sides: number | undefined }): Promise<Spent> {
+  const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
+  if (!fresh) return notHere;
+  const sheet = sheetOf(fresh);
+  const features = collectSheetFeatures(sheet);
+  const action = features[index]?.die;
+  if (features[index]?.name !== name || !action) return refused(`The features changed meanwhile: ${name} is no longer there`);
+  if (action.do !== expected.do || dieActionSides(action, sheet) !== expected.sides) return refused(`${name} changed meanwhile`);
+  const charged = dieCostAfter(features, index, sheet);
+  if ('problem' in charged) return refused(charged.problem);
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }) };
 }
 
 export type Granted = { ok: true; giver: Character; recipient: Character; die: GrantedDie; warning?: string } | Refusal;
@@ -174,4 +222,31 @@ export async function grantRefusal(member: TableMember, giverId: string, recipie
   if (!recipient || recipient.campaignId !== member.campaignId || !(await ownerStillIn(recipient.userId, member.campaignId))) return notHere;
   if (recipient.gameSystem !== 'FIFTH_EDITION') return refused('Granted dice are for 5E characters only');
   return null;
+}
+
+/**
+ * Character `giverId` casts one of the SRD cantrips that give a die (rules/effects/dice.ts SRD_SPELL_DICE: Guidance,
+ * Resistance) on `recipientId`: the die added to the recipient's `grantedDice`, naming the rolls it fits. Nothing is
+ * spent (a cantrip), and the spell's own duration is the table's to keep. Refused when the giver does not know
+ * the cantrip, or the recipient holds the most granted dice a sheet may. Both rows locked and read afresh.
+ * The caller has checked who may (grantRefusal).
+ */
+export async function grantSpellDie(giverId: string, spell: string, recipientId: string): Promise<Granted> {
+  const cantrip = spellDie(spell);
+  if (!cantrip) return refused(`${spell.slice(0, 60)} gives no die`);
+  return prisma.$transaction(async (tx): Promise<Granted> => {
+    const rows = await lockAndRead(tx, [giverId, recipientId]);
+    const giver = rows.get(giverId);
+    const recipient = rows.get(recipientId);
+    if (!giver || !recipient) return notHere;
+    const known = (list: unknown) => Array.isArray(list) && list.some((x) => (typeof x === 'string' ? x : (x as { name?: unknown } | null)?.name)?.toString().trim().toLowerCase() === spell.trim().toLowerCase());
+    const casting = (sheetOf(giver).spellcasting ?? {}) as { cantrips?: unknown; spells?: unknown };
+    if (!known(casting.cantrips) && !known(casting.spells)) return refused(`${giver.name} does not know ${cantrip.name}`);
+    const die: GrantedDie = { die: cantrip.die, from: giver.name.slice(0, 100), featureName: cantrip.name, on: cantrip.on };
+    const recipientSheet = sheetOf(recipient);
+    const added = addGrantedDie(readGrantedDice(recipientSheet), die);
+    if ('problem' in added) return refused(added.problem);
+    const updated = await tx.character.update({ where: { id: recipientId }, data: { data: toJson({ ...recipientSheet, grantedDice: added.dice }) } });
+    return { ok: true, giver: giverId === recipientId ? updated : giver, recipient: updated, die, ...(added.warning && { warning: added.warning }) };
+  });
 }

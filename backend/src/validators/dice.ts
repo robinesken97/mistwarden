@@ -60,6 +60,8 @@ export const DiceRollSchema = z.object(
           die: z.number({ error: 'grantedDie.die must be a number' }).refine((n) => GRANT_DIE_SIDES.includes(n), { error: `grantedDie.die must be one of ${GRANT_DIE_SIDES.join(', ')}` }),
           from: z.string({ error: 'grantedDie.from must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
           featureName: z.string({ error: 'grantedDie.featureName must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+          // Roll the die alone (the roll menu's row, once the roll is seen) in place of adding it to this roll.
+          alone: z.boolean({ error: 'grantedDie.alone must be true or false' }).optional(),
         },
         { error: 'grantedDie must be { characterId, index, die, from, featureName }' }
       )
@@ -73,6 +75,18 @@ export const DiceRollSchema = z.object(
           featureName: z.string({ error: 'extraD20.featureName must be text' }).min(1).max(1000),
         },
         { error: 'extraD20 must be { characterId, featureIndex, featureName }' }
+      )
+      .nullish(),
+    // A feature's dice action (rules/fifthEdition.ts DieAction): the server reads the die off the feature, pays its cost and
+    // rolls it. The roll's own `kind` says what it is added to, subtracted from or the d20 of.
+    dieAction: z
+      .object(
+        {
+          characterId: z.string({ error: 'dieAction.characterId must be text' }).min(1).max(100),
+          featureIndex: z.number({ error: 'dieAction.featureIndex must be a number' }).int().min(0).max(1000),
+          featureName: z.string({ error: 'dieAction.featureName must be text' }).min(1).max(1000),
+        },
+        { error: 'dieAction must be { characterId, featureIndex, featureName }' }
       )
       .nullish(),
   },
