@@ -68,7 +68,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
-    tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre'), tok('bystander')]),
+    tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander')]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -167,6 +167,19 @@ describe('turn hooks', () => {
     const second = waitForEvent<{ text: string; tokenId: string }>(gm, 'effect.hook');
     await next(); // the goblin
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
+  });
+
+  it.each([
+    ['an immunity of its stat block takes it all', 'spell', 'poison', /^Wound: takes 0 poison damage \(Immune: poison ×0 \(\d → 0\)\) \(apply it by hand\)$/],
+    ["a spell's damage gets through a resistance to nonmagical attacks", 'spell', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
+    ["a feature's does not", 'feature', 'slashing', /^Wound: takes [0-2] slashing damage \(Resisted: slashing ×½ \(\d → [0-2]\)\) \(apply it by hand\)$/],
+  ] as const)('a damage hook on a token works out its stat block for the DM: %s', async (_name, kind, type, text) => {
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'ogre' }], effect: { ...effect('Wound', { hooks: [hook('turnStart', { damage: { count: 1, sides: 4 }, type })] }), source: { kind, name: 'Wound' } } });
+    await start();
+    await next(); // the goblin
+    const told = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await next(); // the ogre
+    expect((await told).text).toMatch(text);
   });
 });
 

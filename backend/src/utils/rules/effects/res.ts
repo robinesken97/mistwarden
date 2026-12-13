@@ -11,7 +11,9 @@
  * down, and then double that (7 becomes 6, 8 stays 8).
  *
  * A `nonmagical` modifier (Stoneskin) holds only against damage that is not
- * magical; damage the caller does not call magical counts as nonmagical.
+ * magical; damage the caller does not call magical counts as nonmagical. With
+ * `except` it does not hold against a silvered or an adamantine weapon either
+ * (a stat block's "... from nonmagical attacks that aren't silvered").
  * Damage with no type is never changed: nothing here knows what it was.
  *
  * Also here: the effects a hand-added active effect gets by its name where it
@@ -24,7 +26,7 @@ import { DAMAGE_TYPES, type DamageType, type Effect, type Modifier } from './mod
 import { srdSpellEffect } from './srdSpells';
 
 export type DefenseLevel = 'immunity' | 'resistance' | 'vulnerability';
-type Resist = Extract<Modifier, { kind: 'resist' }>;
+export type Resist = Extract<Modifier, { kind: 'resist' }>;
 
 export interface DefenseResult {
   /** The damage after the defenses. */
@@ -41,15 +43,21 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
+/** What the hit is made with. A plain boolean is `magical` alone. */
+export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean }
+const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hit === 'boolean' ? { magical: hit } : hit ?? {});
+
 /** Whether the modifier holds against a hit of this kind. */
-const holds = (m: Resist, type: DamageType, magical: boolean): boolean => m.damage.includes(type) && !(m.nonmagical && magical);
+const holds = (m: Resist, type: DamageType, hit: HitTraits): boolean =>
+  m.damage.includes(type) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
 
 /** What a typed hit of `amount` comes to once the creature's defenses are applied. */
-export function damageAfterDefenses(amount: number, type: DamageType | null | undefined, magical: boolean | undefined, mods: readonly SourcedModifier[]): DefenseResult {
+export function damageAfterDefenses(amount: number, type: DamageType | null | undefined, hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): DefenseResult {
   if (!type) return { amount, level: null, sources: [] };
+  const traits = traitsOf(hit);
   const by: Record<DefenseLevel, string[]> = { immunity: [], resistance: [], vulnerability: [] };
   for (const { source, modifier: m } of mods) {
-    if (m.kind === 'resist' && holds(m, type, magical === true) && !by[m.level].includes(source.name)) by[m.level].push(source.name);
+    if (m.kind === 'resist' && holds(m, type, traits) && !by[m.level].includes(source.name)) by[m.level].push(source.name);
   }
   if (by.immunity.length) return { amount: 0, level: 'immunity', sources: by.immunity };
   const half = by.resistance.length > 0;
@@ -57,6 +65,88 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   if (!half && !double) return { amount, level: null, sources: [] };
   const after = (half ? Math.floor(amount / 2) : amount) * (double ? 2 : 1);
   return { amount: after, level: half && double ? 'both' : half ? 'resistance' : 'vulnerability', sources: [...by.resistance, ...by.vulnerability] };
+}
+
+export interface HitPart { amount: number; type: DamageType | null | undefined }
+export interface PartDefense extends DefenseResult { type: DamageType | null | undefined; from: number }
+
+/**
+ * One hit of several damage types ("1d8 slashing plus 2d6 fire"): the damage
+ * of each type is added up and meets the defenses on its own, rounded down on
+ * its own, and the types are added up. The caller makes one hit point change
+ * of `amount`, never one per part (a second change would owe a second
+ * concentration save).
+ */
+export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): { amount: number; parts: PartDefense[] } {
+  const byType = new Map<DamageType | null, number>();
+  for (const p of parts) byType.set(p.type ?? null, (byType.get(p.type ?? null) ?? 0) + p.amount);
+  const out = [...byType].map(([type, from]) => ({ ...damageAfterDefenses(from, type, hit, mods), type, from }));
+  return { amount: out.reduce((sum, p) => sum + p.amount, 0), parts: out };
+}
+
+const MARK: Record<DefenseLevel | 'both', string> = { resistance: 'Resisted', immunity: 'Immune', vulnerability: 'Vulnerable', both: 'Resisted and vulnerable' };
+const FACTOR: Record<DefenseLevel | 'both', string> = { resistance: '×½', immunity: '×0', vulnerability: '×2', both: '×½ ×2' };
+
+/** The result line of the parts the defenses changed, one per part: "Resisted: piercing ×½ (10 → 5)". Empty where none did. */
+export function defenseLines(parts: ReadonlyArray<Pick<PartDefense, 'type' | 'level' | 'amount' | 'from'>>): string[] {
+  return parts.filter((p) => p.level && p.type).map((p) => `${MARK[p.level!]}: ${p.type} ${FACTOR[p.level!]} (${p.from} → ${p.amount})`);
+}
+
+/** What a weapon attack is made with, from the row's name and properties ("Silvered Longsword", "+1 Mace", "magical"); `magic` is its magic bonus where known. */
+export function weaponHitTraits(name: string, properties: readonly string[] = [], magic = 0): HitTraits {
+  const text = [name, ...properties].join(' ').toLowerCase();
+  return { magical: magic !== 0 || /\bmagic(al)?\b/.test(text), silvered: /\bsilver(ed)?\b/.test(text), adamantine: /\badamantine\b/.test(text) };
+}
+
+const PHYSICAL: readonly DamageType[] = ['bludgeoning', 'piercing', 'slashing'];
+
+/**
+ * A stat block's damage resistances, immunities or vulnerabilities as written
+ * ("fire; bludgeoning, piercing, and slashing from nonmagical attacks that
+ * aren't silvered") as `resist` modifiers of that `level`. A part's
+ * "nonmagical" names the bludgeoning, piercing and slashing in it, and
+ * "silvered" or "adamantine" the weapon that gets through as well. A part
+ * this cannot read whole (a condition it does not know, "damage from spells")
+ * is in `unread`, never taken for no defense: the GM applies it by hand.
+ */
+export function parseDefenseText(text: unknown, level: DefenseLevel): { modifiers: Resist[]; unread: string[] } {
+  const modifiers: Resist[] = [];
+  const unread: string[] = [];
+  for (const raw of (typeof text === 'string' ? text : '').split(';')) {
+    const part = raw.trim();
+    if (!part) continue;
+    const lower = part.toLowerCase();
+    const types = DAMAGE_TYPES.filter((t) => new RegExp(`\\b${t}\\b`).test(lower));
+    const nonmagical = /\bnon-?magical\b/.test(lower);
+    const except = /\bsilver(ed)?\b/.test(lower) ? 'silvered' as const : /\badamantine\b/.test(lower) ? 'adamantine' as const : undefined;
+    // What is left once the types, the list words and the known condition are taken out must be nothing.
+    const rest = lower
+      .replace(new RegExp(`\\b(${DAMAGE_TYPES.join('|')})\\b`, 'g'), '')
+      .replace(/\b(from|non-?magical|attacks?|weapons?|that|aren['’]t|are not|not made with|silvered|adamantine|damage)\b|\(from stoneskin\)/g, '')
+      .replace(/\b(and|or)\b|[,.]/g, '')
+      .trim();
+    if (!types.length || rest || (except && !nonmagical)) { unread.push(part); continue; }
+    const physical = nonmagical ? types.filter((t) => PHYSICAL.includes(t)) : [];
+    const plain = types.filter((t) => !physical.includes(t));
+    if (plain.length) modifiers.push({ kind: 'resist', damage: plain, level });
+    if (physical.length) modifiers.push({ kind: 'resist', damage: physical, level, nonmagical: true, ...(except && { except }) });
+  }
+  return { modifiers, unread };
+}
+
+/** A stat block's three defense lines as sourced modifiers (named "Stat block"), and the parts it could not read. */
+export function statBlockDefenses(statBlock: unknown): { modifiers: SourcedModifier[]; unread: string[] } {
+  const block = statBlock && typeof statBlock === 'object' ? (statBlock as Record<string, unknown>) : {};
+  const source = { kind: 'feature' as const, name: 'Stat block' };
+  const lines: Array<[string, DefenseLevel]> = [['damageImmunities', 'immunity'], ['damageResistances', 'resistance'], ['damageVulnerabilities', 'vulnerability']];
+  const modifiers: SourcedModifier[] = [];
+  const unread: string[] = [];
+  for (const [key, level] of lines) {
+    const read = parseDefenseText(block[key], level);
+    modifiers.push(...read.modifiers.map((modifier) => ({ source, effectName: 'Stat block', modifier })));
+    unread.push(...read.unread);
+  }
+  return { modifiers, unread };
 }
 
 const BLUDGEONING_PIERCING_SLASHING: DamageType[] = ['bludgeoning', 'piercing', 'slashing'];

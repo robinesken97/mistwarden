@@ -1980,8 +1980,8 @@ export interface HitDiceSpendEvent {
 
 /** `character.hp.update`: `delta` changes the hit points (damage takes temporary ones first); `current` sets them. */
 /** `critical`: the damage is a critical hit, two death save failures at 0 hit points (5E, `delta` only). */
-/** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack (5E, `delta` only). */
-export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean } | { characterId: string; current: number; delta?: never };
+/** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack, `silvered`/`adamantine` what the weapon is made of (5E, `delta` only). */
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean; silvered?: boolean; adamantine?: boolean } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {

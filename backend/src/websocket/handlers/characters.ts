@@ -283,8 +283,8 @@ async function applyDeathSave(
   });
 }
 
-/** A hit of one damage type, as the sender names it: `magical` says it is not a nonmagical attack (Stoneskin does not hold against it). */
-interface TypedHit { type: DamageType; magical: boolean }
+/** A hit of one damage type, as the sender names it: `magical` says it is not a nonmagical attack (Stoneskin does not hold against it); `silvered` and `adamantine` get through a stat block's "nonmagical attacks that aren't silvered/adamantine". */
+interface TypedHit { type: DamageType; magical: boolean; silvered?: boolean; adamantine?: boolean }
 
 /** What a typed hit met on its way in: the sheet's and the table's defenses against its type. */
 export interface HitDefense {
@@ -320,7 +320,7 @@ async function defendHit(
 ): Promise<{ amount: number; defense: HitDefense | null; secret: boolean }> {
   const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true, hidden: true } });
   const live = rows.flatMap((row) => readEffects([row.effect]) ?? []);
-  const result = defendedDamage(sheet, live, amount, hit.type, hit.magical);
+  const result = defendedDamage(sheet, live, amount, hit.type, hit);
   if (!result.level) return { amount, defense: null, secret: false };
   // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
   const hidden = new Set(rows.filter((row) => row.hidden).flatMap((row) => readEffects([row.effect]) ?? []).map((e) => e.source.name));
@@ -475,7 +475,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // points first; `current` in its place sets them to that number. `critical`
   // marks damage as a critical hit: at 0 hit points two death save failures
   // instead of one (5E, `delta` only).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown }) => {
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -511,11 +511,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: `damageType must be one of ${DAMAGE_TYPES.join(', ')}` });
         return;
       }
-      if (data.magical !== undefined && typeof data.magical !== 'boolean') {
-        socket.emit('error', { message: 'magical must be true or false' });
-        return;
+      for (const key of ['magical', 'silvered', 'adamantine'] as const) {
+        if (data[key] !== undefined && typeof data[key] !== 'boolean') {
+          socket.emit('error', { message: `${key} must be true or false` });
+          return;
+        }
       }
-      const hit: TypedHit | null = !setting && delta < 0 && typeof data.damageType === 'string' ? { type: data.damageType as DamageType, magical: data.magical === true } : null;
+      const hit: TypedHit | null = !setting && delta < 0 && typeof data.damageType === 'string'
+        ? { type: data.damageType as DamageType, magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true }
+        : null;
 
       // The character's owner, or the GM.
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to update this character\'s HP');
