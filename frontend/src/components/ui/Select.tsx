@@ -51,10 +51,6 @@ interface Row {
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-/** Mixed-case words beside an icon: their lowercase body centred on it (Alignment rules). */
-const EX = '[text-box:trim-both_ex_alphabetic]';
-/** The trim for the closed button's words beside its chevron: the x-height band for mixed case, the cap band for capitals and numbers. */
-const besideIcon = (words: string) => (/\p{Ll}/u.test(words) ? EX : CAP);
 
 /** The props that belong to the hidden native select; the rest go on the button. */
 const NATIVE_KEYS = ['value', 'defaultValue', 'onChange', 'onInput', 'name', 'required', 'form', 'autoComplete', 'multiple', 'size'] as const;
@@ -325,7 +321,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         }}
       >
         {/* Clipped across only: the trim leaves ascenders and descenders outside the box. */}
-        <span className={cn('min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap', besideIcon(typeof display === 'string' ? display : chosen.label))}>{display ?? chosen.label}</span>
+        <span className={cn('min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap', CAP)}>{display ?? chosen.label}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       </button>
       <select
