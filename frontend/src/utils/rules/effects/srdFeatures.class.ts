@@ -45,6 +45,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
     rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
   },
+  // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
+  'class:barbarian:persistent rage': {
+    level: 15,
+    effects: [{ name: 'Persistent Rage', source: { kind: 'feature', name: 'Persistent Rage' }, modifiers: [{ kind: 'turn', hook: { at: 'turnEnd', do: 'rage', persistent: true } }] }],
+  },
   // Unarmored Defense: 10 + DEX + CON "while you are not wearing any armor"; a shield still adds.
   'class:barbarian:unarmored defense': {
     effects: [{ name: 'Unarmored Defense', source: { kind: 'feature', name: 'Unarmored Defense' }, modifiers: [{ kind: 'set', target: 'ac', value: { sum: [10, { ability: 'con' }] }, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }] }],
@@ -52,6 +57,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:bard:bardic inspiration': {
     uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
     grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] } },
+  },
+  // Superior Inspiration, 20th level: "when you roll initiative and have no uses of Bardic Inspiration left, you regain one use."
+  'class:bard:superior inspiration': {
+    level: 20,
+    effects: [{ name: 'Superior Inspiration', source: { kind: 'feature', name: 'Superior Inspiration' }, modifiers: [{ kind: 'turn', hook: { at: 'initiative', do: 'regain', pool: 'Bardic Inspiration', amount: 1 } }] }],
   },
   // Jack of All Trades, from 2nd level: half the proficiency bonus, rounded down, on any ability check without it (skills, plain checks, initiative).
   'class:bard:jack of all trades': {
@@ -86,6 +96,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:monk:diamond soul': {
     level: 14,
     effects: [{ name: 'Diamond Soul', source: { kind: 'feature', name: 'Diamond Soul' }, modifiers: [{ kind: 'proficiency', what: 'save', key: '*', level: 'proficient' }] }],
+  },
+  // Perfect Self, 20th level: "when you roll for initiative and have no ki points remaining, you regain 4 ki points."
+  'class:monk:perfect self': {
+    level: 20,
+    effects: [{ name: 'Perfect Self', source: { kind: 'feature', name: 'Perfect Self' }, modifiers: [{ kind: 'turn', hook: { at: 'initiative', do: 'regain', pool: ['Ki', 'Ki Points'], amount: 4 } }] }],
   },
   // Purity of Body, from 10th level: "immune to disease and poison", so poison damage too.
   'class:monk:purity of body': {

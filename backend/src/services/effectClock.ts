@@ -13,6 +13,8 @@
  *   or a rest, which also ends what lasts until it (as the sheet's own rest
  *   ends its hand effects).
  *
+ * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts.
+ *
  * Hooks: a heal or damage on a character goes through its hit point change
  * (handlers/characters.ts), so death saves and concentration saves follow;
  * everything else, and any hook on a token, is said to the GM and the target's
@@ -34,6 +36,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
 import { campaignEffectsMode, inForce, sendEffectsState } from './effects';
+import { onFeatureTurn } from './featureTurn';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -173,6 +176,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
     if (ticked > 0) await sendEffectsState(io, campaignId);
+    await onFeatureTurn(io, campaignId, change);
   });
 }
 

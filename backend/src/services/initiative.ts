@@ -52,6 +52,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
+import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -594,6 +595,7 @@ export async function rollInitiative(
   });
 
   await broadcastInitiativeState(io, campaignId);
+  await onFeatureInitiative(io, campaignId, token.characterId);
   logger.debug('initiative.roll', {
     rolled: !!rollResult, result: rolledValue, name: token.name, campaignId,
   });
@@ -637,6 +639,7 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
+  await onFeatureCombatStart(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
