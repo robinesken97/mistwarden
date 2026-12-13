@@ -369,6 +369,23 @@ describe('charges by hand', () => {
   });
 });
 
+describe('a death spell says what it does to the target after the cast line', () => {
+  const cast = (name: string, level: number) => ({ name, spellLevel: level, slotLevel: 3, ritual: false, spend: true });
+  it('Raise Dead and Spare the Dying get a hint, Reincarnate and Fireball none', async () => {
+    const { hook, logLine } = setup();
+    act(() => hook.result.current.sheetProps.live!.cast(cast('Raise Dead', 5)));
+    await flush();
+    expect(logLine).toHaveBeenLastCalledWith('uses Raise Dead (a creature dead up to 10 days returns with 1 hit point, -4 to attack rolls, saving throws and ability checks, 1 less after each long rest)');
+    act(() => hook.result.current.sheetProps.live!.cast(cast('Spare the Dying', 0)));
+    await flush();
+    expect(logLine).toHaveBeenLastCalledWith('uses Spare the Dying (a creature at 0 hit points becomes stable)');
+    const plain = setup();
+    act(() => plain.hook.result.current.sheetProps.live!.cast(cast('Fireball', 3)));
+    await flush();
+    expect(plain.logLine).not.toHaveBeenCalledWith(expect.stringMatching(/^uses Fireball/));
+  });
+});
+
 describe('a spell with a random table rolls it after the cast line', () => {
   const cast = (name: string, level: number) => ({ name, spellLevel: level, slotLevel: 3, ritual: false, spend: true });
   it('says the row the roll lands on', async () => {

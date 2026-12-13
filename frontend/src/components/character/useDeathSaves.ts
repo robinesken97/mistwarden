@@ -52,11 +52,12 @@ export function outcomeText(change: Pick<DeathSaveChange, 'reason' | 'dead' | 's
       case 'nat1': return '2 failures';
       case 'critical': return '2 failures';
       case 'healed': return 'death saves reset';
+      case 'stabilized': return 'no more death saves';
       case 'success': return '1 success';
       default: return '1 failure';
     }
   })();
-  return `${what}${change.dead ? ', dead' : change.stable ? ', stable' : ''}`;
+  return `${what}${change.dead ? ', dead' : change.stable ? ', stable (regains 1 hit point after 1d4 hours)' : ''}`;
 }
 
 /** What a hit point change at 0 was: "Critical hit at 0 hit points", "Hit at 0 hit points", "Healed from 0". */
