@@ -434,18 +434,18 @@
     --rgb-accent-text: 27 26 29;
 
     /* Backgrounds */
-    --rgb-bg-base: 27 26 29;
-    --rgb-bg-surface: 35 33 38;
-    --rgb-bg-surface-light: 46 44 51;
-    --rgb-bg-surface-dark: 23 22 27;
+    --rgb-bg-base: 38 38 36;
+    --rgb-bg-surface: 48 48 46;
+    --rgb-bg-surface-light: 58 58 55;
+    --rgb-bg-surface-dark: 31 30 29;
 
     /* Text (secondary and muted are the default theme's derived values) */
     --rgb-ink: 236 235 232;
-    --rgb-ink-secondary: 181 176 168;
-    --rgb-ink-muted: 175 171 163;
+    --rgb-ink-secondary: 194 192 182;
+    --rgb-ink-muted: 191 190 184;
 
     /* Utility */
-    --rgb-paper: 46 44 51;
+    --rgb-paper: 58 58 55;
     --rgb-danger: 200 70 60;
 
     /* Game-specific (not theme-dependent) */
@@ -455,31 +455,31 @@
        Overwritten per theme by applyThemeColors() → deriveReadableTokens();
        these defaults match the Mistwarden palette (the default theme) so the app renders
        correctly during the first paint, before a theme is applied. */
-    --rgb-brand-ink: 200 191 234;
+    --rgb-brand-ink: 212 207 241;
     --rgb-brand-text: 59 59 59;
     --rgb-brand-hover: 179 167 228;
     --rgb-danger-fill: 200 70 60;
-    --rgb-accent-ink: 200 191 234;
-    --rgb-spirit-ink: 196 178 240;
-    --rgb-danger-ink: 224 152 148;
+    --rgb-accent-ink: 212 207 241;
+    --rgb-spirit-ink: 209 195 243;
+    --rgb-danger-ink: 229 168 164;
     --rgb-success: 34 139 68;
-    --rgb-success-ink: 50 203 100;
+    --rgb-success-ink: 74 211 118;
     --rgb-warning: 191 129 20;
-    --rgb-warning-ink: 236 174 66;
+    --rgb-warning-ink: 239 188 99;
     --rgb-info: 37 99 190;
-    --rgb-info-ink: 129 170 230;
-    --rgb-damage-ink: 224 148 192;
-    --rgb-check-ink: 41 201 215;
+    --rgb-info-ink: 146 182 234;
+    --rgb-damage-ink: 228 164 200;
+    --rgb-check-ink: 81 211 222;
     --rgb-token-player: 59 130 246;
-    --rgb-token-player-ink: 142 181 250;
+    --rgb-token-player-ink: 164 196 251;
     --rgb-token-hostile: 239 68 68;
-    --rgb-token-hostile-ink: 247 152 152;
+    --rgb-token-hostile-ink: 248 168 168;
     --rgb-token-friendly: 21 128 61;
-    --rgb-token-friendly-ink: 32 198 93;
+    --rgb-token-friendly-ink: 34 211 100;
     --rgb-token-neutral: 251 191 36;
-    --rgb-token-neutral-ink: 252 204 81;
+    --rgb-token-neutral-ink: 253 221 141;
     --rgb-token-object: 120 113 108;
-    --rgb-token-object-ink: 180 174 170;
+    --rgb-token-object-ink: 192 187 185;
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
