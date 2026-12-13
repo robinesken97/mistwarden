@@ -10,6 +10,7 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems';
+import type { DerivedAttack } from '@/utils/rules/effects';
 import { sheetFormFieldNames, sheetFormValues, splitText } from './sheetFormFields';
 
 type PdfLib = typeof import('pdf-lib');
@@ -126,14 +127,14 @@ export interface FilledSheetForm {
   addedPages: number;
 }
 
-export async function fillSheetForm(formBytes: ArrayBuffer | Uint8Array, data: FifthEditionCharacterData): Promise<FilledSheetForm> {
+export async function fillSheetForm(formBytes: ArrayBuffer | Uint8Array, data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = []): Promise<FilledSheetForm> {
   const { PDFDocument, PDFTextField, PDFCheckBox, StandardFonts, rgb } = await loadPdfLib();
   const doc = await PDFDocument.load(formBytes, { updateMetadata: false });
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const form = doc.getForm();
   const fields = fieldsByName(form);
-  const values = sheetFormValues(data);
+  const values = sheetFormValues(data, derived);
   const skipped: string[] = [];
   let filled = 0;
 

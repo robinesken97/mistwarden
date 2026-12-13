@@ -228,6 +228,7 @@ export const SRD_TOKEN_EFFECTS: ReadonlyMap<string, string> = new Map<string, st
 export const SRD_FEATURE_MAPPINGS: ReadonlyMap<string, string> = new Map<string, string>([
   ['class:*:channel divinity', `${SRD}, Classes: Cleric (Channel Divinity); Paladin (Channel Divinity)`],
   ['class:*:great weapon fighting', `${SRD}, Classes: Fighter (Fighting Style); Paladin (Fighting Style)`],
+  ['class:*:two-weapon fighting', `${SRD}, Classes: Fighter (Fighting Style); Ranger (Fighting Style)`],
   ['class:barbarian:danger sense', `${SRD}, Classes: Barbarian (Danger Sense)`],
   ['class:barbarian:fast movement', `${SRD}, Classes: Barbarian (Fast Movement)`],
   ['class:barbarian:feral instinct', `${SRD}, Classes: Barbarian (Feral Instinct)`],

@@ -11,6 +11,10 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
   'class:*:channel divinity': { uses: { max: 1, recharge: 'short' } },
   'class:*:great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
+  // Two-Weapon Fighting: the ability modifier is added to the damage of the off-hand attack.
+  'class:*:two-weapon fighting': {
+    effects: [{ name: 'Two-Weapon Fighting', source: { kind: 'feature', name: 'Two-Weapon Fighting' }, modifiers: [{ kind: 'offhandAbility' }] }],
+  },
   // Danger Sense, from 2nd level: advantage on Dexterity saves against effects you can see. Whether it holds is the player's to tell (the roll menu), as is "can't be blinded, deafened or incapacitated".
   'class:barbarian:danger sense': {
     level: 2,

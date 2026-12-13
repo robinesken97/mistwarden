@@ -110,6 +110,7 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       range: whole(5, 1000).optional(),
     }),
   }),
+  z.object({ kind: z.literal('offhandAbility') }),
 ]) as unknown as z.ZodType<Modifier>;
 
 const hookAction = z.union([

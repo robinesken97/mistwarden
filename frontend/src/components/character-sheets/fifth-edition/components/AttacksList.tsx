@@ -18,7 +18,7 @@
 import React from 'react';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import { critExpression, type DerivedAttack } from '@/utils/rules/effects';
+import { critExpression, OFF_HAND, type DerivedAttack } from '@/utils/rules/effects';
 import { derivedAttackLines, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
@@ -146,7 +146,8 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
 
 export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null }) => {
   const list = attacks ?? [];
-  const reactions = [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10).map((d) => d.name)];
+  // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
+  const reactions = [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)];
   const crit = (name: string) => critFor !== null && critFor.trim().toLowerCase() === name.trim().toLowerCase();
   return (
     <>
@@ -180,6 +181,14 @@ type SheetAttacksProps = Omit<AttacksListProps, 'derived'> & { data: FifthEditio
 const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, ...props }) => {
   const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
   return <AttacksList {...props} derived={sheetDerivedAttacks(data, linked)} />;
+};
+
+/** Draws nothing: reads the library items of a sheet's linked weapons and reports its worked-out attacks (for the roll picker, which holds no list of its own). */
+export const LinkedDerivedAttacks: React.FC<{ data: FifthEditionCharacterData; campaignId: string | null; onChange: (attacks: DerivedAttack[]) => void }> = ({ data, campaignId, onChange }) => {
+  const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
+  const key = JSON.stringify(sheetDerivedAttacks(data, linked));
+  React.useEffect(() => onChange(JSON.parse(key) as DerivedAttack[]), [key, onChange]);
+  return null;
 };
 
 /** The list with the sheet's worked-out attacks. Reads the library links only where there are some, as the Inventory does, so a sheet without a campaign never asks the server. */

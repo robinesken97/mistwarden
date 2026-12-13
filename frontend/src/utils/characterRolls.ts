@@ -5,6 +5,8 @@ import type { CharacterData } from '@/types';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
+import { listedAttacks } from './sheetAttacks';
+import type { DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
 
 // Re-exported so the many callers that reach for it here keep working.
@@ -175,7 +177,7 @@ const FIFTH_EDITION_SKILL_NAMES: Record<string, string> = {
   survival:       'Survival',
 };
 
-function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRolls {
+function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: readonly DerivedAttack[]): CharacterRolls {
   const mods = sheetModifiers(data);
   const abilities: RollOption[] = [];
   const skills:    RollOption[] = [];
@@ -256,9 +258,9 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
     });
   }
 
-  // Attacks / weapons
-  if (Array.isArray(data.attacks)) {
-    for (const atk of data.attacks) {
+  // Attacks / weapons: the stored rows, then the worked-out ones, as the sheet's Actions list has them.
+  if (Array.isArray(data.attacks) || derived.length > 0) {
+    for (const atk of listedAttacks(data, derived)) {
       if (!atk.name) continue;
       // Attack roll
       const atkBonus = atk.attackBonus ?? 0;
@@ -570,14 +572,14 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
  * @param data        The raw `character.data` JSON object
  * @returns           Structured roll options grouped by category
  */
-export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined): CharacterRolls {
+export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined, derived: readonly DerivedAttack[] = []): CharacterRolls {
   if (!data) return { abilities: [], skills: [], savingThrows: [], combat: [], hitDice: [] };
 
   // The system decides which shape `data` is in, which is exactly what the
   // switch below is establishing — so each branch asserts the one it selected.
   switch (gameSystem) {
     case 'FIFTH_EDITION':
-      return extractFifthEditionRolls(data as FifthEditionCharacterData);
+      return extractFifthEditionRolls(data as FifthEditionCharacterData, derived);
     case 'FANTASY_D20':
       return extractFantasyD20Rolls(data as FantasyD20CharacterData);
     case 'HORROR_D100':
