@@ -49,10 +49,13 @@
   margin: 0 auto 6mm;
   padding: 10mm;
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  /* On a phone the paper is narrower than its tables: it scrolls inside itself, never the page. */
+  overflow-x: auto;
 }
 
 @media print {
   .print-paper {
+    overflow: visible;
     max-width: none;
     margin: 0;
     padding: 0;

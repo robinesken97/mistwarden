@@ -34,6 +34,8 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { collectPrintSpells } from '@/utils/printSpells';
 import { inspirationCount } from '@/utils/inspiration';
+import { listedAttacks } from '@/utils/sheetAttacks';
+import type { DerivedAttack } from '@/utils/rules/effects';
 
 export interface SheetFormValues {
   /** Form field name (as the form spells it, trimmed) → text. */
@@ -164,7 +166,8 @@ export function splitText(text: string, max: number): [string, string] {
 
 const lines = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join('\n');
 
-export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValues {
+/** `derived`: the worked-out attacks, listed after the stored ones as the sheet does (utils/sheetAttacks.ts). */
+export function sheetFormValues(data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = []): SheetFormValues {
   const text: Record<string, string> = {};
   const checks: string[] = [];
   const overflow: SheetFormValues['overflow'] = [];
@@ -229,7 +232,7 @@ export function sheetFormValues(data: FifthEditionCharacterData): SheetFormValue
   put('Passive', passiveScore(fifthEditionSkillBonus(data, 'perception') + (data.passivePerceptionBonus ?? 0)));
 
   // Attacks: three rows, the rest (and every row's extras) in the box below them.
-  const attacks = data.attacks ?? [];
+  const attacks = listedAttacks(data, derived);
   const damage = (roll?: string, type?: string) => [roll, type].filter(Boolean).join(' ');
   attacks.slice(0, ATTACK_ROWS.length).forEach((attack, i) => {
     const [n, hit, dmg] = ATTACK_ROWS[i];
