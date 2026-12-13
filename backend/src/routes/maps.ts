@@ -26,7 +26,7 @@ import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canC
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
 import { remapFog } from '../utils/remapFog';
-import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isWholeCell, snapTokenPositions, tokensSnap } from '../utils/mapTokens';
+import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
@@ -1491,12 +1491,17 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       const changed = (keys: readonly (keyof typeof grid)[]) => keys.some((k) => grid[k] !== current[k]);
       const gridChanged = changed(['gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY']) || pictureChanged;
       const snapTurnedOn = snap && !tokensSnap(current);
-      if (gridChanged || snapTurnedOn || (isHexGrid(grid) && changed(['width', 'height']))) {
+      // A token's footprint is fixed in feet, so a change of the feet per
+      // square rescales every token's size to the same footprint (utils/tokenSize.ts).
+      const feetNow = typeof updateData.feetPerSquare === 'number' ? updateData.feetPerSquare : current.feetPerSquare;
+      const feetChanged = feetNow !== current.feetPerSquare;
+      if (gridChanged || snapTurnedOn || feetChanged || (isHexGrid(grid) && changed(['width', 'height']))) {
         const { tokens: stored } = await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        if (snapTurnedOn && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
+        if (feetChanged) tokens = tokens.map((t) => rescaleTokenAround(t, current.feetPerSquare, feetNow, grid));
+        if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
       }
       // Fog and each player's explored ground are one flag per square: where
@@ -2131,7 +2136,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // creature on a small map would otherwise hang off the far edge.
     const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken; sheet: Character | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
-      if (!isWholeCell(requested) && !mayPlaceFreely('GM', fresh)) {
+      if (!isOnSnapStep(requested, size) && !mayPlaceFreely('GM', fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
       }
       if (!cellOnMap(requested, fresh)) {
@@ -2433,7 +2438,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const current = tokens[index];
 
       // Between squares only where the map and the mover's role allow it, judged here, from the map under the lock.
-      if (requested && !isWholeCell(requested) && !mayPlaceFreely(membership.role, fresh)) {
+      if (requested && !isOnSnapStep(requested, shapes.value.size ?? current.size) && !mayPlaceFreely(membership.role, fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
       }
       if (requested && !cellOnMap(requested, fresh)) {

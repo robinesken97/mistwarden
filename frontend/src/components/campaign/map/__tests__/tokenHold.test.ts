@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { carriedDistance, carriedSquare, heldDrawnAt, releaseHeldToken } from '../tokenHold';
+import { carriedDistance, carriedSquare, carrySnaps, heldDrawnAt, releaseHeldToken } from '../tokenHold';
 
 describe('releaseHeldToken', () => {
   it('names the square the token was picked up from, not wherever the cursor went', () => {
@@ -93,5 +93,33 @@ describe('how far a held token has come', () => {
 
   it('stops where the token is kept whole on the map', () => {
     expect(carriedDistance(big, { square: { x: 9, y: 4 }, offset: { x: 0, y: 0 } }, map)).toEqual({ squares: 5, feet: 25 });
+  });
+});
+
+// A token under a square (Tiny) snaps to half squares, so four stand in one square.
+describe('a held Tiny token on a map whose tokens snap', () => {
+  const map = { width: 10, height: 8 };
+  const tiny = { width: 0.5, height: 0.5 };
+
+  it('lands on half squares: the four quarters of one square are four different spots', () => {
+    const at = (x: number, y: number) => carriedSquare({ square: { x: 3, y: 2 }, offset: { x: 0, y: 0 }, free: { point: { x, y }, offset: { x: 0, y: 0 }, step: 0.5 } }, tiny, map);
+    expect(at(3.1, 2.1)).toEqual({ x: 3, y: 2 });
+    expect(at(3.4, 2.1)).toEqual({ x: 3.5, y: 2 });
+    expect(at(3.1, 2.4)).toEqual({ x: 3, y: 2.5 });
+    expect(at(3.4, 2.4)).toEqual({ x: 3.5, y: 2.5 });
+  });
+
+  it('stays on the map at the far edge, on a half square', () => {
+    expect(carriedSquare({ square: { x: 9, y: 7 }, offset: { x: 0, y: 0 }, free: { point: { x: 9.99, y: 7.99 }, offset: { x: 0, y: 0 }, step: 0.5 } }, tiny, map)).toEqual({ x: 9.5, y: 7.5 });
+  });
+
+  it('counts as snapped for a group, and a free carry without a step does not', () => {
+    expect(carrySnaps(null)).toBe(true);
+    expect(carrySnaps({ point: { x: 1, y: 1 }, offset: { x: 0, y: 0 }, step: 0.5 })).toBe(true);
+    expect(carrySnaps({ point: { x: 1, y: 1 }, offset: { x: 0, y: 0 } })).toBe(false);
+  });
+
+  it('leaves a whole-square token on whole squares', () => {
+    expect(carriedSquare({ square: { x: 3, y: 2 }, offset: { x: 0, y: 0 }, free: null }, { width: 1, height: 1 }, map)).toEqual({ x: 3, y: 2 });
   });
 });

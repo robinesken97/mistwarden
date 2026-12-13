@@ -35,6 +35,14 @@ describe('map/tokenGroup', () => {
     expect(at.get('b')).toEqual({ x: 6, y: 5 });
   });
 
+  it('lands a Tiny token on half squares and a Medium one beside it on whole squares', () => {
+    const tiny = token('t', 1, 1, { size: { width: 0.5, height: 0.5 } });
+    const medium = token('m', 3, 1);
+    const at = groupLanding([tiny, medium], ['t', 'm'], tiny, { x: 2.5, y: 2 }, MAP, true);
+    expect(at.get('t')).toEqual({ x: 2.5, y: 2 });
+    expect(at.get('m')).toEqual({ x: 5, y: 2 });
+  });
+
   it('stops the whole group at the map\'s edge, keeping its shape', () => {
     const a = token('a', 1, 1);
     const b = token('b', 3, 1);

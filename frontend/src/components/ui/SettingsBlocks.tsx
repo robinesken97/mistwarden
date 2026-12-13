@@ -1,21 +1,21 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
-// SettingsBlocks: the page, card and row of a settings board
+// SettingsBlocks: the page, section and row of a settings board
 //
 // What the campaign settings (Campaign and Rules tabs) are built from, and
 // what a dashboard can import: the page shell (header with a compact Back,
-// tabs, the 1360 px column), a card (title row at least 44 px high with a slot
-// for an action, a note, rows below) and its rows: a label at the left, the
-// control at the right (SettingsRow, 52 px with a top border) or, on a phone,
-// under the label (SettingsSegRow). On/Off is a pill (OnOff), never a segment.
-// Text in pills and buttons sits on its cap height, a label next to a pill on
-// its x-height (text-box, Safari 17 centres the line box instead).
+// tabs, the 1360 px column), a section (a bold heading with a slot for an
+// action, a note, rows below; no frame) and its rows: a label with a grey line
+// under it at the left, the control at the right (SettingsRow) or, on a phone,
+// under the label (SettingsSegRow). On/Off is a switch (OnOff), never a segment.
+// The flat look Robin approved on 13.12. (style B): hairlines between rows,
+// none above the first, 16 px above and below each row, 16 px between label
+// and control. Text in buttons sits on its cap height, a label next to a
+// switch on its x-height (text-box, Safari 17 centres the line box instead).
 // ============================================
 
 import { useId } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import CheckChip from '@/components/ui/CheckChip';
-import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { cn } from '@/utils/cn';
 
 /** The page's side padding: a 1360 px column from 1360 px up. */
@@ -24,38 +24,35 @@ export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside a pill, a dot or an icon: the lowercase body centred. */
 export const EX = '[text-box:trim-both_ex_alphabetic]';
+/** A field label: cap top to the bottom of the letters that hang (y, p, g), so the 6 px to the field are measured from its ink. */
+const LABEL = '[text-box:trim-both_cap_text]';
 
-// The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a card uses another value. Taken from the approved automation tile, library row and settings card.
-//   P      the card's padding on all four sides: 16 px, 20 px from the tablet up (p-4 md:p-5)
-//   head   a 44 px row at the top (HEAD): the title at the left, the action (a 44 px button) P from the top and P from the right
-//   note   6 px under the head
-//   rule   a hairline 12 px under the head or note, and the first block 12 px under the hairline
-//   row    52 px (ROW: 44 px control + 4 px above and below) with a hairline between rows; blocks of other heights use BLOCK_ROW, the same 52 px minimum and 4 px
+// The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
+//   head   the bold heading, 24 px high; an action at its right (a 44 px button) overhangs it by 10 px above and below, so titles line up across sections
+//   note   14/20 grey, 6 px under the heading, then 8 px to the first row
+//   row    16 px above and below its text block (label 16/20, grey line 14/20 4 px under it), a hairline between rows and none above the first; the control sits at the right, 16 px from the label, centred on the text block
 //   field  SettingsField: label, 6 px, control, 6 px, hint; the next field 12 px below
-//   list   library rows keep their 10 px padding: the body opens with mt-0.5 and closes with -mb-2.5, which puts their content 12 px under the hairline and P above the card's edge
-// The last block ends P above the card's bottom edge. Hairlines have the same space above and below. ui-check SPACING reads all of it.
-export const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:p-5';
-export const HEAD = 'flex h-11 min-h-11 items-center justify-between gap-3';
-const CARD_TITLE = 'flex items-center gap-2.5';
+//   list   library rows keep their 10 px padding: the body closes with -mb-2.5
+// Sections sit 24 px apart. Hairlines have the same space above and below. ui-check SPACING reads all of it.
+export const CARD = 'flex flex-col';
+export const HEAD = 'flex min-h-6 items-center justify-between gap-3';
 export const CARD_SUB = 'text-sm text-ink-muted';
-export const SUB_LINE = 'text-[13px] text-ink-muted';
-const BODY = { control: '', list: 'mt-0.5 -mb-2.5' } as const;
-/** A row with a control at its right: 52 px, 4 px around a 44 px control, a hairline above (none on the first). */
-export const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 py-1 text-[1rem] text-ink first:border-t-0';
-/** A row of any other content (a ruleset picker, a heading): 52 px at least, 4 px, a hairline above. */
-export const BLOCK_ROW = 'flex min-h-[52px] flex-col justify-center border-t border-ink/10 py-1 first:border-t-0';
-/** A row whose control sits at its right from the tablet up, under its label (6 px) on a phone. */
-export const SEG_ROW = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[1rem] text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
-/** A row whose control wraps under its label until 1280 px (four chips beside a label need that width), then sits at its right. */
-export const SEG_ROW_XL = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[1rem] text-ink first:border-t-0 xl:flex-row xl:items-center xl:justify-between xl:gap-4';
-/** The boards' darker, outlined track for segments. */
-export const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
-/** The same track on a segment control inside a tile or row, 44 px high in a row. */
-export const TRACK_SEG = '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
-/** A segment control in a SettingsSegRow: 336 px wide from the tablet up, the row's width on a phone. */
-/** A segment control's track 44 px high, so a row around it is 52 px with 4 px. */
-export const SEG_44 = '[&_[role=radiogroup]]:h-11 [&_[role=radiogroup]]:items-center';
-export const SEG = cn('w-full md:w-[336px] md:shrink-0', SEG_44, TRACK_SEG);
+export const SUB_LINE = 'text-sm leading-5 text-ink-muted';
+const BODY = { control: '', fields: 'pt-2', list: '-mb-2.5' } as const;
+/** A row with a control at its right: a hairline above (none on the first), 16 px above and below. */
+export const ROW = 'flex items-center justify-between gap-4 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0';
+/** A row of any other content (a ruleset picker, a heading). */
+export const BLOCK_ROW = 'flex flex-col justify-center border-t border-ink/10 py-4 first:border-t-0';
+/** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
+export const SEG_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
+/** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
+const SEG_FILLED = '[&_[role=radio]]:h-9 [&_[role=radio]]:min-h-9 [&_[role=radio]]:pointer-coarse:h-11 [&_[role=radio]]:pointer-coarse:min-h-11 [&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-ink/20 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
+/** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
+export const TRACK = cn('bg-ink/10! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
+/** The same track on a segment control inside a row: the wrapper's radiogroup. */
+export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-ink/10 [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
+/** A segment control in a row: 336 px wide from the tablet up, the row's width on a phone. */
+export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
 /** A text box in a settings card: 48 px high. */
 export const FIELD = 'min-h-12 w-full bg-canvas! text-base';
 
@@ -113,7 +110,7 @@ export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, c
         </div>
       </nav>
 
-      <main className={cn('flex flex-col gap-4 pt-5 pb-8 xl:gap-5 xl:pt-6', PAGE_PAD)}>
+      <main className={cn('flex flex-col gap-6 pt-5 pb-8 xl:pt-6', PAGE_PAD)}>
         <h1 className="sr-only">{heading}</h1>
         {note && <p className="text-sm text-ink-muted">{note}</p>}
         {children}
@@ -137,18 +134,18 @@ interface SettingsCardProps {
   children?: React.ReactNode;
 }
 
-/** A card: head, note, a hairline, then the body. Its body is a column that fills what is left of a tall card. */
+/** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
 export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', className, children }: SettingsCardProps) {
   const titleId = useId();
   return (
-    <section data-card="" className={cn(CARD, 'flex flex-col', tone === 'danger' && 'border-danger/45', className)} aria-labelledby={titleId}>
+    <section data-card="" className={cn(CARD, className)} aria-labelledby={titleId}>
       <div className={HEAD}>
-        <h2 id={titleId} className={cn(CARD_TITLE, tone === 'danger' ? CARD_TITLE_CLASS.replace('text-brand-ink', 'text-danger-ink') : CARD_TITLE_CLASS)}><span className={EX}>{title}</span></h2>
-        {action}
+        <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
+        {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
+        {action && <div className="-my-2.5">{action}</div>}
       </div>
       {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
-      <hr className="my-3 border-0 border-t border-ink/10" />
-      <div className={cn('flex flex-1 flex-col', BODY[body])}>{children}</div>
+      <div className={cn('mt-2 flex flex-1 flex-col', BODY[body])}>{children}</div>
     </section>
   );
 }
@@ -168,10 +165,27 @@ interface SettingsFieldProps {
 export function SettingsField({ label, htmlFor, hint, grow, className, children }: SettingsFieldProps) {
   return (
     <div className={cn('flex flex-col [&+&]:mt-3', grow && 'flex-1', className)}>
-      <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={EX}>{label}</span></label>
+      <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={LABEL}>{label}</span></label>
       {children}
       {hint && <p className="mt-1.5 text-xs text-ink-muted">{hint}</p>}
     </div>
+  );
+}
+
+/** A small muted pill beside a label (Coming, Campaign). */
+export function Tag({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
+}
+
+/** A row's label (16/20) with its grey line (14/20) 4 px under it and an optional tag beside the label. */
+export function RowLabel({ label, hint, tag }: { label: React.ReactNode; hint?: React.ReactNode; tag?: string }) {
+  if (!hint && !tag) return <span className={cn('min-w-0', EX)}>{label}</span>;
+  return (
+    <span className="flex min-w-0 flex-col gap-1">
+      {/* The first line is 20 px high with or without a tag, and the label is plain text in it, so labels line up across rows. */}
+      <span className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">{label}{tag && <Tag>{tag}</Tag>}</span>
+      {hint && <span className={SUB_LINE}>{hint}</span>}
+    </span>
   );
 }
 
@@ -179,24 +193,26 @@ interface SettingsRowProps {
   label: string;
   /** A grey line under the label. */
   hint?: string;
+  /** A muted pill beside the label. */
+  tag?: string;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, className, children }: SettingsRowProps) {
+export function SettingsRow({ label, hint, tag, className, children }: SettingsRowProps) {
   return (
     <div className={cn(ROW, className)}>
-      {hint ? <span className="flex flex-col gap-1">{label}<span className={SUB_LINE}>{hint}</span></span> : <span className={EX}>{label}</span>}
+      <RowLabel label={label} hint={hint} tag={tag} />
       {children}
     </div>
   );
 }
 
-/** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone; the same hairline and 4 px as every row. */
+/** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone; the same hairline and 16 px as every row. */
 export function SettingsSplitRow({ children, action, align = 'center' }: { children: React.ReactNode; action: React.ReactNode; align?: 'center' | 'end' }) {
   return (
-    <div className={cn('grid min-h-[52px] gap-3 border-t border-ink/10 py-1 first:border-t-0 md:grid-cols-[minmax(0,1fr)_240px]', align === 'end' ? 'items-end' : 'items-center')}>
+    <div className={cn('grid gap-3 border-t border-ink/10 py-4 first:border-t-0 md:grid-cols-[minmax(0,1fr)_240px] md:gap-4', align === 'end' ? 'items-end' : 'items-center')}>
       {children}
       {action}
     </div>
@@ -204,20 +220,33 @@ export function SettingsSplitRow({ children, action, align = 'center' }: { child
 }
 
 /** A label (and an optional grey line) with a segment control at its right, under it on a phone. */
-export function SettingsSegRow({ label, hint, children }: { label: React.ReactNode; hint?: string; children: React.ReactNode }) {
+export function SettingsSegRow({ label, hint, tag, children }: { label: React.ReactNode; hint?: string; tag?: string; children: React.ReactNode }) {
   return (
     <div className={SEG_ROW}>
-      {hint ? <span className="flex flex-col gap-1">{label}<span className={SUB_LINE}>{hint}</span></span> : <span>{label}</span>}
+      <RowLabel label={label} hint={hint} tag={tag} />
       {children}
     </div>
   );
 }
 
-/** An On/Off pill, 80 px wide and 44 high. */
+/**
+ * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
+ * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
+ */
 export function OnOff({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
   return (
-    <CheckChip aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="min-h-11! w-20">
-      {checked ? 'On' : 'Off'}
-    </CheckChip>
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="group -my-2.5 shrink-0 py-2.5 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <span className="relative block h-6.5 w-11 rounded-full bg-ink/25 transition-colors group-hover:bg-ink/35 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
+        <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4.5" />
+      </span>
+    </button>
   );
 }

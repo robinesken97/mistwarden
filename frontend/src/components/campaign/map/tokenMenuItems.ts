@@ -122,7 +122,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     );
   }
 
-  // The GM's Size, after the turns: 1 × 1 to 4 × 4, and a size set
+  // The GM's Size, after the turns: ½ × ½ (Tiny) to 4 × 4, and a size set
   // elsewhere (a creature's 5 × 5, an old 2 × 1) shown as it is.
   if (ctx.role === CampaignRole.GM) {
     const current = sizeLabel(token.size);

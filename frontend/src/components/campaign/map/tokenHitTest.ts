@@ -21,7 +21,7 @@ import { coupledIds } from './mounts';
  */
 export function tokenCoversCell(token: Token, gridX: number, gridY: number, grid?: GridFrame): boolean {
   if (grid && isHexGrid(grid)) {
-    const reach = Math.floor((Math.max(token.size.width, token.size.height) - 1) / 2);
+    const reach = Math.max(0, Math.floor((Math.max(token.size.width, token.size.height) - 1) / 2));
     return hexDistance(token.position, { x: gridX, y: gridY }, grid) <= reach;
   }
   return (
