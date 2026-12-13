@@ -127,15 +127,17 @@ describe('the content policy', () => {
 });
 
 describe('another game system', () => {
-  it('shows no ruleset, rule parameters or content policy, and no empty card, but keeps the rest', async () => {
+  it('shows no ruleset, rule parameters, content policy or books, and no empty card, but keeps the rest', async () => {
     show([SRD], { gameSystem: null });
-    await screen.findByText('SRD 5.1');
+    await screen.findAllByText('At the table');
     expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
     expect(screen.queryByText('Ruleset')).toBeNull();
     expect(screen.queryByText('Rule parameters')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'Content policy' })).toBeNull();
     expect(screen.getAllByText('At the table').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Books in this campaign').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Books in this campaign')).toBeNull();
+    expect(screen.queryByText('SRD 5.1')).toBeNull();
+    expect(api.getCampaignSources).not.toHaveBeenCalled();
     expect(updateCampaign).not.toHaveBeenCalled();
   });
 });

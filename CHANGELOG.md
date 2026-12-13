@@ -7,7 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (campaign settings: two tabs, one block)
 - Campaign settings has two tabs, Campaign and Rules. Campaign holds General, Chat, Export, Members, Invitations and Delete campaign as cards; everything saves at once (a refused save is put back with a toast), there are no Save buttons. Members and invitations are library-style rows with fixed slots: role (the Role picker, or a pill), Make GM, Remove or Withdraw.
 - Members and invitations: one role slot of one width in every row, its words left-aligned at one inset (the picker's chevron a fixed 8 px from the right edge, the GM and Invited pills in the same slot), then Make GM and Remove each in their own 44 px slot with a gap to the role (the card's width decides, so a narrow card shrinks the slots, never rearranges them).
-- The ruleset, the rule parameters and the content policy belong to the 5E system: the Create Campaign dialog and the Rules tab show them only for a 5E campaign, and what is stored stays untouched.
+- The ruleset, the rule parameters, the content policy and the books belong to the 5E system: the Create Campaign dialog (ruleset) and the Rules tab show them only for a 5E campaign, and what is stored stays untouched.
 - `SettingsPage`, `SettingsCard`, `SettingsRow`, `SettingsSegRow` and `OnOff` (components/ui/SettingsBlocks) are the shared page, card and row; the Rules tab uses them too. On/Off pills and settings buttons are 44 px high.
 
 ### Added (features give proficiencies and expertise: SRD 5.1)

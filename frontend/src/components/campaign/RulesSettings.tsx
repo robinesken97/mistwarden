@@ -96,7 +96,8 @@ export default function RulesSettings() {
   const campaignId = campaign?.id ?? '';
   const sourcesKey = ['campaign-sources', campaignId];
 
-  const sourcesQuery = useQuery({ queryKey: sourcesKey, queryFn: () => api.getCampaignSources(campaignId), enabled: !!campaign });
+  // The books are 5E's sources: another system does not list them.
+  const sourcesQuery = useQuery({ queryKey: sourcesKey, queryFn: () => api.getCampaignSources(campaignId), enabled: campaign?.gameSystem === GameSystem.FIFTH_EDITION });
 
   // The builder and the Library read the books the campaign allows.
   const refreshBooks = () => {
@@ -120,7 +121,7 @@ export default function RulesSettings() {
 
   if (!campaign) return null;
 
-  // Ruleset, rule parameters and content policy belong to the 5E system; another system shows none of them and keeps what is stored.
+  // Ruleset, rule parameters, content policy and books belong to the 5E system; another system shows none of them and keeps what is stored.
   const is5e = campaign.gameSystem === GameSystem.FIFTH_EDITION;
   const edition: LibraryEdition = shown.edition ?? campaign.edition ?? '2014';
   const sources = sourcesQuery.data?.sources ?? [];
@@ -256,23 +257,23 @@ export default function RulesSettings() {
           <AutomationGroups values={automation} onChange={saveAutomation} />
         </SettingsCard>
 
-        <SettingsCard
-          title="Books in this campaign"
-          note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
-          className="xl:col-span-2"
-        >
-          {is5e && (
+        {is5e && (
+          <SettingsCard
+            title="Books in this campaign"
+            note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
+            className="xl:col-span-2"
+          >
             <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
               <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
             </SettingsSegRow>
-          )}
-          {sourcesQuery.isError && <p className={cn(BLOCK_ROW, 'text-sm text-danger-ink')}>{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
-          {sourcesQuery.isPending && <p className={cn(BLOCK_ROW, 'text-sm text-ink-muted')}>Loading the books</p>}
-          {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
-          {books2024.length > 0 && (
-            <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
-          )}
-        </SettingsCard>
+            {sourcesQuery.isError && <p className={cn(BLOCK_ROW, 'text-sm text-danger-ink')}>{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
+            {sourcesQuery.isPending && <p className={cn(BLOCK_ROW, 'text-sm text-ink-muted')}>Loading the books</p>}
+            {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
+            {books2024.length > 0 && (
+              <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
+            )}
+          </SettingsCard>
+        )}
       </div>
 
       <ConfirmDialog
