@@ -20,7 +20,7 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), and `spellMod` (spellMods.ts);
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), and `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -82,6 +82,13 @@ export type TempHitPointModifier =
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
 
+/**
+ * The conditions an effect can give, as a 5E sheet ticks them (SRD 5.1, Appendix PH-A: Conditions). Exhaustion is a
+ * level, not a tick, so an effect does not give it.
+ */
+export const EFFECT_CONDITIONS = ['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious'] as const;
+export type EffectCondition = (typeof EFFECT_CONDITIONS)[number];
+
 export type Modifier =
   | TempHitPointModifier
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
@@ -95,6 +102,12 @@ export type Modifier =
   /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). */
   | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine' }
   | { kind: 'conditionImmunity'; conditions: string[] }
+  /**
+   * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
+   * on it, unless it is immune or has it already, and cleared where the effect ends, only where this effect set it
+   * (services/effectConditions.ts).
+   */
+  | { kind: 'condition'; condition: EffectCondition }
   /**
    * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
    * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down
@@ -115,7 +128,7 @@ export type Modifier =
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
   | { kind: 'spellMod'; mod: SpellMod };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod'];
 
 /**
  * A spell modifier, by what it does:

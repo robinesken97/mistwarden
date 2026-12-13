@@ -18,7 +18,7 @@ import {
 import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDecide';
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
-import { coupledCharacter, conditionsThroughSheet, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
@@ -57,7 +57,7 @@ import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
-import { afterLifecycle, endEffectsOfTokens } from '../services/effects';
+import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -1655,7 +1655,9 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     }
 
     // The effects on its tokens go with them.
-    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id)));
+    const ended: EndedRow[] = [];
+    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
+    await clearEffectConditions(ended);
 
     // Combatants that stood on it leave the order with it.
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
@@ -2155,8 +2157,8 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       let sheet: Character | null = null;
       let conditions = newToken.conditions;
       if (coupled) {
-        const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true });
-        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true, isGm: true });
+        if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, written: sheet } = through);
       }
       const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
@@ -2470,9 +2472,15 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       let sheet: Character | null = null;
       let conditions = changes.conditions;
       if (coupled && conditions && current.characterId === coupled.id) {
-        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId });
-        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId, isGm: isGM });
+        if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, written: sheet } = through);
+      } else if (conditions && current.statBlock) {
+        // A creature with a stat block refuses a condition its Condition Immunities, or an effect on it, name (Mistwarden, 2026-12-13).
+        const had = new Set((current.conditions ?? []).map((c) => c.toLowerCase()));
+        const added = conditions.filter((c) => !had.has(c.toLowerCase()));
+        const reason = added.length ? immunityRefusal(immuneConditions(added, { statBlock: current.statBlock, applied: await heldEffectsOn(tx, campaignId, { tokenId }) }), isGM) : null;
+        if (reason) return { status: 400, error: 'Validation Error', message: reason };
       }
 
       tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
@@ -2699,7 +2707,9 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     resendSoonIfCurrent(campaignId, mapId);
 
     // The effects on it, and those its concentration held, go with it.
-    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId]));
+    const ended: EndedRow[] = [];
+    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
+    await clearEffectConditions(ended);
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
