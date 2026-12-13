@@ -148,6 +148,13 @@ describe('Ioun Stones', () => {
     expect(sheetProficiencyBonus(sheet([worn('Ioun Stone (Mastery)', { requiresAttunement: true })]))).toBe(3);
     expect(ac([stone('Ioun Stone (Absorption)'), stone('Ioun Stone'), stone('Ioun Stone (Sustenance)')]).total).toBe(12);
   });
+  it('a sheet without an Ioun Stone reads exactly its stored numbers', () => {
+    const plain = sheet([worn('Chain Mail', { armor: chain }), worn('Ring of Protection', { requiresAttunement: true, attuned: true })]);
+    expect(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => sheetAbilityModifier(plain, a))).toEqual([3, 2, 0, 0, 1, 0]);
+    expect(sheetProficiencyBonus(plain)).toBe(3);
+    expect(fifthEditionArmorClassBreakdown(plain).total).toBe(17);
+    expect(fifthEditionSaveBreakdown(plain, 'wisdom').total).toBe(1 + 1);
+  });
 });
 
 describe("an Item Library item's bonus", () => {
