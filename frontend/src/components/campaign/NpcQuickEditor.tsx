@@ -890,8 +890,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
               </>
             ) : (
-              <div className="glass-panel p-3">
-                <p className="text-sm text-stone-gray italic mb-2">No HP tracking</p>
+              <div>
+                <p className="text-sm text-ink-muted mb-2">No HP tracking</p>
                 {enableHpPrompt ? (
                   <div className="flex gap-2 items-center">
                     <input
@@ -982,7 +982,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
               )
             ) : (
-              <div className="glass-panel p-3">
+              <div>
                 {showCreateStatBlock ? (
                   <div className="flex gap-2 items-center">
                     <Button
@@ -1000,7 +1000,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   </div>
                 ) : (
                   <>
-                    <p className="text-sm text-stone-gray italic mb-2">No stat block</p>
+                    <p className="text-sm text-ink-muted mb-2">No stat block</p>
                     <Button
                       onClick={() => setShowCreateStatBlock(true)}
                       variant="secondary" className="text-xs"
