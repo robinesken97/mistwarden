@@ -21,6 +21,8 @@ interface BulkTrackerProps {
   currency?: FantasyD20Currency;
   /** The character's Strength modifier, which sets the limits. */
   strengthModifier: number;
+  /** Off (a campaign that does not track encumbrance): no Bulk summary, no encumbered state, no Bulk per item. */
+  showBulk?: boolean;
 }
 
 /**
@@ -28,14 +30,14 @@ interface BulkTrackerProps {
  * Strength by the shared rules, so the sheet shows what is carried now rather
  * than what was last stored.
  */
-export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, strengthModifier }) => {
+export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, strengthModifier, showBulk = true }) => {
   const carried = fantasyD20TotalBulk(inventory, currency);
   const { encumbered, maximum, isEncumbered, isOverloaded } = fantasyD20BulkLimits(strengthModifier, carried.bulk);
 
   return (
     <div className="space-y-4">
       {/* Bulk Summary */}
-      <div className="bg-info/10 border-2 border-info/30 rounded-lg p-4">
+      {showBulk && <div className="bg-info/10 border-2 border-info/30 rounded-lg p-4">
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
           <div>
             <h4 className="font-bold text-info-ink text-lg mb-1">Bulk Carried</h4>
@@ -85,7 +87,7 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
             <strong>Encumbered:</strong> -10 ft. to all speeds, Clumsy 1 condition
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Inventory List */}
       <div className="space-y-2">
@@ -118,18 +120,18 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-xs text-ink-secondary mt-2">
+                <div className={`grid ${showBulk ? 'grid-cols-3' : 'grid-cols-2'} gap-2 text-xs text-ink-secondary mt-2`}>
                   <div>
                     <span className="font-semibold">Qty:</span> {item.quantity ?? 1}
                   </div>
-                  <div>
+                  {showBulk && <div>
                     <span className="font-semibold">Bulk:</span> {formatFantasyD20Bulk(fantasyD20ItemBulk(item.bulk))}
                     {(item.quantity ?? 1) > 1 && (
                       <span className="text-ink-muted">
                         {' '}(× {item.quantity} = {formatFantasyD20Bulk(fantasyD20TotalBulk([item]))})
                       </span>
                     )}
-                  </div>
+                  </div>}
                   <div>
                     <span className="font-semibold">Value:</span> {item.value != null ? `${item.value} gp` : '—'}
                   </div>

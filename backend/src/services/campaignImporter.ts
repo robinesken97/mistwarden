@@ -880,6 +880,7 @@ export async function importCampaign(
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
+              trackEncumbrance: campaignSettings.trackEncumbrance ?? true,
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
