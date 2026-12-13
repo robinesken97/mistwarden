@@ -20,6 +20,9 @@
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
+/** A small card's title: the heading face, bold, 16 px (PanelHeader size 'card', and the settings cards' titles). */
+export const CARD_TITLE_CLASS = 'font-heading text-base font-bold text-brand-ink';
+
 /** A count beside a title: one look in a panel's header and a group's. */
 const COUNT_PILL = 'rounded-full bg-ink/10 px-u8 py-0.5 font-medium tabular-nums';
 
@@ -67,7 +70,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
   }
   return (
     <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 pl-u16 pr-u4', className)}>
-      <h2 id={titleId} className={cn('font-heading font-bold text-brand-ink', size === 'card' ? 'grow shrink-0 text-base' : 'min-w-0 flex-1 truncate text-xl')}>{title}</h2>
+      <h2 id={titleId} className={size === 'card' ? cn(CARD_TITLE_CLASS, 'grow shrink-0') : 'min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink'}>{title}</h2>
       {count !== undefined && <span className={cn(COUNT_PILL, 'shrink-0 text-xs text-warm-gray')} aria-label={countLabel}>{count}</span>}
       {actions}
     </div>
