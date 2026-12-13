@@ -1,23 +1,26 @@
 // ============================================
 // Token layer — token images/placeholders, spirit + disposition rings,
-// turn highlight, the selection ring, HP bars, hidden-token dots, hover
-// outline, condition badges, and the drag ghost.
+// turn highlight, the selection ring, HP bars, name plates, the hidden-token
+// ring, hover outline, the state badges (map/stateBadges.ts), a selected
+// caster's links to its targets, and the drag ghost.
 // Pure: no React, no component closures. Ownership checks arrive as a
 // predicate; animation progress uses the caller-provided `now`.
 // ============================================
 
-import { TOKEN_HUES, HP_HUES, TEMP_HP_FILL, hpTier, hueColour, tokenKind } from '@/utils/tokenColours';
+import { TOKEN_HUES, HP_HUES, hpTier, hueColour, tokenKind } from '@/utils/tokenColours';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { viewportFrame, type TokenAnimation, type Viewport } from './types';
 import { tokenCentre } from '@/utils/tokenCentre';
-import { conditionAbbreviation, MAX_CONDITION_BADGES } from '@/utils/conditions';
+import type { EffectView } from '@/types/effects';
+import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
+import { badgeLayout, drawStateBadge, STATE_TONES } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
-import { drawHpBar, drawNamePlate, hpBarHeight, NAME_PLATE_MIN_TOKEN_PX, UNDER_TOKEN_GAP, type TokenNameMode } from '../namePlates';
+import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -93,6 +96,69 @@ export interface TokenDrawState {
   hpNumbers: boolean;
   /** A token picture's framing by its address (hooks/useAssetFraming.ts); the whole picture when none. */
   framingFor?: (address: string | null | undefined) => Framing | undefined;
+  /** The table's effects this viewer is sent (`effects.state`), for the state badges and a caster's links. */
+  effects?: readonly EffectView[];
+}
+
+/**
+ * Each token's badges, worked out once per token object and effects list
+ * rather than every frame: the store replaces a token it changes, and the
+ * effects list as a whole.
+ */
+let badgeMemo: { effects: readonly EffectView[]; byToken: WeakMap<Token, StateBadge[]> } = { effects: [], byToken: new WeakMap() };
+function badgesOf(token: Token, effects: readonly EffectView[]): StateBadge[] {
+  if (badgeMemo.effects !== effects) badgeMemo = { effects, byToken: new WeakMap() };
+  let badges = badgeMemo.byToken.get(token);
+  if (!badges) {
+    badges = stateBadges(tokenStates(token, effects));
+    badgeMemo.byToken.set(token, badges);
+  }
+  return badges;
+}
+
+/** A token smaller than one cell (Tiny): drawn compact until pointed at or selected. */
+export const isCompactSize = (token: Pick<Token, 'size'>): boolean => Math.min(token.size.width, token.size.height) < 1;
+
+/** A selected caster's line to its target: a light dash, 2 px, in screen pixels. */
+const LINK_INK = '#e8e2ff';
+const LINK_DASH = [5, 4];
+
+type Placed = { x: number; y: number; r: number; characterId: string | null };
+
+/**
+ * The line from a source token to a target, rim to rim: a straight one where
+ * it passes no other token, else bent to one side just far enough, as a
+ * quadratic curve. Ends `rs` and `rt` out from the two centres, on the side
+ * the curve leaves by. Returns the start, the control point and the end.
+ */
+export function linkPath(S: { x: number; y: number }, T: { x: number; y: number }, rs: number, rt: number, others: ReadonlyArray<{ x: number; y: number; r: number }>): [number, number, number, number, number, number] {
+  const dx = T.x - S.x;
+  const dy = T.y - S.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const nx = -dy / d;
+  const ny = dx / d;
+  const at = (k: number) => {
+    const cx = (S.x + T.x) / 2 + nx * k * d * 0.25;
+    const cy = (S.y + T.y) / 2 + ny * k * d * 0.25;
+    const us = Math.hypot(cx - S.x, cy - S.y) || 1;
+    const ut = Math.hypot(cx - T.x, cy - T.y) || 1;
+    return [S.x + ((cx - S.x) / us) * rs, S.y + ((cy - S.y) / us) * rs, cx, cy, T.x + ((cx - T.x) / ut) * rt, T.y + ((cy - T.y) / ut) * rt] as [number, number, number, number, number, number];
+  };
+  const clear = ([ax, ay, cx, cy, bx, by]: number[]) => {
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const u = 1 - t;
+      const px = u * u * ax + 2 * u * t * cx + t * t * bx;
+      const py = u * u * ay + 2 * u * t * cy + t * t * by;
+      if (others.some((o) => Math.hypot(px - o.x, py - o.y) < o.r)) return false;
+    }
+    return true;
+  };
+  for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+    const path = at(k);
+    if (clear(path)) return path;
+  }
+  return at(0);
 }
 
 // ── Turn highlight ──────────────────────────────────────────────────────────
@@ -314,6 +380,91 @@ function drawPictureless(
   ctx.fillText(initial, centerX, centerY + fontSize * 0.04);
 }
 
+/**
+ * The links from the selected token to the targets of the effects it is the
+ * source of (fragen 4a: only while the caster is selected): rim to rim, bent
+ * round any token in between (linkPath). Only between tokens this viewer is
+ * drawn, so a line never points at one they cannot see.
+ */
+function drawLinks(ctx: CanvasRenderingContext2D, selectedId: string | null, placed: ReadonlyMap<string, Placed>, effects: readonly EffectView[], zoom: number): void {
+  const source = selectedId ? placed.get(selectedId) : undefined;
+  if (!selectedId || !source) return;
+  const targets = new Set<string>();
+  for (const view of effects) {
+    if (view.pending) continue;
+    const fromSource = view.sourceTokenId === selectedId || (!!source.characterId && view.sourceCharacterId === source.characterId);
+    if (!fromSource) continue;
+    for (const [id, at] of placed) if (id !== selectedId && effectOnToken(view, { id, characterId: at.characterId })) targets.add(id);
+  }
+  if (targets.size === 0) return;
+  ctx.save();
+  ctx.strokeStyle = LINK_INK;
+  ctx.lineWidth = 2 / zoom;
+  ctx.lineCap = 'round';
+  ctx.setLineDash(LINK_DASH.map((d) => d / zoom));
+  for (const id of targets) {
+    const target = placed.get(id)!;
+    const others = [...placed].filter(([other]) => other !== id && other !== selectedId).map(([, o]) => ({ x: o.x, y: o.y, r: o.r + 4 / zoom }));
+    // Out past the selection ring round the caster, and a little off the target's rim.
+    const [ax, ay, cx, cy, bx, by] = linkPath(source, target, source.r + (SELECT_RING_GAP + 4) / zoom, target.r + 6 / zoom, others);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.quadraticCurveTo(cx, cy, bx, by);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const effectiveTypeOf = (token: Token) => token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
+
+/**
+ * A Tiny token's compact display (mock card 9): its hit points as a thin ring
+ * round the disc, the fill clockwise from the top and temporary hit points in
+ * blue after it, and one dot at its lower right in the colour of the kind that
+ * leads (harmful, then beneficial, then neutral) with the count of all its states.
+ */
+function drawCompact(
+  ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, zoom: number, scale: number,
+  hp: { current: number; max: number; temp: number } | null, fill: string, badges: readonly StateBadge[],
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1 / zoom, 1 / zoom);
+  const r = radius * zoom;
+  if (hp && hp.max > 0) {
+    const w = 3 * scale;
+    const ring = r - w / 2;
+    const top = -Math.PI / 2;
+    const a = Math.max(0, Math.min(1, hp.current / hp.max));
+    const b = Math.min(1, a + Math.max(0, hp.temp) / hp.max);
+    ctx.lineWidth = w;
+    for (const [from, to, colour] of [[0, 1, '#17161b'], [0, a, fill], [a, b, TEMP_HP_PILL]] as const) {
+      if (to <= from) continue;
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      ctx.arc(0, 0, ring, top + from * Math.PI * 2, top + to * Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (badges.length > 0) {
+    const tone = STATE_TONES[badges[0].kind];
+    const total = badges.reduce((n, b) => n + b.count, 0);
+    const dot = 7 * scale;
+    const at = r - 2 * scale;
+    ctx.beginPath(); ctx.arc(at, at, dot + 2 * scale, 0, Math.PI * 2); ctx.fillStyle = tone.edge; ctx.fill();
+    ctx.beginPath(); ctx.arc(at, at, dot, 0, Math.PI * 2); ctx.fillStyle = tone.fill; ctx.fill();
+    if (total > 1) {
+      ctx.font = `800 ${10 * scale}px 'Inter', system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const cap = ctx.measureText('8').actualBoundingBoxAscent || 7.2 * scale;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(total), at, at + cap / 2);
+    }
+  }
+  ctx.restore();
+}
+
 export function drawTokens(
   ctx: CanvasRenderingContext2D,
   state: TokenDrawState,
@@ -322,6 +473,9 @@ export function drawTokens(
   const { zoom, gridSize, mapWidth, mapHeight } = viewport;
   const frame = viewportFrame(viewport);
   const { isGM } = state;
+  /** The bar, plate and badges' size: the mock's at a full-size cell, smaller zoomed out. */
+  const scale = furnitureScale(gridSize * zoom);
+  const effects = state.effects ?? [];
 
   // Who can see what — shared with hit testing, so the lower-left panel can no
   // longer name a token this viewer cannot see.
@@ -338,9 +492,13 @@ export function drawTokens(
   /** Whether the loop drew the held token, on its own square. */
   let heldDrawn = false;
   /** The name plates, drawn after every token so none is covered by a neighbour. */
-  const plates: Array<{ x: number; y: number; name: string; hidden: boolean }> = [];
+  const plates: Array<{ x: number; y: number; name: string; marks: NamePlateMarks }> = [];
   /** HP bars, drawn after every token as the plates are, so a token below never covers one. */
-  const bars: Array<{ x: number; y: number; tokenPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number }> = [];
+  const bars: Array<{ x: number; y: number; discPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number; playersSee?: boolean }> = [];
+  /** The state badges, over the bars and plates as the mock layers them. */
+  const badgeRows: Array<{ x: number; y: number; box: number; radius: number; badges: StateBadge[] }> = [];
+  /** Where each token this viewer is drawn stands, for the links between them. */
+  const placed = new Map<string, Placed>();
   /**
    * The symbol sprite a token with no picture is drawn from. Not for a token
    * whose identity this viewer is sent masked: an obscured token they do not
@@ -351,7 +509,12 @@ export function drawTokens(
       ? undefined
       : state.symbolSprites.get(tokenIcon(token, state.classIcons));
   const isSelected = (id: string) => state.selectedTokenId === id || state.selectedTokenIds?.has(id) === true;
-  for (const token of state.tokens) {
+  const pointedAt = (id: string) => state.hoverTokenId === id || isSelected(id);
+  // A Tiny token pointed at or selected shows its whole display over every other token: drawn in a pass of its own, last.
+  const hot = (t: Token) => isCompactSize(t) && pointedAt(t.id);
+  const passes = state.tokens.some(hot) ? [state.tokens.filter((t) => !hot(t)), state.tokens.filter(hot)] : [state.tokens];
+  for (const [pass, passTokens] of passes.entries()) {
+  for (const token of passTokens) {
     if (!isTokenVisibleTo(token, view)) continue;
 
     // The cache is keyed by id, so it can hold art for a token this view
@@ -392,6 +555,9 @@ export function drawTokens(
     const centerY = centre.y;
     const radius = Math.min(tokenWidth, tokenHeight) / 2;
     const sprite = spriteFor(token, !!tokenImg);
+    placed.set(token.id, { x: centerX, y: centerY, r: radius, characterId: token.characterId ?? null });
+    const compact = isCompactSize(token) && !pointedAt(token.id);
+    const flying = (token.elevation ?? 0) > 0;
 
     // Hidden tokens shown to the GM faded, and ringed with a dash below
     const isHiddenFromPlayers = !token.visible;
@@ -414,6 +580,25 @@ export function drawTokens(
       ctx.globalAlpha *= DOWNED_TOKEN_ALPHA;
     }
     if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
+    // A flying token is lifted: a shadow under its disc, outside it only (the
+    // mock's drop-shadow 0 7px 3px), as two offset discs: shadowBlur costs a
+    // slow iPad on every frame.
+    if (flying && displayMode !== 'full-art') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(centerX - radius * 3, centerY - radius * 3, radius * 6, radius * 6);
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      ctx.clip('evenodd');
+      const drop = (7 * scale) / zoom;
+      const soft = (1.5 * scale) / zoom;
+      for (const [grow, alpha] of [[soft, 0.3], [0, 0.45]] as const) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY + drop, radius + grow, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     // Which way the token faces: its picture, or its letter, turns about its
     // centre. The restore below undoes it, so the rings, the hit point bar
     // and the badges drawn after stay upright. An obscured token reaches a
@@ -558,24 +743,27 @@ export function drawTokens(
     // tokens follow the character sheet. Shared with the hover panel so the
     // two cannot disagree about what a viewer may see.
     const hpSource = visibleTokenHp(token, state.characterHpCache, isGM);
-    // The token's HP bar sits centred on its upper edge (so the square above is barely
-    // covered when zoomed out), its name a small gap under it.
+    // The HP bar sits just above the token (2 px), its name plate just under it
+    // (3 px, 12 when it flies), as the approved mock places them.
     const tokenTop = displayMode === 'full-art' ? tokenY : centerY - radius;
     const tokenBottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
     /** Where a name plate starts: under the token. */
-    const underneath = tokenBottom + UNDER_TOKEN_GAP / zoom;
-    /** Where the HP bar starts, if it has one: the condition badges stand above it. */
-    let hpBarTop: number | null = null;
-    if (hpSource) {
-      const pct = Math.max(0, Math.min(1, hpSource.current / hpSource.max));
-      const tokenPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
-      const barH = hpBarHeight(state.hpNumbers) / zoom;
-      hpBarTop = tokenTop - barH / 2;
-      bars.push({ x: centerX, y: hpBarTop, tokenPx, hp: hpSource, fill: hueColour(HP_HUES[hpTier(pct)]), alpha: ctx.globalAlpha });
+    const underneath = tokenBottom + ((flying ? UNDER_FLYING_TOKEN_GAP : UNDER_TOKEN_GAP) * scale) / zoom;
+    const hpFill = hpSource ? hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, hpSource.current / hpSource.max)))]) : '';
+    if (hpSource && !compact) {
+      const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
+      const barTop = tokenTop - ((OVER_TOKEN_GAP + hpBarHeight(state.hpNumbers)) * scale) / zoom;
+      // The mock fades a fallen creature's bar with it.
+      // The GM is shown whether the players see a creature's hit points (Robin, 2026-12-13: real HP or nothing).
+      const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? visibleTokenHp(token, state.characterHpCache, false) !== null : undefined;
+      bars.push({ x: centerX, y: barTop, discPx, hp: hpSource, fill: hpFill, alpha: ctx.globalAlpha * (downed ? 0.6 : 1), playersSee });
     }
+    const badges = badgesOf(token, effects);
+    if (compact) drawCompact(ctx, centerX, centerY, radius, zoom, scale, hpSource, hpFill, badges);
+    else if (badges.length > 0) badgeRows.push({ x: centerX, y: centerY, box: Math.min(tokenWidth, tokenHeight) * zoom, radius: radius * zoom, badges });
 
     // Hidden token indicator (GM-only): a dashed ring round it, light over a
-    // dark under-stroke so it reads on any map, and a small red dot.
+    // dark under-stroke so it reads on any map; its name plate gets a bright edge.
     if (isHiddenFromPlayers && isGM) {
       const gap = HIDDEN_RING_GAP / zoom;
       ctx.setLineDash([4 / zoom, 3 / zoom]);
@@ -586,17 +774,6 @@ export function drawTokens(
         ctx.stroke();
       }
       ctx.setLineDash([]);
-
-      const dotRadius = Math.max(4, 4 / zoom);
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.9)';
-      ctx.beginPath();
-      if (displayMode === 'full-art') {
-        ctx.arc(tokenX + tokenWidth - dotRadius * 2, tokenY + dotRadius * 2, dotRadius, 0, Math.PI * 2);
-      } else {
-        // Lower right when the HP bar sits across the top, so the bar does not hide it.
-        ctx.arc(centerX + radius * 0.6, centerY + (hpBarTop === null ? -1 : 1) * radius * 0.6, dotRadius, 0, Math.PI * 2);
-      }
-      ctx.fill();
     }
 
     // Obscured indicator (GM-only small "?" badge). The GM sees the token as
@@ -634,86 +811,44 @@ export function drawTokens(
       ctx.stroke();
     }
 
-    // Condition badges — amber pills along the top of the token.
-    //
-    // Two letters rather than one: a single initial cannot tell Paralyzed from
-    // Poisoned, Petrified or Prone, nor Incapacitated from Invisible, which is
-    // most of what a player needs to read off an enemy at a glance. Beyond four
-    // the rest collapse into a "+N" pill, because a longer row grows wider than
-    // the token and starts covering its neighbours. Hovering the token names
-    // them all in full.
-    if (token.conditions && token.conditions.length > 0) {
-      const shown = token.conditions.slice(0, MAX_CONDITION_BADGES);
-      const overflow = token.conditions.length - shown.length;
-      const labels: string[] = shown.map((c) => conditionAbbreviation(String(c)));
-      if (overflow > 0) labels.push(`+${overflow}`);
-
-      // Sized in screen pixels above 1x zoom and held constant below it, the
-      // same idiom the rings and HP bar above use — a badge is UI furniture, so
-      // it should stay readable rather than shrink away with the map.
-      const badgeH = Math.max(13, 13 / zoom);
-      const badgeW = Math.max(19, 19 / zoom);
-      const gap = Math.max(2.5, 2.5 / zoom);
-      const fontSize = badgeH * 0.62;
-      const radiusPx = badgeH / 2;
-
-      const totalW = labels.length * badgeW + (labels.length - 1) * gap;
-      const startX = centerX - totalW / 2;
-      const badgeY = (hpBarTop ?? (displayMode === 'full-art'
-        ? tokenY
-        : centerY - radius)) - badgeH - Math.max(3, 3 / zoom);
-
-      ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      labels.forEach((label, ci) => {
-        const bx = startX + ci * (badgeW + gap);
-
-        ctx.beginPath();
-        if (ctx.roundRect) {
-          ctx.roundRect(bx, badgeY, badgeW, badgeH, radiusPx);
-        } else {
-          ctx.rect(bx, badgeY, badgeW, badgeH);
-        }
-        // The overflow marker is deliberately quieter than a real condition —
-        // it is a count, not something happening to the creature.
-        ctx.fillStyle = label.startsWith('+')
-          ? 'rgba(120, 113, 108, 0.95)'
-          : 'rgba(245, 158, 11, 0.96)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(41, 33, 20, 0.55)';
-        ctx.lineWidth = Math.max(1, 1 / zoom);
-        ctx.stroke();
-
-        // Dark ink on amber rather than white: at this size white on amber is
-        // the low-contrast pairing that made the old badges hard to read.
-        ctx.fillStyle = label.startsWith('+') ? '#f5f5f4' : '#2b2115';
-        ctx.fillText(label, bx + badgeW / 2, badgeY + badgeH / 2 + fontSize * 0.04);
-      });
-    }
-
     // Name plate. A masked token's name arrives blank: it gets a question
     // mark. A name the GM hides arrives blank too, and gets none; the GM sees
     // it marked.
     const masked = token.obscured === true && !isGM && !state.isOwnToken(token);
     const plateName = masked ? '?' : token.name.trim();
     // The primary selected token only: names under a whole selection would crowd each other.
-    const pointedAt = state.hoverTokenId === token.id || state.selectedTokenId === token.id;
-    if (plateName && Math.min(tokenWidth, tokenHeight) * zoom >= NAME_PLATE_MIN_TOKEN_PX
-      && (state.nameMode === 'always' || (state.nameMode === 'hover' && pointedAt))) {
-      plates.push({ x: centerX, y: underneath, name: plateName, hidden: isGM && token.nameHidden === true });
+    const named = state.hoverTokenId === token.id || state.selectedTokenId === token.id;
+    if (plateName && !compact && (state.nameMode === 'always' || (state.nameMode === 'hover' && named))) {
+      plates.push({
+        x: centerX, y: underneath, name: plateName,
+        marks: { nameHidden: isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, elevation: masked ? undefined : token.elevation },
+      });
     }
   }
 
+  // A selected caster's links to the targets of its effects, drawn under the
+  // bars, plates and badges, once every token's place is known.
+  if (pass === passes.length - 1) drawLinks(ctx, state.selectedTokenId, placed, effects, zoom);
   for (const bar of bars) {
     ctx.save();
     // A hidden, downed or held token's bar stays as faded as the token.
     ctx.globalAlpha = bar.alpha;
-    drawHpBar(ctx, bar.x, bar.y, zoom, bar.tokenPx, bar.hp, bar.fill, TEMP_HP_FILL, state.hpNumbers);
+    drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale, bar.playersSee);
     ctx.restore();
   }
-  for (const plate of plates) drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.hidden);
+  for (const plate of plates) drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale);
+  for (const row of badgeRows) {
+    ctx.save();
+    ctx.translate(row.x, row.y);
+    ctx.scale(1 / zoom, 1 / zoom);
+    const layout = badgeLayout(row.box, row.radius, scale);
+    for (const badge of row.badges) drawStateBadge(ctx, badge, layout.at[badge.kind].x, layout.at[badge.kind].y, layout.size, scale);
+    ctx.restore();
+  }
+  bars.length = 0;
+  plates.length = 0;
+  badgeRows.length = 0;
+  }
 
   // The held token as a faded ghost under the pointer carrying it, with the
   // square it was taken by under the pointer. On its own square (nothing

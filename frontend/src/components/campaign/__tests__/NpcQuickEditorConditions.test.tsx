@@ -94,7 +94,7 @@ it.each(['FANTASY_D20', null])('offers no list, and a box for any condition, in 
 
   await userEvent.type(box, '  Frightened 2  {Enter}');
   await waitFor(() => expect(sentConditions()).toEqual(['Frightened 2']));
-  expect(await screen.findByRole('button', { name: /Frightened 2/ })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /^Frightened 2$/ })).toBeInTheDocument();
   expect((box as HTMLInputElement).value).toBe('');
 });
 

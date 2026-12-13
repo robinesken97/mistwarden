@@ -76,6 +76,9 @@ export const TokenConditionsSchema = z
  * 0 means none. It never limits how far a lit thing can be noticed. The cap
  * matches the token templates, which share this schema.
  */
+/** How high a token flies, in feet: 0 is on the ground. */
+export const TokenElevationSchema = z.number().int().min(0).max(100000);
+
 export const TokenSightRadiusSchema = z.number().min(0).max(200);
 
 /** Arbitrary per-token data. Bounded, since nothing reads it structurally. */
@@ -153,6 +156,9 @@ export type TokenShapes = {
   // Mistwarden, 2026-12-05: sight on or off, and the players an obscured token is revealed to.
   visionEnabled?: boolean;
   revealedTo?: string[];
+  // Mistwarden, 2026-12-13: conditions only the GM sees, and how high the token flies.
+  hiddenConditions?: string[];
+  elevation?: number;
 };
 
 export function validateTokenShapes(
@@ -272,7 +278,38 @@ export function validateTokenShapes(
   if ('failed' in revealedTo) return { ok: false, message: revealedTo.failed };
   if (revealedTo.parsed !== undefined) value.revealedTo = revealedTo.parsed ?? undefined;
 
+  const hiddenConditions = check('hiddenConditions', TokenConditionsSchema);
+  if ('failed' in hiddenConditions) return { ok: false, message: hiddenConditions.failed };
+  if (hiddenConditions.parsed) value.hiddenConditions = hiddenConditions.parsed;
+
+  const elevation = check('elevation', TokenElevationSchema);
+  if ('failed' in elevation) return { ok: false, message: elevation.failed };
+  if (elevation.parsed !== undefined) value.elevation = elevation.parsed ?? undefined;
+
   return { ok: true, value };
+}
+
+/**
+ * The DM-only conditions a token keeps: those of `hidden` it carries in
+ * `conditions` (matched trimmed, in any case), none on a token bound to a
+ * character, whose conditions reach its owner through the sheet.
+ */
+export function keptHiddenConditions(hidden: readonly string[] | undefined, conditions: readonly string[], characterId: string | null | undefined): string[] {
+  if (characterId || !hidden?.length) return [];
+  const carried = new Set(conditions.map((c) => c.trim().toLowerCase()));
+  return hidden.filter((c) => carried.has(c.trim().toLowerCase()));
+}
+
+/**
+ * The conditions a player's list leaves out because they were never sent
+ * them (DM only), put back, so a player's save of a token's conditions
+ * cannot take off what the GM keeps hidden.
+ */
+export function withHiddenConditions(sent: readonly string[], current: { conditions?: string[]; hiddenConditions?: string[] }): string[] {
+  const key = (c: string) => c.trim().toLowerCase();
+  const hidden = new Set((current.hiddenConditions ?? []).map(key));
+  const has = new Set(sent.map(key));
+  return [...sent, ...(current.conditions ?? []).filter((c) => hidden.has(key(c)) && !has.has(key(c)))];
 }
 
 /**

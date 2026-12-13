@@ -515,6 +515,18 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnRevealedTo(shown);
   }, [saveUpdate, showOwnRevealedTo, dropOwnRevealedTo]);
 
+  // DM only: the server sends the token to players without these. Not on a
+  // token bound to a character, whose conditions reach its owner through the sheet.
+  const hiddenConditions = current.hiddenConditions ?? [];
+  const isDmOnly = (c: string) => hiddenConditions.some((h) => conditionKey(h) === conditionKey(c));
+  const toggleDmOnly = useCallback((condition: string) => {
+    const next = isDmOnly(condition)
+      ? hiddenConditions.filter((h) => conditionKey(h) !== conditionKey(condition))
+      : [...hiddenConditions, condition];
+    void saveUpdate({ hiddenConditions: next });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- isDmOnly reads hiddenConditions
+  }, [hiddenConditions, saveUpdate]);
+
   const toggleCondition = useCallback((condition: string) => saveConditions(
     conditions.includes(condition) ? conditions.filter((c) => c !== condition) : [...conditions, condition]
   ), [conditions, saveConditions]);
@@ -1091,6 +1103,27 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           <TokenLightField value={current.light} onChange={(light) => { void saveUpdate({ light }); }} />
         </section>
 
+        {/* ── Flying: how high, in feet; shown in the name plate with wings ── */}
+        <section>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={`elevation-${current.id}`} className="text-xs font-semibold text-stone-gray uppercase tracking-wide">Flying height (ft)</label>
+            <input
+              id={`elevation-${current.id}`}
+              key={`elevation-${current.elevation ?? 0}`}
+              type="number"
+              min={0}
+              step={5}
+              inputMode="numeric"
+              defaultValue={current.elevation ?? 0}
+              onBlur={(e) => {
+                const feet = Math.max(0, Math.round(Number(e.target.value) || 0));
+                if (feet !== (current.elevation ?? 0)) void saveUpdate({ elevation: feet });
+              }}
+              className="input-field-number h-9 pointer-coarse:h-11 w-20 rounded-[10px] border border-ink/15 bg-ink/5 text-center text-sm tabular-nums text-ink outline-none focus:border-brand pointer-coarse:text-base"
+            />
+          </div>
+        </section>
+
         {/* ── Facing ── */}
         <section>
           <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Facing</h3>
@@ -1110,13 +1143,26 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           {conditions.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {conditions.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => toggleCondition(c)}
-                  className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-warning/15 border border-warning/30 text-warning-ink hover:bg-danger/10 hover:border-danger/30 hover:text-danger-ink transition-colors"
-                >
-                  {c} <X className="w-3 h-3" />
-                </button>
+                <span key={c} className="inline-flex items-center gap-1">
+                  <button
+                    onClick={() => toggleCondition(c)}
+                    className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-warning/15 border border-warning/30 text-warning-ink hover:bg-danger/10 hover:border-danger/30 hover:text-danger-ink transition-colors"
+                  >
+                    {c} <X className="w-3 h-3" />
+                  </button>
+                  {!current.characterId && (
+                    <button
+                      type="button"
+                      aria-pressed={isDmOnly(c)}
+                      aria-label={`DM only: ${c}`}
+                      title={isDmOnly(c) ? 'DM only. Show it to the players' : 'Hide it from the players'}
+                      onClick={() => toggleDmOnly(c)}
+                      className={`touch-target inline-flex items-center justify-center rounded-full border px-1.5 py-1 transition-colors ${isDmOnly(c) ? 'border-brand/60 bg-brand/10 text-brand-ink' : 'border-ink-muted/30 text-ink-muted hover:bg-ink/5'}`}
+                    >
+                      <EyeOff className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
               ))}
             </div>
           )}

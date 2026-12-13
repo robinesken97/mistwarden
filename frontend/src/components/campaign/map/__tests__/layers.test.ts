@@ -13,7 +13,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { drawGrid, gridLookOf, gridStroke, GRID_LOOK_DEFAULT } from '../layers/drawGrid';
 import { cellCentre, cellOnMap } from '@/utils/tokenCentre';
 import { drawFog } from '../layers/drawFog';
-import { drawTokens, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
+import { drawTokens, linkPath, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
 import { drawWalls } from '../layers/drawWalls';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
@@ -81,6 +81,7 @@ function makeMockCtx(): MockCtx {
     ellipse: record('ellipse'),
     measureText: (text: string) => ({ width: text.length * 6 }),
     createRadialGradient: () => gradient,
+    getTransform: () => ({ a: 1 }),
   } as unknown as MockCtx;
 }
 
@@ -505,10 +506,12 @@ describe('drawTokens', () => {
       expect(plates(never, 'Goblin Archer')).toBe(0);
     });
 
-    it('shows none on a token under 28 pixels on screen', () => {
+    it('draws it smaller with the map zoomed out, never leaving it off', () => {
       const ctx = makeMockCtx();
       drawTokens(ctx, baseTokenState({ tokens: [named], nameMode: 'always' }), { ...viewport3x3, zoom: 0.5 });
-      expect(plates(ctx, 'Goblin Archer')).toBe(0);
+      expect(plates(ctx, 'Goblin Archer')).toBe(1);
+      // A cell of 25 screen pixels draws the plate at 25/56 of its full size.
+      expect(ctx.calls.some((c) => c.method === 'scale' && Math.abs((c.args[0] as number) - (25 / 56) / 0.5) < 1e-9)).toBe(true);
     });
 
     it('shortens a long name with an ellipsis', () => {
@@ -574,15 +577,15 @@ describe('drawTokens', () => {
     expect(ctx.calls.find((c) => c.method === 'fillText')?.args[0]).toBe('G');
   });
 
-  it('badges a condition named like a property every object has by its first two letters', () => {
-    // The badge table was read as a plain object, so these found Object and
-    // its prototype, neither of them text.
+  it('counts a condition named like a property every object has as a harmful state', () => {
+    // A badge table read as a plain object found Object and its prototype for these.
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a', { name: 'Goblin', conditions: ['constructor', '__proto__', 'Prone'] })],
     }), viewport3x3);
     const texts = ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
-    expect(texts).toEqual(['G', 'CO', '__', 'PR']);
+    // The letter, then one harmful badge with its count.
+    expect(texts).toEqual(['G', '3']);
   });
 
   // ── Turn highlight ───────────────────────────────────────────────────────
@@ -850,16 +853,17 @@ describe('the selection ring', () => {
 
 describe('the HP bar under a token', () => {
   const hurt = () => makeToken('a', { position: { x: 1, y: 1 }, hp: { current: 7, max: 13, temp: 4 } });
-  it('writes current/max and temporary HP in it, for the DM', () => {
+  it('writes current/max in it and temporary HP as +x after it, for the DM', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true }), viewport3x3);
-    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13 +4')).toBe(true);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13')).toBe(true);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '+4')).toBe(true);
   });
 
   it('leaves the numbers out when this device turned them off', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true, hpNumbers: false }), viewport3x3);
-    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13 +4')).toBe(false);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && (c.args[0] === '7/13' || c.args[0] === '+4'))).toBe(false);
   });
 
   it("shows a player no bar for a creature whose HP bar the DM keeps hidden", () => {
@@ -1881,5 +1885,63 @@ describe('drawLightIcons', () => {
     const ctx = makeMockCtx();
     drawLightIcons(ctx as unknown as CanvasRenderingContext2D, { lights: [torch], selectedLightId: 'l1', lightMode: 'light-select', isGM: false }, viewport);
     expect(ctx.calls.filter((c) => ['arc', 'fill', 'stroke'].includes(c.method))).toHaveLength(0);
+  });
+});
+
+describe('token states on the map (approved token mock, 13.12.)', () => {
+  const view = (extra: object) => ({
+    id: 'e1', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { name: "Hunter's Mark", source: { kind: 'spell' as const, name: "Hunter's Mark" }, modifiers: [] }, ...extra,
+  });
+
+  it('draws a Tiny token compact: no name plate and no HP numbers until pointed at, then all of it', () => {
+    const tiny = makeToken('t', { name: 'Rat', size: { width: 0.5, height: 0.5 }, hp: { current: 3, max: 4, temp: 0 }, conditions: ['Poisoned', 'Prone'] });
+    const idle = makeMockCtx();
+    drawTokens(idle, baseTokenState({ tokens: [tiny], nameMode: 'always', isGM: true }), viewport3x3);
+    const idleTexts = idle.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
+    expect(idleTexts).not.toContain('Rat');
+    expect(idleTexts).not.toContain('3/4');
+    // The dot's count, of both states.
+    expect(idleTexts).toContain('2');
+    const hovered = makeMockCtx();
+    drawTokens(hovered, baseTokenState({ tokens: [tiny], nameMode: 'always', isGM: true, hoverTokenId: 't' }), viewport3x3);
+    const texts = hovered.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
+    expect(texts).toContain('Rat');
+    expect(texts).toContain('3/4');
+  });
+
+  it('writes the flying height in the name plate', () => {
+    // jsdom has no Path2D; the wings are drawn from one.
+    vi.stubGlobal('Path2D', class { constructor(readonly d?: string) {} });
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('i', { name: 'Imp', elevation: 20 })], nameMode: 'always' }), viewport3x3);
+    expect(ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(expect.arrayContaining(['Imp', '20']));
+    vi.unstubAllGlobals();
+  });
+
+  it('links a selected caster to its target, and nothing while it is not selected', () => {
+    const caster = makeToken('c', { position: { x: 0, y: 0 } });
+    const target = makeToken('g', { position: { x: 2, y: 2 } });
+    const effects = [view({ targetTokenId: 'g', sourceTokenId: 'c' })];
+    const curves = (ctx: MockCtx) => ctx.calls.filter((c) => c.method === 'quadraticCurveTo').length;
+    const selected = makeMockCtx();
+    (selected as unknown as { quadraticCurveTo: (...a: unknown[]) => void }).quadraticCurveTo = (...args: unknown[]) => selected.calls.push({ method: 'quadraticCurveTo', args } as never);
+    drawTokens(selected, baseTokenState({ tokens: [caster, target], effects, selectedTokenId: 'c' }), viewport3x3);
+    expect(curves(selected)).toBe(1);
+    const idle = makeMockCtx();
+    (idle as unknown as { quadraticCurveTo: (...a: unknown[]) => void }).quadraticCurveTo = (...args: unknown[]) => idle.calls.push({ method: 'quadraticCurveTo', args } as never);
+    drawTokens(idle, baseTokenState({ tokens: [caster, target], effects }), viewport3x3);
+    expect(curves(idle)).toBe(0);
+  });
+
+  it('runs a link straight where nothing stands between, and bends it round a token in the way', () => {
+    const [ax, ay, cx, cy, bx, by] = linkPath({ x: 0, y: 0 }, { x: 100, y: 0 }, 10, 10, []);
+    expect([ax, ay, bx, by]).toEqual([10, 0, 90, 0]);
+    expect([cx, cy]).toEqual([50, 0]);
+    const bent = linkPath({ x: 0, y: 0 }, { x: 100, y: 0 }, 10, 10, [{ x: 50, y: 0, r: 15 }]);
+    expect(Math.abs(bent[3])).toBeGreaterThan(15);
+    // Both ends stay on their rims.
+    expect(Math.hypot(bent[0], bent[1])).toBeCloseTo(10);
+    expect(Math.hypot(bent[4] - 100, bent[5])).toBeCloseTo(10);
   });
 });
