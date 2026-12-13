@@ -82,7 +82,7 @@ describe('a spent Hit Die heals', () => {
     const sheet = await spend();
     const logged = await rolls();
     expect(logged).toHaveLength(1);
-    expect(logged[0]).toMatchObject({ expression: '1d10+2', kind: 'hitdie', characterName: 'Aria' });
+    expect(logged[0]).toMatchObject({ expression: 'd10+2', purpose: 'Spend a Hit Die (Fighter)', label: 'Fighter', kind: 'hitdie', characterName: 'Aria' });
     expect(logged[0].result).toBeGreaterThanOrEqual(3);
     expect(logged[0].result).toBeLessThanOrEqual(12);
     expect(sheet.hitDice[0].remaining).toBe(2);
@@ -94,6 +94,12 @@ describe('a spent Hit Die heals', () => {
   it('never above the maximum', async () => {
     await prisma.character.update({ where: { id: aria }, data: { data: fighter({ hp: { current: 59, maximum: 60, temporary: 0 } }) } });
     expect((await spend()).hp.current).toBe(60);
+  });
+
+  it('files the roll as the sheet filed its own: the name shown and secrecy it sends', async () => {
+    await prisma.character.update({ where: { id: lyra }, data: { data: toJson({ characterName: 'Lyra', classes: [{ name: 'Wizard', level: 2 }] }) } });
+    await spend({ heal: true, roll: { characterName: 'Someone hooded', secret: true } });
+    expect((await rolls())[0]).toMatchObject({ characterName: 'Someone hooded', secret: true, kind: 'hitdie' });
   });
 
   it('only counts the die down without `heal`, for a client that rolls it itself', async () => {
@@ -108,7 +114,7 @@ describe('Song of Rest', () => {
   it('adds the bard\'s die, once, to the first Hit Die spent in the rest', async () => {
     const first = await spend();
     const [die, song] = await rolls();
-    expect(die).toMatchObject({ expression: '1d10+2', kind: 'hitdie' });
+    expect(die).toMatchObject({ expression: 'd10+2', kind: 'hitdie' });
     expect(song).toMatchObject({ expression: '1d6', purpose: 'Song of Rest (Lyra)', characterName: 'Aria' });
     expect(first.hp.current).toBe(5 + die.result + song.result);
     expect(first.songOfRestHeard).toBe(true);

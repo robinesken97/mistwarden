@@ -1993,6 +1993,8 @@ export interface MessageHistoryPage {
 export interface HitDiceSpendEvent {
   /** The server rolls the die and heals (Song of Rest included); without it the event only counts the die down. */
   heal?: boolean;
+  /** With `heal`: how the server files its roll, as the sheet would have filed its own (the name shown, the token, secret). */
+  roll?: Pick<DiceRollEvent, 'characterName' | 'tokenId' | 'mapId' | 'secret'>;
   characterId: string;
   /** Which pool it comes out of — a multiclass character has several. */
   index: number;
