@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-11-27.
 import { describe, expect, it } from 'vitest';
-import { assertPlaceable, cellAtPixel, cellFromTop, fogCellsInRect, gridForPicture, topRowOf } from '../src/coords.ts';
+import { assertPlaceable, cellAtPixel, cellFromTop, fogCellsInRect, gridForPicture, topRowOf, sizeOnMap } from '../src/coords.ts';
 import { pictureInfo } from '../src/image.ts';
 import { gridPng } from './png.ts';
 
@@ -103,5 +103,15 @@ describe('picture header', () => {
 
   it('refuses what is not a picture', () => {
     expect(() => pictureInfo(Buffer.from('hello world, not a picture at all'))).toThrow(/Not a PNG/);
+  });
+});
+
+describe('sizeOnMap', () => {
+  it('turns sizes kept at 5 ft per square into the squares of the map: footprint in feet over feet per square', () => {
+    const at = (squares: number, feet: number) => sizeOnMap({ width: squares, height: squares }, feet).width;
+    expect([0.5, 1, 2, 3, 4].map((s) => at(s, 5))).toEqual([0.5, 1, 2, 3, 4]);
+    expect([0.5, 1, 2, 3, 4].map((s) => at(s, 10))).toEqual([0.25, 0.5, 1, 1.5, 2]);
+    expect(at(1, 15)).toBe(0.25);
+    expect(at(4, 1)).toBe(10);
   });
 });

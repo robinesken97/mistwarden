@@ -77,6 +77,20 @@ export function roundTokenPosition(position: Position): Position {
 }
 
 /**
+ * The step a token snaps to (backend utils/mapTokens.ts snapStepOf): a whole
+ * square, or half a square for one smaller than a square (a Tiny creature),
+ * so four stand in one square.
+ */
+export function snapStepOf(size: Size): number {
+  return Math.min(size.width, size.height) < 1 ? 0.5 : 1;
+}
+
+/** `value` on the nearest multiple of `step`, never past `max` (the last spot on the map). */
+export function snapToStep(value: number, step: number, max = Infinity): number {
+  return Math.min(Math.round(value / step) * step, Math.max(0, Math.floor(max / step) * step));
+}
+
+/**
  * Whether `isGM` may stop a token between squares on `map`, the server's
  * rule (backend utils/mapTokens.ts mayPlaceFreely): anyone where tokens do not
  * snap, the GM alone where they do, nobody on a hex map.

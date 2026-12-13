@@ -26,7 +26,7 @@
 import type { CampaignMap, Position, Token, TokenMoveEvent } from '@/types';
 import { gridMeasure, type GridMeasure } from '@/utils/geometry';
 import { isHexGrid, nearestHexOnMap } from '@/utils/tokenCentre';
-import { roundTokenPosition } from '@/utils/tokenCopy';
+import { roundTokenPosition, snapToStep } from '@/utils/tokenCopy';
 import { gridFrame, type MapGrid } from './layers/types';
 
 /** The move that puts a held token back where it was picked up. */
@@ -44,9 +44,19 @@ export interface Carrier {
   /**
    * Set while the token is placed freely: the pointer in grid squares, not
    * snapped (PointerAt.gridPoint), and the point of the token it took the
-   * token by, counted from the token's position.
+   * token by, counted from the token's position. With `step` set (a token
+   * under a square on a map whose tokens snap) it lands on multiples of
+   * `step` instead of to hundredths.
    */
-  free?: { point: Position; offset: Position } | null;
+  free?: { point: Position; offset: Position; step?: number } | null;
+}
+
+/**
+ * Whether a carry lands on the grid: not placed freely, or placed on the
+ * half squares a token under a square snaps to (`step` set).
+ */
+export function carrySnaps(free: Carrier['free']): boolean {
+  return !free || free.step !== undefined;
 }
 
 /**
@@ -63,13 +73,20 @@ export function carryOffset(pointer: Position, token: Position, map: MapGrid): P
  * offset, so the square it was taken by stays under the pointer, and kept
  * whole on the map. On a hex map, the hex under the pointer, or the nearest
  * one on the map. Placed freely, the pointer's point less the point it was
- * taken by, kept on the map, to hundredths.
+ * taken by, kept on the map, to hundredths (or, for a token under a square,
+ * to half squares).
  */
 export function carriedSquare(carrier: Carrier, size: Token['size'], map: MapGrid): Position {
   const frame = gridFrame(map);
   if (isHexGrid(frame)) return nearestHexOnMap(carrier.square, frame);
   if (carrier.free) {
-    const { point, offset } = carrier.free;
+    const { point, offset, step } = carrier.free;
+    if (step) {
+      return {
+        x: snapToStep(Math.max(0, point.x - offset.x), step, map.width - size.width),
+        y: snapToStep(Math.max(0, point.y - offset.y), step, map.height - size.height),
+      };
+    }
     return roundTokenPosition({
       x: Math.max(0, Math.min(point.x - offset.x, map.width - size.width)),
       y: Math.max(0, Math.min(point.y - offset.y, map.height - size.height)),
