@@ -238,6 +238,8 @@ export interface DerivedAttack {
   mode: 'computed';
   /** Where the dice came from. */
   source: 'library' | 'srd' | 'feature';
+  /** The feature whose die replaced the weapon's own (Martial Arts on a monk weapon), as "Martial Arts (d6)". */
+  dieFrom?: string;
   attackBonus: number;
   /** What the bonus to hit is made of. */
   toHit: Breakdown;
@@ -344,6 +346,7 @@ interface Build {
   range: number;
   properties: string[];
   versatile?: string;
+  dieFrom?: string;
   /** The off-hand attack: no ability modifier in the damage unless negative or `offhandAbility`. */
   offHand?: { ability: boolean };
 }
@@ -366,6 +369,7 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     derivedFrom: b.origin,
     mode: 'computed',
     source: b.source,
+    ...(b.dieFrom && { dieFrom: b.dieFrom }),
     attackBonus: toHit.total,
     toHit,
     toHitDice: bonusDice([`attack.${kind}`, 'attack.all'], mods, data),
@@ -412,7 +416,8 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   const twoWeapon = mods.some(({ modifier: m }) => m.kind === 'offhandAbility');
   // Martial Arts and the like: the attack that lends its ability choice and die to monk weapons.
   const tags = sheetTags(sheet);
-  const monk = mods.flatMap(({ modifier: m }) => (m.kind === 'attack' && m.attack.monkWeapons && holds(m.attack.when, tags) ? [m.attack] : []))[0];
+  const monkMod = mods.find(({ modifier: m }) => m.kind === 'attack' && m.attack.monkWeapons && holds(m.attack.when, tags));
+  const monk = monkMod?.modifier.kind === 'attack' ? monkMod.modifier.attack : undefined;
   let lightMelee = 0;
   list(data.inventory).forEach((raw, index) => {
     const row = rec(raw);
@@ -442,6 +447,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       proficient: options.proficient?.(row, index) !== false,
       magic: weaponBonus(name, item),
       dice: higher(stats.damage)!,
+      ...(monkDie && higher(stats.damage) !== stats.damage && { dieFrom: `${monkMod!.source.name} (d${monkDie.sides})` }),
       damageType: stats.damageType,
       range: stats.ranged ? stats.range?.normal ?? reach : reach,
       properties: stats.range && !stats.ranged ? [...stats.properties.map((p) => (p === 'thrown' ? `thrown (${stats.range!.normal}/${stats.range!.long})` : p))] : stats.ranged && stats.range ? [...stats.properties, `range ${stats.range.normal}/${stats.range.long}`] : [...stats.properties],

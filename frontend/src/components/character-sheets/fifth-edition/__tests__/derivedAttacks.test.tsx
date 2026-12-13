@@ -143,6 +143,9 @@ describe('the unarmed strike and Martial Arts rows', () => {
     expect(section.getByText(/Unarmed Strike\./)).toBeInTheDocument();
     expect(section.getByText(/Shortsword/)).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Auto: how Unarmed Strike is worked out' }).title).toContain('Dice from Martial Arts');
+    const sword = section.getByRole('button', { name: 'Auto: how Shortsword is worked out' }).title;
+    expect(sword).toContain('Dice from Martial Arts (d8)');
+    expect(sword).not.toContain('SRD weapon table');
   });
 });
 

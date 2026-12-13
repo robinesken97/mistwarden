@@ -171,6 +171,8 @@ describe('deriveAttacks', () => {
       expect(by.Quarterstaff).toMatchObject({ ability: 'dex', damageRoll: '1d8+3' });
       expect(by.Quarterstaff.additionalDamage?.[0].damageRoll).toBe('1d8+3');
       expect(by.Shortsword).toMatchObject({ ability: 'dex', damageRoll: '1d8+3' });
+      expect(by.Shortsword.dieFrom).toBe('Martial Arts (d8)');
+      expect(by.Longsword.dieFrom).toBeUndefined();
       // Not monk weapons: martial, two-handed, ranged.
       expect(by.Longsword).toMatchObject({ ability: 'str', damageRoll: '1d8' });
       expect(by.Greatclub).toMatchObject({ ability: 'str', damageRoll: '1d8' });
@@ -179,6 +181,7 @@ describe('deriveAttacks', () => {
 
     it('a weapon\'s own higher die stays: a level 1 monk with a shortsword rolls 1d6', () => {
       expect(deriveAll(monkSheet(1, [equipped('Shortsword')]))[0]).toMatchObject({ damageRoll: '1d6+3' });
+      expect(deriveAll(monkSheet(1, [equipped('Shortsword')]))[0].dieFrom).toBeUndefined();
     });
 
     it('not with body armor or a shield: the plain unarmed strike and plain weapons', () => {

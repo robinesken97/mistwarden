@@ -41,7 +41,7 @@ export function addManualAttack(sheet: FifthEditionCharacterData, attack: Derive
 export function derivedAttackLines(attack: DerivedAttack): string[] {
   const terms = (list: DerivedAttack['toHit']['terms']) => list.map((t) => `${t.label} ${formatModifier(t.amount)}`).join(' + ');
   const dice = attack.damageRoll.match(/^\d*d\d+/)?.[0];
-  const source = attack.source === 'library' ? 'Item Library' : attack.source === 'srd' ? 'SRD weapon table' : attack.derivedFrom.feature ?? 'Feature';
+  const source = attack.dieFrom ?? (attack.source === 'library' ? 'Item Library' : attack.source === 'srd' ? 'SRD weapon table' : attack.derivedFrom.feature ?? 'Feature');
   return [
     `To hit ${formatModifier(attack.attackBonus)} = ${terms(attack.toHit.terms)}`,
     `Damage ${attack.damageRoll} = ${dice ? `${dice} + ` : ''}${terms(attack.damage.terms)}`,
