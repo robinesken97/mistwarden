@@ -13,6 +13,8 @@
  *   or a rest, which also ends what lasts until it (as the sheet's own rest
  *   ends its hand effects).
  *
+ * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts.
+ *
  * Hooks: a heal or damage on a character goes through its hit point change
  * (handlers/characters.ts), so death saves and concentration saves follow;
  * everything else, and any hook on a token, is said to the GM and the target's
@@ -34,6 +36,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
 import { campaignEffectsMode, inForce, sendEffectsState } from './effects';
+import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -128,7 +131,8 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   }
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
-  const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId
+  // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
+  const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical: false })
     : false;
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so.
@@ -173,6 +177,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
     if (ticked > 0) await sendEffectsState(io, campaignId);
+    await onFeatureTurn(io, campaignId, change);
   });
 }
 

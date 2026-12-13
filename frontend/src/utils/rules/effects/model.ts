@@ -105,11 +105,13 @@ export type Modifier =
   | { kind: 'attack'; attack: FeatureAttack }
   /** What a feature does around a rest (rest.ts). */
   | { kind: 'rest'; hook: RestHook }
+  /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
+  | { kind: 'turn'; hook: FeatureTurnHook }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
   | { kind: 'spellMod'; mod: SpellMod };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'spellMod'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod'];
 
 /**
  * A spell modifier, by what it does:
@@ -137,6 +139,19 @@ export type RestHook =
   | { do: 'regain'; pool: string | string[]; amount: Formula }
   | { do: 'slots'; budget: Formula | 'all'; maxLevel: number; only?: 'pact' }
   | { do: 'hitDie'; minCon: number };
+
+/**
+ * A feature's turn hook, by what it does:
+ * - `heal`: hit points back at the start of the holder's turn, only while it has more than 0 and no more than half left (Survivor);
+ * - `regain`: points back at initiative, only where none are left, into the feature that holds them: a pool or a count of uses (Superior Inspiration, Perfect Self);
+ * - `rage`: said at the end of the turn that a rage ends unless the holder attacked a hostile creature or took damage since its last turn; `persistent` says it never ends that way (Persistent Rage);
+ * - `prompt`: a line said where the combat starts (Thief's Reflexes: a second turn).
+ */
+export type FeatureTurnHook =
+  | { at: 'turnStart'; do: 'heal'; amount: Formula; atMostHalf: true }
+  | { at: 'initiative'; do: 'regain'; pool: string | string[]; amount: Formula }
+  | { at: 'turnEnd'; do: 'rage'; persistent?: true }
+  | { at: 'combatStart'; do: 'prompt'; text: string };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
