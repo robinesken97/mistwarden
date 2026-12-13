@@ -481,7 +481,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <ConfirmDialog
           isOpen
           title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
-          message={restChanges(character, rest).length ? 'This changes:' : 'Nothing on the sheet changes.'}
+          message={restChanges(character, rest, automation).length ? 'This changes:' : 'Nothing on the sheet changes.'}
           confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
           variant="info"
           isLoading={resting}
@@ -492,7 +492,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
-                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined).sheet);
+                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation).sheet);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
               })
@@ -501,9 +501,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .finally(() => setResting(false));
           }}
         >
-          {restChanges(character, rest).length > 0 && (
+          {restChanges(character, rest, automation).length > 0 && (
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
-              {restChanges(character, rest).map((line) => (
+              {restChanges(character, rest, automation).map((line) => (
                 <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
                   <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
                   <span className="min-w-0">{line}</span>
@@ -531,6 +531,6 @@ function undoMessage(character: Character): string {
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken. */
-function restChanges(character: Character, kind: RestKind): string[] {
-  return takeRest(character.data as FifthEditionCharacterData, kind).changes;
+function restChanges(character: Character, kind: RestKind, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null): string[] {
+  return takeRest(character.data as FifthEditionCharacterData, kind, undefined, undefined, automation).changes;
 }
