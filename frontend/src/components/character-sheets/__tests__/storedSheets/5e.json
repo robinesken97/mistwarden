@@ -472,6 +472,15 @@
         "rider": "manual",
         "effects": "computed"
       }
+    },
+    {
+      "name": "name 9902",
+      "description": "description 9903",
+      "rider": {
+        "bonus": {
+          "ability": "wis"
+        }
+      }
     }
   ],
   "spellcasting": {
@@ -626,6 +635,7 @@
       "note": "note 3192",
       "acBonus": 2,
       "acBase": 13,
+      "fades": true,
       "modifiers": [
         {
           "kind": "roll",

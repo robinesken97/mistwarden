@@ -34,7 +34,8 @@ export interface EffectsStateEvent {
 
 /** `effect.hook`: what a turn hook of an effect says, sent to the GM and the target's owner. */
 export interface EffectHookEvent {
-  effectId: string;
+  /** Absent where a character's own feature speaks (services/featureTurn.ts). */
+  effectId?: string;
   effect: string;
   text: string;
   characterId?: string;

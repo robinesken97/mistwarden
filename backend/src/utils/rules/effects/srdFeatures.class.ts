@@ -45,6 +45,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
     rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
   },
+  // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
+  'class:barbarian:persistent rage': {
+    level: 15,
+    effects: [{ name: 'Persistent Rage', source: { kind: 'feature', name: 'Persistent Rage' }, modifiers: [{ kind: 'turn', hook: { at: 'turnEnd', do: 'rage', persistent: true } }] }],
+  },
   // Unarmored Defense: 10 + DEX + CON "while you are not wearing any armor"; a shield still adds.
   'class:barbarian:unarmored defense': {
     effects: [{ name: 'Unarmored Defense', source: { kind: 'feature', name: 'Unarmored Defense' }, modifiers: [{ kind: 'set', target: 'ac', value: { sum: [10, { ability: 'con' }] }, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }] }],
@@ -52,6 +57,16 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:bard:bardic inspiration': {
     uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
     grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] } },
+  },
+  // Superior Inspiration, 20th level: "when you roll initiative and have no uses of Bardic Inspiration left, you regain one use."
+  'class:bard:superior inspiration': {
+    level: 20,
+    effects: [{ name: 'Superior Inspiration', source: { kind: 'feature', name: 'Superior Inspiration' }, modifiers: [{ kind: 'turn', hook: { at: 'initiative', do: 'regain', pool: 'Bardic Inspiration', amount: 1 } }] }],
+  },
+  // Font of Inspiration, from 5th level: every spent use of Bardic Inspiration back in a short rest too (its count stays a long-rest one before that).
+  'class:bard:font of inspiration': {
+    level: 5,
+    effects: [{ name: 'Font of Inspiration', source: { kind: 'feature', name: 'Font of Inspiration' }, modifiers: [{ kind: 'rest', hook: { do: 'regain', pool: 'Bardic Inspiration', amount: 99 } }] }],
   },
   // Jack of All Trades, from 2nd level: half the proficiency bonus, rounded down, on any ability check without it (skills, plain checks, initiative).
   'class:bard:jack of all trades': {
@@ -87,6 +102,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 14,
     effects: [{ name: 'Diamond Soul', source: { kind: 'feature', name: 'Diamond Soul' }, modifiers: [{ kind: 'proficiency', what: 'save', key: '*', level: 'proficient' }] }],
   },
+  // Perfect Self, 20th level: "when you roll for initiative and have no ki points remaining, you regain 4 ki points."
+  'class:monk:perfect self': {
+    level: 20,
+    effects: [{ name: 'Perfect Self', source: { kind: 'feature', name: 'Perfect Self' }, modifiers: [{ kind: 'turn', hook: { at: 'initiative', do: 'regain', pool: ['Ki', 'Ki Points'], amount: 4 } }] }],
+  },
   // Purity of Body, from 10th level: "immune to disease and poison", so poison damage too.
   'class:monk:purity of body': {
     level: 10,
@@ -106,8 +126,16 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: { class: 'monk', steps: [{ level: 2, value: 10 }, { level: 6, value: 15 }, { level: 10, value: 20 }, { level: 14, value: 25 }, { level: 18, value: 30 }] }, when: ['noBodyArmor', 'noShield'] }],
     }],
   },
+  // Cleansing Touch, from 14th level: a number of times equal to the Charisma modifier, at least once.
+  'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
+  // Divine Sense: 1 + the Charisma modifier times.
+  'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
+  // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
+  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
   'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
+  'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
   'class:rogue:elusive': {
     level: 18,

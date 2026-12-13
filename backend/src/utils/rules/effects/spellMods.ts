@@ -1,0 +1,100 @@
+// Added for Mistwarden on 2026-12-13. Duplicated directory: see model.ts.
+/**
+ * What a sheet's features do to the spells it casts (the `spellMod` modifier
+ * kind): a modifier added to a damage roll, extra healing, maximised healing
+ * dice. Pure, on both sides. Passive: nothing here asks the player for a
+ * choice, so where the rules say "one damage roll" the first roll that fits
+ * takes it.
+ *
+ * Rules references, SRD 5.1:
+ * - Empowered Evocation (School of Evocation, 10th): the Intelligence modifier
+ *   on one damage roll of any wizard evocation spell;
+ * - Elemental Affinity (Draconic Bloodline, 6th): the Charisma modifier on one
+ *   damage roll of a spell of the damage type of the draconic ancestry;
+ * - Disciple of Life (Life Domain, 1st): 2 + the spell's level more hit points
+ *   from a spell of 1st level or higher;
+ * - Blessed Healer (Life Domain, 6th): the same, to the caster, when the spell
+ *   heals another creature;
+ * - Supreme Healing (Life Domain, 17th): healing dice are the highest number.
+ */
+
+import type { BreakdownTerm } from '../fifthEdition';
+import { formulaValue } from './formula';
+import type { DamageType, SpellMod } from './model';
+import type { SourcedModifier } from './evaluate';
+import { ancestryDamageType } from './res';
+import { baseFeatureName } from './srdFeatures';
+
+/** What the cast says of the spell: its level (the slot's, when cast higher), its school and the class lists it is on. */
+export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null }
+
+const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' ? [{ source, mod: modifier.mod }] : []));
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Whether the modifier's school and class list name this spell; a spell that does not say what it is fits none that asks. */
+const fits = (mod: { school?: string; list?: string }, cast: SpellCastFacts): boolean =>
+  (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)));
+
+/** The damage type of the sheet's draconic ancestry, read from a listed feature named for it ("Dragon Ancestor (Red)", "Elemental Affinity (Fire)"). */
+export function draconicAncestryType(data: unknown): DamageType | undefined {
+  const sheet = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const listed = [...(Array.isArray(sheet.featuresAndTraits) ? sheet.featuresAndTraits : []), ...(Array.isArray(sheet.features) ? sheet.features : [])];
+  const names = listed.map((f) => (typeof f === 'string' ? f : typeof (f as { name?: unknown })?.name === 'string' ? (f as { name: string }).name : ''));
+  const text = names.filter((n) => ['dragon ancestor', 'draconic ancestry', 'elemental affinity'].includes(baseFeatureName(n))).map((n) => /\(([^)]*)\)\s*$/.exec(n)?.[1] ?? '').join(' ');
+  return text ? ancestryDamageType(text) : undefined;
+}
+
+/** `amount` more on a dice expression, folded into its flat part: "8d6" +3 → "8d6+3", "2d4+1" +3 → "2d4+4". */
+export function addFlat(expression: string, amount: number): string {
+  const m = /^(.*d\d+)([+-]\d+)?$/i.exec(expression.replace(/\s+/g, ''));
+  if (!m) return `${expression}${amount >= 0 ? '+' : ''}${amount}`;
+  const total = Number(m[2] ?? 0) + amount;
+  return total === 0 ? m[1] : `${m[1]}${total > 0 ? '+' : ''}${total}`;
+}
+
+/**
+ * A spell's damage rolls with the sheet's damage modifiers added: each modifier
+ * goes on the first roll that fits (its damage type where it names one, else
+ * the first), and the roll says so with a term named after its feature
+ * ("Empowered Evocation +3"). A modifier worth 0, or with no roll to fit, adds nothing.
+ */
+export function withSpellDamageMods<P extends { expression: string; type: string }>(
+  parts: readonly P[], data: unknown, mods: readonly SourcedModifier[], cast: SpellCastFacts,
+): Array<P & { terms: BreakdownTerm[] }> {
+  const out = parts.map((p) => ({ ...p, terms: [] as BreakdownTerm[] }));
+  for (const { source, mod } of spellModsOf(mods)) {
+    if (mod.do !== 'damage' || !fits(mod, cast)) continue;
+    const type = mod.type === 'ancestry' ? draconicAncestryType(data) : mod.type;
+    if (mod.type && !type) continue;
+    const at = out.findIndex((p) => !type || same(p.type, type));
+    const amount = formulaValue(mod.amount, data);
+    if (at < 0 || !amount) continue;
+    out[at].expression = addFlat(out[at].expression, amount);
+    out[at].terms.push({ label: source.name, amount });
+  }
+  return out;
+}
+
+/** "+3 Empowered Evocation": a term as a roll's log line says it. */
+export const spellTermText = (term: BreakdownTerm): string => `${term.label} ${term.amount >= 0 ? '+' : ''}${term.amount}`;
+
+/**
+ * The extra hit points a healing spell gives, as terms: `to` says who gets
+ * them (the creature healed, or the caster where the spell heals another).
+ * Only a spell of 1st level or higher counts; `level` is the slot it is cast at.
+ */
+export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCastFacts, to: Extract<SpellMod, { do: 'heal' }>['to']): BreakdownTerm[] {
+  if (cast.level < 1) return [];
+  return spellModsOf(mods).flatMap(({ source, mod }) => {
+    if (mod.do !== 'heal' || mod.to !== to) return [];
+    const amount = mod.flat + (mod.plusSpellLevel ? cast.level : 0);
+    return amount ? [{ label: source.name, amount }] : [];
+  });
+}
+
+/** The name of the feature that makes healing dice count at their highest (Supreme Healing), or undefined. */
+export const maximizesHealing = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'maximize')?.source.name;
+
+/** A dice expression with every die at its highest: "2d8+3" → "16+3". */
+export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));

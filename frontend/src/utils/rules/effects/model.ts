@@ -20,7 +20,7 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts);
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), and `spellMod` (spellMods.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -105,14 +105,31 @@ export type Modifier =
   | { kind: 'attack'; attack: FeatureAttack }
   /** What a feature does around a rest (rest.ts). */
   | { kind: 'rest'; hook: RestHook }
+  /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
+  | { kind: 'turn'; hook: FeatureTurnHook }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
-  | { kind: 'offhandAbility' };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest'];
+  | { kind: 'offhandAbility' }
+  /** What the feature does to a spell its owner casts (spellMods.ts). */
+  | { kind: 'spellMod'; mod: SpellMod };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod'];
+
+/**
+ * A spell modifier, by what it does:
+ * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
+ *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
+ * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
+ *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
+ * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing).
+ */
+export type SpellMod =
+  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry' }
+  | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
+  | { do: 'maximize'; on: 'healing' };
 
 /**
  * A rest hook, by what it does:
  * - `heal`: extra healing for each creature that regains hit points by spending Hit Dice in a short rest (Song of Rest);
- * - `regain`: points back to a pool on a short rest, taken by the rest itself (Sorcerous Restoration); `pool` is the name of the feature that holds it, or the names it may go by;
+ * - `regain`: points back to a pool on a short rest, taken by the rest itself (Sorcerous Restoration), or spent uses where the feature has no pool (Font of Inspiration); `pool` is the name of the feature that holds it, or the names it may go by;
  * - `slots`: an action that gives spent slots back, once until a long rest: slot levels adding up to
  *   `budget` and none above `maxLevel` (Arcane Recovery), or `'all'` (Eldritch Master, `only: 'pact'`);
  * - `hitDie`: a Hit Die heals at least the Constitution modifier times `minCon`, and at least 2.
@@ -122,6 +139,19 @@ export type RestHook =
   | { do: 'regain'; pool: string | string[]; amount: Formula }
   | { do: 'slots'; budget: Formula | 'all'; maxLevel: number; only?: 'pact' }
   | { do: 'hitDie'; minCon: number };
+
+/**
+ * A feature's turn hook, by what it does:
+ * - `heal`: hit points back at the start of the holder's turn, only while it has more than 0 and no more than half left (Survivor);
+ * - `regain`: points back at initiative, only where none are left, into the feature that holds them: a pool or a count of uses (Superior Inspiration, Perfect Self);
+ * - `rage`: said at the end of the turn that a rage ends unless the holder attacked a hostile creature or took damage since its last turn; `persistent` says it never ends that way (Persistent Rage);
+ * - `prompt`: a line said where the combat starts (Thief's Reflexes: a second turn).
+ */
+export type FeatureTurnHook =
+  | { at: 'turnStart'; do: 'heal'; amount: Formula; atMostHalf: true }
+  | { at: 'initiative'; do: 'regain'; pool: string | string[]; amount: Formula }
+  | { at: 'turnEnd'; do: 'rage'; persistent?: true }
+  | { at: 'combatStart'; do: 'prompt'; text: string };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

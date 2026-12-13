@@ -11,6 +11,32 @@ import type { FeatureMapping } from './srdFeatures';
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
 
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
+  // Channel Divinity: Preserve Life (Life Domain, 2nd level): 5 x cleric level hit points to divide among creatures, per Channel Divinity use.
+  // shortcut: the pool refills on a short rest like one use of Channel Divinity; with two uses a rest (cleric 6) it holds only one use's worth, so the second is a hand edit. Upgrade when a pool can follow another feature's uses.
+  'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },
+  // Divine Strike (Life Domain, 8th level): once a turn on a weapon hit, 1d8 radiant, 2d8 from 14th level.
+  'subclass:life domain:divine strike': { rider: { dice: { count: { class: 'cleric', steps: [{ level: 8, value: 1 }, { level: 14, value: 2 }] }, sides: 8 }, oncePer: 'turn' } },
+  // Disciple of Life (Life Domain, 1st level): a healing spell of 1st level or higher heals 2 + the spell's level more.
+  'subclass:life domain:disciple of life': {
+    effects: [{ name: 'Disciple of Life', source: { kind: 'feature', name: 'Disciple of Life' }, modifiers: [{ kind: 'spellMod', mod: { do: 'heal', flat: 2, plusSpellLevel: true, to: 'target' } }] }],
+  },
+  // Blessed Healer (Life Domain, 6th level): healing another creature with a spell of 1st level or higher heals the caster 2 + the spell's level.
+  'subclass:life domain:blessed healer': {
+    effects: [{ name: 'Blessed Healer', source: { kind: 'feature', name: 'Blessed Healer' }, modifiers: [{ kind: 'spellMod', mod: { do: 'heal', flat: 2, plusSpellLevel: true, to: 'caster' } }] }],
+  },
+  // Supreme Healing (Life Domain, 17th level): the dice of a healing spell are the highest number.
+  'subclass:life domain:supreme healing': {
+    effects: [{ name: 'Supreme Healing', source: { kind: 'feature', name: 'Supreme Healing' }, modifiers: [{ kind: 'spellMod', mod: { do: 'maximize', on: 'healing' } }] }],
+  },
+  // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
+  // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The resistance it can buy with a sorcery point is the player's to add.
+  'subclass:draconic bloodline:elemental affinity': {
+    effects: [{ name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } }] }],
+  },
+  // Empowered Evocation (School of Evocation, 10th level): the Intelligence modifier on one damage roll of a wizard evocation spell.
+  'subclass:school of evocation:empowered evocation': {
+    effects: [{ name: 'Empowered Evocation', source: { kind: 'feature', name: 'Empowered Evocation' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'int' }, school: 'Evocation', list: 'Wizard' } }] }],
+  },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {
     effects: [{
@@ -47,8 +73,20 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   "subclass:circle of the land:nature's ward": {
     effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
   },
+  // Survivor (Champion, 18th level): 5 + Constitution modifier at the start of each of your turns, "if you have no more than half of your hit points left", not at 0.
+  'subclass:champion:survivor': {
+    effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
+  },
+  // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
+  'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
+  // Wholeness of Body (Way of the Open Hand, 6th level): one use until a long rest; it heals three times the monk level, which the player rolls into hit points by hand.
+  'subclass:way of the open hand:wholeness of body': { uses: { max: 1, recharge: 'long' } },
   // Supreme Sneak (Thief, 9th level): advantage on a Stealth check if you move no more than half your speed.
   'subclass:thief:supreme sneak': {
     effects: [{ name: 'Supreme Sneak', source: { kind: 'feature', name: 'Supreme Sneak' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'adv', when: ['movedHalfSpeed'] }] }],
+  },
+  // Thief's Reflexes (Thief, 17th level): two turns in the first round, "your second turn at your initiative minus 10", not while surprised. Said where the combat starts.
+  "subclass:thief:thief's reflexes": {
+    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised' } }] }],
   },
 };
