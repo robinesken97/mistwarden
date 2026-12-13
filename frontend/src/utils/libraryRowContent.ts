@@ -130,6 +130,40 @@ export function itemLine(i: Pick<ItemSummary, 'kind' | 'costCp'>): RowLine {
   return { value: capital(i.kind), facts: [priceInBrief(i.costCp)] };
 }
 
+/** An item's kind as its row's first word: "Wondrous item", else the kind itself ("Armor"). */
+export const itemKindWord = (kind: string) => (kind === 'wondrous' ? 'Wondrous item' : capital(kind));
+
+/** "Heavy armor" is "Heavy", "Weapon (any sword that deals slashing damage)" is "Sword": what a subtype says beyond its kind. */
+function subtypeWord(subtype: string): string {
+  const inner = /\(([^)]*)\)/.exec(subtype)?.[1];
+  const word = inner ? inner.replace(/^any\s+/i, '').split(/\s+that\s+/i)[0] : subtype.replace(/\s+(?:armou?r|weapons?)$/i, '');
+  return capital(word.trim());
+}
+
+/**
+ * An item row's meta line as whole parts: the kind first, then what is worth a glance ("Armor", "Heavy", "AC 16"; "Weapon", "Martial", "1d8 slashing").
+ * The subtype loses what the kind says ("armor", "weapons", "(any sword)" becomes "Sword"); the AC is its number, so "14 + Dex" stays in the open row.
+ */
+export function itemMeta(i: Pick<ItemSummary, 'kind' | 'subtype' | 'armorClass' | 'damage'>): string[] {
+  const kind = itemKindWord(i.kind);
+  const subtype = subtypeWord(i.subtype ?? '');
+  const ac = /^[+-]?\d+/.exec((i.armorClass ?? '').trim())?.[0];
+  const parts = [kind, subtype, ac ? `AC ${ac}` : '', (i.damage ?? '').trim()].filter(Boolean);
+  return parts.filter((part, n) => parts.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === n);
+}
+
+/**
+ * Where an item comes from, in full, for the last line of its open row: the campaign's own ("This campaign"), else the title an administrator gave
+ * its book (`titles`, by the source as stored), the SRD's own name, the book's tag without one, or "Server". A campaign's changed version keeps its base's source.
+ */
+export function itemSourceTitle(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseItemId'>, titles: ReadonlyMap<string, string | null>): string {
+  if (i.campaignId !== null && !i.baseItemId) return 'This campaign';
+  const title = titles.get(i.source);
+  if (title) return title;
+  if (i.source === 'srd') return 'System Reference Document 5.1';
+  return i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server';
+}
+
 /** Material or Spirit | who controls it ("Player: Ana"), and Hidden. */
 export function tokenLine(spirit: boolean, controller: { kind: string; name?: string | null }, visible: boolean): RowLine {
   const who = controller.kind === 'player' ? `Player: ${controller.name}`

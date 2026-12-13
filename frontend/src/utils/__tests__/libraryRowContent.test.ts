@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
+  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, itemMeta, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
   classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
@@ -46,6 +46,27 @@ describe("a Library row's line 2", () => {
   it('gives an item its kind and price, and an empty cell without a cost', () => {
     expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1,500 gp'] });
     expect(itemLine({ kind: 'wondrous', costCp: null })).toEqual({ value: 'Wondrous', facts: [''] });
+  });
+
+  it("gives an item's meta line its kind first, then the details as whole parts", () => {
+    const base = { subtype: null, armorClass: null, damage: null };
+    expect(itemMeta({ ...base, kind: 'armor', subtype: 'Heavy armor', armorClass: '16' })).toEqual(['Armor', 'Heavy', 'AC 16']);
+    expect(itemMeta({ ...base, kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex (max 2)' })).toEqual(['Armor', 'Medium', 'AC 14']);
+    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Martial', damage: '1d8 slashing' })).toEqual(['Weapon', 'Martial', '1d8 slashing']);
+    expect(itemMeta({ ...base, kind: 'wondrous' })).toEqual(['Wondrous item']);
+    expect(itemMeta({ ...base, kind: 'gear', subtype: 'Gear' })).toEqual(['Gear']);
+    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword that deals slashing damage)' })).toEqual(['Weapon', 'Sword']);
+    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword)' })).toEqual(['Weapon', 'Sword']);
+  });
+
+  it("names an item's source in full", () => {
+    const titles = new Map<string, string | null>([['custom:vault', 'The Vault Of Odds'], ['custom:bare', null]]);
+    expect(itemSourceTitle({ source: 'custom:vault', campaignId: null, baseItemId: null }, titles)).toBe('The Vault Of Odds');
+    expect(itemSourceTitle({ source: 'custom:bare', campaignId: null, baseItemId: null }, titles)).toBe('BARE');
+    expect(itemSourceTitle({ source: 'srd', campaignId: null, baseItemId: null }, titles)).toBe('System Reference Document 5.1');
+    expect(itemSourceTitle({ source: 'custom', campaignId: null, baseItemId: null }, titles)).toBe('Server');
+    expect(itemSourceTitle({ source: 'custom', campaignId: 'c', baseItemId: null }, titles)).toBe('This campaign');
+    expect(itemSourceTitle({ source: 'custom:vault', campaignId: 'c', baseItemId: 'b' }, titles)).toBe('The Vault Of Odds');
   });
 
   it('lists every CR with fractions, so the CR column fits all of them', () => {

@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   overrideCampaignItem: vi.fn(),
   giveItem: vi.fn(),
   getCampaignCharacters: vi.fn(),
+  getCampaignSources: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -50,25 +51,33 @@ function renderLibrary(items: ItemSummary[]) {
 
 const open = async (name: string) => fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [{ tag: 'custom:vault', name: 'The Vault Of Odds' }] });
+});
 
 describe('Library › Items', () => {
-  it('lists each item with its kind, price, rarity and where it comes from, its cost, weight and whether players see it once open', async () => {
-    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', source: 'custom:vault' }), WHISTLE]);
+  it('lists each item with its kind first, its rarity and price in two slots, and no source pill; the source is the last line once open', async () => {
+    renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', source: 'custom:vault', costCp: 1_250_000 }), WHISTLE]);
     const letter = await screen.findByRole('button', { name: /^Sealed Letter/ });
     expect(within(letter).getByText('Trade')).toBeInTheDocument();
     expect(within(letter).getByText('Mundane')).toBeInTheDocument();
-    // The campaign's own have no pill; a screen reader still hears whose it is.
-    expect(within(letter).getByText('Campaign')).toHaveClass('sr-only');
+    // No cost leaves the price slot empty.
+    expect(letter.querySelector('.library-row-price')).toBeEmptyDOMElement();
     const charm = screen.getByRole('button', { name: /^Moon Charm/ });
-    expect(within(charm).getByText('Wondrous')).toBeInTheDocument();
+    expect(within(charm).getByText('Wondrous item')).toBeInTheDocument();
     expect(within(charm).getByText('Uncommon')).toBeInTheDocument();
-    expect(within(charm).getByText('VAULT')).toBeInTheDocument();
+    expect(within(charm).getByText('12.5k gp')).toBeInTheDocument();
+    expect(within(charm).queryByText('VAULT')).not.toBeInTheDocument();
     const whistle = screen.getByRole('button', { name: /^Tin Whistle/ });
-    expect(within(whistle).getByText('Server')).toBeInTheDocument();
+    expect(within(whistle).queryByText('Server')).not.toBeInTheDocument();
     expect(within(whistle).getByText('2 sp')).toBeInTheDocument();
     await open('Ferry Lantern');
     expect(await screen.findByText('5 gp · 2 lb')).toBeInTheDocument();
+    expect(screen.getByText('This campaign')).toBeInTheDocument();
+    await open('Moon Charm');
+    expect(await screen.findByText('The Vault Of Odds')).toBeInTheDocument();
+    expect(screen.getByText(/^Source:/)).toBeInTheDocument();
     await open('Sealed Letter');
     expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
   });
@@ -76,7 +85,6 @@ describe('Library › Items', () => {
   it("says in the open row that the campaign changed a server item", async () => {
     renderLibrary([OVERRIDE]);
     const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
-    expect(within(row).getByText('Changed')).toHaveClass('sr-only');
     fireEvent.click(row);
     expect(await screen.findByText(/^Changed here · /)).toBeInTheDocument();
   });
