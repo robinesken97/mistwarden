@@ -73,17 +73,16 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   line: string;
   /** The role slot: a RowPill or a Select (class `library-row-pill`). */
   pill: ReactNode;
-  /** The first and the second icon slot; empty when nobody fills them, so each kind keeps its column. */
-  slot1?: ReactNode;
-  slot2?: ReactNode;
+  /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
+  action?: ReactNode;
 }
 
 /**
  * A library row that is not a button: the symbol, the name over line 2 and
- * controls in fixed slots at the right (index.css, .library-row-static). For
+ * the role slot and one action slot at the right (index.css, .library-row-static). For
  * lists whose rows carry actions: the campaign settings' members and invitations.
  */
-export function StaticLibraryRow({ symbol, name, line, pill, slot1, slot2, className, ...li }: StaticLibraryRowProps) {
+export function StaticLibraryRow({ symbol, name, line, pill, action, className, ...li }: StaticLibraryRowProps) {
   return (
     <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
       <div className="library-row library-row-static">
@@ -91,8 +90,7 @@ export function StaticLibraryRow({ symbol, name, line, pill, slot1, slot2, class
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         <span className={LINE_2}><span>{line}</span></span>
         {pill}
-        {slot1 && <span className="library-row-slot library-row-slot-1">{slot1}</span>}
-        {slot2 && <span className="library-row-slot library-row-slot-2">{slot2}</span>}
+        {action && <span className="library-row-slot">{action}</span>}
       </div>
     </li>
   );

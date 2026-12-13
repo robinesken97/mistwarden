@@ -12,7 +12,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { X, Crown, Download, RotateCcw, Trash2 } from 'lucide-react';
+import { X, Crown, Download, Ellipsis, RotateCcw, Trash2, UserMinus } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,6 +21,7 @@ import campaignService from '@/services/campaign.service';
 import InvitePlayerModal from './InvitePlayerModal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { CampaignRole } from '@/types';
+import type { MenuItem } from '@/components/ui/menu';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
@@ -32,6 +33,7 @@ import { CAMPAIGN_ROLE_LABEL, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
 import { RowPill, StaticLibraryRow } from './LibraryRow';
+import ScenesMenu from './ScenesMenu';
 import RulesSettings from './RulesSettings';
 import { useCampaignSave } from './useCampaignSave';
 
@@ -48,9 +50,9 @@ interface CampaignSettingsProps {
 
 type SettingsTabId = 'campaign' | 'rules';
 
+/** The roles' names in this page's rows, dialogs and toasts; the stored roles are GM and SPECTATOR, and a tooltip keeps the app's names for them. */
+const ROW_ROLE_LABEL: Record<CampaignRole, string> = { ...CAMPAIGN_ROLE_LABEL, [CampaignRole.GM]: 'DM', [CampaignRole.SPECTATOR]: 'Viewer' };
 /** What the Role picker beside a member offers, in its order. */
-/** The role's name on a member's row; the stored role is still SPECTATOR, and the tooltip keeps the app's name for it. */
-const ROW_ROLE_LABEL: Record<CampaignRole, string> = { ...CAMPAIGN_ROLE_LABEL, [CampaignRole.SPECTATOR]: 'Viewer' };
 const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const satisfies readonly AssignableCampaignRole[];
 
 /** The picker's value as a role it offers. */
@@ -59,8 +61,10 @@ const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_C
 const MAX_COOLDOWN = 300;
 /** An icon slot's button: 44 px, no outline. */
 const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-transparent!';
+/** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot. */
+const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
-/** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The GM's pill says the rest. */
+/** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {
   if (isSelf) return 'You';
   if (membership.role === 'GM') return '';
@@ -118,7 +122,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
   const memberListRef = useRef<HTMLUListElement>(null);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
   // What Remove's question calls the member asked about.
-  const removingRole = memberToRemove ? CAMPAIGN_ROLE_LABEL[memberToRemove.role] : CAMPAIGN_ROLE_LABEL[CampaignRole.PLAYER];
+  const removingRole = memberToRemove ? ROW_ROLE_LABEL[memberToRemove.role] : ROW_ROLE_LABEL[CampaignRole.PLAYER];
   const [memberToPromote, setMemberToPromote] = useState<CampaignMembership | null>(null);
   const [promotingMemberId, setPromotingMemberId] = useState<string | null>(null);
   // The role each Role picker shows while its change is on its way, by member;
@@ -187,7 +191,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
       row.querySelector<HTMLElement>('select:not([disabled]), button:not([disabled])');
     const stayed = rows.find((row) => row.dataset.memberRow === removed.userId);
     if (stayed) {
-      (stayed.querySelector<HTMLElement>('[data-remove-member]') ?? firstControl(stayed))?.focus();
+      (stayed.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? firstControl(stayed))?.focus();
       return;
     }
     const after = rows.slice(Math.max(removed.index, 0));
@@ -284,7 +288,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     try {
       await api.removeCampaignMember(campaign.id, memberToRemove.userId);
       await refreshCampaign();
-      showToast(`${CAMPAIGN_ROLE_LABEL[memberToRemove.role]} removed from campaign`, 'success');
+      showToast(`${ROW_ROLE_LABEL[memberToRemove.role]} removed from campaign`, 'success');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to remove member', 'error');
     } finally {
@@ -305,7 +309,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     try {
       await api.changeCampaignMemberRole(campaign.id, userId, role);
       await refreshCampaign();
-      showToast(`${membership.user?.displayName ?? 'The member'} is now a ${CAMPAIGN_ROLE_LABEL[role].toLowerCase()}`, 'success');
+      showToast(`${membership.user?.displayName ?? 'The member'} is now a ${ROW_ROLE_LABEL[role].toLowerCase()}`, 'success');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to change the role', 'error');
     } finally {
@@ -330,10 +334,10 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     try {
       await api.transferGM(campaign.id, promoted.userId);
       await refreshCampaign();
-      showToast(`${promoted.user?.displayName ?? 'They'} is now the GM`, 'success');
+      showToast(`${promoted.user?.displayName ?? 'They'} is now the DM`, 'success');
       // The caller is no longer the GM: the page falls back to the read-only Members.
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to transfer the GM role', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to transfer the DM role', 'error');
     } finally {
       setPromotingMemberId(null);
     }
@@ -391,6 +395,27 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
   const deleteNameMatches = deleteConfirmName.trim() === campaign.name;
 
   // ── Render ───────────────────────────────────
+
+  /** A member's ⋯ menu: what the viewer may do with them. */
+  const menuItems = (membership: CampaignMembership): MenuItem[] => {
+    const name = membership.user?.displayName ?? 'this player';
+    const items: MenuItem[] = [];
+    if (membership.role !== 'GM' && (isGmViewer || isOwner)) {
+      items.push({
+        kind: 'command', id: 'make-dm', label: 'Make DM', icon: Crown, title: `Make ${name} the DM`,
+        busy: { active: promotingMemberId === membership.userId, label: 'Handing over' },
+        run: () => setMemberToPromote(membership),
+      });
+    }
+    if (isGmViewer && mayRemove(membership)) {
+      items.push({
+        kind: 'command', id: 'remove', label: 'Remove', icon: UserMinus, tone: 'danger', title: 'Remove from campaign',
+        busy: { active: removingMemberId === membership.userId, label: 'Removing' },
+        run: () => handleRemoveMemberClick(membership),
+      });
+    }
+    return items;
+  };
 
   // A GM sees both tabs; anyone else the Campaign tab, with Members (and Delete campaign) only.
   const tabs: { id: SettingsTabId; label: string }[] = [
@@ -547,29 +572,17 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                       ) : (
                         <RowPill on={isGm} title={CAMPAIGN_ROLE_LABEL[membership.role]}>{ROW_ROLE_LABEL[membership.role]}</RowPill>
                       )}
-                      // Hand over the game: offered on anyone who is not already the GM, a spectator included, to the GM or the owner.
-                      slot1={!isGm && (isGmViewer || isOwner) ? (
-                        <IconButton
-                          icon={Crown}
-                          label={`Make ${membership.user?.displayName} the GM`}
-                          title={`Make ${membership.user?.displayName ?? 'this player'} the GM`}
-                          onClick={() => setMemberToPromote(membership)}
-                          disabled={promotingMemberId === membership.userId}
-                          className={SLOT_BUTTON}
-                        />
-                      ) : undefined}
-                      // Remove: not for yourself, the GM or the owner.
-                      slot2={isGmViewer && mayRemove(membership) ? (
-                        <IconButton
-                          icon={X}
-                          tone="danger"
-                          label={`Remove ${membership.user?.displayName} from campaign`}
-                          title="Remove from campaign"
-                          onClick={() => handleRemoveMemberClick(membership)}
-                          disabled={isRemoving}
-                          data-remove-member
-                          className={SLOT_BUTTON}
-                        />
+                      // One ⋯ menu: Make GM (anyone who is not the GM yet, a viewer included, to the GM or the owner) and Remove (not yourself, the GM or the owner).
+                      action={menuItems(membership).length > 0 ? (
+                        <ScenesMenu
+                          label={`More for ${memberName}`}
+                          sheetTitle={memberName}
+                          title="More"
+                          items={menuItems(membership)}
+                          buttonClassName={MORE_BUTTON}
+                        >
+                          <Ellipsis className="size-5" aria-hidden="true" />
+                        </ScenesMenu>
                       ) : undefined}
                     />
                   );
@@ -592,7 +605,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                         line={formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}
                         title={invitation.expiresAt ? `Until ${new Date(invitation.expiresAt).toLocaleDateString()}` : undefined}
                         pill={<RowPill>Invited</RowPill>}
-                        slot2={
+                        action={
                           <IconButton
                             icon={X}
                             tone="danger"
@@ -677,12 +690,12 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
         onCancel={() => setMemberToRemove(null)}
       />
 
-      {/* Transfer GM confirm dialog */}
+      {/* Hand over the GM role: confirm dialog */}
       <ConfirmDialog
         isOpen={!!memberToPromote}
-        title="Hand over the GM role"
-        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the GM of "${campaign.name}"? They get the GM's controls and you become a player. You stay in the campaign, and this does not change who owns it. You can be made GM again later.`}
-        confirmLabel="Make them GM"
+        title="Hand over the DM role"
+        message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the DM of "${campaign.name}"? They get the DM's controls and you become a player. You stay in the campaign, and this does not change who owns it. You can be made DM again later.`}
+        confirmLabel="Make them DM"
         cancelLabel="Cancel"
         onConfirm={handleConfirmMakeGm}
         onCancel={() => setMemberToPromote(null)}

@@ -17,6 +17,12 @@ import type realApi from '@/services/api';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 
 let current: Campaign;
+/** Opens a member's ⋯ menu and presses one of its rows. */
+const pick = (name: string, item: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+  fireEvent.click(screen.getByRole('menuitem', { name: item }));
+};
+
 const viewer = vi.hoisted(() => ({ role: 'GM', user: { id: 'dm', platformRole: 'USER' } }));
 const updateCampaign = vi.hoisted(() => vi.fn());
 const invitationsApi = vi.hoisted(() => ({
@@ -222,7 +228,7 @@ describe('the Campaign settings page', () => {
       memberships: [{ userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }],
     } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Pia from campaign' }));
+    pick('Pia', 'Remove');
     const confirm = await screen.findByRole('dialog', { name: 'Remove Player' });
 
     fireEvent.keyDown(confirm, { key: 'Escape' });
@@ -341,8 +347,14 @@ describe('Remove under Members', () => {
     } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
 
-    expect(screen.getByRole('button', { name: 'Remove Pip from campaign' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Remove Olwen from campaign' })).toBeNull();
+    const offered = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+      const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      return items;
+    };
+    expect(offered('Pip')).toEqual(['Make DM', 'Remove']);
+    expect(offered('Olwen')).toEqual(['Make DM']);
   });
 });
 
@@ -370,7 +382,7 @@ describe("Members' role badges", () => {
       if (!found) throw new Error(`no row for ${name}`);
       return found;
     };
-    expect(within(row('Tolver')).getByText('GM')).toBeTruthy();
+    expect(within(row('Tolver')).getByText('DM')).toBeTruthy();
     expect(within(row('Pia')).getByText('Player')).toBeTruthy();
     expect(within(row('Sam')).getByText('Viewer').closest('[title]')).toHaveAttribute('title', 'Spectator');
   });
@@ -388,7 +400,7 @@ describe("Remove's question and its toast", () => {
   }) as unknown as Campaign;
 
   async function remove(name: string, title: string) {
-    fireEvent.click(screen.getByRole('button', { name: `Remove ${name} from campaign` }));
+    pick(name, 'Remove');
     const confirm = await screen.findByRole('dialog', { name: title });
     expect(confirm).toHaveTextContent(`Remove ${name} from "The Keep"?`);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }));
@@ -398,9 +410,9 @@ describe("Remove's question and its toast", () => {
     current = members();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
 
-    await remove('Sam', 'Remove Spectator');
+    await remove('Sam', 'Remove Viewer');
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Spectator removed from campaign', 'success'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Viewer removed from campaign', 'success'));
     expect(invitationsApi.removeCampaignMember).toHaveBeenCalledWith('c1', 'sam');
   });
 
@@ -480,7 +492,7 @@ describe('the Role picker under Members', () => {
     await waitFor(() => expect(picker('Pia')).not.toHaveAttribute('aria-busy'));
     expect(refreshCampaign).toHaveBeenCalledTimes(1);
     expect(picker('Pia').value).toBe(CampaignRole.SPECTATOR);
-    expect(showToast).toHaveBeenCalledWith('Pia is now a spectator', 'success');
+    expect(showToast).toHaveBeenCalledWith('Pia is now a viewer', 'success');
   });
 
   it("says the server's refusal and goes back to the member's role", async () => {
@@ -531,7 +543,7 @@ describe('the Role picker under Members', () => {
     current = table();
     invitationsApi.removeCampaignMember.mockImplementation(() => new Promise(() => undefined));
     openMembers();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Pia from campaign' }));
+    pick('Pia', 'Remove');
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove Player' })).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(invitationsApi.removeCampaignMember).toHaveBeenCalled());
 
@@ -555,7 +567,7 @@ describe('the Role picker under Members', () => {
       });
     }
     async function removeMember(name: string, title = 'Remove Player') {
-      fireEvent.click(screen.getByRole('button', { name: `Remove ${name} from campaign` }));
+      pick(name, 'Remove');
       fireEvent.click(within(await screen.findByRole('dialog', { name: title })).getByRole('button', { name: 'Remove' }));
       await waitFor(() => expect(showToast).toHaveBeenCalled());
     }
@@ -574,7 +586,7 @@ describe('the Role picker under Members', () => {
       current = table();
       goesOnRemoval('sam');
       openMembers();
-      await removeMember('Sam', 'Remove Spectator');
+      await removeMember('Sam', 'Remove Viewer');
 
       await waitFor(() => expect(picker('Pia')).toHaveFocus());
       expect(document.activeElement).not.toBe(document.body);
@@ -599,7 +611,7 @@ describe('the Role picker under Members', () => {
       openMembers();
       await removeMember('Pia');
 
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Remove Pia from campaign' })).toHaveFocus());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'More for Pia' })).toHaveFocus());
     });
   });
 
@@ -613,13 +625,12 @@ describe('the Role picker under Members', () => {
 
     const controls = [
       picker('Pia'),
-      screen.getByRole('button', { name: 'Make Pia the GM' }),
-      screen.getByRole('button', { name: 'Remove Pia from campaign' }),
+      screen.getByRole('button', { name: 'More for Pia' }),
       await screen.findByRole('button', { name: 'Withdraw the invitation to Gwen' }),
     ];
     // 44 px boxes: the picker's own rule (index.css) and the icon buttons' size-11.
     expect(controls[0].className.split(/\s+/)).toContain('h-11');
-    for (const control of controls.slice(1)) expect(control.className.split(/\s+/)).toContain('size-11!');
+    for (const control of controls.slice(1)) expect(control.className).toMatch(/(^|\s)size-11!?(\s|$)/);
   });
 });
 
@@ -702,7 +713,7 @@ describe('the Campaign tab saves at once', () => {
   });
 });
 
-// Members and Invitations are rows with fixed slots: role, Make GM, Remove.
+// Members and Invitations are rows with fixed slots: the role, and one ⋯ menu (Make DM, Remove).
 describe('the member rows', () => {
   it('fill the slots by who the member is', () => {
     current = {
@@ -716,20 +727,20 @@ describe('the member rows', () => {
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     const gm = document.querySelector<HTMLElement>('[data-member-row="dm"]')!;
     const player = document.querySelector<HTMLElement>('[data-member-row="pia"]')!;
-    expect(within(gm).getByText('GM')).toBeTruthy();
+    expect(within(gm).getByText('DM')).toBeTruthy();
     expect(within(gm).queryByRole('combobox')).toBeNull();
     expect(within(gm).queryAllByRole('button')).toHaveLength(0);
     expect(within(player).getByText('1 sheet')).toBeTruthy();
     expect(within(player).getByRole('combobox', { name: 'Role of Pia' })).toBeTruthy();
-    expect(within(player).getByRole('button', { name: 'Make Pia the GM' })).toBeTruthy();
-    expect(within(player).getByRole('button', { name: 'Remove Pia from campaign' })).toBeTruthy();
+    fireEvent.click(within(player).getByRole('button', { name: 'More for Pia' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Make DM', 'Remove']);
   });
 
   it('ask before handing over the GM seat', async () => {
     current = { ...campaign(), memberships: [{ userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }] } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Make Pia the GM' }));
-    expect(await screen.findByRole('dialog', { name: 'Hand over the GM role' })).toBeTruthy();
+    pick('Pia', 'Make DM');
+    expect(await screen.findByRole('dialog', { name: 'Hand over the DM role' })).toBeTruthy();
   });
 
   it('keep Delete campaign for the end, behind the typed name', () => {
