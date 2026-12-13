@@ -23,6 +23,7 @@ import type {
 } from '@/types/game-systems/fifthEdition';
 import {
   ABILITY_LABELS,
+  type AbilityKey,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
   fifthEditionSpellAttackBonus,
@@ -34,6 +35,7 @@ import {
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
+import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers } from '@/utils/rules/effects/evaluate';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
@@ -308,7 +310,7 @@ function withDerivedTotals(before: FifthEditionCharacterData, after: FifthEditio
     out.skills = skills as unknown as typeof out.skills;
     if (typeof out.passivePerception === 'number') out.passivePerception += perceptionDelta;
   }
-  if (typeof out.initiative === 'number') out.initiative += fifthEditionInitiativeModifier(after) - fifthEditionInitiativeModifier(before);
+  if (typeof out.initiative === 'number') out.initiative += fifthEditionInitiativeModifier(after, []) - fifthEditionInitiativeModifier(before, []);
   const sc = out.spellcasting;
   if (sc) {
     out.spellcasting = {
@@ -384,13 +386,27 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
     }
   }
 
+  // What a feature the new level gives raises, once, as the level is taken (Primal Champion): the sheet's scores
+  // with the new level against without it, up to 24 or the score where it is higher already.
+  const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
+    const gain = abilityScoreBonus(out, key) - abilityScoreBonus(sheet, key);
+    return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
+  });
+  if (featureRaises.length > 0) {
+    out.stats = { ...out.stats };
+    for (const [ability, gain] of featureRaises) {
+      const score = Math.max(out.stats[ability].score, Math.min(24, out.stats[ability].score + gain));
+      out.stats[ability] = { score, modifier: abilityModifier(score) };
+    }
+  }
+
   // Hit points: the die or its average plus Constitution, and the whole level
   // count again for a Constitution modifier the improvement raised.
   const conBefore = sheet.stats.constitution.modifier;
   const conAfter = out.stats.constitution.modifier;
   const die = choices.hp === 'average' ? averageHitDie(prog.hitDie) : choices.hp.roll;
   if (choices.hp !== 'average' && (!Number.isInteger(die) || die < 1 || die > prog.hitDie)) throw new Error(`A d${prog.hitDie} rolls 1 to ${prog.hitDie}.`);
-  const hpGain = die + conBefore + (conAfter - conBefore) * preview.level;
+  let hpGain = die + conBefore + (conAfter - conBefore) * preview.level;
   if (sheet.hp) {
     out.hp = { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum + hpGain), current: sheet.hp.current + hpGain };
   }
@@ -432,6 +448,14 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   const kept = (sheet.featuresAndTraits ?? []).length;
   const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
+
+  // What the sheet's features add to each level taken (Draconic Resilience, Dwarven Toughness), counting the features just added.
+  const listed = { ...out, featuresAndTraits: features };
+  const perLevel = hpMaxPerLevelBonus(listed, sheetModifiers(listed), cls.name);
+  if (perLevel > 0) {
+    hpGain += perLevel;
+    if (out.hp) out.hp = { ...out.hp, maximum: out.hp.maximum + perLevel, current: out.hp.current + perLevel };
+  }
 
   // Spell slots and spells. Slots the player typed (`slotsMode` manual) are left as they are.
   const library = choices.library ?? [];

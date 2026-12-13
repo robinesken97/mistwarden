@@ -822,7 +822,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     const read = fifthEditionBackfilledInitiativeBonus(formData);
     const backfilled = read === null ? null : withinBonusRange(read);
     const bonus = backfilled ?? formData.initiativeBonus ?? 0;
-    const total = fifthEditionInitiativeModifier({ ...formData, initiativeBonus: bonus });
+    // Stored without effects, which are worked out live: a stored total that held them would be read back as other bonus.
+    const total = fifthEditionInitiativeModifier({ ...formData, initiativeBonus: bonus }, []);
 
     const needsBonus = backfilled !== null;
     const needsTotal = formData.initiative !== total;
@@ -2015,8 +2016,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             fallback={0}
           />
           <p className="mt-1 text-xs text-ink-muted">
-            A feat that adds to initiative, Jack of All Trades, Remarkable Athlete,
-            and anything else beyond your Dexterity modifier.
+            A feat that adds to initiative and anything else beyond your Dexterity modifier.
+            Jack of All Trades and Remarkable Athlete are worked out from your features: do not type them here.
           </p>
         </div>
         <div className="sm:col-span-2 sm:pt-7">
