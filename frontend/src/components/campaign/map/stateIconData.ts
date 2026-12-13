@@ -1,0 +1,48 @@
+// Added for Mistwarden on 2026-12-13. The approved state pictograms (token design, 13.12.), centred on their ink box.
+/**
+ * The state pictograms on a 24-unit grid, as SVG path data: each glyph's own
+ * strokes (or fills), and the offset (x, y) of the 24 x 24 box that puts the
+ * glyph's bounding box in the middle of its badge. Drawn with a 1.75 px
+ * stroke whatever the size (map/stateBadges.ts).
+ */
+export interface StateIconPart { d: string; fill?: true; dash?: number[] }
+export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[] }
+
+export const STATE_ICON_GLYPHS = {
+  poisoned: { x: 0, y: -0.5, parts: [{ d: 'M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z' }, { d: 'M9 14A1.2 1.2 0 1 0 11.4 14A1.2 1.2 0 1 0 9 14Z' }, { d: 'M13.2 16.5A0.8 0.8 0 1 0 14.8 16.5A0.8 0.8 0 1 0 13.2 16.5Z' }] },
+  prone: { x: 0, y: 4, parts: [{ d: 'M3.5 14A2 2 0 1 0 7.5 14A2 2 0 1 0 3.5 14Z' }, { d: 'M8 16h8l4-3M16 16l4 3M8 16l-1-4M3 20h18' }] },
+  frightened: { x: 0, y: -1.5, parts: [{ d: 'M12 3a7 7 0 0 0-7 7c0 2.5 1.2 4 3 5v3h8v-3c1.8-1 3-2.5 3-5a7 7 0 0 0-7-7z' }, { d: 'M8.2 10.5A1.3 1.3 0 1 0 10.8 10.5A1.3 1.3 0 1 0 8.2 10.5Z' }, { d: 'M13.2 10.5A1.3 1.3 0 1 0 15.8 10.5A1.3 1.3 0 1 0 13.2 10.5Z' }, { d: 'M12 13.5v1.5M10.5 18v-2M13.5 18v-2' }] },
+  charmed: { x: 0, y: 1.07, parts: [{ d: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z' }] },
+  concentrating: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M7.5 12A4.5 4.5 0 1 0 16.5 12A4.5 4.5 0 1 0 7.5 12Z' }, { d: 'M12 12h.01' }] },
+  blinded: { x: 0, y: 0, parts: [{ d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z' }, { d: 'M9.5 12A2.5 2.5 0 1 0 14.5 12A2.5 2.5 0 1 0 9.5 12Z' }, { d: 'M4 4l16 16' }] },
+  stunned: { x: 0, y: 0, parts: [{ d: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18' }, { d: 'M10.5 12A1.5 1.5 0 1 0 13.5 12A1.5 1.5 0 1 0 10.5 12Z' }] },
+  paralyzed: { x: -0.5, y: 0, parts: [{ d: 'M13 2L5 14h6l-1 8 8-12h-6l1-8z' }] },
+  restrained: { x: 0, y: 0, parts: [{ d: 'M6 8.5H10A3.5 3.5 0 0 1 13.5 12V12A3.5 3.5 0 0 1 10 15.5H6A3.5 3.5 0 0 1 2.5 12V12A3.5 3.5 0 0 1 6 8.5Z' }, { d: 'M14 8.5H18A3.5 3.5 0 0 1 21.5 12V12A3.5 3.5 0 0 1 18 15.5H14A3.5 3.5 0 0 1 10.5 12V12A3.5 3.5 0 0 1 14 8.5Z' }] },
+  grappled: { x: -2.06, y: 0.25, parts: [{ d: 'M8 12V6.5a1.5 1.5 0 0 1 3 0V11M11 10.5V5a1.5 1.5 0 0 1 3 0v5.5M14 10V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4.5a1.5 1.5 0 0 1 2.4-1.7L8 14' }] },
+  invisible: { x: 0, y: 0, parts: [{ d: 'M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z', dash: [3.2, 3.2] }] },
+  exhausted: { x: 0, y: 0, parts: [{ d: 'M4.5 8H16.5A2 2 0 0 1 18.5 10V14A2 2 0 0 1 16.5 16H4.5A2 2 0 0 1 2.5 14V10A2 2 0 0 1 4.5 8Z' }, { d: 'M21.5 11v2M6 11v2' }] },
+  unconscious: { x: 0, y: 0.5, parts: [{ d: 'M3 4h9l-9 10h9M13 12h8l-8 9h8' }] },
+  bless: { x: 0, y: -0.15, parts: [{ d: 'M7 4.5A5 1.8 0 1 0 17 4.5A5 1.8 0 1 0 7 4.5Z' }, { d: 'M9.4 11A2.6 2.6 0 1 0 14.6 11A2.6 2.6 0 1 0 9.4 11Z' }, { d: 'M5.5 21c0-4 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5' }] },
+  faith: { x: 0, y: 0, parts: [{ d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z' }, { d: 'M12 8v7M8.5 11.5h7' }] },
+  heroism: { x: 0, y: -0.5, parts: [{ d: 'M3 18h18M4 18L3 8l5 4 4-7 4 7 5-4-1 10' }] },
+  plus: { x: 0, y: 0, parts: [{ d: 'M12 4.5v15M4.5 12h15' }] },
+  minus: { x: 0, y: 0, parts: [{ d: 'M4.5 12h15' }] },
+  neutral: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M12 7.5v.01M12 11v5.5' }] },
+  mark: { x: 0, y: 0, parts: [{ d: 'M5.5 12A6.5 6.5 0 1 0 18.5 12A6.5 6.5 0 1 0 5.5 12Z' }, { d: 'M12 2v6M12 16v6M2 12h6M16 12h6' }] },
+  hasted: { x: 0.5, y: 0, parts: [{ d: 'M5 5l7 7-7 7M13 5l7 7-7 7' }] },
+  slowed: { x: 0, y: 0, parts: [{ d: 'M7 3h10M7 21h10M8 3v3l4 6-4 6v3M16 3v3l-4 6 4 6v3' }] },
+  raging: { x: 0, y: -1, parts: [{ d: 'M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z' }] },
+  baned: { x: 0, y: -1, parts: [{ d: 'M12 3l9 16H3z' }, { d: 'M12 10v4M12 17h.01' }] },
+  dodging: { x: 0, y: 0, parts: [{ d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z' }] },
+  eye: { x: 0, y: 0, parts: [{ d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z' }, { d: 'M9.5 12A2.5 2.5 0 1 0 14.5 12A2.5 2.5 0 1 0 9.5 12Z' }] },
+  eyeoff: { x: 0, y: 0, parts: [{ d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z' }, { d: 'M4 4l16 16' }] },
+  wing: { x: 0, y: -1.5, parts: [{ d: 'M10.4 15C9 9.5 5.5 5.8 1.5 4.6' }, { d: 'M10.4 15.6C8.5 11.5 5 9.4 2.2 8.8' }, { d: 'M10.6 16C8.8 13.4 6 12.4 3.6 12.6' }, { d: 'M10.8 16.4C9.6 15.2 8 15 6 15.6' }, { d: 'M13.6 15C15.0 9.5 18.5 5.8 22.5 4.6' }, { d: 'M13.6 15.6C15.5 11.5 19.0 9.4 21.8 8.8' }, { d: 'M13.4 16C15.2 13.4 18.0 12.4 20.4 12.6' }, { d: 'M13.2 16.4C14.4 15.2 16.0 15 18.0 15.6' }] },
+  drop: { x: 0, y: -0.5, parts: [{ d: 'M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z' }] },
+  deafened: { x: 0, y: 0, parts: [{ d: 'M7 9a5 5 0 0 1 10 0c0 3-2.5 4-3 6.5-.4 2-1.6 3.5-3.5 3.5' }, { d: 'M10 9.5a2 2 0 0 1 4 0' }, { d: 'M4 4l16 16' }] },
+  incapacitated: { x: 0, y: 0, parts: [{ d: 'M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z' }, { d: 'M7.5 12h9' }] },
+  petrified: { x: 0, y: -0.25, parts: [{ d: 'M4 18l2.5-8L12 5.5 18 8l2 10z' }, { d: 'M9 12.5l3 2 3.5-2.5M12 14.5V18' }] },
+  boon: { x: 0, y: 0.25, parts: [{ d: 'M12 19.5V5M6 11l6-6 6 6' }] },
+  bane: { x: 0, y: -0.25, parts: [{ d: 'M12 4.5V19M6 13l6 6 6-6' }] },
+} satisfies Record<string, StateIconGlyph>;
+
+export type StateIcon = keyof typeof STATE_ICON_GLYPHS;

@@ -439,6 +439,7 @@ export async function prepareCampaignExport(
     useCreatureSize: campaign.useCreatureSize,
     trackEncumbrance: campaign.trackEncumbrance,
     playersReadImportedTexts: campaign.playersReadImportedTexts,
+    playersSeeDefenses: campaign.playersSeeDefenses,
     requireLevelUpApproval: campaign.requireLevelUpApproval,
     inspirationAsPoints: campaign.inspirationAsPoints,
     inspirationEffect: campaign.inspirationEffect,

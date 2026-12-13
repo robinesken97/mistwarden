@@ -623,6 +623,8 @@ export interface Campaign {
   trackEncumbrance?: boolean;
   /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
   playersReadImportedTexts?: boolean;
+  /** Players are told a creature's damage defenses (resistance, "11 becomes 5"); off, only the GM and a character's owner are. */
+  playersSeeDefenses?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
@@ -1091,6 +1093,14 @@ export interface Token {
    * see (utils/tokenMask.ts); never stored. Where `hp` is known, it decides.
    */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-13: the conditions of `conditions` the GM keeps DM
+   * only. Players are sent the token without them and without this list
+   * (utils/tokenMask.ts). GM only on write; never on a token bound to a character.
+   */
+  hiddenConditions?: string[];
+  /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
+  elevation?: number;
 }
 
 export interface Position {
@@ -1427,6 +1437,7 @@ export interface UpdateCampaignRequest {
   useCreatureSize?: boolean;
   trackEncumbrance?: boolean;
   playersReadImportedTexts?: boolean;
+  playersSeeDefenses?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;
@@ -1597,6 +1608,9 @@ export interface UpdateTokenRequest {
   revealedTo?: string[];
   /** Ride this token (null gets off): the GM any two, a player two they control. */
   mountedOn?: string | null;
+  /** Mistwarden, 2026-12-13: the conditions the GM keeps DM only (GM only), and how high the token flies in feet. */
+  hiddenConditions?: string[];
+  elevation?: number;
 }
 
 // ============================================
