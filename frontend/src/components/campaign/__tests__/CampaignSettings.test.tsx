@@ -372,7 +372,7 @@ describe("Members' role badges", () => {
     };
     expect(within(row('Tolver')).getByText('GM')).toBeTruthy();
     expect(within(row('Pia')).getByText('Player')).toBeTruthy();
-    expect(within(row('Sam')).getByText('Spectator')).toBeTruthy();
+    expect(within(row('Sam')).getByText('Viewer').closest('[title]')).toHaveAttribute('title', 'Spectator');
   });
 });
 
@@ -437,14 +437,14 @@ describe('the Role picker under Members', () => {
     expectTypeOf<Parameters<typeof realApi.changeCampaignMemberRole>[2]>().toEqualTypeOf<CampaignRole.PLAYER | CampaignRole.SPECTATOR>();
   });
 
-  it('offers Player and Spectator beside every member but the GM, the owner included', () => {
+  it('offers Player and Viewer (the Spectator role) beside every member but the GM, the owner included', () => {
     current = table();
     openMembers();
 
     expect(picker('Pia').value).toBe(CampaignRole.PLAYER);
     expect(picker('Sam').value).toBe(CampaignRole.SPECTATOR);
     expect(picker('Olwen').value).toBe(CampaignRole.PLAYER);
-    expect(within(picker('Pia')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Player', 'Spectator']);
+    expect(within(picker('Pia')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Player', 'Viewer']);
     expect(screen.queryByRole('combobox', { name: 'Role of Tolver' })).toBeNull();
   });
 

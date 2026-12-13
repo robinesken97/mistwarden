@@ -98,10 +98,10 @@ export function StaticLibraryRow({ symbol, name, line, pill, slot1, slot2, class
   );
 }
 
-/** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred on their cap height. */
-export function RowPill({ on, children }: { on?: boolean; children: ReactNode }) {
+/** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
+export function RowPill({ on, title, children }: { on?: boolean; title?: string; children: ReactNode }) {
   return (
-    <span className={cn('library-row-source library-row-pill grid h-7 items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
+    <span title={title} className={cn('library-row-source library-row-pill grid h-7 items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
       <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
     </span>
   );

@@ -49,6 +49,8 @@ interface CampaignSettingsProps {
 type SettingsTabId = 'campaign' | 'rules';
 
 /** What the Role picker beside a member offers, in its order. */
+/** The role's name on a member's row; the stored role is still SPECTATOR, and the tooltip keeps the app's name for it. */
+const ROW_ROLE_LABEL: Record<CampaignRole, string> = { ...CAMPAIGN_ROLE_LABEL, [CampaignRole.SPECTATOR]: 'Viewer' };
 const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const satisfies readonly AssignableCampaignRole[];
 
 /** The picker's value as a role it offers. */
@@ -527,6 +529,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                         // the controlled value puts the choice back.
                         <Select
                           aria-label={`Role of ${memberName}`}
+                          title={CAMPAIGN_ROLE_LABEL[pendingRole ?? membership.role]}
                           value={pendingRole ?? membership.role}
                           aria-busy={pendingRole !== undefined || undefined}
                           aria-disabled={pendingRole !== undefined || isRemoving || undefined}
@@ -538,11 +541,11 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                           className="library-row-pill h-11 w-full rounded-full text-sm aria-disabled:opacity-60"
                         >
                           {ROLE_CHOICES.map((role) => (
-                            <option key={role} value={role}>{CAMPAIGN_ROLE_LABEL[role]}</option>
+                            <option key={role} value={role} title={CAMPAIGN_ROLE_LABEL[role]}>{ROW_ROLE_LABEL[role]}</option>
                           ))}
                         </Select>
                       ) : (
-                        <RowPill on={isGm}>{CAMPAIGN_ROLE_LABEL[membership.role]}</RowPill>
+                        <RowPill on={isGm} title={CAMPAIGN_ROLE_LABEL[membership.role]}>{ROW_ROLE_LABEL[membership.role]}</RowPill>
                       )}
                       // Hand over the game: offered on anyone who is not already the GM, a spectator included, to the GM or the owner.
                       slot1={!isGm && (isGmViewer || isOwner) ? (
