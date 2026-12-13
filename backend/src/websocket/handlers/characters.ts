@@ -38,6 +38,7 @@ import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
+import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
 import { campaignEffectsMode, endConcentration, resendEffects } from '../../services/effects';
@@ -267,7 +268,7 @@ async function applyDeathSave(
     if (step.kind === 'roll') {
       const notNow = noDeathSaveNeeded(sheet);
       if (notNow) return { error: notNow };
-      deathSave = deathSaveRoll(sheet.deathSaves, step.d20);
+      deathSave = deathSaveRoll(sheet.deathSaves, step.d20, step.bonus);
     } else if (step.reason === 'healed') {
       deathSave = deathSavesAfterHitPoints({ before: 0, after: before, damageThrough: 0 }, sheet.deathSaves, 'auto');
     } else {
@@ -726,19 +727,21 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: 'The death save for this turn is already made' });
         return;
       }
+      // A saving throw like any: what features add to saves (Stone of Good Luck) counts, a hand-rolled d20 included.
+      const bonus = deathSaveBonus(character.data);
       let d20: number;
       if (typeof byHand === 'number') {
         d20 = byHand;
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-          expression: '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          expression: bonus ? `1d20${formatModifier(bonus)}` : '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
         }, socket);
         if (!rolled.ok) {
           if (turn === 'marked') unmarkDeathSaveRolled(socket.campaignId);
           socket.emit('error', { message: rolled.error });
           return;
         }
-        d20 = rolled.roll.result;
+        d20 = rolled.roll.result - bonus;
       }
 
       const byHandRoll = typeof byHand === 'number';
@@ -749,15 +752,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Manual: the roll is logged and the counters stay the player's to
         // mark. Suggest: the outcome is proposed, and deathSave.accept applies
         // it; the proposal goes to the owner and the GM alone.
-        const deathSave = { ...deathSaveRoll((character.data as CharacterHpData).deathSaves, d20), applied: false };
+        const deathSave = { ...deathSaveRoll((character.data as CharacterHpData).deathSaves, d20, bonus), applied: false };
         io.to(socket.campaignId).emit('deathSave.result', { characterId, d20, byHand: byHandRoll, mode, ...deathSave });
         if (mode === 'suggest') {
-          await propose(socket.campaignId, characterId, { kind: 'roll', d20 }, deathSave);
+          await propose(socket.campaignId, characterId, { kind: 'roll', d20, ...(bonus && { bonus }) }, deathSave);
           await sendProposals(io, socket.campaignId, characterId);
         }
         return;
       }
-      const outcome = await applyDeathSave(characterId, { kind: 'roll', d20 });
+      const outcome = await applyDeathSave(characterId, { kind: 'roll', d20, ...(bonus && { bonus }) });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
         return;

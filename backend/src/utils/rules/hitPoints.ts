@@ -186,11 +186,13 @@ export function deathSavesAfterHitPoints(
  * failures, 2 to 9 one, 10 to 19 one success, a natural 20 regains 1 hit
  * point and resets both counters. The same for a roll the app made and one
  * rolled by hand. A roll is always applied: rolling it is the choice.
+ * `bonus` is what features add to a saving throw (Stone of Good Luck): it counts
+ * towards the 10 that makes a success, and never changes a natural 1 or 20.
  */
-export function deathSaveRoll(saves: DeathSaves | null | undefined, d20: number): DeathSaveChange {
+export function deathSaveRoll(saves: DeathSaves | null | undefined, d20: number, bonus = 0): DeathSaveChange {
   if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) throw new RangeError('A death save is a d20: a whole number from 1 to 20.');
   const now = counters(saves);
   if (d20 === 20) return change({ successes: 0, failures: 0 }, 'nat20', true, true);
-  if (d20 >= 10) return change({ ...now, successes: Math.min(3, now.successes + 1) }, 'success', true);
+  if (d20 + bonus >= 10 && d20 > 1) return change({ ...now, successes: Math.min(3, now.successes + 1) }, 'success', true);
   return change({ ...now, failures: Math.min(3, now.failures + (d20 === 1 ? 2 : 1)) }, d20 === 1 ? 'nat1' : 'failure', true);
 }

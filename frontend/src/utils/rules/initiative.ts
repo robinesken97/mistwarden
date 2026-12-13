@@ -32,6 +32,7 @@
 
 import { abilityModifier, breakdown, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
+import { checkTerms, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
 
 // ---------------------------------------------------------------------------
@@ -94,29 +95,37 @@ function d20With(modifier: number, advantage = false): InitiativeResolution {
 
 /**
  * The total initiative modifier for a 5E character: Dexterity modifier plus
- * whatever `initiativeBonus` holds.
+ * whatever `initiativeBonus` holds, plus what effects add (fifthEditionInitiativeBreakdown).
  *
  * The second half exists because Dexterity is not the whole story. A feat can
- * add a flat +5; Jack of All Trades and Remarkable Athlete add part of the
- * proficiency bonus; some subclasses add Wisdom or Intelligence instead. Those
+ * add a flat +5; some subclasses add Wisdom or Intelligence instead. Those
  * are too varied to derive from a sheet, so they live in one manual box and are
- * added here.
+ * added here. What a feature of the SRD gives (Jack of All Trades,
+ * Remarkable Athlete) is worked out from the sheet instead, and shown as its own term.
  *
  * `stats.dexterity.modifier` is kept in step with the score by the editor, but
  * it is recomputed here from the score when present so a stale stored modifier
  * cannot skew the roll.
+ *
+ * What the sheet stores as its `initiative` is the total without effects (pass
+ * `[]` for `mods`): effects are worked out live, so a stored total that held
+ * them would be read back as a manual bonus and counted twice.
  */
-export function fifthEditionInitiativeModifier(data: unknown): number {
-  return fifthEditionInitiativeBreakdown(data).total;
+export function fifthEditionInitiativeModifier(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return fifthEditionInitiativeBreakdown(data, mods).total;
 }
 
-/** The initiative modifier with its terms: Dexterity and the other bonus. */
-export function fifthEditionInitiativeBreakdown(data: unknown): Breakdown {
+/** The initiative modifier with its terms: Dexterity, the other bonus, then the terms of effects (the checks of Dexterity and `initiative` bonuses, a half proficiency). */
+export function fifthEditionInitiativeBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   return breakdown([
     { label: 'Dexterity', amount: fifthEditionDexModifier(data) },
     { label: 'Other', amount: fifthEditionEffectiveInitiativeBonus(data) },
+    ...checkTerms(data, 'dex', mods, ['initiative']),
   ]);
 }
+
+/** What a sheet's initiative roll is, for the effects that name it: a Dexterity check of its own. */
+export const INITIATIVE_ROLL = { kind: 'check', ability: 'dex', skill: 'initiative' } as const;
 
 /**
  * The Dexterity modifier a 5E sheet implies.
@@ -314,6 +323,7 @@ export function resolveCharacterInitiative(
         exhaustion: d?.exhaustionLevel,
         exhaustionRule: exhaustionRuleOf(table.rules),
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
+        extra: sheetRollReasons(data, INITIATIVE_ROLL, sheetModifiers(data)),
       });
       const die = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
       const expression = `${die}${formatModifier(fifthEditionInitiativeModifier(data) + ruled.modifier)}`;
