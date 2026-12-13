@@ -382,7 +382,7 @@ describe("Members' role badges", () => {
       if (!found) throw new Error(`no row for ${name}`);
       return found;
     };
-    expect(within(row('Tolver')).getByText('DM').closest('[title]')).toHaveAttribute('title', 'Dungeon Master');
+    expect(within(row('Tolver')).getByText(/^DM$/).closest('[title]')).toHaveAttribute('title', 'Dungeon Master');
     expect(within(row('Pia')).getByText('PC')).toBeTruthy();
     expect(within(row('Sam')).getByText('SP').closest('[title]')).toHaveAttribute('title', 'Spectator');
   });
@@ -727,7 +727,7 @@ describe('the member rows', () => {
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     const gm = document.querySelector<HTMLElement>('[data-member-row="dm"]')!;
     const player = document.querySelector<HTMLElement>('[data-member-row="pia"]')!;
-    expect(within(gm).getByText('DM')).toBeTruthy();
+    expect(within(gm).getByText(/^DM$/)).toBeTruthy();
     expect(within(gm).queryByRole('combobox')).toBeNull();
     expect(within(gm).queryAllByRole('button')).toHaveLength(0);
     expect(within(player).getByText('1 sheet')).toBeTruthy();
