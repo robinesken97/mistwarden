@@ -36,7 +36,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
 import { campaignEffectsMode, inForce, sendEffectsState } from './effects';
-import { onFeatureTurn } from './featureTurn';
+import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -131,7 +131,8 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   }
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
-  const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId
+  // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
+  const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical: false })
     : false;
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so.

@@ -43,10 +43,10 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
 export const isRaging = (sheet: unknown): boolean =>
   Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => /^rag(e|ing)$/i.test(String(rec(e).name ?? '').trim()));
 
-/** The line for the end of a raging character's turn, or null: not raging, or a rage that only ends by choice. */
+/** The line (after "Rage: ") for the end of a raging character's turn, or null: not raging, or a rage that only ends by choice. */
 export function rageEndHint(sheet: unknown): string | null {
   if (!isRaging(sheet) || turnHooks(sheet, 'rage').some(({ hook }) => hook.persistent)) return null;
-  return 'Rage ends now unless you attacked a hostile creature or took damage since your last turn';
+  return 'ends now unless you attacked a hostile creature or took damage since your last turn';
 }
 
 /** The lines the sheet's features say where a combat starts. */

@@ -43,7 +43,7 @@ const setSheet = (extra: Record<string, unknown>) => prisma.character.update({ w
 const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charA } })).data as {
   hp: { current: number }; featuresAndTraits: Array<{ uses?: { used: number }; pool?: { used: number } }>;
 };
-const setMode = (mode: 'manual' | null) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: mode ? { effectClock: mode } : {} } });
+const setMode = (mode: 'manual' | 'suggest' | null) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: mode ? { effectClock: mode } : {} } });
 /** The order: Aria's token, then the goblin. */
 const order = () => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('tokA', charA), combatant('gob', null)] });
 const start = async () => { gm.emit('initiative.start'); await sleep(300); };
@@ -105,8 +105,8 @@ describe('Survivor, at the start of the turn', () => {
     await setSheet(champion(40));
     await start();
     expect((await stored()).hp.current).toBe(48);
-    expect(toGm.map((h) => h.text)).toEqual(['Aria: Survivor heals 8']);
-    expect(toOwner.map((h) => h.text)).toEqual(['Aria: Survivor heals 8']);
+    expect(toGm.map((h) => h.text)).toEqual(['Survivor: heals 8']);
+    expect(toOwner.map((h) => h.text)).toEqual(['Survivor: heals 8']);
   });
 
   it('does nothing above half or at 0 hit points', async () => {
@@ -125,7 +125,7 @@ describe('Survivor, at the start of the turn', () => {
     await setSheet(champion(40));
     await start();
     expect((await stored()).hp.current).toBe(40);
-    expect(toGm.map((h) => h.text)).toEqual(['Aria: Survivor heals 8 (apply it by hand)']);
+    expect(toGm.map((h) => h.text)).toEqual(['Survivor: heals 8 (apply it by hand)']);
   });
 });
 
@@ -136,7 +136,7 @@ describe('a rage at the end of the turn', () => {
     await setSheet(barbarian(5));
     await start();
     await next(); // Aria's turn ends
-    expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Aria: Rage ends now unless you attacked a hostile creature or took damage/)]);
+    expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Rage: ends now unless you attacked a hostile creature or took damage/)]);
     toGm = [];
     await setSheet(barbarian(15));
     await next(); await next(); // the goblin, then Aria's turn ends again
@@ -148,7 +148,7 @@ describe('Thief\'s Reflexes, where the combat starts', () => {
   it('says the second turn', async () => {
     await setSheet({ classes: [{ name: 'Rogue', level: 17 }], featuresAndTraits: [{ name: "Thief's Reflexes" }] });
     await start();
-    expect(toOwner.map((h) => h.text)).toEqual([expect.stringMatching(/^Aria: Thief's Reflexes: take a second turn in the first round, at your initiative minus 10/)]);
+    expect(toOwner.map((h) => h.text)).toEqual([expect.stringMatching(/^Thief's Reflexes: take a second turn in the first round, at your initiative minus 10/)]);
   });
 });
 
@@ -160,7 +160,7 @@ describe('initiative, rolled', () => {
     await setSheet(bard(4));
     await rollA();
     expect((await stored()).featuresAndTraits[0].uses?.used).toBe(3);
-    expect(toOwner.map((h) => h.text)).toEqual(['Aria: Superior Inspiration gives back 1 to Bardic Inspiration']);
+    expect(toOwner.map((h) => h.text)).toEqual(['Superior Inspiration: gives back 1 to Bardic Inspiration']);
     await rollA();
     expect((await stored()).featuresAndTraits[0].uses?.used).toBe(3);
     expect(toOwner).toHaveLength(1);
@@ -170,7 +170,7 @@ describe('initiative, rolled', () => {
     await setSheet(monk(20));
     await rollA();
     expect((await stored()).featuresAndTraits[0].pool?.used).toBe(16);
-    expect(toGm.map((h) => h.text)).toEqual(['Aria: Perfect Self gives back 4 to Ki']);
+    expect(toGm.map((h) => h.text)).toEqual(['Perfect Self: gives back 4 to Ki']);
   });
 
   it('only says it where the campaign keeps the clock by hand', async () => {
@@ -178,7 +178,7 @@ describe('initiative, rolled', () => {
     await setSheet(monk(20));
     await rollA();
     expect((await stored()).featuresAndTraits[0].pool?.used).toBe(20);
-    expect(toGm.map((h) => h.text)).toEqual(['Aria: Perfect Self gives back 4 to Ki (apply it by hand)']);
+    expect(toGm.map((h) => h.text)).toEqual(['Perfect Self: gives back 4 to Ki (apply it by hand)']);
   });
 });
 
@@ -190,5 +190,16 @@ describe('the Regenerate spell effect', () => {
     expect((await stored()).hp.current).toBe(41);
     await next(); await next();
     expect((await stored()).hp.current).toBe(42);
+  });
+
+  it('only says it where the campaign keeps the clock by hand, and heals on suggest', async () => {
+    await setMode('manual');
+    await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: srdSpellEffect('Regenerate') });
+    await start();
+    expect((await stored()).hp.current).toBe(40);
+    expect(toGm.map((h) => h.text)).toEqual(['Regenerate: heals 1 (apply it by hand)']);
+    await setMode('suggest');
+    await next(); await next();
+    expect((await stored()).hp.current).toBe(41);
   });
 });

@@ -64,7 +64,7 @@ describe('rage', () => {
   const barbarian = (level: number, raging = true) => ({ classes: [{ name: 'Barbarian', level }], activeEffects: raging ? [{ name: 'Rage' }] : [] });
 
   it('says at the end of the turn that a rage ends unless it was kept up', () => {
-    expect(rageEndHint(barbarian(5))).toMatch(/Rage ends now unless you attacked a hostile creature or took damage/);
+    expect(rageEndHint(barbarian(5))).toMatch(/^ends now unless you attacked a hostile creature or took damage/);
     expect(rageEndHint(barbarian(5, false))).toBeNull();
   });
 
@@ -90,6 +90,11 @@ describe('the SRD spell effects', () => {
   it('Time Stop only says the extra turns, at the end of the caster\'s turn', () => {
     const effect = srdSpellEffect('Time Stop')!;
     expect(effect.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { prompt: expect.stringContaining('1d4 + 1 turns in a row') } }]);
+  });
+
+  it('Blink and Delayed Blast Fireball only say their turn-end roll and growth', () => {
+    expect(srdSpellEffect('Blink')!.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { prompt: expect.stringContaining('roll a d20') } }]);
+    expect(srdSpellEffect('Delayed Blast Fireball')).toMatchObject({ concentration: true, hooks: [{ at: 'turnEnd', of: 'source', action: { prompt: expect.stringContaining('1d6') } }] });
   });
 
   it('a turn modifier passes the effect schema, and an unknown hook does not', () => {
