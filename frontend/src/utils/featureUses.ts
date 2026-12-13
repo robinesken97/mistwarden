@@ -206,19 +206,20 @@ export function takeRest(
       const dice = healing.map((h) => `${h.name} (${h.expression})`).join(', ');
       changes.push(automatic ? `Roll for extra healing, once for each creature that spent Hit Dice: ${dice}` : `By hand: extra healing, once for each creature that spent Hit Dice: ${dice}`);
     }
-    // Points a feature gives back in a short rest (Sorcerous Restoration), into the pool it names.
+    // Points a feature gives back in a short rest (Sorcerous Restoration), into the pool it names; with no pool of that name, its spent uses (Font of Inspiration).
     for (const { name, hook } of restHooks(sheet, 'regain')) {
       const features = collectSheetFeatures(out);
       const names = [hook.pool].flat().map(baseFeatureName);
-      const at = features.findIndex((f) => f.pool && names.includes(baseFeatureName(f.name)));
+      const at = features.findIndex((f) => (f.pool || f.uses) && names.includes(baseFeatureName(f.name)));
       const pool = at >= 0 ? readFeaturePool(features[at].pool) : undefined;
-      const amount = Math.min(formulaValue(hook.amount, sheet), pool?.used ?? 0);
-      if (!pool || amount < 1) continue;
+      const uses = at >= 0 && !pool ? readFeatureUses(features[at].uses) : undefined;
+      const amount = Math.min(formulaValue(hook.amount, sheet), pool?.used ?? uses?.used ?? 0);
+      if ((!pool && !uses) || amount < 1) continue;
       if (!automatic) {
         changes.push(`By hand: ${name} gives back ${amount} to ${features[at].name}`);
         continue;
       }
-      Object.assign(out, changeFeaturePool(out, at, features[at].name, { restore: amount }).sheet);
+      Object.assign(out, pool ? changeFeaturePool(out, at, features[at].name, { restore: amount }).sheet : setFeatureUsed(out, at, features[at].name, uses!.used - amount));
       delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
       changes.push(`${name}: ${features[at].name} back ${amount}`);
     }

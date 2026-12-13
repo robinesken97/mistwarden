@@ -2240,10 +2240,11 @@ export const CREATURE_TYPES: readonly string[] = [
  *   Sneak Attack:  { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' }
  *   Divine Smite:  { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } }
  *   Rage:          { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } }
+ *   Foe Slayer:    { bonus: { ability: 'wis' }, oncePer: 'turn' }
  */
 export interface DamageRider {
   dice?: { count: number | LevelFormula; sides: number };
-  bonus?: number | LevelFormula;
+  bonus?: number | LevelFormula | { ability: AbilityKey };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
@@ -2260,7 +2261,8 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.dice = { count, sides: d.sides };
   }
   if (r.bonus !== undefined) {
-    const bonus = readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
+    const ability = recOf(r.bonus).ability;
+    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
     if (bonus === undefined) return undefined;
     rider.bonus = bonus;
   }
@@ -2324,7 +2326,9 @@ export function riderDamage(
     notes.push(`vs ${target}`);
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
-  const bonus = rider.bonus === undefined ? 0 : numberOrFormula(rider.bonus, data);
+  const bonus = rider.bonus === undefined ? 0
+    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
+    : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
   const parts = [...(dice > 0 && rider.dice ? [`${dice}d${rider.dice.sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
   return {
