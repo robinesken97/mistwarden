@@ -5,8 +5,8 @@
 // pieces (1 gp = 10 sp = 100 cp). No cost (null) is not a cost of 0.
 // ============================================
 
-/** Whole pieces with a point between thousands, whatever the locale: 4000 → "4.000" (Robin 13.12.). */
-export const groupThousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+/** Whole pieces, grouped by a point from five digits on, whatever the locale (SI-style, Robin 13.12.): 4000 → "4000", 30000 → "30.000". */
+export const groupThousands = (n: number) => (n < 10_000 ? String(n) : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
 
 export interface Coins {
   gp: string;
@@ -25,7 +25,7 @@ export function coinsInWords(costCp: number): string {
   return shown.length ? shown.join(' ') : '0 gp';
 }
 
-/** A Library row's price, in its largest whole coin: 150000 → "1.500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
+/** A Library row's price, in its largest whole coin: 150000 → "1500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
 export function priceInBrief(costCp: number | null): string {
   if (costCp === null) return '';
   const [n, coin] = costCp % 100 === 0 ? [costCp / 100, 'gp'] : costCp % 10 === 0 ? [costCp / 10, 'sp'] : [costCp, 'cp'];
@@ -33,7 +33,7 @@ export function priceInBrief(costCp: number | null): string {
 }
 
 /**
- * A Library row's price slot: priceInBrief below 10.000 gp ("4.000 gp", "15 sp"), then thousands ("12.5k gp", "160k gp"), then millions
+ * A Library row's price slot: priceInBrief below 10.000 gp ("4000 gp", "15 sp"), then thousands ("12.5k gp", "160k gp"), then millions
  * ("1M gp"). The exact cost is in the open row; no cost, no price.
  */
 export function priceForRow(costCp: number | null): string {
