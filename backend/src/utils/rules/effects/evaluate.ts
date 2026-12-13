@@ -28,7 +28,7 @@ import {
 } from '../fifthEdition';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
 import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
-import { damageAfterDefenses, dragonbornResistance, namedDefenseModifiers, type DefenseResult } from './res';
+import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
 /** One modifier with the effect and source it comes from. */
@@ -131,8 +131,19 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
  * vulnerability from its features, active effects, items in use and the
  * table's effects on it (`applied`). See res.ts.
  */
-export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, magical?: boolean): DefenseResult {
-  return damageAfterDefenses(amount, type, magical, type ? collectModifiers({ sheet, applied }) : []);
+export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, hit?: boolean | HitTraits): DefenseResult {
+  return damageAfterDefenses(amount, type, hit, type ? collectModifiers({ sheet, applied }) : []);
+}
+
+/**
+ * A hit of one or more typed parts on a creature with a stat block and no
+ * sheet (an NPC token): the stat block's defenses (res.ts statBlockDefenses)
+ * and the table's effects on it. `unread` is the stat block's defense text
+ * the rules could not read, for the GM to weigh by hand.
+ */
+export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits): { amount: number; parts: PartDefense[]; unread: string[] } {
+  const own = statBlockDefenses(statBlock);
+  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...sourced(applied)]), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */

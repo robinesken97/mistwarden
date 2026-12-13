@@ -44,7 +44,7 @@ describe("a Library row's line 2", () => {
   });
 
   it('gives an item its kind and price, and an empty cell without a cost', () => {
-    expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1,500 gp'] });
+    expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1500 gp'] });
     expect(itemLine({ kind: 'wondrous', costCp: null })).toEqual({ value: 'Wondrous', facts: [''] });
   });
 

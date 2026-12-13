@@ -19,7 +19,7 @@ import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { defendedDamage, type DamageType, type DefenseResult, type Effect } from '@/utils/rules/effects';
+import { defendedDamage, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
@@ -180,11 +180,11 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
  * the creature (the sheet only knows its own). Without a type the damage is
  * as it is: nothing says what the creature resists.
  */
-export interface DamageAgainst { type: DamageType | null | undefined; magical?: boolean; applied?: readonly Effect[] }
+export interface DamageAgainst extends HitTraits { type: DamageType | null | undefined; applied?: readonly Effect[] }
 
 /** `amount` of damage after the sheet's defenses against the hit (rules/effects/res.ts); the amount itself where the hit names no type. */
 export function damageAfterSheetDefenses(sheet: Sheet, amount: number, against: DamageAgainst | undefined): DefenseResult {
-  return defendedDamage(sheet, against?.applied, amount, against?.type, against?.magical);
+  return defendedDamage(sheet, against?.applied, amount, against?.type, against);
 }
 
 /** The sheet with a new hit point maximum (1 or more); the current hit points never stay above it. */

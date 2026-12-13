@@ -19,6 +19,7 @@ import { levelInWords } from '@/utils/spells';
 import { ROW, SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { priceInBrief } from '@/utils/itemCost';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -61,7 +62,6 @@ export function RefreshLibraryLists({ campaignId }: { campaignId: string | null 
 
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const gp = (costCp: number) => `${(costCp / 100).toLocaleString('en-US')} gp`;
 
 export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSummary>) {
   const query = useCampaignItemsQuery(campaignId, true);
@@ -98,7 +98,7 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
       rows={shown.map((i) => ({
         id: i.id,
         name: i.name,
-        meta: [i.subtype ?? capital(i.kind), i.rarity, i.costCp !== null && gp(i.costCp)].filter(Boolean).join(' · '),
+        meta: [i.subtype ?? capital(i.kind), i.rarity, priceInBrief(i.costCp)].filter(Boolean).join(' · '),
         symbol: itemSymbol(i.kind, i.rarity),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
