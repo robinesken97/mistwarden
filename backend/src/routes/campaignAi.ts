@@ -120,8 +120,15 @@ async function playerGate(req: AuthenticatedRequest, res: Response): Promise<Gat
   return { campaign, left: quota.left, limit: quota.limit };
 }
 
+/** A player's request that is with the provider now, so parallel requests cannot all pass the daily count before any draft is kept. */
+const inFlight = new Set<string>();
+
 /** Writes, keeps and returns the draft. A failed provider call keeps nothing, so it is not counted. */
 async function draft(req: AuthenticatedRequest, res: Response, gate: Gate, kind: AiKind, prompt: string, label: string) {
+  const key = `${req.params.campaignId}:${req.session.userId}`;
+  // shortcut: one server process; behind several, the count could still be passed by a request per process, upgrade to a database lock then.
+  if (inFlight.has(key)) return res.status(429).json({ error: 'Too Many Requests', message: 'Your last draft is still being written. Wait for it.' });
+  inFlight.add(key);
   try {
     const text = await writeForGm(kind, prompt, gate.campaign);
     await prisma.aiDraft.create({ data: { campaignId: req.params.campaignId, userId: req.session.userId!, kind, label: label.slice(0, 120), text } });
@@ -134,6 +141,8 @@ async function draft(req: AuthenticatedRequest, res: Response, gate: Gate, kind:
     }
     logger.error('Error writing with AI', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text' });
+  } finally {
+    inFlight.delete(key);
   }
 }
 

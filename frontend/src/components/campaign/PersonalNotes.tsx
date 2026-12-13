@@ -759,13 +759,13 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           // Matches the server's cap, so the editor cannot get into a
           // state where every autosave is refused.
           maxLength={MAX_CONTENT}
-          className="flex-1 min-h-0 text-sm font-mono"
+          className="flex-1 min-h-48 text-sm font-mono"
         />
       ) : (
         /* Rendered preview, through the app's one Markdown component:
            raw HTML off, unsafe links stripped, tables and single-newline
            breaks on. */
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 border border-warm-amber/30 rounded-ui bg-parchment/60 prose-notes">
+        <div className="flex-1 min-h-48 overflow-y-auto px-3 py-2 border border-warm-amber/30 rounded-ui bg-parchment/60 prose-notes">
           {content.trim() ? (
             <Markdown>{content}</Markdown>
           ) : (
@@ -827,13 +827,13 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
         />
       )}
 
-      <div className="h-full flex flex-col gap-u8">
+      <div className="h-full flex flex-col gap-u8 overflow-y-auto">
         {!selectedId && !only && (
           <ChoiceSegments
             label="Kind of note"
             hideLabel
             value={showDrafts ? 'drafts' : kind}
-            options={isGm && campaign?.playersMayUseAi ? [...KINDS, ['drafts', 'Drafts'] as const] : KINDS}
+            options={isGm ? [...KINDS, ['drafts', 'Drafts'] as const] : KINDS}
             onChange={(next) => {
               if (next === 'drafts') { setShowDrafts(true); return; }
               setShowDrafts(false);

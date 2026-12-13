@@ -12,6 +12,7 @@
 // ============================================
 
 import { prisma } from '../config/database';
+import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 
 export const BACKSTORY_LENGTHS = { short: 80, medium: 200, long: 400 } as const;
 export type BackstoryLength = keyof typeof BACKSTORY_LENGTHS;
@@ -58,7 +59,7 @@ const stamp = (at: Date) => at.toISOString().slice(0, 16).replace('T', ' ');
 
 /**
  * The chat and dice log lines `userId` could see between `from` and `to`, oldest
- * first, as the server's own history reads decide it (routes/campaigns.ts):
+ * first, as the server's own history reads decide it (utils/logVisibility.ts):
  * a whisper only to its sender and its recipient, a secret roll only to its
  * roller, and everything to a GM. Dice rows in the message table are left to
  * the DiceRoll table, which carries `secret` as a column.
@@ -71,14 +72,14 @@ export async function visibleLog(campaignId: string, userId: string, isGM: boole
         campaignId,
         createdAt: range,
         type: { not: 'DICE_ROLL' },
-        AND: [{ OR: [{ type: { not: 'WHISPER' } }, { userId }, { recipientId: userId }] }],
+        AND: [messagesVisibleTo(userId)],
       },
       select: { createdAt: true, type: true, content: true, user: { select: { displayName: true } } },
       orderBy: { createdAt: 'desc' },
       take: MAX_LOG_LINES,
     }),
     prisma.diceRoll.findMany({
-      where: { campaignId, rolledAt: range, ...(isGM ? {} : { OR: [{ secret: false }, { secret: true, userId }] }) },
+      where: { campaignId, rolledAt: range, ...rollsVisibleTo(userId, isGM) },
       select: { rolledAt: true, expression: true, result: true, characterName: true, purpose: true, user: { select: { displayName: true } } },
       orderBy: { rolledAt: 'desc' },
       take: MAX_LOG_LINES,

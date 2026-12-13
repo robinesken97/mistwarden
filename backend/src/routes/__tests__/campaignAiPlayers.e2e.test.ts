@@ -12,7 +12,6 @@
 // The per-minute limiter reads its limit when the router loads; this suite makes far more requests than a person would.
 process.env.AI_RATE_LIMIT = '1000';
 
-/* eslint-disable import/first */
 import http from 'http';
 import type { AddressInfo } from 'net';
 import request from 'supertest';
@@ -24,6 +23,7 @@ const app = createTestApp();
 interface Seen { body: Record<string, unknown> }
 let seen: Seen[] = [];
 let answer: () => { status: number; body: unknown };
+let providerDelayMs = 0;
 let provider: http.Server;
 
 const reply = (text: string) => ({
@@ -66,8 +66,10 @@ beforeAll(async () => {
     req.on('end', () => {
       seen.push({ body: raw ? JSON.parse(raw) : {} });
       const { status, body } = answer();
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(body));
+      setTimeout(() => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(body));
+      }, providerDelayMs);
     });
   });
   await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve));
@@ -115,6 +117,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   seen = [];
+  providerDelayMs = 0;
   answer = () => reply('Mira grew up in Karrow Deep.');
   await prisma.aiDraft.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayUseAi: true, aiDraftsPerDay: 10 } });
@@ -220,6 +223,16 @@ describe('the daily limit', () => {
   });
 });
 
+describe('parallel requests', () => {
+  it('lets one draft per player be written at a time, so the limit cannot be passed in parallel', async () => {
+    await setLimit(1);
+    providerDelayMs = 300;
+    const [a, b] = await Promise.all([backstory(player), backstory(player)]);
+    expect([a.status, b.status].sort()).toEqual([200, 429]);
+    expect(await drafts(playerId)).toBe(1);
+  });
+});
+
 describe('who sees the drafts', () => {
   it('shows the DM every draft and a player only their own', async () => {
     await backstory(player);
@@ -266,6 +279,24 @@ describe('a session summary', () => {
     for (const shown of ['MY-NOTES', 'PUBLIC-CHAT', 'WHISPER-TO-PLAYER', 'PUBLIC-ROLL', 'OWN-SECRET-ROLL']) expect(sent).toContain(shown);
     for (const hidden of ['WHISPER-TO-GM', 'GM-SECRET-WHISPER', 'OTHERS-SECRET-ROLL', 'OTHERS-PRIVATE-NOTES']) expect(sent).not.toContain(hidden);
     expect(await prisma.aiDraft.findFirst({ where: { campaignId, userId: playerId, kind: 'session-summary' } })).toMatchObject({ label: 'Session 12' });
+  });
+
+  it('reads the log of the campaign session the note belongs to and nothing outside it', async () => {
+    const hour = 3_600_000;
+    const note = await prisma.personalNote.findUniqueOrThrow({ where: { id: noteId } });
+    // A session that ended before this note began, and the one the note was written in.
+    await prisma.session.create({ data: { campaignId, sessionNumber: 1, startedAt: new Date(note.createdAt.getTime() - 30 * hour), endedAt: new Date(note.createdAt.getTime() - 20 * hour) } });
+    await prisma.session.create({ data: { campaignId, sessionNumber: 2, startedAt: new Date(note.createdAt.getTime() - 5 * hour), endedAt: null } });
+    const at = (hoursAgo: number) => new Date(note.createdAt.getTime() - hoursAgo * hour);
+    await prisma.message.create({ data: { campaignId, userId: otherId, type: 'PLAYER', content: 'EARLIER-SESSION-CHAT', createdAt: at(25) } });
+    await prisma.message.create({ data: { campaignId, userId: otherId, type: 'PLAYER', content: 'THIS-SESSION-CHAT', createdAt: at(2) } });
+    try {
+      expect((await summary(player, { noteId, useNotes: false, useLog: true })).status).toBe(200);
+      expect(lastSent()).toContain('THIS-SESSION-CHAT');
+      expect(lastSent()).not.toContain('EARLIER-SESSION-CHAT');
+    } finally {
+      await prisma.session.deleteMany({ where: { campaignId } });
+    }
   });
 
   it('leaves out what is switched off', async () => {

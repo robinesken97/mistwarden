@@ -47,6 +47,7 @@ import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { classIcon } from '../utils/tokenIcons';
+import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -2008,7 +2009,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // The type marks a whisper private and the recipient says who it is
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
-          { OR: [{ type: { not: 'WHISPER' } }, { userId }, { recipientId: userId }] },
+          messagesVisibleTo(userId),
           ...(cursor
             ? [
                 {
@@ -2185,7 +2186,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
         : {}),
       // A GM sees everything. Everyone else sees public rolls plus their own
       // secret ones — never someone else's.
-      ...(isGM ? {} : { OR: [{ secret: false }, { secret: true, userId }] }),
+      ...rollsVisibleTo(userId, isGM),
     };
 
     const [totalCount, rolls] = await Promise.all([
