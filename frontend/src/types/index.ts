@@ -619,6 +619,8 @@ export interface Campaign {
   playersMayDraw: boolean;
   /** A token placed from a creature takes the stat block's size; off, it starts at 1x1. */
   useCreatureSize?: boolean;
+  /** The sheets show the weight a character carries and what it does to them; off, they hide it. Absent, on. */
+  trackEncumbrance?: boolean;
   /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
   playersReadImportedTexts?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
@@ -924,7 +926,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams> } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams> } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1423,6 +1425,7 @@ export interface UpdateCampaignRequest {
   playersMayDraw?: boolean;
   /** A token placed from a creature takes the stat block's size. */
   useCreatureSize?: boolean;
+  trackEncumbrance?: boolean;
   playersReadImportedTexts?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
@@ -1810,6 +1813,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   chatCooldownSeconds: number;
   playersMayDraw: boolean;
   requireLevelUpApproval: boolean;
+  trackEncumbrance: boolean;
   inspirationAsPoints: boolean;
   inspirationEffect: InspirationEffect;
   advancement: string;

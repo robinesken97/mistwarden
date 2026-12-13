@@ -130,6 +130,7 @@ export default function RulesSettings() {
   const inspirationAsPoints = shown.inspirationAsPoints ?? campaign.inspirationAsPoints ?? false;
   const playersMayDraw = shown.playersMayDraw ?? campaign.playersMayDraw ?? true;
   const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
+  const trackEncumbrance = shown.trackEncumbrance ?? campaign.trackEncumbrance ?? true;
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
   const rules = withDefaults({ ...campaign.rules, ...shown.rules });
@@ -209,6 +210,10 @@ export default function RulesSettings() {
           <SettingsRow label="Creature size from stat block">
             <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
               v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
+          </SettingsRow>
+          <SettingsRow label="Track encumbrance" hint="carried weight and capacity on the sheet">
+            <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
+              v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',

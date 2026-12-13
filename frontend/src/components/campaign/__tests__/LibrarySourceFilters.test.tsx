@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
   listCampaignSpells: vi.fn(),
   getSpellSeedStatus: vi.fn(),
   listCampaignItems: vi.fn(),
+  getCampaignSources: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -39,6 +40,11 @@ const withQueries = (ui: React.ReactElement) =>
 const entries = (select: HTMLElement) =>
   within(select).getAllByRole('option').map((o) => (o.parentElement?.tagName === 'OPTGROUP' ? `${(o.parentElement as HTMLOptGroupElement).label}/` : '') + o.textContent);
 
+/** Items' filter bar: the segment's closed words, and the list a segment opens (one choice per row, the chosen one marked). */
+const segment = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+const choices = async (name: string) => { await userEvent.click(segment(name)); return within(screen.getByRole('listbox', { name })).getAllByRole('option').map((o) => o.textContent); };
+const choose = async (name: string, choice: string) => { await userEvent.click(segment(name)); await userEvent.click(within(screen.getByRole('listbox', { name })).getByRole('option', { name: choice })); };
+
 const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Imported/All imported', 'Imported/GRIMOIRE', 'Imported/TOME'];
 
 beforeEach(() => {
@@ -47,6 +53,7 @@ beforeEach(() => {
   api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: false });
   api.listCreatureFavorites.mockResolvedValue({ favoriteIds: [], creatures: [] });
   api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
+  api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [] });
 });
 
 describe('Library › Creatures filters', () => {
@@ -167,13 +174,13 @@ describe('Library › Items filters', () => {
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
 
-    const [kind, rarity, second] = screen.getAllByRole('combobox');
-    expect(kind).toHaveAccessibleName('Kind');
-    expect(rarity).toHaveAccessibleName('Rarity');
-    expect(second).toHaveAccessibleName('Source');
-    expect(entries(second)).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'Imported/All imported', 'Imported/VAULT']);
+    const bar = screen.getByRole('group', { name: 'Filters' });
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
+    expect(await choices('Source')).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'All imported', 'VAULT']);
 
-    await userEvent.selectOptions(second, 'custom:vault');
+    await userEvent.click(screen.getByRole('option', { name: 'VAULT' }));
+    expect(segment('Source')).toHaveTextContent('SourceVAULT');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
   });
@@ -182,11 +189,14 @@ describe('Library › Items filters', () => {
     api.listCampaignItems.mockResolvedValue([item({}), item({ id: 'i3', name: 'Oak Staff', kind: 'staff' })]);
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
-    const kind = screen.getByRole('combobox', { name: 'Kind' });
-    expect(entries(kind)).toEqual(['All kinds', 'Gear', 'Staff']);
-    await userEvent.selectOptions(kind, 'staff');
+    expect(await choices('Kind')).toEqual(['All kinds', 'Gear', 'Staff']);
+    await userEvent.click(screen.getByRole('option', { name: 'Staff' }));
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
     expect(screen.getByText('Oak Staff')).toBeInTheDocument();
+    // A set filter shows its value; the first row clears it.
+    expect(segment('Kind')).toHaveTextContent('KindStaff');
+    await choose('Kind', 'All kinds');
+    expect(screen.getByText('Tin Whistle')).toBeInTheDocument();
   });
 });
 
@@ -236,7 +246,7 @@ describe('Library › one search row and one filter row', () => {
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     await screen.findByRole('searchbox', { name: 'Search items' });
     expect(names()).toEqual(['New item']);
-    expect(labels('Rarity', 'Source')).toEqual(['Rarity', 'Source']);
+    expect(screen.getAllByRole('button').filter((b) => b.closest('[role=group]')).map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
   });
 
   it('draws the empty state the same on every tab: an icon over a centred line', async () => {

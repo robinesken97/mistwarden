@@ -30,11 +30,13 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
+import { ItemRow, useLibraryColumns } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
-import { itemLine, itemSource, shortSourceFilter, itemSymbol, itemType, KIND_WORDS, RARITY_WORDS } from '@/utils/libraryRowContent';
+import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
+import FilterBar from './FilterBar';
+import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType, RARITY_WORDS } from '@/utils/libraryRowContent';
+import { priceForRow } from '@/utils/itemCost';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
@@ -97,10 +99,12 @@ function ItemLibraryContent() {
   const kinds = useMemo(() => ITEM_KINDS.filter((k) => items.some((i) => i.kind === k)), [items]);
   // Every value the columns may show, so a search or SHOWN_MAX leaves them where they are.
   const rowsRef = useLibraryColumns<HTMLDivElement>({
-    line2: [[...new Set([...KIND_WORDS, ...items.map((i) => itemLine(i).value)])], [...new Set(items.map((i) => itemLine(i).facts[0]))]],
+    line2: [],
     types: [...new Set([...RARITY_WORDS, ...items.map((i) => itemType(i.rarity).label)])],
-    sources: [...new Set(items.map(itemSource).filter((src) => !src.own).map((src) => src.label))],
   });
+  // The books' titles an administrator gave, for the last line of an open row; the list reads without them while they load or if they cannot.
+  const sourcesQuery = useQuery({ queryKey: ['campaign-sources', campaignId], queryFn: () => api.getCampaignSources(campaignId!), enabled: !!campaignId, retry: false });
+  const titles = useMemo(() => new Map((sourcesQuery.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [sourcesQuery.data]);
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return items.filter((i) =>
@@ -184,24 +188,24 @@ function ItemLibraryContent() {
       )}
 
       <LibraryScroll>
-        <LibraryFilterRow>
-          <FilterSelect aria-label="Kind" short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">All kinds</option>
-            {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
-          </FilterSelect>
-          <FilterSelect aria-label="Rarity" short={rarity === '' ? 'Rarity' : rarity === MUNDANE ? 'Mundane' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
-            <option value="">All rarities</option>
-            <option value={MUNDANE}>Mundane</option>
-            {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
-          </FilterSelect>
-          <FilterSelect aria-label="Source" short={shortSourceFilter(origin, ORIGIN_WORDS)} value={origin} onChange={(e) => setOrigin(e.target.value)}>
-            {ORIGIN_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            {/* An import's items: its server items and the campaign's changed versions of them. */}
-            <ImportedSourceOptions sources={items.map((i) => i.source)} />
-          </FilterSelect>
-        </LibraryFilterRow>
+        <FilterBar fields={[
+          { label: 'Kind', value: kind, allLabel: 'All kinds', onChange: setKind, choices: kinds.map((k) => ({ value: k, label: capital(k) })) },
+          {
+            label: 'Rarity', value: rarity, allLabel: 'All rarities', onChange: setRarity,
+            choices: [MUNDANE, ...rarities].map((r) => ({ value: r, label: capital(r), color: itemType(r === MUNDANE ? null : r).color })),
+          },
+          {
+            label: 'Source', value: origin, allLabel: 'All sources', onChange: setOrigin,
+            choices: [
+              ...ORIGIN_FILTERS.filter(([value]) => value).map(([value, label]) => ({ value, label, short: ORIGIN_WORDS[value] })),
+              // An import's items: its server items and the campaign's changed versions of them.
+              { value: 'imported', label: 'All imported', short: ORIGIN_WORDS.imported },
+              ...importedSourceOptions(items.map((i) => i.source)),
+            ],
+          },
+        ]} />
 
-      <div ref={rowsRef} className="library-rows-typed library-rows-priced border-t border-moss-green/10">
+      <div ref={rowsRef} className="@container library-rows-item border-t border-moss-green/10">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
         {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
         {itemsQuery.isSuccess && shown.length === 0 && (
@@ -212,19 +216,20 @@ function ItemLibraryContent() {
             const from = itemOrigin(i);
             const open = openId === i.id;
             return (
-              <LibraryRow
+              <ItemRow
                 key={i.id}
                 name={i.name}
-                source={itemSource(i)}
+                parts={itemMeta(i)}
                 type={itemType(i.rarity)}
-                line={itemLine(i)}
+                price={priceForRow(i.costCp)}
                 expanded={open}
                 onToggle={() => setOpenId(open ? null : i.id)}
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  <div className="px-4 pb-3 space-y-2">
+                  <div className="px-4 pt-0.5 pb-2.5 space-y-2">
                     <ItemDescription campaignId={campaignId} item={i} />
+                    <p className="text-xs text-ink-muted">Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></p>
                     <div className="flex flex-wrap gap-x-4">
                       <button type="button" className={SMALL_ACTION} onClick={() => void edit(i)} disabled={busy}>
                         <Pencil className="w-3 h-3" aria-hidden="true" /> {from === 'server' ? 'Change for this campaign' : 'Edit'}
@@ -246,7 +251,7 @@ function ItemLibraryContent() {
                     </div>
                   </div>
                 )}
-              </LibraryRow>
+              </ItemRow>
             );
           })}
         </ul>

@@ -1,0 +1,51 @@
+/**
+ * FilterBar: three segments, each opening a single-choice list; the first row clears the filter,
+ * the arrows move along the rows, Escape closes and returns to the segment.
+ */
+
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import FilterBar, { type FilterField } from '../FilterBar';
+
+const fields = (onChange: (v: string) => void): FilterField[] => [
+  { label: 'Kind', value: '', allLabel: 'All kinds', onChange: vi.fn(), choices: [{ value: 'gear', label: 'Gear' }] },
+  { label: 'Rarity', value: 'rare', allLabel: 'All rarities', onChange, choices: [{ value: 'rare', label: 'Rare', color: '#4f8fe0' }, { value: 'very rare', label: 'Very rare', color: '#a06ee0' }] },
+  { label: 'Source', value: 'changed', allLabel: 'All sources', onChange: vi.fn(), choices: [{ value: 'changed', label: 'Changed here', short: 'Changed' }] },
+];
+
+describe('FilterBar', () => {
+  it('shows each value under its name, the short form of a long one, and All for an unset filter', () => {
+    render(<FilterBar fields={fields(vi.fn())} />);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['KindAll', 'RarityRare', 'SourceChanged']);
+  });
+
+  it('opens one list, marks the chosen row, takes a choice and closes', async () => {
+    const onChange = vi.fn();
+    render(<FilterBar fields={fields(onChange)} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Rarity/ }));
+    const rows = screen.getAllByRole('option');
+    expect(rows.map((r) => r.textContent)).toEqual(['All rarities', 'Rare', 'Very rare']);
+    expect(rows.map((r) => r.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+    await userEvent.click(rows[2]);
+    expect(onChange).toHaveBeenCalledWith('very rare');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Rarity/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'All rarities' }));
+    expect(onChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('moves along the rows with the arrows and closes on Escape, back on its segment', async () => {
+    render(<FilterBar fields={fields(vi.fn())} />);
+    const segment = screen.getByRole('button', { name: /^Rarity/ });
+    await userEvent.click(segment);
+    expect(screen.getByRole('option', { name: 'Rare' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('option', { name: 'Very rare' })).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(screen.getByRole('option', { name: 'All rarities' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(segment).toHaveFocus();
+  });
+});

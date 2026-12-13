@@ -66,6 +66,44 @@ export default function LibraryRow({ symbol, name, source, type, line, expanded,
   );
 }
 
+export interface ItemRowProps {
+  symbol: ReactNode;
+  name: string;
+  /** Line 2 as whole parts, the kind first (itemMeta). */
+  parts: string[];
+  /** Slot 1: the rarity pill. */
+  type: RowType;
+  /** Slot 2: the price as plain text; empty leaves the slot empty. */
+  price: string;
+  expanded: boolean;
+  onToggle: () => void;
+  /** Under the row while it is open. */
+  children?: ReactNode;
+}
+
+/**
+ * An Items row, as the approved mockup draws it: the 40 px symbol | the name over the meta line | slot 1, the rarity pill | slot 2, the price as
+ * plain text, right-aligned in a column of one width. No source pill: the source is the last line of the open row. The meta line is whole
+ * parts of natural width, the kind first, a hairline between two; a part that does not fit moves with its hairline to a second line (index.css,
+ * .library-row-parts). Layout: index.css, .library-row-item.
+ */
+export function ItemRow({ symbol, name, parts, type, price, expanded, onToggle, children }: ItemRowProps) {
+  return (
+    <li className="border-t border-ink/12 first:border-t-0">
+      <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
+        <span className="library-row-symbol">{symbol}</span>
+        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>
+        <span className="library-row-price text-base @max-[362px]:text-sm">{price}</span>
+        <span className="library-row-parts text-[13px] leading-[18px]">
+          {parts.map((part) => <span key={part}>{part}</span>)}
+        </span>
+      </button>
+      {children}
+    </li>
+  );
+}
+
 export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
   symbol: ReactNode;
   name: string;

@@ -34,6 +34,8 @@ interface InventoryListProps {
   currency?: Currency;
   /** The character's Strength score, which sets what they can carry. */
   strengthScore?: number;
+  /** The carried weight and what the character can carry; off (a campaign that does not track encumbrance), neither is shown. */
+  showWeight?: boolean;
   /** The character's campaign, whose Item Library a linked row reads; null for none. */
   campaignId?: string | null;
   /** The sheet's attacks: an equipped item named as one gets an Attack button, which rolls its to-hit. */
@@ -272,12 +274,12 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
 
 const GROUP_LABEL = 'font-body pt-3 pb-1.5 text-xs tracking-[.08em] text-ink-secondary uppercase';
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, campaignId, attacks, proficiencies, onRollAttack, live }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, attacks, proficiencies, onRollAttack, live }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
   const attuned = rows.filter((item) => item.attuned).length;
-  const capacity = strengthScore != null ? carryingCapacity(strengthScore) : null;
+  const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore) : null;
   const shown = rows.map((item, index) => ({ item, index, linked: linked[index] }));
   const groups = [
     { label: 'Equipped', entries: shown.filter(({ item }) => item.equipped) },
@@ -289,7 +291,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
       <h3 className={SECTION_HEADING}>
         <span>Inventory</span>
         <span className={SECTION_NOTE} title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          <span className={attuned > MAX_ATTUNEMENT ? 'font-semibold text-warning-ink' : undefined}>{attuned} / {MAX_ATTUNEMENT} attuned</span> · {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
+          <span className={attuned > MAX_ATTUNEMENT ? 'font-semibold text-warning-ink' : undefined}>{attuned} / {MAX_ATTUNEMENT} attuned</span>{showWeight && <> · {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</>}
         </span>
       </h3>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
