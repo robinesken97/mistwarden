@@ -271,7 +271,7 @@ export default function AssetLibraryPage() {
             <div role="group" aria-label="View mode" className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
               <button
                 onClick={() => setViewMode('grid')}
-                className={`touch-target flex min-h-8 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'grid' ? SEGMENT_ON : SEGMENT_OFF}`}
+                className={`touch-target flex min-h-9 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'grid' ? SEGMENT_ON : SEGMENT_OFF}`}
                 aria-label="Grid view"
                 aria-pressed={viewMode === 'grid'}
               >
@@ -279,7 +279,7 @@ export default function AssetLibraryPage() {
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`touch-target flex min-h-8 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'list' ? SEGMENT_ON : SEGMENT_OFF}`}
+                className={`touch-target flex min-h-9 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'list' ? SEGMENT_ON : SEGMENT_OFF}`}
                 aria-label="List view"
                 aria-pressed={viewMode === 'list'}
               >

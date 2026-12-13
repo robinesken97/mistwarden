@@ -183,11 +183,11 @@ describe('Edit Map while a time of day has lights decide', () => {
 describe("Edit Map's diagonal rules", () => {
   it('describes the alternating rule at the Grid Scale chosen', async () => {
     open({ ...listed, feetPerSquare: 10 } as CampaignMap);
-    expect(await screen.findByText('Alternating — 10/20/10/20 ft diagonals')).toBeInTheDocument();
+    expect(await screen.findByText(/Alternating: 10\/20\/10\/20 ft diagonals/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('5 ft'));
 
-    expect(screen.getByText('Alternating — 5/10/5/10 ft diagonals')).toBeInTheDocument();
+    expect(screen.getByText(/Alternating: 5\/10\/5\/10 ft diagonals/)).toBeInTheDocument();
   });
 });
 
@@ -216,11 +216,11 @@ describe('Edit Map\'s size boxes', () => {
 describe('Edit Map and the diagonal rules', () => {
   it('names the game system whose default the flat rule is by its short name', async () => {
     open();
-    expect(await screen.findByText('5E default')).toBeInTheDocument();
+    expect(await screen.findByText(/Flat: every square costs the same \(5E default\)/)).toBeInTheDocument();
   });
 
   it('names the game system whose default the alternating rule is by its short name', async () => {
     open();
-    expect(await screen.findByText('ORC d20 default')).toBeInTheDocument();
+    expect(await screen.findByText(/ft diagonals \(ORC d20 default\)/)).toBeInTheDocument();
   });
 });

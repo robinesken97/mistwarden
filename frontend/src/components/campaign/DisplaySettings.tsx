@@ -50,7 +50,7 @@ export function DisplaySettings() {
   return (
     <div className="space-y-3">
       <div>
-        <label htmlFor={fogId} className="block text-sm font-semibold text-ink">Fog</label>
+        <label htmlFor={fogId} className="block text-sm font-medium text-ink-muted">Fog</label>
         <select
           id={fogId}
           aria-describedby={`${fogId}-help`}
@@ -63,7 +63,7 @@ export function DisplaySettings() {
         <p id={`${fogId}-help`} className="mt-1 text-xs text-ink-muted">Drifting mist, the same mist held still, or plain dark fog for a slower device.</p>
       </div>
       <div>
-        <label htmlFor={diceId} className="block text-sm font-semibold text-ink">Dice animation</label>
+        <label htmlFor={diceId} className="block text-sm font-medium text-ink-muted">Dice animation</label>
         <select
           id={diceId}
           aria-describedby={`${diceId}-help`}
@@ -81,7 +81,7 @@ export function DisplaySettings() {
         </SettingsRow>
       </div>
       <div>
-        <label htmlFor={namesId} className="block text-sm font-semibold text-ink">Token names</label>
+        <label htmlFor={namesId} className="block text-sm font-medium text-ink-muted">Token names</label>
         <select
           id={namesId}
           aria-describedby={`${namesId}-help`}

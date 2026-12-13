@@ -53,7 +53,7 @@ export function RulesetSegments({ value, onPick, customLocked, disabled2024, cla
           disabled={locked(v)}
           aria-describedby={disabled2024 && v === '2024' ? 'rules-2024-hint' : undefined}
           onClick={() => onPick(v)}
-          className={cn(SEGMENT_BUTTON, 'min-h-10 text-[1rem]', v === value ? SEGMENT_ON : SEGMENT_OFF)}
+          className={cn(SEGMENT_BUTTON, v === value ? SEGMENT_ON : SEGMENT_OFF)}
         >
           <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
         </button>

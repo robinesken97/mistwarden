@@ -32,6 +32,9 @@
   --color-surface: rgb(var(--rgb-bg-surface));
   --color-surface-light: rgb(var(--rgb-bg-surface-light));
   --color-surface-dark: rgb(var(--rgb-bg-surface-dark));
+  /* One fill for inputs, soft buttons and segment tracks, and one step lighter for hover and the chosen one (style B). */
+  --color-fill: rgb(var(--rgb-bg-surface-light));
+  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
   --color-ink: rgb(var(--rgb-ink));
   --color-ink-secondary: rgb(var(--rgb-ink-secondary));
   --color-ink-muted: rgb(var(--rgb-ink-muted));
@@ -236,9 +239,8 @@
 }
 
 @utility glass-panel {
-  /* Glassmorphism Panel. Mistwarden: the theme's surface, nearly opaque, so a
-     card reads as the mockup's panel over the night scene. */
-  @apply bg-surface/90 backdrop-blur-panel border border-ink/15 rounded-ui shadow-lg;
+  /* A card: the theme's surface, opaque, one tone per role (style B), and a quiet hairline. */
+  @apply bg-surface border border-ink/10 rounded-ui shadow-lg;
 }
 
 @utility btn-primary {
@@ -254,8 +256,9 @@
 }
 
 @utility btn-secondary {
-  @apply bg-transparent border border-brand text-brand-ink px-4 py-2 rounded-ui font-medium
-           hover:bg-brand hover:text-brand-text transition-colors duration-200
+  /* Style B: soft filled, no visible border (it stays transparent so the size does not change). */
+  @apply bg-fill border border-transparent text-ink px-4 py-2 rounded-ui font-medium
+           hover:bg-fill-on transition-colors duration-200
            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
 }
 
@@ -270,7 +273,7 @@
 @utility input-field {
   /* Cozy Input */
   @apply w-full px-4 py-2 border border-ink-muted/30 rounded-ui
-           bg-paper/80 backdrop-blur-xs text-ink placeholder:text-ink-muted
+           bg-fill text-ink placeholder:text-ink-muted
            focus:outline-hidden focus:ring-2 focus:ring-brand focus:border-transparent
            transition-all duration-200;
   /* A finger's height where the primary pointer is coarse; a mouse keeps the field's own. */

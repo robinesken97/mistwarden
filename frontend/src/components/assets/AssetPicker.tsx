@@ -81,34 +81,26 @@ export default function AssetPicker({
           {label}
           {required && <span className="text-danger-ink ml-1">*</span>}
         </label>
-        <div className="flex gap-2">
-          {selectedAssetId && (
-            <button
-              type="button"
-              onClick={() => onSelect(null)}
-              className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink"
-            >
-              Clear
-            </button>
-          )}
-          {allowUpload && (
-            <Button
-              type="button"
-              onClick={() => setUploadModalOpen(true)}
-              variant="secondary" className="text-xs py-1 px-2 flex items-center gap-1"
-            >
-              <Upload className="w-3 h-3" />
-              Upload New
-            </Button>
-          )}
-          <Button
+        {selectedAssetId && (
+          <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
-            variant="secondary" className="text-xs py-1 px-2"
+            onClick={() => onSelect(null)}
+            className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink"
           >
-            {expanded ? 'Hide' : 'Browse Assets'}
+            Clear
+          </button>
+        )}
+      </div>
+      {/* Regular secondary buttons in a row of their own that fills the width (style B), so the label keeps its line at 360 px. */}
+      <div className="grid grid-flow-col auto-cols-fr gap-2">
+        {allowUpload && (
+          <Button type="button" onClick={() => setUploadModalOpen(true)} variant="secondary" icon={Upload}>
+            Upload New
           </Button>
-        </div>
+        )}
+        <Button type="button" onClick={() => setExpanded((v) => !v)} variant="secondary">
+          {expanded ? 'Hide' : 'Browse Assets'}
+        </Button>
       </div>
 
       {/* Upload modal — pre-locked to this asset type, and to the campaign
@@ -129,7 +121,7 @@ export default function AssetPicker({
           asset shows immediately instead of only after the grid is opened.
           The name fills in once the grid has loaded and can supply it. */}
       {selectedAssetId && (
-        <div className="flex items-center gap-3 p-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
+        <div className="flex items-center gap-3 p-2 bg-fill rounded-lg">
           <FramedPicture
             src={api.getAssetUrl(selectedAssetId, dir)}
             framingOf={dir === 'tokens' ? selectedAssetId : null}
@@ -153,7 +145,7 @@ export default function AssetPicker({
             exit={{ opacity: 0, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="border border-moss-green/20 rounded-lg bg-parchment/30 p-3 space-y-3">
+            <div className="space-y-3">
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
                 <input
@@ -161,7 +153,7 @@ export default function AssetPicker({
                   placeholder={searchPlaceholder}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-sm bg-paper-white border border-moss-green/20 rounded-sm focus:outline-hidden focus:ring-1 focus:ring-moss-green text-stone-gray"
+                  className="input-field pl-8! text-sm"
                 />
               </div>
 

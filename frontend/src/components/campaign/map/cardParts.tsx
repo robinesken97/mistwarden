@@ -114,7 +114,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
               className={cn(
                 'flex min-w-0 items-center justify-center rounded-lg px-2 whitespace-nowrap transition-colors select-none',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-                tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : 'h-8 pointer-coarse:h-11 gap-2 text-sm',
+                tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : 'h-9 pointer-coarse:h-11 gap-2 text-sm pointer-coarse:text-[1rem]',
                 // The chosen segment as ChoiceSegments (ui/ChoiceSegments.tsx) shows it: filled, style B.
                 on ? SEGMENT_ON : SEGMENT_OFF,
               )}

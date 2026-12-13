@@ -136,7 +136,7 @@ export default function NewDocumentDialog({
                 role="radio"
                 aria-checked={format === f}
                 onClick={() => setFormat(f)}
-                className={`flex h-8 pointer-coarse:h-11 items-center justify-center rounded-lg px-3 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${format === f ? SEGMENT_ON : SEGMENT_OFF}`}
+                className={`flex h-9 pointer-coarse:h-11 items-center justify-center rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${format === f ? SEGMENT_ON : SEGMENT_OFF}`}
               >
                 {f === 'md' ? 'Markdown' : 'Plain text'}
               </button>

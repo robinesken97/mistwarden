@@ -77,7 +77,7 @@ export default function MapGridShapeFields({
   return (
     <>
       <div>
-        <span className="block text-xs font-medium text-stone-gray mb-2">Grid Type</span>
+        <span className="block text-sm font-medium text-stone-gray mb-1.5">Grid Type</span>
         <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
           {CHOICES.map(({ type, label, title }) => (
             <button
@@ -100,13 +100,13 @@ export default function MapGridShapeFields({
       </div>
 
       <div>
-        <span className="block text-xs font-medium text-stone-gray mb-2">Grid Offset (px)</span>
+        <span className="block text-sm font-medium text-stone-gray mb-1.5">Grid Offset (px)</span>
         <div className="flex gap-2">
-          <label htmlFor={xId} className="flex items-center gap-1.5 text-xs text-stone-gray">
+          <label htmlFor={xId} className="flex items-center gap-1.5 text-sm text-stone-gray">
             X
             <OffsetBox id={xId} value={offsetX} onChange={onOffsetX} />
           </label>
-          <label htmlFor={yId} className="flex items-center gap-1.5 text-xs text-stone-gray">
+          <label htmlFor={yId} className="flex items-center gap-1.5 text-sm text-stone-gray">
             Y
             <OffsetBox id={yId} value={offsetY} onChange={onOffsetY} />
           </label>

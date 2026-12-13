@@ -494,7 +494,7 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
               tabIndex={on ? 0 : -1}
               onClick={() => choose(tab)}
               className={cn(
-                'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
+                'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
                 on ? SEGMENT_ON : SEGMENT_OFF,
               )}
