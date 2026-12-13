@@ -201,7 +201,7 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
 }
 
 /** What only shows (the save DC, or a roll the sheet cannot make): plain text in the chips' row, with no border, so it is not taken for a button. */
-const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[13.5px] font-medium text-ink-secondary';
+const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[13.5px] pointer-coarse:text-base font-medium text-ink-secondary';
 
 /**
  * The dice a spell offers in its detail: the spell attack to roll, the save DC it sets (nothing to roll, so
@@ -242,7 +242,7 @@ function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): 
 }
 
 /** The mockup's Cast button (118 px by 32, 44 px high on a touch screen) and its 44 px chevron column, the same at every width. */
-const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-[9px] border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-[9px] border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] pointer-coarse:text-base font-medium text-ink whitespace-nowrap transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /** The prepare pill in the Cast slot: as wide as the slot, 32 px high (44 on a touch screen). */
 const PREPARE_PILL = cn(SHEET_PILL, 'w-full min-h-8 px-1 whitespace-nowrap');
 const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
@@ -600,7 +600,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           {limit.prepares && (live
             ? (
               <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
-                className={cn('inline-flex min-h-7 items-center rounded-full border px-2.5 tabular-nums pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)',
+                className={cn('inline-flex min-h-7 items-center rounded-full border px-2.5 tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)',
                   over ? 'border-warning-ink font-semibold text-warning-ink' : preparingNow ? 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink' : 'border-ink/20 text-ink-secondary hover:bg-ink/5')}
                 onClick={() => setPreparing(!preparingNow)}>
                 <span className={CAP}>{countText}</span>
@@ -634,7 +634,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             type="button"
             aria-pressed={filter === value}
             onClick={() => setFilter(value)}
-            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-[7px] px-1 text-[13px] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
+            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-[7px] px-1 text-[13px] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
               filter === value ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : 'font-medium text-ink-secondary hover:bg-ink/10')}
           >
             <span className={CAP}>{label}</span>

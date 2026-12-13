@@ -161,8 +161,8 @@ function Stat({ label, icon: Icon, before, value, note, dim = false, className }
   // Three-digit pairs ("100 → 112") would overflow a phone tile at full size.
   const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
   return (
-    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u16 py-[0.875rem] text-center', dim && 'opacity-55', className)}>
-      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{label}</span></div>
+    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-[0.875rem] text-center sm:px-u16', dim && 'opacity-55', className)}>
+      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate max-sm:text-[0.6875rem] max-sm:tracking-normal">{label}</span></div>
       <div className={cn('whitespace-nowrap font-heading font-bold leading-none text-ink', long ? 'text-[1.625rem]' : 'text-[2.0625rem]')}>
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
       </div>
@@ -440,7 +440,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           )}
 
           {/* Back | Step N of M | Skip, Next. A phone: the step on its own line above, the buttons sharing the row. */}
-          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u12 sm:pt-u16">
+          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u16">
             <div className="flex-1 text-center text-[0.8125rem] text-ink-muted max-sm:order-first max-sm:basis-full">
               Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
             </div>
@@ -870,8 +870,8 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
         <p className="text-sm text-ink-muted">No spell slots at this level.</p>
       ) : (
         // As many equal columns as tiles, so no row ends in an empty gap; a phone two a row.
-        <div className={cn('grid grid-cols-2 gap-[0.625rem] sm:gap-u12', tiles.length <= 4 ? 'sm:flex' : 'sm:grid-cols-4')}>
-          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} icon={t.icon} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
+        <div className="grid grid-cols-2 gap-[0.625rem] sm:flex sm:flex-wrap sm:gap-u12 [&>:last-child:nth-child(odd)]:max-sm:col-span-2">
+          {tiles.map((t) => <Stat key={t.key} className="sm:min-w-[calc(25%-0.75rem)] sm:flex-1" label={t.label} icon={t.icon} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-u12">

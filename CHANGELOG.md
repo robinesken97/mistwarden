@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (touch text 16 px, level-up spell tiles)
+- On a touch screen the 5E sheet's Overview/Spells tabs, Cast buttons, spell filter chips, skill rows and the "prepared" button are 16 px (mouse sizes unchanged); a section heading wraps its note instead of squeezing it.
+- Level-up spell step: the tile row fills the width (an odd last tile spans two columns on a phone, rows stretch from 640 px), tiles keep "Cantrips known" on one line at 360 px, and the footer separator has equal space above and below.
+
 ### Added (feature mappings on the instance, and the feature re-sync)
 - `FeatureMapping` (new table): what a library feature or item does on this instance, in the SRD table's shape (uses, pool, grant, reroll, rider, effects), keyed by kind, owner and name rather than by a library row, so it outlasts a book's delete-by-tag, its re-import and an SRD re-seed. Book data stays on the instance. Admins write it through `PUT /api/admin/feature-mappings` (`mapping: null` deletes) and read it through `GET /api/admin/feature-mappings`, and the MCP's new `set_feature_mapping` and `list_feature_mappings`.
 - `POST /api/characters/:id/feature-sync` with `dryRun` (the character's owner, or the GM of its campaign; another player or a spectator is told it is not there): gives each feature without an origin its origin, read off the sheet and the library (one owner found, else it is listed and left alone, as is a name listed twice), then writes its mapping's blocks (the instance's before the SRD's) wherever a block is computed. A block set by hand stays as it is, byte for byte, and is marked manual; spent uses and pool points are kept; a second run changes nothing. The answer lists the changes, the features left alone, and the saves and skills where an effect term is counted beside a typed "Other" (a Ring of Protection +1 typed in by hand counts twice).
