@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Library › Items: filter bar, meta line, price slot)
+- Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
+
 ### Added (per-campaign encumbrance switch)
 - `Campaign.trackEncumbrance` (on by default, so every existing campaign is unchanged): the Rules tab's "At the table" card has a "Track encumbrance" pill. Off, the 5E sheet's Inventory hides the carried weight and capacity, and the Fantasy d20 sheet hides the Bulk summary, its encumbered state and each item's Bulk. A sheet without a campaign keeps showing them. Saved with the campaign settings, broadcast to the table, and carried through campaign export and import.
 
