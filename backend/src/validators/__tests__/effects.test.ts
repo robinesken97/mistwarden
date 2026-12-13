@@ -52,9 +52,41 @@ describe('effect schemas', () => {
     ['a rider without dice or bonus', { kind: 'rider', rider: {} }],
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
     ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
+    ['temporary hit points of nothing', { kind: 'tempHp' }],
+    ['temporary hit points with a fraction', { kind: 'tempHp', amount: 2.5 }],
+    ['an absorb that names something', { kind: 'absorb', damage: ['fire'] }],
+    ['a floor with both a die value and a score', { kind: 'minRoll', on: { kind: 'check' }, value: 10, ofScore: 'str' }],
+    ['a floor with neither', { kind: 'minRoll', on: { kind: 'check' } }],
+    ['a level of proficiency that is not one', { kind: 'proficiency', what: 'skill', key: '*', level: 'third' }],
+    ['a roll mode that is not one', { kind: 'roll', on: { kind: 'save' }, mode: 'always' }],
     ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
+    ['a rest hook of an unknown kind', { kind: 'rest', hook: { do: 'sing' } }],
+    ['slots back without a maximum level', { kind: 'rest', hook: { do: 'slots', budget: 3 } }],
+    ['a Hit Die minimum of zero', { kind: 'rest', hook: { do: 'hitDie', minCon: 0 } }],
+    ['a rest hook with a stray field', { kind: 'rest', hook: { do: 'regain', pool: 'Ki', amount: 2, extra: true } }],
   ])('refuses a modifier: %s', (_name, modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(false);
+  });
+
+  it.each([
+    ['advantage that waits for a context', { kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'adv', when: ['vsFrightened'] }],
+    ['no advantage on attacks against', { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'noAdv' }],
+    ['a d20 floor for a proficient check', { kind: 'minRoll', on: { kind: 'check' }, value: 10, when: ['withProficiency'] }],
+    ['a total floor of an ability score', { kind: 'minRoll', on: { kind: 'check', ability: 'str' }, ofScore: 'str' }],
+    ['half proficiency rounded up', { kind: 'proficiency', what: 'skill', key: 'str', level: 'halfUp' }],
+    ['a bonus per level taken', { kind: 'bonus', target: 'hpMaxPerLevel', amount: 1 }],
+  ])('takes a modifier: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['extra healing', { do: 'heal', die: { count: 1, sides: { class: 'bard', steps: [{ level: 2, value: 6 }] } } }],
+    ['points back', { do: 'regain', pool: 'Font of Magic', amount: 4 }],
+    ['slots back by a budget', { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 }],
+    ['every pact slot back', { do: 'slots', budget: 'all', maxLevel: 9, only: 'pact' }],
+    ['a Hit Die minimum', { do: 'hitDie', minCon: 2 }],
+  ])('takes a rest hook: %s', (_name, hook) => {
+    expect(modifierSchema.parse({ kind: 'rest', hook })).toEqual({ kind: 'rest', hook });
   });
 
   it.each([
@@ -66,6 +98,29 @@ describe('effect schemas', () => {
     ['a class factor past its limit', { class: 'monk', times: 1e9 }],
   ])('refuses a hostile formula: %s', (_name, formula) => {
     expect(formulaSchema.safeParse(formula).success).toBe(false);
+  });
+
+  it.each([
+    ['temporary hit points as dice and an amount', { kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
+    ['temporary hit points from a formula', { kind: 'tempHp', amount: { sum: [{ totalLevel: true }, { ability: 'cha' }] } }],
+    ['a buffer pool marker', { kind: 'absorb' }],
+  ])('takes a modifier: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it('takes a turn hook that gives temporary hit points, and refuses one that gives none', () => {
+    const effect = (hooks: unknown) => ({ name: 'Heroism', source: { kind: 'spell', name: 'Heroism' }, modifiers: [], hooks });
+    expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: { ability: 'cha' } } }])).success).toBe(true);
+    expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: { count: 1, sides: 4 } } }])).success).toBe(true);
+    expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: 'lots' } }])).success).toBe(false);
+  });
+
+  it('keeps a buffer pool feature on a sheet: the pool and its absorb marker', () => {
+    const entry = {
+      name: 'Arcane Ward', description: '', pool: { max: { class: 'wizard', times: 2 }, used: 0, recharge: 'long' },
+      effects: [{ name: 'Arcane Ward', source: { kind: 'feature', name: 'Arcane Ward' }, modifiers: [{ kind: 'absorb' }] }],
+    };
+    expect(fifthEditionFeatureEntrySchema.parse(entry)).toEqual(entry);
   });
 
   it('caps effects per feature, modifiers per effect and per active effect', () => {

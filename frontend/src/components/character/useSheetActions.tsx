@@ -25,6 +25,7 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
+import type { DieUse } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
 import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
@@ -39,10 +40,11 @@ import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fi
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
+import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode } from '@/utils/rules/hitPoints';
-import { useTokenConditions } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -66,6 +68,8 @@ export interface SheetActionsOptions {
    * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
    */
   rollForetold?: (value: number, expression: string, purpose: string) => Promise<boolean>;
+  /** Rolls a roll-menu row that spends a feature (utils/dieRolls.ts), the server paying for it; true when made. Omitted where the sheet cannot roll. */
+  rollWithDie?: (use: DieUse, expression: string, purpose: string) => Promise<boolean>;
   /** Rolls `count` d20 for the owner and the GM alone (a secret roll at a table) and gives them; null when not rolled. Omitted where the sheet cannot roll. */
   rollForetoldDice?: (count: number) => Promise<number[] | null>;
   /** This client is the character's owner's: the one that rolls a concentration save by itself in auto mode (a GM who can roll for the character leaves it to the owner). */
@@ -101,6 +105,8 @@ export interface SheetActionProps {
   rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; edition?: string };
   /** The d20s a foretelling feature rolled: used on a roll, spent on another's, rolled again, typed in. For the owner and the GM. */
   foretold?: SheetForetold;
+  /** Rolls a row of the roll menu that spends a feature; absent where the sheet cannot roll or the viewer may not spend. */
+  rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
 }
 
 export interface SheetActions {
@@ -123,7 +129,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -149,6 +155,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const rules = campaign?.rules ?? character.campaign?.rules;
   // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
   const tokenConditions = useTokenConditions(character.id);
+  const tableEffects = useEffectsOfCharacter(character.id);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
@@ -269,6 +276,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (await move((sheet) => withForetoldRolls(sheet, values), 'The foretold rolls could not be saved.')) await say(lineText('rolls', foretoldRolled(foretelling.count)));
   };
 
+  // A spell with a random table (Confusion, Prismatic Spray, Reincarnate) rolls it with the cast and says the row; the Effects rule on manual, or
+  // dice at the table, only says the table. Reincarnate is the GM's roll, but the line costs nothing.
+  const sayTable = async (spell: string) => {
+    const table = spellTable(spell);
+    if (!table) return;
+    const expression = `1d${table.die}`;
+    const total = (automation as { effects?: string } | null | undefined)?.effects === 'manual' ? null : await rolled(expression, `${table.name} (${spell})`);
+    const row = total === null ? undefined : tableResult(table, total);
+    await say(row ? lineText('rolls', table.name, null, `${rollText(expression, total)}: ${row}`) : lineText('rolls', table.name, null, tableHint(table)));
+  };
+
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
@@ -287,6 +305,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
         const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
         await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
+        await sayTable(request.name);
       });
   };
 
@@ -354,11 +373,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   const live: SheetLive | undefined = canEdit ? {
-    hitPoints: (kind, amount, critical = false) => {
+    hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
-      const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical).deathSave;
-      void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical).sheet, 'The hit points could not be saved.').then((done) => {
+      // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts).
+      const against = hit && { ...hit, applied: tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) };
+      const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical, against).deathSave;
+      void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical, against).sheet, 'The hit points could not be saved.').then((done) => {
         if (done && proposal && !proposal.applied) {
           deathSaves.proposeLocal(proposal, () => void move((sheet) => ({ ...sheet, deathSaves: proposal.proposed }), 'The death saves could not be saved.'), manual);
         }
@@ -424,6 +445,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     live,
     advancement,
     rollRules: { automation, rules, tokenConditions, edition: campaign?.edition },
+    // What it spends is taken off the sheet by the server; the sheet is read again once the roll is made.
+    rollWithDie: canEdit && rollWithDie ? (use, expression, purpose) => {
+      setSheetProblem(null);
+      void rollWithDie(use, expression, purpose).then((made) => { if (made) reload(); }).catch(() => undefined);
+    } : undefined,
     foretold: canEdit && foretelling ? {
       use: rollForetold ? (value, expression, purpose) => void spendForetoldOnRoll(value, expression, purpose) : undefined,
       spend: (value) => void spendForetoldOnAnother(value),
@@ -481,7 +507,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <ConfirmDialog
           isOpen
           title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
-          message={restChanges(character, rest).length ? 'This changes:' : 'Nothing on the sheet changes.'}
+          message={restChanges(character, rest, automation).length ? 'This changes:' : 'Nothing on the sheet changes.'}
           confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
           variant="info"
           isLoading={resting}
@@ -492,7 +518,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
-                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined).sheet);
+                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation).sheet);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
               })
@@ -501,9 +527,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .finally(() => setResting(false));
           }}
         >
-          {restChanges(character, rest).length > 0 && (
+          {restChanges(character, rest, automation).length > 0 && (
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
-              {restChanges(character, rest).map((line) => (
+              {restChanges(character, rest, automation).map((line) => (
                 <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
                   <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
                   <span className="min-w-0">{line}</span>
@@ -531,6 +557,6 @@ function undoMessage(character: Character): string {
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken. */
-function restChanges(character: Character, kind: RestKind): string[] {
-  return takeRest(character.data as FifthEditionCharacterData, kind).changes;
+function restChanges(character: Character, kind: RestKind, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null): string[] {
+  return takeRest(character.data as FifthEditionCharacterData, kind, undefined, undefined, automation).changes;
 }

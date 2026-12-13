@@ -7613,6 +7613,78 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/characters/{id}/feature-dice/spend:
+    post:
+      tags:
+        - Characters
+      summary: Pay for a feature's dice action or an extra d20 outside a table roll
+      description: |
+        For a sheet with no table, which rolls the die itself; a roll made at
+        a table pays through `dice.roll` (`dieAction`, `extraD20`) instead.
+        `use: die` pays the dice action (`die` block) of feature `featureIndex`
+        (named `featureName`, as the sheet lists its features) for a roll of
+        `kind`: the feature's pool points, else one of its uses, else a use of
+        the feature its action names. The answer says what the action rolls
+        (`die: { do, sides }`; `set20` rolls none). `use: extraD20` spends one
+        use of a feature that rolls an extra d20. Charged under the character's row
+        lock, so the last use is spent once whatever tabs ask. The owner, or the
+        GM of the character's campaign; a spectator and anyone else is answered
+        404. A feature that is not there by that name, has no such action, is
+        not for this kind of roll or has too little left answers 400 and changes
+        nothing. The campaign's members are sent `character.updated`.
+      operationId: spendFeatureDie
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [use, featureIndex, featureName, kind]
+              properties:
+                use:
+                  type: string
+                  enum: [die, extraD20]
+                featureIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                featureName:
+                  type: string
+                kind:
+                  type: string
+                  enum: [attack, check, save, damage]
+      responses:
+        '200':
+          description: Charged; the character as the caller may read it, and for `die` what the action rolls.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  character:
+                    $ref: '#/components/schemas/Character'
+                  die:
+                    type: object
+                    properties:
+                      do:
+                        type: string
+                        enum: [add, reduce, set20]
+                      sides:
+                        type: integer
+        '400':
+          description: The fields are missing or out of range, the sheet is not a 5E one, or the feature cannot be charged for this roll.
+        '404':
+          description: No character with this id that the caller may change.
+
   /api/characters/{id}/feature-sync:
     post:
       tags:
@@ -16682,6 +16754,55 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/feature-mappings:
+    get:
+      tags: [Characters]
+      summary: The instance's feature mappings, read only
+      description: >-
+        Any signed-in user (Mistwarden). The mappings as the feature re-sync
+        reads them, for the level-up, the character builder and the sheet:
+        `kind`, `owner`, `name` and `mapping`, without the admin fields.
+        Writing stays with `PUT /api/admin/feature-mappings`.
+      operationId: readFeatureMappings
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ mappings: [{ kind, owner, name, mapping }] }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/feature-mappings/origins:
+    get:
+      tags: [Characters]
+      summary: The library rows a sheet's names point at
+      description: >-
+        Any signed-in user (Mistwarden). The class, subclass, species and
+        background rows of the given names, and every feat, in the shape the
+        re-sync's origin inference reads: the sheet's feature groups place a
+        feature by it. The rows are those the library's own read routes list
+        for the reader. `campaignId` adds that campaign's own rows and listed
+        sources and needs membership (403 otherwise); without it, the
+        instance's rows alone.
+      operationId: readFeatureOrigins
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: class, in: query, schema: { type: array, items: { type: string } }, explode: true }
+        - { name: subclass, in: query, schema: { type: array, items: { type: string } }, explode: true }
+        - { name: race, in: query, schema: { type: string } }
+        - { name: background, in: query, schema: { type: string } }
+        - { name: campaignId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '`{ library: { classes, subclasses, species, backgrounds, feats } }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/admin/feature-mappings:
     get:

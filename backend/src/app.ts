@@ -55,6 +55,7 @@ import adminRoutes from './routes/admin';
 import adminStorageRoutes from './routes/adminStorage';
 import configRoutes from './routes/config';
 import sheetFormRoutes from './routes/sheetForm';
+import featureMappingRoutes from './routes/featureMappings';
 import { prisma } from './config/database';
 import { positiveIntegerFromEnv } from './config/env';
 import { YOUTUBE_FRAME_ORIGIN, YOUTUBE_SCRIPT_ORIGIN, youtubeEnabled } from './services/youtube';
@@ -246,6 +247,8 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/config', configRoutes);
   // Mistwarden, 2026-12-06: the instance's fillable sheet form PDF.
   app.use('/api/sheet-form', sheetFormRoutes);
+  // Mistwarden, 2026-12-13: the instance's feature mappings and library origins, read only for any signed-in user.
+  app.use('/api/feature-mappings', featureMappingRoutes);
 
   // Authentication: login, register, password reset, MFA
   app.use('/api/auth', authRoutes);

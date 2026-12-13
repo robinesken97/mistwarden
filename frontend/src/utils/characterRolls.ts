@@ -5,6 +5,8 @@ import type { CharacterData } from '@/types';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
+import { listedAttacks } from './sheetAttacks';
+import type { DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
 
 // Re-exported so the many callers that reach for it here keep working.
@@ -17,7 +19,9 @@ import {
   fifthEditionSkillAbility,
   type D20RollKind,
   type FifthEditionAbilityName,
+  ABILITY_KEYS,
 } from '@/utils/rules/fifthEdition';
+import { checkTerms, sheetModifiers } from '@/utils/rules/effects';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   HORROR_D100_CHARACTERISTIC_ROLLS,
@@ -69,6 +73,8 @@ export interface RollOption {
   /** 5E d20 rolls: what the roll is and its ability, for the conditions that change it (rollConditionsOf). */
   kind?: Exclude<D20RollKind, 'attackAgainst'>;
   ability?: FifthEditionAbilityName;
+  /** A skill's check: its key, for what features give that skill (Reliable Talent, Supreme Sneak). */
+  skill?: string;
 }
 
 export interface CharacterRolls {
@@ -119,7 +125,7 @@ export function withDisadvantage(expr: string): string {
  * Undefined for a roll that is not a 5E d20 test.
  */
 export function rollConditionsOf(
-  option: Pick<RollOption, 'kind' | 'ability'>,
+  option: Pick<RollOption, 'kind' | 'ability' | 'skill'>,
   data: Pick<FifthEditionCharacterData, 'conditions' | 'exhaustionLevel'> | null | undefined,
   campaign: { automation?: unknown; rules?: unknown } | null | undefined,
 ): RollConditions | undefined {
@@ -127,10 +133,13 @@ export function rollConditionsOf(
   return {
     kind: option.kind,
     ability: option.ability,
+    skill: option.skill,
     conditions: data.conditions,
     exhaustion: data.exhaustionLevel,
     automation: campaign?.automation,
     rules: campaign?.rules,
+    sheet: data,
+    effects: sheetModifiers(data),
   };
 }
 
@@ -168,7 +177,8 @@ const FIFTH_EDITION_SKILL_NAMES: Record<string, string> = {
   survival:       'Survival',
 };
 
-function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRolls {
+function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: readonly DerivedAttack[]): CharacterRolls {
+  const mods = sheetModifiers(data);
   const abilities: RollOption[] = [];
   const skills:    RollOption[] = [];
   const saves:     RollOption[] = [];
@@ -177,7 +187,9 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
   // Ability checks
   if (data.stats) {
     for (const [key, name] of Object.entries(FIFTH_EDITION_ABILITY_NAMES)) {
-      const mod = data.stats[key as keyof FifthEditionStats]?.modifier ?? 0;
+      // The stored modifier plus what features add to a check of this ability.
+      const mod = (data.stats[key as keyof FifthEditionStats]?.modifier ?? 0)
+        + checkTerms(data, ABILITY_KEYS[Object.keys(FIFTH_EDITION_ABILITY_NAMES).indexOf(key)], mods).reduce((total, t) => total + t.amount, 0);
       const expr = `1d20${fmt(mod)}`;
       abilities.push({
         label:             `${name.slice(0, 3).toUpperCase()} ${fmt(mod)}`,
@@ -224,6 +236,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
         purpose:           `${name} Check`,
         supportsAdvantage: true,
         kind:              'check',
+        skill:             key,
         ...(ability && { ability }),
       });
     }
@@ -241,12 +254,13 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
       supportsAdvantage: true,
       kind:              'check',
       ability:           custom.ability,
+      skill:             custom.name,
     });
   }
 
-  // Attacks / weapons
-  if (Array.isArray(data.attacks)) {
-    for (const atk of data.attacks) {
+  // Attacks / weapons: the stored rows, then the worked-out ones, as the sheet's Actions list has them.
+  if (Array.isArray(data.attacks) || derived.length > 0) {
+    for (const atk of listedAttacks(data, derived)) {
       if (!atk.name) continue;
       // Attack roll
       const atkBonus = atk.attackBonus ?? 0;
@@ -558,14 +572,14 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
  * @param data        The raw `character.data` JSON object
  * @returns           Structured roll options grouped by category
  */
-export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined): CharacterRolls {
+export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined, derived: readonly DerivedAttack[] = []): CharacterRolls {
   if (!data) return { abilities: [], skills: [], savingThrows: [], combat: [], hitDice: [] };
 
   // The system decides which shape `data` is in, which is exactly what the
   // switch below is establishing — so each branch asserts the one it selected.
   switch (gameSystem) {
     case 'FIFTH_EDITION':
-      return extractFifthEditionRolls(data as FifthEditionCharacterData);
+      return extractFifthEditionRolls(data as FifthEditionCharacterData, derived);
     case 'FANTASY_D20':
       return extractFantasyD20Rolls(data as FantasyD20CharacterData);
     case 'HORROR_D100':

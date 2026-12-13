@@ -24,6 +24,7 @@ import {
 import Modal from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -38,8 +39,10 @@ import {
   applyLevelUp,
   averageHitDie,
   featureDescription,
+  learnOffers,
   levelPreview,
   prepareLevelUp,
+  withSubclassCasting,
   proposeClassSplit,
   type Ability,
   type LevelUpChoices,
@@ -161,8 +164,8 @@ function Stat({ label, icon: Icon, before, value, note, dim = false, className }
   // Three-digit pairs ("100 → 112") would overflow a phone tile at full size.
   const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
   return (
-    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u16 py-[0.875rem] text-center', dim && 'opacity-55', className)}>
-      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate">{label}</span></div>
+    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-[0.875rem] text-center sm:px-u16', dim && 'opacity-55', className)}>
+      <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate text-[0.6875rem] sm:text-xs max-sm:tracking-normal">{label}</span></div>
       <div className={cn('whitespace-nowrap font-heading font-bold leading-none text-ink', long ? 'text-[1.625rem]' : 'text-[2.0625rem]')}>
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
       </div>
@@ -234,18 +237,23 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   });
   const cls: LibraryClass | undefined = detailQuery.data ?? classRow;
   const current = classRow ? classes.find((c) => sameName(c.name, classRow.name)) : undefined;
-  const preview = useMemo(() => {
-    if (!cls) return null;
-    try { return levelPreview(sheet, cls, needsSplit ? classes : undefined); } catch { return null; }
-  }, [sheet, cls, classes, needsSplit]);
   const subclassOptions = classRow ? subclassRows.filter((s) => sameName(s.className, classRow.name)) : [];
   const subclass = detailQuery.data?.subclasses.find((s) => s.name === subclassName);
+  // A subclass that casts where its class does not (a third caster): the one the sheet has, else the one chosen now.
+  const castingSubclass = subclassOptions.find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
+  const castCls = cls && withSubclassCasting(cls, castingSubclass);
+  const preview = useMemo(() => {
+    if (!castCls) return null;
+    try { return levelPreview(sheet, castCls, needsSplit ? classes : undefined); } catch { return null; }
+  }, [sheet, castCls, classes, needsSplit]);
 
   // +1 to two scores or +2 to one: whole only once both points are placed.
   const placed = Object.entries(points).filter(([, n]) => n) as Array<[Ability, number]>;
   const pointsPlaced = placed.reduce((sum, [, n]) => sum + n, 0);
   const asi: LevelUpChoices['asi'] = preview?.asi && improvement !== 'feat' && !skipped.has('asi') && pointsPlaced === 2
     ? Object.fromEntries(placed) : undefined;
+  // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
+  const mappings = useFeatureMappingsQuery().data;
   const choices: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
@@ -255,7 +263,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ...(spells.length && !skipped.has('spells') ? { spells } : {}),
     ...(needsSplit ? { classes } : {}),
     library,
+    subclasses: subclassRows,
     ...(edition ? { edition } : {}),
+    ...(mappings ? { mappings } : {}),
   } : null;
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -269,10 +279,15 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     }
   })();
 
-  const caster = !!cls && (cls.progression.casterKind !== 'none' || slotChips(sheet).length > 0);
+  // Spells a new feature lets the character pick (Bonus Cantrip), offered in the spell step; the cantrips it gives outright the level-up adds itself.
+  const picks = (() => {
+    if (!choices) return [];
+    try { return learnOffers(sheet, choices).filter((o) => o.pick); } catch { return []; }
+  })();
+  const caster = !!castCls && (castCls.progression.casterKind !== 'none' || slotChips(sheet).length > 0 || picks.length > 0);
   // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
-  const ownSpellLevel = cls && preview ? highestSpellLevelFor({ kind: cls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
-  const spellLevelLimit = cls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
+  const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
+  const spellLevelLimit = castCls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
     // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
@@ -430,6 +445,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 onChange={setSpells}
                 onPick={() => setPicking(true)}
                 maxLevel={spellLevelLimit}
+                offers={picks.map((o) => offerLine(o.feature, o.pick!))}
               />
             )}
             {step === 'summary' && <SummaryStep sheet={sheet} prepared={prepared} skipped={skipped} />}
@@ -440,7 +456,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           )}
 
           {/* Back | Step N of M | Skip, Next. A phone: the step on its own line above, the buttons sharing the row. */}
-          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u12 sm:pt-u16">
+          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u16">
             <div className="flex-1 text-center text-[0.8125rem] text-ink-muted max-sm:order-first max-sm:basis-full">
               Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
             </div>
@@ -466,6 +482,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             <SpellPicker
               campaignId={campaignId}
               maxLevel={spellLevelLimit}
+              initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
               onClose={() => setPicking(false)}
               onPick={(s) => {
                 if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;
@@ -836,7 +853,13 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
   );
 }
 
-function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel }: {
+/** "Bonus Cantrip: add 1 cantrip, from the Druid list (the library does not filter by class yet)". */
+function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
+  const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list (the library does not filter by class yet)` : ''}`;
+}
+
+function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel, offers }: {
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
   preview: ReturnType<typeof levelPreview> | null;
@@ -844,6 +867,8 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
   onChange: (s: NonNullable<LevelUpChoices['spells']>) => void;
   onPick: () => void;
   maxLevel: number;
+  /** What the new features let the character pick, one line each. */
+  offers: string[];
 }) {
   const [writing, setWriting] = useState(false);
   const [name, setName] = useState('');
@@ -870,10 +895,11 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
         <p className="text-sm text-ink-muted">No spell slots at this level.</p>
       ) : (
         // As many equal columns as tiles, so no row ends in an empty gap; a phone two a row.
-        <div className={cn('grid grid-cols-2 gap-[0.625rem] sm:gap-u12', tiles.length <= 4 ? 'sm:flex' : 'sm:grid-cols-4')}>
-          {tiles.map((t) => <Stat key={t.key} className="sm:flex-1" label={t.label} icon={t.icon} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
+        <div className="grid grid-cols-2 gap-[0.625rem] sm:flex sm:flex-wrap sm:gap-u12 [&>:last-child:nth-child(odd)]:max-sm:col-span-2">
+          {tiles.map((t) => <Stat key={t.key} className="sm:min-w-[calc(25%-0.75rem)] sm:flex-1" label={t.label} icon={t.icon} before={t.was} value={t.now} dim={t.was !== undefined && t.was === t.now} />)}
         </div>
       )}
+      {offers.map((line) => <p key={line} className="text-sm text-ink-muted">{line}</p>)}
       <div className="flex flex-wrap items-center justify-between gap-u12">
         <div className={CAP}>New spells up to {levelInWords(maxLevel).toLowerCase()} · {spells.length} chosen</div>
         <div className="flex gap-u8">

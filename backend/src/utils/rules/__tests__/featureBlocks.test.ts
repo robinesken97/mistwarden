@@ -40,8 +40,8 @@ import { rollDice } from '../../dice-parser';
 const LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);
 const as = (className: string, level: number) => ({ classes: [{ name: className, level }] });
 const srd = (name: string) => srdFeatureBlocks(name)!;
-const formulaOf = (value: number | LevelFormula | undefined): LevelFormula => {
-  if (value === undefined || typeof value === 'number') throw new Error('not a formula');
+const formulaOf = (value: number | LevelFormula | { ability: string } | undefined): LevelFormula => {
+  if (value === undefined || typeof value === 'number' || !('class' in value)) throw new Error('not a formula');
   return value;
 };
 

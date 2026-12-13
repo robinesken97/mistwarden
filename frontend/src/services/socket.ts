@@ -558,7 +558,7 @@ class SocketClient {
    * grants its die to `toCharacterId`, and wait for the answer: the die, and a
    * warning where the recipient already held one from that feature and giver.
    */
-  grantDie(data: { fromCharacterId: string; featureIndex: number; featureName: string; toCharacterId: string }): Promise<GrantDieAck> {
+  grantDie(data: { fromCharacterId: string; toCharacterId: string } & ({ featureIndex: number; featureName: string } | { spell: string })): Promise<GrantDieAck> {
     return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 

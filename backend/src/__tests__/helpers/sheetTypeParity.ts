@@ -214,7 +214,23 @@ function compareUnion(
   }
   const key = discriminant(checker, [...clientObjects, ...serverObjects]);
   if (!key) {
-    out.push(`${here}: a union of ${clientObjects.length} and ${serverObjects.length} objects with no shared literal field to pair them by`);
+    // No literal tag: pair members by their required field names when those differ per member ({ ability } vs { class, ... }).
+    const required = (m: ts.Type) => checker.getPropertiesOfType(m).filter((p) => !(p.flags & ts.SymbolFlags.Optional)).map((p) => p.name).sort().join(',');
+    const bySignature = (members: ts.Type[]) => new Map(members.map((m) => [required(m), m]));
+    const clientBySig = bySignature(clientObjects);
+    const serverBySig = bySignature(serverObjects);
+    if (clientBySig.size !== clientObjects.length || serverBySig.size !== serverObjects.length || [...serverBySig.keys()].some((k) => !k)) {
+      out.push(`${here}: a union of ${clientObjects.length} and ${serverObjects.length} objects with no shared literal field to pair them by`);
+      return;
+    }
+    for (const [sig, serverMember] of serverBySig) {
+      const clientMember = clientBySig.get(sig);
+      if (clientMember) compare(checker, clientMember, serverMember, `${at}({${sig}})`, out, seen);
+      else out.push(`${at}({${sig}}): in the schema, missing from the frontend type`);
+    }
+    for (const sig of clientBySig.keys()) {
+      if (!serverBySig.has(sig)) out.push(`${at}({${sig}}): in the frontend type, not in the schema`);
+    }
     return;
   }
   const byValue = (members: ts.Type[]) => new Map(members.map((m) => [literalOf(checker, m, key)!, m]));

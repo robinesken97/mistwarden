@@ -29,6 +29,7 @@
  */
 
 import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, sheetClassLevels, type Breakdown } from '../fifthEdition';
+import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
 import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin } from './srdFeatures';
@@ -36,8 +37,8 @@ import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, typ
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
 export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
 
-/** A feature's name as a mapping key holds it: "Sneak Attack (2d6)" and "Fighting Style: Great Weapon Fighting" read "sneak attack", "great weapon fighting". */
-export const mappingName = (name: string): string => baseFeatureName(name.replace(/^fighting style:\s*/i, ''));
+/** A feature's name as a mapping key holds it: "Sneak Attack (2d6)", "Fighting Style: Great Weapon Fighting" and "Hunter's Prey: Colossus Slayer" read "sneak attack", "great weapon fighting", "colossus slayer". */
+export const mappingName = (name: string): string => baseFeatureName(name.replace(/^(?:fighting style|hunter['\u2019]s prey):\s*/i, ''));
 
 export interface ResolvedMapping { mapping: FeatureMapping; key: string; from: 'instance' | 'srd' }
 
@@ -68,11 +69,11 @@ export interface OriginLibrary {
 export type InferredOrigin = { origin: FeatureOrigin } | { ambiguous: FeatureOrigin[] } | { none: true };
 
 const lower = (s: unknown): string => (typeof s === 'string' ? s.trim().toLowerCase() : '');
-/** The library's name for a feature matches the sheet's: the same base name, or "Fighting Style: Archery" under "Fighting Style". */
-const matches = (sheetName: string, libraryName: string): boolean => {
+/** The library's name for a feature matches the sheet's: the same base name (2), or "Fighting Style: Archery" under "Fighting Style" (1); 0 for none. */
+const matchRank = (sheetName: string, libraryName: string): 0 | 1 | 2 => {
   const a = baseFeatureName(sheetName);
   const b = baseFeatureName(libraryName);
-  return !!b && (a === b || a.startsWith(`${b}:`));
+  return !b ? 0 : a === b ? 2 : a.startsWith(`${b}:`) ? 1 : 0;
 };
 
 /** The sheet's subclasses, each with the level of its class. */
@@ -92,14 +93,17 @@ function sheetSubclasses(sheet: Record<string, unknown>): Array<{ name: string; 
  */
 export function inferOrigin(data: unknown, name: string, library: OriginLibrary): InferredOrigin {
   const sheet = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
-  const hits: FeatureOrigin[] = [];
-  const hit = (origin: FeatureOrigin) => {
-    const same = hits.find((h) => h.kind === origin.kind && lower(h.owner) === lower(origin.owner));
-    if (!same) hits.push(origin);
-    else if (origin.level !== undefined && (same.level === undefined || origin.level < same.level)) same.level = origin.level;
+  const found: Array<{ origin: FeatureOrigin; rank: number }> = [];
+  const hit = (origin: FeatureOrigin, rank: number) => {
+    const same = found.find((h) => h.origin.kind === origin.kind && lower(h.origin.owner) === lower(origin.owner));
+    if (!same) found.push({ origin, rank });
+    else {
+      same.rank = Math.max(same.rank, rank);
+      if (origin.level !== undefined && (same.origin.level === undefined || origin.level < same.origin.level)) same.origin.level = origin.level;
+    }
   };
   const leveled = (kind: 'class' | 'subclass', owner: string, upTo: number, features: LibraryFeature[]) => {
-    for (const f of features) if (f.level <= upTo && matches(name, f.name)) hit({ kind, owner, level: f.level });
+    for (const f of features) if (f.level <= upTo && matchRank(name, f.name)) hit({ kind, owner, level: f.level }, matchRank(name, f.name));
   };
   for (const c of sheetClassLevels(sheet)) {
     for (const row of library.classes ?? []) if (lower(row.name) === lower(c.name)) leveled('class', c.name, c.level, row.features);
@@ -112,14 +116,18 @@ export function inferOrigin(data: unknown, name: string, library: OriginLibrary)
     for (const row of library.species ?? []) {
       const sub = (row.subspecies ?? []).find((x) => race === lower(x.name) || race === `${lower(x.name)} ${lower(row.name)}`);
       if (!sub && race !== lower(row.name) && !race.endsWith(` ${lower(row.name)}`)) continue;
-      if (row.traits.some((t) => matches(name, t))) hit({ kind: 'species', owner: row.name });
-      if (sub?.traits.some((t) => matches(name, t))) hit({ kind: 'species', owner: sub.name });
+      const traitRank = (traits: string[]) => Math.max(0, ...traits.map((t) => matchRank(name, t)));
+      if (traitRank(row.traits)) hit({ kind: 'species', owner: row.name }, traitRank(row.traits));
+      if (sub && traitRank(sub.traits)) hit({ kind: 'species', owner: sub.name }, traitRank(sub.traits));
     }
   }
   for (const row of library.backgrounds ?? []) {
-    if (lower(row.name) === lower(sheet.background) && row.feature && matches(name, row.feature)) hit({ kind: 'background', owner: row.name });
+    if (lower(row.name) === lower(sheet.background) && row.feature && matchRank(name, row.feature)) hit({ kind: 'background', owner: row.name }, matchRank(name, row.feature));
   }
-  for (const feat of library.feats ?? []) if (matches(name, feat)) hit({ kind: 'feat', owner: feat });
+  for (const feat of library.feats ?? []) if (matchRank(name, feat)) hit({ kind: 'feat', owner: feat }, matchRank(name, feat));
+  // A name that is another feature's whole name ("Channel Divinity: Preserve Life" of a domain) beats the feature it only starts with ("Channel Divinity" of the class).
+  const best = Math.max(0, ...found.map((h) => h.rank));
+  const hits = found.filter((h) => h.rank === best).map((h) => h.origin);
   if (hits.length === 1) return { origin: hits[0] };
   return hits.length ? { ambiguous: hits } : { none: true };
 }
@@ -226,7 +234,7 @@ export interface ResyncChange { index: number; feature: string; key: FeatureBloc
  */
 export interface ResyncUnmapped { index: number; feature: string; reason: 'none' | 'ambiguous' | 'repeated'; candidates: FeatureOrigin[] }
 /** A save or skill where an effect term is counted beside a typed "Other" that may already hold it. */
-export interface OtherConflict { kind: 'save' | 'skill'; key: string; other: number; effects: string[] }
+export interface OtherConflict { kind: 'save' | 'skill' | 'initiative'; key: string; other: number; effects: string[] }
 export interface ResyncResult {
   /** The sheet as it would be: the same object where nothing changes. */
   sheet: unknown;
@@ -241,9 +249,10 @@ function afterOther(b: Breakdown): { other: number; effects: string[] } | null {
   return i >= 0 && b.terms[i].amount !== 0 && i < b.terms.length - 1 ? { other: b.terms[i].amount, effects: b.terms.slice(i + 1).map((t) => t.label) } : null;
 }
 
-/** Every save and skill where an effect term meets a non-zero "Other" on this sheet. */
+/** Every save and skill, and initiative, where an effect term meets a non-zero "Other" on this sheet. */
 export function otherConflicts(sheet: unknown): OtherConflict[] {
   const out: OtherConflict[] = [];
+
   for (const key of FIFTH_EDITION_ABILITY_NAMES) {
     const hit = afterOther(fifthEditionSaveBreakdown(sheet, key));
     if (hit) out.push({ kind: 'save', key, ...hit });
@@ -252,6 +261,8 @@ export function otherConflicts(sheet: unknown): OtherConflict[] {
     const hit = afterOther(fifthEditionSkillBreakdown(sheet, key));
     if (hit) out.push({ kind: 'skill', key, ...hit });
   }
+  const initiative = afterOther(fifthEditionInitiativeBreakdown(sheet));
+  if (initiative) out.push({ kind: 'initiative', key: 'initiative', ...initiative });
   return out;
 }
 

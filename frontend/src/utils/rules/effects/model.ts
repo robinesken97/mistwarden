@@ -20,7 +20,7 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set` and `roll` are evaluated so far (evaluate.ts);
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -63,35 +63,86 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
-export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'inDimLight', 'targetWithin5ft', 'allyNearTarget'] as const;
+export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency'] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
 export type When = Array<SheetTag | ContextTag>;
 
+export const PROFICIENCY_LEVELS = ['half', 'halfUp', 'proficient', 'expertise'] as const;
 export const PROFICIENCY_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
 export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] as const;
 
+/** What an effect does to hit points beyond the numbers a stat adds (services/effectTempHp.ts, effects/buffers.ts). */
+export type TempHitPointModifier =
+  /** Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet. */
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula }
+  /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
+  | { kind: 'absorb' };
+export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
+
 export type Modifier =
+  | TempHitPointModifier
   | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; when?: When }
   /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
   | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
-  | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success'; when?: When }
-  | { kind: 'minRoll'; on: RollSelector; value: number }
+  /** `noAdv`: no advantage on the roll (Elusive: attack rolls against the creature). */
+  | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
+  /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
+  | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
   | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true }
   | { kind: 'conditionImmunity'; conditions: string[] }
-  | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: 'half' | 'proficient' | 'expertise' }
+  /**
+   * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
+   * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down
+   * and `halfUp` up, and counts only where the creature is not proficient already.
+   */
+  | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: (typeof PROFICIENCY_LEVELS)[number] }
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number }
   | { kind: 'spell'; spell: string; noSlot: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
   | { kind: 'rider'; rider: DamageRider }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
-  | { kind: 'attack'; attack: FeatureAttack };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack'];
+  | { kind: 'attack'; attack: FeatureAttack }
+  /** What a feature does around a rest (rest.ts). */
+  | { kind: 'rest'; hook: RestHook }
+  /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
+  | { kind: 'turn'; hook: FeatureTurnHook }
+  /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
+  | { kind: 'offhandAbility' };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn'];
+
+/**
+ * A rest hook, by what it does:
+ * - `heal`: extra healing for each creature that regains hit points by spending Hit Dice in a short rest (Song of Rest);
+ * - `regain`: points back to a pool on a short rest, taken by the rest itself (Sorcerous Restoration), or spent uses where the feature has no pool (Font of Inspiration); `pool` is the name of the feature that holds it, or the names it may go by;
+ * - `slots`: an action that gives spent slots back, once until a long rest: slot levels adding up to
+ *   `budget` and none above `maxLevel` (Arcane Recovery), or `'all'` (Eldritch Master, `only: 'pact'`);
+ * - `hitDie`: a Hit Die heals at least the Constitution modifier times `minCon`, and at least 2.
+ */
+export type RestHook =
+  | { do: 'heal'; die: { count: Formula; sides: Formula } }
+  | { do: 'regain'; pool: string | string[]; amount: Formula }
+  | { do: 'slots'; budget: Formula | 'all'; maxLevel: number; only?: 'pact' }
+  | { do: 'hitDie'; minCon: number };
+
+/**
+ * A feature's turn hook, by what it does:
+ * - `heal`: hit points back at the start of the holder's turn, only while it has more than 0 and no more than half left (Survivor);
+ * - `regain`: points back at initiative, only where none are left, into the feature that holds them: a pool or a count of uses (Superior Inspiration, Perfect Self);
+ * - `rage`: said at the end of the turn that a rage ends unless the holder attacked a hostile creature or took damage since its last turn; `persistent` says it never ends that way (Persistent Rage);
+ * - `prompt`: a line said where the combat starts (Thief's Reflexes: a second turn).
+ */
+export type FeatureTurnHook =
+  | { at: 'turnStart'; do: 'heal'; amount: Formula; atMostHalf: true }
+  | { at: 'initiative'; do: 'regain'; pool: string | string[]; amount: Formula }
+  | { at: 'turnEnd'; do: 'rage'; persistent?: true }
+  | { at: 'combatStart'; do: 'prompt'; text: string };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
   | { damage: DiceFormula; type: DamageType }
   | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
+  | { tempHp: Formula | DiceFormula }
   | { prompt: string };
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction }
 
@@ -134,6 +185,6 @@ export function readEffects(raw: unknown): Effect[] | undefined {
     isRecord(e) && typeof e.name === 'string' && e.name.trim() !== '' && isRecord(e.source)
     && (EFFECT_SOURCE_KINDS as readonly unknown[]).includes(e.source.kind) && typeof e.source.name === 'string'
     && Array.isArray(e.modifiers) && e.modifiers.length <= MODIFIERS_PER_EFFECT_MAX
-    && e.modifiers.every((m) => isRecord(m) && (MODIFIER_KINDS as readonly unknown[]).includes(m.kind)));
+    && e.modifiers.every((m) => isRecord(m) && ([...MODIFIER_KINDS, ...TEMP_HP_KINDS] as readonly unknown[]).includes(m.kind)));
   return effects.length ? (JSON.parse(JSON.stringify(effects)) as Effect[]) : undefined;
 }

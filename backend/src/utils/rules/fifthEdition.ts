@@ -20,8 +20,9 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { baseCandidates, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { baseCandidates, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
+import type { ContextTag } from './effects/model';
 import { magicNameBonus } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
@@ -706,8 +707,13 @@ export function conditionsOnRollsMode(automation: unknown): RulesAutomationMode 
 export interface RollModeReason {
   /** "Poisoned", "Exhaustion 3", "Chosen". */
   label: string;
-  effect: 'adv' | 'dis' | 'fail' | 'modifier';
-  /** For `modifier`: what is added to the roll. */
+  /**
+   * From effects (effects/evaluate.ts rollReasons): `noAdv` takes the advantage off the roll (Elusive), `success` makes
+   * it a success whatever it shows, `min` is the least a d20 counts as (Reliable Talent) and `minTotal` the least the
+   * total counts as (Indomitable Might).
+   */
+  effect: 'adv' | 'dis' | 'fail' | 'modifier' | 'noAdv' | 'success' | 'min' | 'minTotal';
+  /** For `modifier`: what is added to the roll. For `min` and `minTotal`: the floor. */
   amount?: number;
   /** Set when the rule holds only some of the time; such a reason does not change the mode. */
   conditional?: string;
@@ -732,6 +738,8 @@ export interface RollModeResult {
   mode: 'normal' | 'advantage' | 'disadvantage';
   /** A condition fails the roll outright (a Paralyzed creature's Strength save). */
   autoFail: boolean;
+  /** An effect makes the roll a success whatever it shows; a failure from a condition still wins. */
+  autoSuccess: boolean;
   /** Added to the roll: the 2024 exhaustion penalty. */
   modifier: number;
   reasons: RollModeReason[];
@@ -783,11 +791,17 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
     }
   }
 
+  return { ...summarise(reasons), modifier, reasons };
+}
+
+/** The mode and the outright results the firm reasons give (a conditional one only tells); `noAdv` takes the advantage off, as Elusive does. */
+function summarise(reasons: readonly RollModeReason[]): Pick<RollModeResult, 'mode' | 'autoFail' | 'autoSuccess'> {
   const firm = reasons.filter((r) => !r.conditional);
-  const adv = firm.some((r) => r.effect === 'adv');
-  const dis = firm.some((r) => r.effect === 'dis');
-  const mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
-  return { mode, autoFail: firm.some((r) => r.effect === 'fail'), modifier, reasons };
+  const has = (effect: RollModeReason['effect']) => firm.some((r) => r.effect === effect);
+  const adv = has('adv') && !has('noAdv');
+  const dis = has('dis');
+  const autoFail = has('fail');
+  return { mode: adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal', autoFail, autoSuccess: has('success') && !autoFail };
 }
 
 /**
@@ -796,6 +810,8 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
  * is in sight, and how far a prone target is.
  */
 export interface RollSituation {
+  /** Context tags the player says hold for this roll ("Against magic"): the reasons of features that wait on them count (effects/model.ts CONTEXT_TAGS). */
+  context?: readonly ContextTag[];
   fearSourceInSight?: boolean;
   /** For an attack: the target is prone, and the attacker within 5 feet of it or farther away. */
   targetProne?: 'within5ft' | 'farther';
@@ -815,11 +831,7 @@ export function rollModeInSituation(input: RollModeInput, situation: RollSituati
     const against = rollModeFor({ kind: 'attackAgainst', conditions: ['prone'], within5ft: situation.targetProne === 'within5ft' });
     reasons.push(...against.reasons.map((r) => ({ ...r, label: 'Target prone' })));
   }
-  const firm = reasons.filter((r) => !r.conditional);
-  const adv = firm.some((r) => r.effect === 'adv');
-  const dis = firm.some((r) => r.effect === 'dis');
-  const mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
-  return { ...ruled, mode, autoFail: firm.some((r) => r.effect === 'fail'), reasons };
+  return { ...ruled, ...summarise(reasons), reasons };
 }
 
 /** Speed with exhaustion counted: 2014 halves it at level 2 and makes it 0 at level 5; 2024 takes 5 feet a level. */
@@ -891,7 +903,7 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
  * sheet cannot work out for itself. Nothing here is specific to tools — the
  * same arithmetic covers a homebrew skill or a subsystem a table invented.
  */
-export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill): number {
+export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
   const abilityMod = sheetAbilityModifier(data, skill.ability);
   const proficiency = sheetProficiencyBonus(data);
   const level = skill.expertise ? 'expertise' : skill.proficient ? 'proficient' : 'none';
@@ -899,7 +911,10 @@ export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionC
     typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus)
       ? skill.otherBonus
       : 0;
-  return derivedBonus(abilityMod, proficiency, level) + extra;
+  // What features add to a check of the ability: a half proficiency where it has none (Jack of All Trades), bonuses to checks.
+  const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(skill.ability)];
+  const fromEffects = [...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data), ...statTerms([`check.${key}`, 'check.all'], mods, data)];
+  return derivedBonus(abilityMod, proficiency, level) + extra + sum(fromEffects);
 }
 
 /**
@@ -1018,13 +1033,19 @@ export function fifthEditionSkillBonus(data: unknown, skillKey: string): number 
 }
 
 /**
- * A skill's total with its terms. Effect terms (statTerms: the skill, checks
- * with its ability, all checks) come after "Other", which is still worked
+ * A skill's total with its terms. Effect terms (a half or a full proficiency
+ * a feature gives where the skill has none, statTerms: the skill, checks with
+ * its ability, all checks) come after "Other", which is still worked
  * out without them, so a stored sheet's total moves only by what its effects add.
  */
 export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const ability = findSkill(skillKey)?.ability;
-  const extra = statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data);
+  const entry = sheetEntry(data, 'skills', skillKey);
+  const have = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
+  const extra = [
+    ...grantedProficiencyTerms({ what: 'skill', skill: skillKey, ability: ability ?? null }, have, mods, data),
+    ...statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data),
+  ];
   return withTerms(otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey)), extra);
 }
 
@@ -1033,10 +1054,14 @@ export function fifthEditionSaveBonus(data: unknown, ability: string): number {
   return fifthEditionSaveBreakdown(data, ability).total;
 }
 
-/** A saving throw's total with its terms; effect terms (this save, all saves) after "Other", as for a skill. */
+/** A saving throw's total with its terms; effect terms (a proficiency a feature gives, this save, all saves) after "Other", as for a skill. */
 export function fifthEditionSaveBreakdown(data: unknown, ability: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const key = ability.slice(0, 3).toLowerCase() as AbilityKey;
-  const extra = statTerms(ABILITY_KEYS.includes(key) ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data);
+  const known = ABILITY_KEYS.includes(key);
+  const extra = [
+    ...(known ? grantedProficiencyTerms({ what: 'save', ability: key }, sheetEntry(data, 'savingThrows', ability)?.proficient === true ? 'proficient' : 'none', mods, data) : []),
+    ...statTerms(known ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data),
+  ];
   return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability)), extra);
 }
 
@@ -1288,8 +1313,8 @@ function levelIn(data: unknown, className: string): number {
  * applied while the sheet has the class. `mods` defaults to the sheet's own
  * modifiers (effects/evaluate.ts sheetModifiers).
  *
- * Not worked out, as the sheet holds no structured data for them: Draconic
- * Resilience, the Defense fighting style.
+ * Not worked out, as the sheet holds no structured data for it: the Defense
+ * fighting style.
  */
 export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const worn = wornArmor(data);
@@ -1990,6 +2015,8 @@ export interface GrantedDie {
   die: number;
   from: string;
   featureName: string;
+  /** The rolls it may be added to (Guidance: checks); absent: any d20 test or damage roll. */
+  on?: RerollRollKind[];
 }
 
 /** A grant as stored, or undefined: a typed die must be one of GRANT_DIE_SIDES. */
@@ -2016,12 +2043,16 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
     const r = recOf(raw);
     const from = grantText(r.from);
     const featureName = grantText(r.featureName);
-    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName }] : [];
+    const on = readRollKinds(r.on);
+    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName, ...(on && { on }) }] : [];
   });
 }
 
 /** The same granted die: size, giver and feature. */
 export const sameGrantedDie = (a: GrantedDie, b: GrantedDie): boolean => a.die === b.die && a.from === b.from && a.featureName === b.featureName;
+
+/** Whether the granted die may be added to a roll of `kind` (null: a roll of no kind): any roll where it names none. */
+export const grantedDieFits = (die: Pick<GrantedDie, 'on'>, kind: string | null | undefined): boolean => !die.on || die.on.includes(kind as RerollRollKind);
 
 /**
  * The sheet's granted dice with `die` added. Where it already holds one by
@@ -2050,6 +2081,12 @@ export const withGrantedDie = (expression: string, die: number): string => `${ex
 /** What a reroll rule may apply to: the d20 of an attack, a check or a save, or the dice of a damage roll. */
 export type RerollRollKind = 'attack' | 'check' | 'save' | 'damage';
 export const REROLL_ROLL_KINDS: readonly RerollRollKind[] = ['attack', 'check', 'save', 'damage'];
+
+/** The roll kinds in a stored list, each once, or undefined where there are none. */
+export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
+  const kinds = Array.isArray(raw) ? [...new Set(raw.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
+  return kinds.length ? kinds : undefined;
+}
 
 /**
  * A rule on a feature about rolling dice again.
@@ -2123,6 +2160,62 @@ export function extraD20Expression(expression: string): string | null {
   return `1d20${expression.trim().slice(m[0].length)}`;
 }
 
+// --- Dice actions ----------------------------------------------------------
+
+/**
+ * What a feature does with a die, or a d20, after a roll is seen (Mistwarden, 2026-12-13).
+ *
+ * - `add`: roll `die` and add it to a roll of one of `on` (Dark One's Own Luck: a d10 to a check or a save).
+ * - `reduce`: roll `die` and subtract it from a roll (Cutting Words).
+ * - `set20`: the d20 of a check or a save counts as 20 (Stroke of Luck).
+ * - `reroll`: the d20 test is rolled again and the new roll is the one that counts (Indomitable: a failed saving throw).
+ *
+ * `whose` says whose roll it is: your own, in the roll menu, or another
+ * creature's, rolled on its own (the log names what it is taken from). It
+ * costs what the feature counts: its pool (`amount` points, 1 where not
+ * given), else one of its uses; where `from` names another feature, one use
+ * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
+ * counts neither costs nothing.
+ */
+export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll';
+/** `set20` and `reroll` roll no die of their own: they act on the d20 test. */
+export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll';
+
+export interface DieAction {
+  do: DieDo;
+  on: RerollRollKind[];
+  die?: number | LevelFormula;
+  whose: 'own' | 'other';
+  from?: string;
+  amount?: number;
+}
+
+/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll. */
+export function readDieAction(raw: unknown): DieAction | undefined {
+  const r = recOf(raw);
+  if (r.do !== 'add' && r.do !== 'reduce' && r.do !== 'set20' && r.do !== 'reroll') return undefined;
+  const on = readRollKinds(r.on);
+  const whose = r.whose === 'other' ? 'other' : 'own';
+  if (!on) return undefined;
+  let die: number | LevelFormula | undefined;
+  if (r.do === 'set20' || r.do === 'reroll') {
+    if (whose !== 'own' || on.some((k) => (r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
+  } else {
+    die = typeof r.die === 'number' ? (GRANT_DIE_SIDES.includes(r.die) ? r.die : undefined) : readLevelFormula(r.die);
+    if (die === undefined) return undefined;
+  }
+  const from = typeof r.from === 'string' && r.from.trim() && r.from.length <= GRANTED_DIE_TEXT_MAX ? r.from.trim() : undefined;
+  const amount = wholeIn(r.amount, 1, FEATURE_POOL_MAX) ? r.amount : undefined;
+  return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
+}
+
+/** The die an action rolls on this sheet, or undefined for none (`set20`, `reroll`, or a formula below the level it starts at). */
+export function dieActionSides(action: DieAction, sheet: unknown): number | undefined {
+  if (action.die === undefined) return undefined;
+  const sides = numberOrFormula(action.die, sheet);
+  return GRANT_DIE_SIDES.includes(sides) ? sides : undefined;
+}
+
 // --- Damage riders ---------------------------------------------------------
 
 /** The most dice a rider may add. */
@@ -2147,10 +2240,11 @@ export const CREATURE_TYPES: readonly string[] = [
  *   Sneak Attack:  { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' }
  *   Divine Smite:  { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } }
  *   Rage:          { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } }
+ *   Foe Slayer:    { bonus: { ability: 'wis' }, oncePer: 'turn' }
  */
 export interface DamageRider {
   dice?: { count: number | LevelFormula; sides: number };
-  bonus?: number | LevelFormula;
+  bonus?: number | LevelFormula | { ability: AbilityKey };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
@@ -2167,7 +2261,8 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.dice = { count, sides: d.sides };
   }
   if (r.bonus !== undefined) {
-    const bonus = readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
+    const ability = recOf(r.bonus).ability;
+    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
     if (bonus === undefined) return undefined;
     rider.bonus = bonus;
   }
@@ -2231,7 +2326,9 @@ export function riderDamage(
     notes.push(`vs ${target}`);
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
-  const bonus = rider.bonus === undefined ? 0 : numberOrFormula(rider.bonus, data);
+  const bonus = rider.bonus === undefined ? 0
+    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
+    : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
   const parts = [...(dice > 0 && rider.dice ? [`${dice}d${rider.dice.sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
   return {
@@ -2252,6 +2349,7 @@ export interface FeatureBlocks {
   grant?: FeatureGrant;
   reroll?: RerollRule;
   rider?: DamageRider;
+  die?: DieAction;
 }
 
 /**
@@ -2262,6 +2360,6 @@ export interface FeatureBlocks {
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
   const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
-  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }) };
+  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

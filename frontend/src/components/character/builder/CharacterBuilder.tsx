@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check, List, X } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import api from '@/services/api';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
@@ -29,6 +30,7 @@ import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
 import { Pill } from './ui';
+import { withSubclassCasting } from '@/utils/levelUp';
 
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
 type StepState = 'done' | 'current' | 'open' | 'skipped';
@@ -87,6 +89,8 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const [problem, setProblem] = useState<string | null>(null);
   const [stepsOpen, setStepsOpen] = useState(false);
 
+  // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
+  const mappingsQuery = useFeatureMappingsQuery();
   const optionsQuery = useQuery({ queryKey: ['character-options', campaignId ?? 'instance'], queryFn: () => api.listCampaignCharacterOptions(campaignId) });
   const classesQuery = useQuery({ queryKey: ['campaign-classes', campaignId ?? 'instance'], queryFn: () => api.listCampaignClasses(campaignId) });
   const classRows = useMemo(() => classesQuery.data?.classes ?? [], [classesQuery.data]);
@@ -101,6 +105,8 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const backgroundRow = optionsQuery.data?.backgrounds.find((b) => b.id === state.background?.id);
   const classRow = classRows.find((c) => c.id === state.cls?.id);
   const prog = (detail ?? classRow)?.progression;
+  // A subclass that casts where its class does not (a third caster) makes the spell step a caster's.
+  const spellProg = detail ? withSubclassCasting(detail, detail.subclasses.find((s) => s.name === state.cls?.subclass)).progression : prog;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
@@ -136,7 +142,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', joins ? campaignId : null) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
-        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition,
+        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
       });
       const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData });
       onCreated(character);
@@ -250,7 +256,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}
-                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
+                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
                   {step.id === 'details' && <DetailsStep state={state} set={set} picture={picture} onPicture={setPictureFile} summary={summary} />}
                 </div>
               )}

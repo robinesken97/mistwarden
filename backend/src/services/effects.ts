@@ -231,7 +231,8 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) return;
-  await dropExpired(campaignId);
+  // Dropping expired proposals changes what everyone sees, not only the one asking.
+  if ((await dropExpired(campaignId)) > 0 && only) return sendEffectsState(io, campaignId);
   const rows = await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
   if (overtaken()) return;
   const live = stillInCampaign(recipients, campaignId);
@@ -312,7 +313,7 @@ async function resolveTargets(member: EffectMember, targets: EffectApply['target
 }
 
 /** The campaign's `effects` automation mode; `suggest` where it never set one. */
-async function effectsMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
+export async function campaignEffectsMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   const mode = (campaign?.automation as { effects?: unknown } | null | undefined)?.effects;
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
@@ -362,16 +363,17 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   const clockTokenId = data.clockTokenId ?? casting?.tokenId ?? sourceTokenId ?? null;
   const rounds = data.effect.duration && 'rounds' in data.effect.duration ? data.effect.duration.rounds : null;
 
-  const mode = gm ? 'auto' : await effectsMode(member.campaignId);
+  const mode = gm ? 'auto' : await campaignEffectsMode(member.campaignId);
   const foreign = resolved.targets.filter((t) => !t.controlled);
   if (!gm && foreign.length > 0 && mode === 'manual') return refuse('This campaign keeps effects on other creatures by hand. Ask the GM.');
   const pendingFor = (t: Target) => !gm && !t.controlled && mode === 'suggest';
 
   const applied: string[] = [];
   const pending: string[] = [];
+  let dropped = 0;
   const outcome = await prisma.$transaction(async (tx) => {
     // Expired proposals count toward neither limit.
-    await dropExpired(member.campaignId, tx);
+    dropped = await dropExpired(member.campaignId, tx);
     for (const t of resolved.targets) {
       const where = 'characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId };
       if ((await tx.activeEffect.count({ where: { campaignId: member.campaignId, ...where } })) >= EFFECTS_PER_TARGET_MAX) return refuse(`A creature carries at most ${EFFECTS_PER_TARGET_MAX} effects`);
@@ -403,9 +405,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     await tx.activeEffect.createMany({ data: rows });
     return { ok: true } as const;
   });
-  if (!outcome.ok) return outcome;
+  // A refusal commits the drop too: tell the campaign.
+  if (!outcome.ok && dropped === 0) return outcome;
   await resendEffects(member.campaignId, io);
-  return { ok: true, applied, pending };
+  return outcome.ok ? { ok: true, applied, pending } : outcome;
 }
 
 // ── End ──

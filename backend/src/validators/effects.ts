@@ -26,6 +26,7 @@ import {
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
   MODIFIERS_PER_EFFECT_MAX,
+  PROFICIENCY_LEVELS,
   PROFICIENCY_WHATS,
   ROLL_SELECTOR_KINDS,
   SENSES,
@@ -88,15 +89,19 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
-  z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success']), when: when.optional() }),
-  z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20) }),
+  z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
+  z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
+    .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
   z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional() }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
-  z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(['half', 'proficient', 'expertise']) }),
+  z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
+  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional() })
+    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' }),
+  z.object({ kind: z.literal('absorb') }).strict(),
   // A feature's attack (effects/attacks.ts FeatureAttack): its die's sides may follow a class table, so both are formulas.
   z.object({
     kind: z.literal('attack'),
@@ -108,11 +113,33 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       range: whole(5, 1000).optional(),
     }),
   }),
+  // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
+  z.object({
+    kind: z.literal('rest'),
+    hook: z.discriminatedUnion('do', [
+      z.object({ do: z.literal('heal'), die: z.object({ count: formulaSchema, sides: formulaSchema }).strict() }).strict(),
+      z.object({ do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
+      z.object({ do: z.literal('slots'), budget: z.union([formulaSchema, z.literal('all')]), maxLevel: whole(1, 9), only: z.literal('pact').optional() }).strict(),
+      z.object({ do: z.literal('hitDie'), minCon: whole(1, 4) }).strict(),
+    ]),
+  }),
+  // A feature's turn hook (effects/turn.ts): hit points at the turn start, points back at initiative, the rage's end, a line at the combat's start.
+  z.object({
+    kind: z.literal('turn'),
+    hook: z.discriminatedUnion('do', [
+      z.object({ at: z.literal('turnStart'), do: z.literal('heal'), amount: formulaSchema, atMostHalf: z.literal(true) }).strict(),
+      z.object({ at: z.literal('initiative'), do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
+      z.object({ at: z.literal('turnEnd'), do: z.literal('rage'), persistent: z.literal(true).optional() }).strict(),
+      z.object({ at: z.literal('combatStart'), do: z.literal('prompt'), text: shortText.min(1) }).strict(),
+    ]),
+  }),
+  z.object({ kind: z.literal('offhandAbility') }),
 ]) as unknown as z.ZodType<Modifier>;
 
 const hookAction = z.union([
   z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(),
   z.object({ damage: diceFormula, type: damageType }).strict(),
+  z.object({ tempHp: z.union([formulaSchema, diceFormula]) }).strict(),
   z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
   z.object({ prompt: shortText.min(1) }).strict(),
 ]);

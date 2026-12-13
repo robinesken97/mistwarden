@@ -137,3 +137,7 @@ export function withoutHigherLevels(description: string): string {
   const at = /[*_]*\s*(?:At Higher Levels|Using a Higher-Level Spell Slot|Cantrip Upgrade)\.?\s*[*_]*/.exec(description);
   return (at ? description.slice(0, at.index) : description).trimEnd();
 }
+
+/** Whether the spell is on this class's spell list ("Wizard", any case). A spell with no list recorded is on none: the lists come from the SRD seed and an import's Classes field. */
+export const spellOnClassList = (spell: Pick<SpellSummary, 'classes'>, className: string): boolean =>
+  (spell.classes ?? []).some((c) => c.toLowerCase() === className.trim().toLowerCase());

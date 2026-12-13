@@ -1664,16 +1664,18 @@ export interface DiceRollEvent {
   characterId?: string;
   weapon?: boolean;
   /** A die granted to this character (its sheet's `grantedDice[index]`, as it reads) added to the roll and spent. */
-  grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string };
+  grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string; /** Roll the die alone, as a roll of its own, in place of adding it to this roll. */ alone?: true };
   /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
   extraD20?: { characterId: string; featureIndex: number; featureName: string };
+  /** A feature's dice action (a die added or taken off, or a d20 counted as 20): the server reads the die off the feature, pays for it and rolls it. `kind` is the roll it is for. */
+  dieAction?: { characterId: string; featureIndex: number; featureName: string };
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
 export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
 
 /** The server's answer to `character.die.grant`: the die added to the recipient's sheet, and a warning where a limit was passed. */
-export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string }; warning?: string } | { ok: false; error: string };
+export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string; on?: string[] }; warning?: string } | { ok: false; error: string };
 
 /** The server's answer to a request that returns nothing but whether it was done. */
 export type DoneAck = { ok: true } | { ok: false; error: string };
@@ -1978,7 +1980,8 @@ export interface HitDiceSpendEvent {
 
 /** `character.hp.update`: `delta` changes the hit points (damage takes temporary ones first); `current` sets them. */
 /** `critical`: the damage is a critical hit, two death save failures at 0 hit points (5E, `delta` only). */
-export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean } | { characterId: string; current: number; delta?: never };
+/** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack (5E, `delta` only). */
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {
@@ -1989,6 +1992,8 @@ export interface CharacterTemporaryHpEvent {
 export interface CharacterHpUpdatedBroadcast {
   characterId: string;
   hp: { current: number; max: number; temp: number };
+  /** A typed hit met resistance, immunity or vulnerability: `from` is the damage as sent, `to` as the defenses make it; `applied` is false where the campaign's effects are manual (said only). */
+  defense?: { type: string; level: 'resistance' | 'immunity' | 'vulnerability' | 'both'; applied: boolean; from: number; to: number; sources: string[] };
   /** A 5E character's death save counters as stored, when the change or a death save touched them. */
   deathSaves?: DeathSaves;
   /** What the change did to them: applied (auto), proposed (suggest: the proposal itself is `deathSave.proposals`) or only said (manual); for `deathSave.roll`, the d20 too. */

@@ -27,6 +27,13 @@ describe('damage after a critical hit', () => {
     expect(result.current).toBe(false);
   });
 
+  it('stays through a die rolled beside the attack (a feature\'s die added to it or taken off it), which is no attack of its own', () => {
+    const { result } = renderHook(() => useLastDamageWasCrit());
+    const die: DiceRollBreakdown = { expression: '1d8', rolls: [{ type: 'dice', notation: '1d8', count: 1, sides: 8, results: [5] }], total: 5, formula: '' };
+    act(() => { noteRoll({ userId: 'a', kind: 'attack', breakdown: d20(20) }); noteRoll({ userId: 'a', kind: 'attack', breakdown: die }); noteRoll({ userId: 'b', kind: 'attack', breakdown: die }); noteRoll({ userId: 'a', kind: 'damage', breakdown: dmg }); });
+    expect(result.current).toBe(true);
+  });
+
   it('ends at the next hit point change of any token, or when the turn moves on', () => {
     const { result } = renderHook(() => useLastDamageWasCrit());
     const unsubscribe = watchCritEnd();

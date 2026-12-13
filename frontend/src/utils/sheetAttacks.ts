@@ -14,8 +14,16 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { deriveAttacks, manualAttackRow, sheetModifiers, type DerivedAttack } from '@/utils/rules/effects';
 
-/** The worked-out attacks of a sheet, given the library item each inventory row links to (useLinkedItems). */
-export function sheetDerivedAttacks(data: FifthEditionCharacterData, linked: ReadonlyArray<ItemSummary | null>): DerivedAttack[] {
+/** An attack as the sheet lists it, stored or worked out: what the print view, the PDF and the roll picker read of both. */
+export type AttackRow = Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damageRoll' | 'damageType' | 'range' | 'properties' | 'notes' | 'additionalDamage'>;
+
+/** The sheet's attacks in the order the Actions list draws them: the stored rows, then the worked-out ones no stored row stands for (deriveAttacks leaves those out). */
+export function listedAttacks(data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = []): AttackRow[] {
+  return [...(data.attacks ?? []), ...derived];
+}
+
+/** The worked-out attacks of a sheet, given the library item each inventory row links to (useLinkedItems); without links, the SRD weapon table alone. */
+export function sheetDerivedAttacks(data: FifthEditionCharacterData, linked: ReadonlyArray<ItemSummary | null> = []): DerivedAttack[] {
   const groups = readProficiencyGroups(data);
   return deriveAttacks(data, sheetModifiers(data), linked, {
     proficient: (row, index) => equipProficiency(row as unknown as FifthEditionInventoryItem, linked[index], groups)?.proficient ?? null,

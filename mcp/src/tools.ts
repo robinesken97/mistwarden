@@ -54,7 +54,7 @@ interface Creature {
   size: { width: number; height: number } | null; disposition: string | null; displayMode: string | null; statBlock: { hpMax?: number } | null;
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
-interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null }
+interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; classes?: string[] }
 interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string }
 interface LightRow { id: string; x: number; y: number; brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface FogState { fogCols: number; fogRows: number; revealed: boolean[] }
@@ -905,7 +905,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   const listSpells = async (campaignId: string) => (await ctx.api.json<{ spells: Spell[] }>('GET', `/api/campaigns/${campaignId}/spells`)).spells;
   const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
-  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), each null where unknown.', {
+  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
     campaignId: campaignIdArg,
     query: z.string().max(200).optional().describe('Part of the name.'),
     level: z.number().int().min(0).max(9).optional().describe('0 for cantrips.'),
@@ -918,7 +918,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       total: found.length,
       spells: found.slice(0, limit ?? 50).map((s) => ({
         id: s.id, name: s.name, source: s.source, level: s.level, school: s.school, area: s.area, element: s.element, concentration: s.concentration,
-        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null,
+        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, classes: s.classes ?? [],
       })),
     };
   }, true);
@@ -1347,9 +1347,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     confirm: z.literal(true).describe('Must be true.'),
   }, async (a) => ctx.api.json('DELETE', `/api/admin/library/${encodeURIComponent(a.tag)}`));
 
-  tool('list_feature_mappings', `List the instance's own feature and item mappings: what a library feature does (uses, pool, grant, reroll, rider, effects), keyed by kind, owner and name, and read before the SRD's own when a sheet's features are re-synced. ${INSTANCE}`, {}, async () => ctx.api.json('GET', '/api/admin/feature-mappings'), true);
+  tool('list_feature_mappings', `List the instance's own feature and item mappings: what a library feature does (uses, pool, grant, reroll, rider, die, effects), keyed by kind, owner and name, and read before the SRD's own when a sheet's features are re-synced. ${INSTANCE}`, {}, async () => ctx.api.json('GET', '/api/admin/feature-mappings'), true);
 
-  tool('set_feature_mapping', `Write what a library feature or item does on this instance, or delete it with mapping: null. Keyed by kind, owner (the class, subclass, species, background or feat it comes from, lower case, or "*" for any) and name (lower case, without a parenthesis), so it outlasts deleting and re-importing its book. mapping is the SRD table's shape: { uses?: { max: Formula, recharge }, pool?, grant?, reroll?, rider?, effects?: Effect[], level? }. A sheet picks it up on its next feature re-sync (POST /api/characters/:id/feature-sync). Book data stays on the instance: never put it in the repository. ${INSTANCE}`, {
+  tool('set_feature_mapping', `Write what a library feature or item does on this instance, or delete it with mapping: null. Keyed by kind, owner (the class, subclass, species, background or feat it comes from, lower case, or "*" for any) and name (lower case, without a parenthesis), so it outlasts deleting and re-importing its book. mapping is the SRD table's shape: { uses?: { max: Formula, recharge }, pool?, grant?, reroll?, rider?, die?: { do: 'add' | 'reduce' | 'set20' | 'reroll' (the d20 test rolled again, the new roll counts; no die), on: ('attack' | 'check' | 'save' | 'damage')[], die?: 4 | 6 | 8 | 10 | 12 or a level formula, whose: 'own' | 'other', from?: name of another feature whose uses pay, amount?: pool points } (a die added to or taken off a roll, or a d20 that counts as 20; charged from the feature's pool, else its uses), effects?: Effect[], learn?: { pick?: { count, level, list? }, cantrips?: string[] }, level? }. An effect's modifier of kind rest holds a rest hook: { do: 'heal', die: { count, sides } } (extra healing once for each creature that spends Hit Dice in a short rest), { do: 'regain', pool, amount } (points back in a short rest), { do: 'slots', budget: Formula or 'all', maxLevel, only?: 'pact' } (an action giving spent slots back, once until a long rest), { do: 'hitDie', minCon } (a Hit Die heals at least that many times the Constitution modifier). learn is what a level-up lets the character learn from the feature: spells to pick (count, up to spell level, from a class's list) and cantrips given outright. A sheet picks it up on its next feature re-sync (POST /api/characters/:id/feature-sync). Book data stays on the instance: never put it in the repository. ${INSTANCE}`, {
     kind: z.enum(['class', 'subclass', 'species', 'background', 'feat', 'item']),
     owner: z.string().min(1).max(100),
     name: z.string().min(1).max(100),

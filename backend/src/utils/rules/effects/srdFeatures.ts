@@ -25,6 +25,8 @@
 import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
 import type { Effect, Formula } from './model';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
+import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
+import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 
 export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item'] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
@@ -33,7 +35,7 @@ export type FeatureKind = (typeof FEATURE_KINDS)[number];
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'effects'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'effects'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 
@@ -44,9 +46,21 @@ export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
  */
 export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true }
 
+/**
+ * Spells a feature lets a character learn when it is gained (the level-up's
+ * spell step reads it): `pick` is the player's choice, `count` spells of at
+ * most spell `level` (0 for cantrips) from the spell list of class `list`
+ * where it names one; `cantrips` are given outright, by name.
+ */
+export interface LearnSpells {
+  pick?: { count: number; level: number; list?: string };
+  cantrips?: string[];
+}
+
 export interface FeatureMapping extends FeatureBlocks {
   uses?: MappingUses;
   effects?: Effect[];
+  learn?: LearnSpells;
   /** For a class feature: the class level it comes at. Absent: whenever the sheet has the class. */
   level?: number;
 }
@@ -63,15 +77,21 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   'item:*:bracers of defense': {
     effects: [{ name: 'Bracers of Defense', source: { kind: 'item', name: 'Bracers of Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2, when: ['noBodyArmor', 'noShield'] }] }],
   },
-  // Skill checks and saves; a plain ability check has no breakdown of its own to add to.
+  // Ability checks (plain, skills, initiative) and saves.
   'item:*:stone of good luck': {
     effects: [{ name: 'Stone of Good Luck', source: { kind: 'item', name: 'Stone of Good Luck' }, modifiers: [{ kind: 'bonus', target: 'check.all', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
   },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
+  // Bonus Cantrip: one druid cantrip more.
+  'subclass:circle of the land:bonus cantrip': { learn: { pick: { count: 1, level: 0, list: 'druid' } } },
+  // Natural Recovery: the same limits as Arcane Recovery, by half the druid level.
+  'subclass:circle of the land:natural recovery': {
+    effects: [{ name: 'Natural Recovery', source: { kind: 'feature', name: 'Natural Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'druid', divideUp: 2 }, maxLevel: 5 } }] }],
+  },
 };
 
-export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_OTHER_FEATURES };
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_OTHER_FEATURES };
 
 /** A key's parts: `class:monk:ki` → kind class, owner monk, name ki. */
 export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string; name: string } {
@@ -80,7 +100,7 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 }
 
 /** "Channel Divinity (2/rest)" → "channel divinity". */
-export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
 
 /** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
 export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {

@@ -24,7 +24,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 export const PROPOSAL_TTL_MS = 10 * 60_000;
 
 /** A death save outcome to apply: a d20 rolled, or what a hit point change does at 0. */
-export type DeathSaveStep = { kind: 'roll'; d20: number } | { kind: 'hp'; reason: 'damage' | 'critical' | 'healed' };
+export type DeathSaveStep = { kind: 'roll'; d20: number; /** What features added to the save (it counts towards the 10). */ bonus?: number } | { kind: 'hp'; reason: 'damage' | 'critical' | 'healed' };
 
 /** An open proposal as the owner and the GM are sent it. */
 export interface OpenDeathSaveProposal {
@@ -38,8 +38,8 @@ export interface OpenDeathSaveProposal {
 }
 
 const isStep = (value: unknown): value is DeathSaveStep => {
-  const v = value as { kind?: unknown; d20?: unknown; reason?: unknown } | null;
-  return (v?.kind === 'roll' && typeof v.d20 === 'number' && Number.isInteger(v.d20) && v.d20 >= 1 && v.d20 <= 20)
+  const v = value as { kind?: unknown; d20?: unknown; bonus?: unknown; reason?: unknown } | null;
+  return (v?.kind === 'roll' && typeof v.d20 === 'number' && Number.isInteger(v.d20) && v.d20 >= 1 && v.d20 <= 20 && (v.bonus === undefined || (typeof v.bonus === 'number' && Number.isInteger(v.bonus) && Math.abs(v.bonus) <= 99)))
     || (v?.kind === 'hp' && (v.reason === 'damage' || v.reason === 'critical' || v.reason === 'healed'));
 };
 

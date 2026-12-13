@@ -13,7 +13,7 @@ import { FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema } from './effects';
-import { damageRiderSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
+import { damageRiderSchema, dieActionSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
 
 export const featureMappingSchema = z.object({
   uses: z.object({
@@ -26,7 +26,12 @@ export const featureMappingSchema = z.object({
   grant: featureGrantSchema.optional(),
   reroll: rerollRuleSchema.optional(),
   rider: damageRiderSchema.optional(),
+  die: dieActionSchema.optional(),
   effects: featureEffectFields.effects,
+  learn: z.object({
+    pick: z.object({ count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional() }).strict().optional(),
+    cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
+  }).strict().optional(),
   level: z.number().int().min(1).max(20).optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 
@@ -44,3 +49,13 @@ export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;
 
 /** POST /api/characters/:id/feature-sync */
 export const FeatureSyncSchema = z.object({ dryRun: z.boolean().optional() }).strict();
+
+const names = z.preprocess((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]), z.array(z.string().trim().min(1).max(100)).max(20));
+/** GET /api/feature-mappings/origins: the names a sheet holds (`class`, `subclass` repeat), and the campaign whose own library rows count too. */
+export const OriginsQuerySchema = z.object({
+  class: names,
+  subclass: names,
+  race: z.string().trim().min(1).max(100).optional(),
+  background: z.string().trim().min(1).max(100).optional(),
+  campaignId: z.string().uuid().optional(),
+});

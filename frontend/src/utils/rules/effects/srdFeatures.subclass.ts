@@ -1,0 +1,71 @@
+// Added for Mistwarden on 2026-12-12. Duplicated directory: see model.ts.
+/**
+ * SRD 5.1 subclass features as data, merged into SRD_FEATURES by srdFeatures.ts.
+ * Keys sorted, SRD names only. A subclass feature applies where the sheet lists
+ * it by name (a subclass is not a class the sheet always names).
+ */
+
+import type { FeatureMapping } from './srdFeatures';
+
+/** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
+const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
+
+export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
+  // Channel Divinity: Preserve Life (Life Domain, 2nd level): 5 x cleric level hit points to divide among creatures, per Channel Divinity use.
+  // shortcut: the pool refills on a short rest like one use of Channel Divinity; with two uses a rest (cleric 6) it holds only one use's worth, so the second is a hand edit. Upgrade when a pool can follow another feature's uses.
+  'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },
+  // Divine Strike (Life Domain, 8th level): once a turn on a weapon hit, 1d8 radiant, 2d8 from 14th level.
+  'subclass:life domain:divine strike': { rider: { dice: { count: { class: 'cleric', steps: [{ level: 8, value: 1 }, { level: 14, value: 2 }] }, sides: 8 }, oncePer: 'turn' } },
+  // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
+  'subclass:champion:remarkable athlete': {
+    effects: [{
+      name: 'Remarkable Athlete',
+      source: { kind: 'feature', name: 'Remarkable Athlete' },
+      modifiers: [{ kind: 'proficiency', what: 'skill', key: 'str', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'dex', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'con', level: 'halfUp' }],
+    }],
+  },
+  // Cutting Words (College of Lore, 3rd level): a Bardic Inspiration die taken off another creature's attack roll, ability check or damage roll, for a use of Bardic Inspiration.
+  'subclass:college of lore:cutting words': {
+    die: { do: 'reduce', on: ['attack', 'check', 'damage'], die: BARDIC_DIE, whose: 'other', from: 'Bardic Inspiration' },
+  },
+  // Peerless Skill (College of Lore, 14th level): a Bardic Inspiration die added to your own ability check, for a use of Bardic Inspiration.
+  'subclass:college of lore:peerless skill': {
+    die: { do: 'add', on: ['check'], die: BARDIC_DIE, whose: 'own', from: 'Bardic Inspiration' },
+  },
+  // Dark One's Own Luck (The Fiend, 6th level): a d10 added to an ability check or a saving throw, once until a short or long rest. Under any subclass name, as the SRD's is "Fiend".
+  "subclass:*:dark one's own luck": {
+    uses: { max: 1, recharge: 'short' },
+    die: { do: 'add', on: ['check', 'save'], die: 10, whose: 'own' },
+  },
+  // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class "when you aren't wearing armor" (a shield adds as it does to any base).
+  'subclass:draconic bloodline:draconic resilience': {
+    effects: [{
+      name: 'Draconic Resilience',
+      source: { kind: 'feature', name: 'Draconic Resilience' },
+      modifiers: [
+        { kind: 'bonus', target: 'hpMaxPerLevel', amount: { class: 'sorcerer', steps: [{ level: 1, value: 1 }] } },
+        { kind: 'set', target: 'ac', value: 13, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] },
+      ],
+    }],
+  },
+  // Nature's Ward (Circle of the Land, 10th level): "immune to poison and disease", so poison damage too.
+  "subclass:circle of the land:nature's ward": {
+    effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
+  },
+  // Survivor (Champion, 18th level): 5 + Constitution modifier at the start of each of your turns, "if you have no more than half of your hit points left", not at 0.
+  'subclass:champion:survivor': {
+    effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
+  },
+  // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
+  'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
+  // Wholeness of Body (Way of the Open Hand, 6th level): one use until a long rest; it heals three times the monk level, which the player rolls into hit points by hand.
+  'subclass:way of the open hand:wholeness of body': { uses: { max: 1, recharge: 'long' } },
+  // Supreme Sneak (Thief, 9th level): advantage on a Stealth check if you move no more than half your speed.
+  'subclass:thief:supreme sneak': {
+    effects: [{ name: 'Supreme Sneak', source: { kind: 'feature', name: 'Supreme Sneak' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'adv', when: ['movedHalfSpeed'] }] }],
+  },
+  // Thief's Reflexes (Thief, 17th level): two turns in the first round, "your second turn at your initiative minus 10", not while surprised. Said where the combat starts.
+  "subclass:thief:thief's reflexes": {
+    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised' } }] }],
+  },
+};

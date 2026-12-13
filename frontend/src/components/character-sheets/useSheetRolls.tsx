@@ -23,6 +23,7 @@ import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from
 import { rollKindLabel } from '@/utils/rollKinds';
 import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
+import { type DieRow, type DieUse } from '@/utils/featureBlocks';
 import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 
 /** Roll at the table; resolves whether the roll was made, when the host can tell. */
@@ -73,10 +74,10 @@ export function notARoll(problem: string) {
 }
 
 /** What a d20 test is, for the conditions that change it. */
-export type RollTest = Pick<RollConditions, 'kind' | 'ability'>;
+export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill'>;
 
 /** The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules. */
-export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability'>;
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'>;
 
 interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
 
@@ -117,7 +118,12 @@ export function useSheetRolls(
    */
   conditions?: SheetRollConditions,
   /** The character's unused foretold d20s: the menu of a plain d20 test offers each as the d20, in place of rolling (utils/foretold.ts). */
-  foretold?: { values: number[]; use: (value: number, expression: string, purpose: string) => void }
+  foretold?: { values: number[]; use: (value: number, expression: string, purpose: string) => void },
+  /**
+   * What the sheet's features, granted dice and extra d20s can add to a roll (Mistwarden, 2026-12-13): `rows` are the menu's rows for a roll of
+   * a kind (featureBlocks.ts dieRows), `use` rolls one of them for the Normal roll the menu was opened on. Absent: no rows.
+   */
+  dice?: { rows: (purpose: string, expression: string) => DieRow[]; use: (use: DieUse, expression: string, purpose: string) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
@@ -170,6 +176,7 @@ export function useSheetRolls(
     return told.map(([label, situation]) => ({ label, ...applyRollMode(open.expression, open.purpose, 'normal', gameSystem, { ...conditions, kind, situation }) }));
   })();
 
+  const dieRows = open && dice ? dice.rows(open.purpose, open.expression) : [];
   const menu = open && onRoll ? (
     <SheetRollPopup
       at={open.at}
@@ -179,6 +186,8 @@ export function useSheetRolls(
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
       situations={situations}
+      dice={dieRows}
+      onDie={(key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice?.use(row.use, open.expression, open.purpose); } }}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
       onForetold={(value) => { setOpen(null); foretold?.use(value, open.expression, open.purpose); }}
       onInspiredAdvantage={spendInspiration ? (expression, purpose) => {
