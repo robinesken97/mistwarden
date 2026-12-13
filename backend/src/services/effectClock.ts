@@ -72,12 +72,19 @@ function amountOf(value: Formula | DiceFormula, sheet: unknown): number {
 /** One die of `sides`, rolled as the table's other dice are. */
 export const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
 
-/** Tell the GM, and the target's owner unless the row is hidden. */
-export async function tell(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string, ownerId: string | null): Promise<void> {
-  const payload = { effectId: row.id, effect: effect.name, text, ...(row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId }) };
+/**
+ * Tell the GM, and the target's owner unless the row is hidden. For a hidden
+ * row the owner is told `hiddenText` instead where one is given, with no
+ * effect name or id, so a notice never names what the GM hid.
+ */
+export async function tell(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string, ownerId: string | null, hiddenText?: string): Promise<void> {
+  const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
+  const payload = { effectId: row.id, effect: effect.name, text, ...where };
+  const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
-    if (role === 'GM' || (!row.hidden && ownerId !== null && role !== 'SPECTATOR' && userId === ownerId)) s.emit('effect.hook', payload);
+    if (role === 'GM') s.emit('effect.hook', payload);
+    else if (ownerId !== null && role !== 'SPECTATOR' && userId === ownerId && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : payload);
   }
 }
 
@@ -98,7 +105,8 @@ export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffe
   const text = got
     ? `gains ${amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`
     : `gains ${amount} temporary hit points (apply by hand)`;
-  await tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null);
+  // A hidden effect is never named to the owner: the sheet shows the points, the notice says only that.
+  await tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, `Temporary hit points: ${text}`);
 }
 
 async function runHook(io: Server, campaignId: string, { row, effect, hook }: Hooked): Promise<void> {

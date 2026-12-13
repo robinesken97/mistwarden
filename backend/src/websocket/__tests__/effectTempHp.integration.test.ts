@@ -169,6 +169,18 @@ describe('an effect that gives temporary hit points', () => {
     expect((await stored(charA)).hp.temporary).toBe(0);
   });
 
+  it('says a hidden effect to its owner without naming it, and to the GM in full', async () => {
+    const [toGm, toOwner]: Hook[][] = [[], []];
+    gm.on('effect.hook', (h: Hook) => toGm.push(h));
+    p1.on('effect.hook', (h: Hook) => toOwner.push(h));
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: gift(7), hidden: true })).toMatchObject({ ok: true });
+    await sleep(150);
+    expect(toGm.map((h) => h.text)).toEqual(['Rallying Speech: gains 7 temporary hit points']);
+    expect(toOwner).toEqual([{ text: 'Temporary hit points: gains 7 temporary hit points', characterId: charA }]);
+    expect(JSON.stringify(toOwner)).not.toContain('Rallying');
+    expect((await stored(charA)).hp.temporary).toBe(7);
+  });
+
   it('gives Heroism\'s temporary hit points at the target\'s turn start, from the caster\'s modifier', async () => {
     setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('tokB', charB), combatant('tokA', charA)] });
     await call(gm, 'effect.apply', { targets: [{ characterId: charB }], effect: srdSpellEffect('Heroism'), sourceCharacterId: charA });
