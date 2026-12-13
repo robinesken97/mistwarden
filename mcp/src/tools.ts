@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { type Settings, writePrivateJson } from './config.ts';
-import { assertPlaceable, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, topRowOf } from './coords.ts';
+import { assertPlaceable, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, sizeOnMap, topRowOf } from './coords.ts';
 import { readTextFile, searchFiles, walkFiles } from './files.ts';
 import {
   assertBackedUp, assertEditable, assertNewName, assertNotLive, assertPlayable, assertTableAction, assertUuid, GuardError, inMap, Manifest, resolveInRoot,
@@ -481,11 +481,11 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return asset.id;
   };
 
-  tool('add_token', `Add a token to a map. Hidden from players by default (visible: false). ${COORDS} Size is in squares (1 = medium, 2 = large, 3 = huge). Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
+  tool('add_token', `Add a token to a map. Hidden from players by default (visible: false). ${COORDS} Size is in squares (1 = medium, 2 = large, 3 = huge, 0.5 = tiny) of the map's feetPerSquare: a creature's footprint in feet divided by it, so on a 10 ft map a large creature is 1. Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     name: z.string().min(1).max(200),
     ...tokenPosition,
-    size: z.number().int().min(1).max(10).optional().describe('Squares per side, default 1.'),
+    size: z.number().min(0.25).max(10).multipleOf(0.25).optional().describe('Squares per side, default 1; 0.5 for a Tiny creature (four share a square and snap to half squares).'),
     imagePath: z.string().optional().describe('Token picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP). Without it the token shows its symbol (see icon).'),
     visible: z.boolean().optional().describe('Seen by players. Default false (GM only).'),
     darkvision: z.number().min(0).max(200).optional().describe('Darkvision radius in squares.'),
@@ -517,7 +517,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     tokenId: z.string().min(1).max(100).describe('Token id (from get_map or list_tokens).'),
     name: z.string().min(1).max(200).optional(),
     x: tokenPosition.x.optional(), y: tokenPosition.y.optional(), origin: tokenPosition.origin,
-    size: z.number().int().min(1).max(10).optional(),
+    size: z.number().min(0.25).max(10).multipleOf(0.25).optional(),
     visible: z.boolean().optional(),
     darkvision: z.number().min(0).max(200).optional(),
     visionEnabled: z.boolean().optional().describe('false: the token gives its controller no sight (a familiar, a mount, someone unconscious); it is still drawn.'),
@@ -873,7 +873,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return ctx.api.json('GET', `/api/campaigns/${campaignId}/creatures/${creatureId}`);
   }, true);
 
-  tool('place_creature', `Put a creature on a map as a token, as the creature library does: its picture, stat block, full hit points and hit point bar, and its size when the campaign's useCreatureSize is on (else 1x1, the default); the symbol comes from the stat block. Hidden from players by default. ${COORDS} Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
+  tool('place_creature', `Put a creature on a map as a token, as the creature library does: its picture, stat block, full hit points and hit point bar, and its size when the campaign's useCreatureSize is on (its footprint in feet over the map's feetPerSquare; else 1x1, the default); the symbol comes from the stat block. Hidden from players by default. ${COORDS} Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
     campaignId: campaignIdArg, mapId: mapIdArg, creatureId: id('Creature id (from search_creatures).'),
     ...tokenPosition,
     name: z.string().min(1).max(200).optional().describe('Default: the creature\'s name.'),
@@ -886,8 +886,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const map = await getMap(ctx, a.campaignId, a.mapId);
     const c = await ctx.api.json<Creature>('GET', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`);
     // The campaign's "Use creature size from stat block", as the creature library follows it.
-    const size = (campaign.useCreatureSize && c.size) || { width: 1, height: 1 };
-    const position = toCell(map, a.x, a.y, a.origin, size.width);
+    // A footprint in feet, so a Large creature is one square on a 10 ft map and a Tiny one half a square.
+    const size = campaign.useCreatureSize && c.size ? sizeOnMap(c.size, map.feetPerSquare ?? 5) : { width: 1, height: 1 };
+    const position = toCell(map, a.x, a.y, a.origin, size.height);
     const hpMax = c.statBlock?.hpMax ?? 10;
     const { token } = await ctx.api.json<{ token: TokenRow }>('POST', `/api/campaigns/${a.campaignId}/maps/${a.mapId}/tokens`, {
       json: {

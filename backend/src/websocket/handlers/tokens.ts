@@ -17,7 +17,7 @@ import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { withMapsLocked, isWholeCell, mayPlaceFreely, roundTokenPosition } from '../../utils/mapTokens';
+import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { cellOnMap } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
@@ -468,7 +468,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // mayPlaceFreely), or back to where it stands: a cancelled hold of a
       // token the GM placed between squares sends that.
       const home = x === movingToken.position.x && y === movingToken.position.y;
-      if (!home && !isWholeCell({ x, y }) && !mayPlaceFreely(socket.role, map)) {
+      if (!home && !isOnSnapStep({ x, y }, movingToken.size ?? { width: 1, height: 1 }) && !mayPlaceFreely(socket.role, map)) {
         return;
       }
 
@@ -644,12 +644,12 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         });
         // Whole squares unless the map lets this mover place freely: a
         // player's drop on a map whose tokens snap, or anyone's on a hex map.
-        if (!isWholeCell({ x: dropX, y: dropY }) && !mayPlaceFreely(socket.role, fresh)) {
+        const tokens = readTokens(fresh.tokens);
+        const index = tokens.findIndex((t) => t.id === tokenId);
+        if (index !== -1 && !isOnSnapStep({ x: dropX, y: dropY }, tokens[index].size) && !mayPlaceFreely(socket.role, fresh)) {
           return { refused: 'Invalid token move data', putBack: true };
         }
         if (!cellOnMap({ x: dropX, y: dropY }, fresh)) return { refused: 'Token position out of bounds' };
-        const tokens = readTokens(fresh.tokens);
-        const index = tokens.findIndex((t) => t.id === tokenId);
         if (index === -1) return { refused: 'Token not found' };
         // Its mount and riders move with it, the group kept on the map as one.
         const { tokens: next, moved } = moveCoupled(tokens, tokenId, { x: dropX, y: dropY }, fresh);

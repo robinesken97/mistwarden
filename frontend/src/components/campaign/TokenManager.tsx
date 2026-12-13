@@ -55,6 +55,7 @@ const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full 
 const TOKEN_SOURCE = { label: 'Campaign', own: true };
 
 const SIZE_OPTIONS = [
+  { label: 'Tiny',      sublabel: '½×½', value: { width: 0.5, height: 0.5 } },
   { label: 'Small/Med', sublabel: '1×1', value: { width: 1, height: 1 } },
   { label: 'Large',     sublabel: '2×2', value: { width: 2, height: 2 } },
   { label: 'Huge',      sublabel: '3×3', value: { width: 3, height: 3 } },
