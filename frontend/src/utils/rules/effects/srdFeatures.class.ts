@@ -82,6 +82,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 14,
     effects: [{ name: 'Diamond Soul', source: { kind: 'feature', name: 'Diamond Soul' }, modifiers: [{ kind: 'proficiency', what: 'save', key: '*', level: 'proficient' }] }],
   },
+  // Purity of Body, from 10th level: "immune to disease and poison", so poison damage too.
+  'class:monk:purity of body': {
+    level: 10,
+    effects: [{ name: 'Purity of Body', source: { kind: 'feature', name: 'Purity of Body' }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
+  },
   'class:monk:ki': { uses: { max: { class: 'monk' }, recharge: 'short' }, pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
   // Unarmored Defense: 10 + DEX + WIS "while you are wearing no armor and not wielding a shield".
   'class:monk:unarmored defense': {

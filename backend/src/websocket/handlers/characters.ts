@@ -41,8 +41,10 @@ import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fif
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
-import { campaignEffectsMode, endConcentration, resendEffects } from '../../services/effects';
+import { campaignEffectsMode, endConcentration, inForce, resendEffects } from '../../services/effects';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
+import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
+import { defendedDamage } from '../../utils/rules/effects/evaluate';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -281,6 +283,52 @@ async function applyDeathSave(
   });
 }
 
+/** A hit of one damage type, as the sender names it: `magical` says it is not a nonmagical attack (Stoneskin does not hold against it). */
+interface TypedHit { type: DamageType; magical: boolean }
+
+/** What a typed hit met on its way in: the sheet's and the table's defenses against its type. */
+export interface HitDefense {
+  type: DamageType;
+  /** What the defenses were: resistance, immunity, vulnerability, or both (a resistance and a vulnerability). */
+  level: 'resistance' | 'immunity' | 'vulnerability' | 'both';
+  /** False where the campaign's `effects` setting is manual: the damage went in as sent and this only says what the rules give. */
+  applied: boolean;
+  /** The damage as sent, and as the defenses make it. */
+  from: number;
+  to: number;
+  /** Who gives it. */
+  sources: string[];
+}
+
+/**
+ * The damage a typed hit does to a 5E character after its defenses
+ * (utils/rules/effects/res.ts): the sheet's own features, items and active
+ * effects, and the table's effects on it that are in force. Read under the
+ * row's lock, with the sheet. Where `acts` is false (the campaign's `effects`
+ * setting is manual) the damage stays as sent and `defense` only says what the
+ * rules would give. Null `defense` where nothing applies to the type; `secret`
+ * where a hidden effect is among its sources, so `defense` is not for the room.
+ */
+async function defendHit(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+  characterId: string,
+  sheet: unknown,
+  amount: number,
+  hit: TypedHit,
+  acts: boolean,
+): Promise<{ amount: number; defense: HitDefense | null; secret: boolean }> {
+  const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true, hidden: true } });
+  const live = rows.flatMap((row) => readEffects([row.effect]) ?? []);
+  const result = defendedDamage(sheet, live, amount, hit.type, hit.magical);
+  if (!result.level) return { amount, defense: null, secret: false };
+  // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
+  const hidden = new Set(rows.filter((row) => row.hidden).flatMap((row) => readEffects([row.effect]) ?? []).map((e) => e.source.name));
+  const secret = result.sources.some((name) => hidden.has(name));
+  const defense: HitDefense = { type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources };
+  return { amount: acts ? result.amount : amount, defense, secret };
+}
+
 /**
  * A character's hit points changed by `delta` with no one acting at the table
  * (a turn hook of an effect, services/effectClock.ts): the same change as
@@ -288,7 +336,7 @@ async function applyDeathSave(
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number): Promise<boolean> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
@@ -298,16 +346,19 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     if (!fresh) return null;
     const read = sheetAsRead(character.gameSystem, fresh.data);
-    const applied = applyHpDelta(character.gameSystem, read, delta, mode, false, buffers);
+    const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers) : null;
+    const change = hitBy ? 0 - hitBy.amount : delta;
+    const applied = applyHpDelta(character.gameSystem, read, change, mode, false, buffers);
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true };
+    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
   });
   if (!outcome) return false;
   io.to(campaignId).emit('character.hp.updated', {
     characterId,
     hp: outcome.hp,
+    ...(outcome.defense && !outcome.secret && { defense: outcome.defense }),
     ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
   });
   if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
@@ -315,7 +366,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     await sendProposals(io, campaignId, characterId);
   }
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
-  return true;
+  return { taken: outcome.taken, defense: outcome.defense, secret: outcome.secret };
 }
 
 /**
@@ -424,7 +475,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // points first; `current` in its place sets them to that number. `critical`
   // marks damage as a critical hit: at 0 hit points two death save failures
   // instead of one (5E, `delta` only).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown }) => {
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -455,6 +506,16 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       // Only damage can be a critical hit; a typed number is no hit.
       const critical = !setting && delta < 0 && data.critical === true;
+      // The damage type is what lets the character's resistances act (5E, `delta` only); without one the damage is as sent.
+      if (data.damageType !== undefined && (typeof data.damageType !== 'string' || !(DAMAGE_TYPES as readonly string[]).includes(data.damageType))) {
+        socket.emit('error', { message: `damageType must be one of ${DAMAGE_TYPES.join(', ')}` });
+        return;
+      }
+      if (data.magical !== undefined && typeof data.magical !== 'boolean') {
+        socket.emit('error', { message: 'magical must be true or false' });
+        return;
+      }
+      const hit: TypedHit | null = !setting && delta < 0 && typeof data.damageType === 'string' ? { type: data.damageType as DamageType, magical: data.magical === true } : null;
 
       // The character's owner, or the GM.
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to update this character\'s HP');
@@ -472,12 +533,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
         const read = sheetAsRead(character.gameSystem, fresh.data);
-        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode) : applyHpDelta(character.gameSystem, read, delta, mode, critical, buffers);
+        const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers) : null;
+        const change = hitBy ? 0 - hitBy.amount : delta;
+        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode) : applyHpDelta(character.gameSystem, read, change, mode, critical, buffers);
         if ('error' in applied) return applied;
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -492,6 +555,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       io.to(campaignId).emit('character.hp.updated', {
         characterId,
         hp: { current, max, temp },
+        ...(outcome.defense && !outcome.secret && { defense: outcome.defense }),
         ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
       });
       if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {

@@ -128,10 +128,13 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   }
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
-  const verb = healing ? `heals ${amount}` : `takes ${amount} ${a.type} damage`;
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount)
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical: false })
     : false;
+  // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so.
+  const defense = changed && changed.defense?.applied && !changed.secret ? ` (${changed.defense.level === 'both' ? 'resistance and vulnerability' : changed.defense.level}, ${amount} before)` : '';
+  const taken = changed && changed.defense?.applied ? changed.taken : amount;
+  const verb = healing ? `heals ${amount}` : `takes ${taken} ${a.type} damage${defense}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
 }

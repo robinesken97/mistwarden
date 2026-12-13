@@ -129,7 +129,10 @@ describe('damageThroughBuffers', () => {
 
 describe('SRD spell effects', () => {
   it('lists the SRD 5.1 spells with a mechanic the model carries', () => {
-    expect([...SRD_SPELL_EFFECT_NAMES].sort()).toEqual(['false life', 'heroism']);
+    expect([...SRD_SPELL_EFFECT_NAMES].sort()).toEqual([
+      'false life', 'heroism', 'mind blank', 'protection from energy (acid)', 'protection from energy (cold)', 'protection from energy (fire)',
+      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from poison', 'stoneskin',
+    ]);
   });
 
   it.each(SRD_SPELL_EFFECT_NAMES)('%s passes the effect schema as it is', (name) => {

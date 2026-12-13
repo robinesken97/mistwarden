@@ -27,6 +27,10 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       ],
     }],
   },
+  // Nature's Ward (Circle of the Land, 10th level): "immune to poison and disease", so poison damage too.
+  "subclass:circle of the land:nature's ward": {
+    effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
+  },
   // Supreme Sneak (Thief, 9th level): advantage on a Stealth check if you move no more than half your speed.
   'subclass:thief:supreme sneak': {
     effects: [{ name: 'Supreme Sneak', source: { kind: 'feature', name: 'Supreme Sneak' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'adv', when: ['movedHalfSpeed'] }] }],

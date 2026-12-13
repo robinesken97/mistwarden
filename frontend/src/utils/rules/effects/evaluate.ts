@@ -26,7 +26,8 @@ import {
   type RollModeReason,
 } from '../fifthEdition';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { readEffects, type ContextTag, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { damageAfterDefenses, dragonbornResistance, namedDefenseModifiers, type DefenseResult } from './res';
 import { SRD_FEATURES, baseFeatureName, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
 /** One modifier with the effect and source it comes from. */
@@ -55,6 +56,8 @@ function activeEffectModifiers(data: unknown): SourcedModifier[] {
     if (typeof e.acBase === 'number' && Number.isFinite(e.acBase)) mods.push({ kind: 'set', target: 'ac', value: e.acBase, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] });
     if (typeof e.acBonus === 'number' && e.acBonus !== 0) mods.push({ kind: 'bonus', target: 'ac', amount: e.acBonus });
     for (const m of list(e.modifiers)) if (rec(m).kind) mods.push(m as Modifier);
+    // Added by name (Rage, Stoneskin): the defenses the SRD gives it, where the effect lists no modifiers of its own.
+    if (list(e.modifiers).length === 0) mods.push(...namedDefenseModifiers(name));
     return mods.map((modifier) => ({ source, effectName: name, modifier }));
   });
 }
@@ -115,8 +118,20 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const mapping = SRD_FEATURES[`item:*:${baseFeatureName(rowName)}`];
     out.push(...sourced(mapping?.effects, (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
   }
+  const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
+  // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
+  if (dragonborn && !own(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   out.push(...sourced(input.applied));
   return out;
+}
+
+/**
+ * A typed hit on this sheet after its defenses: resistance, immunity and
+ * vulnerability from its features, active effects, items in use and the
+ * table's effects on it (`applied`). See res.ts.
+ */
+export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, magical?: boolean): DefenseResult {
+  return damageAfterDefenses(amount, type, magical, type ? collectModifiers({ sheet, applied }) : []);
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
