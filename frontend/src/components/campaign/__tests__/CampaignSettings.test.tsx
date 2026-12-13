@@ -240,7 +240,7 @@ describe('the Campaign settings page', () => {
 
 /** The Rules tab, where the table's switches are now: each an On/Off pill named for its setting. */
 const openRules = () => fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
-const pill = (name: string) => screen.getByRole('checkbox', { name });
+const pill = (name: string) => screen.getByRole('switch', { name });
 
 // Players may draw on the map unless the GM turns it off here; it takes
 // effect at once, for a table in play.
@@ -659,7 +659,7 @@ describe('the tabs by role', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the GM$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 });
 

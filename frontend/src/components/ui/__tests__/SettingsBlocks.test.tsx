@@ -15,13 +15,17 @@ describe('SettingsBlocks', () => {
     expect(screen.getByText('Off by default')).toBeTruthy();
   });
 
-  it('draws On/Off as a pill that reports its choice', () => {
+  it('draws On/Off as a switch that reports its choice and answers the keyboard', () => {
     const onChange = vi.fn();
     render(<OnOff label="Players may draw" checked={false} onChange={onChange} />);
-    const pill = screen.getByRole('checkbox', { name: 'Players may draw' });
-    expect(screen.getByText('Off')).toBeTruthy();
-    fireEvent.click(pill);
+    const sw = screen.getByRole('switch', { name: 'Players may draw' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(sw);
     expect(onChange).toHaveBeenCalledWith(true);
+    // A button: Enter and Space press it in a browser; a disabled one does nothing.
+    expect(sw.tagName).toBe('BUTTON');
+    render(<OnOff label="Locked" checked disabled onChange={onChange} />);
+    expect(screen.getByRole('switch', { name: 'Locked' })).toBeDisabled();
   });
 
   it('draws the page: compact Back, tabs, a heading for screen readers', () => {
@@ -40,12 +44,18 @@ describe('SettingsBlocks', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeTruthy();
   });
 
-  it('draws a card as one block: a 44 px head, a hairline, then the body', () => {
+  it('draws a section flat: a heading and its body, no frame and no hairline under the heading', () => {
     const { container } = render(<SettingsCard title="General" note="Who it is"><p>body</p></SettingsCard>);
-    const card = container.querySelector('[data-card]')!;
-    expect(card.className).toContain('p-4');
-    expect(card.querySelector('h2')!.parentElement!.className).toContain('h-11');
-    expect(card.querySelector('hr')).not.toBeNull();
+    const section = container.querySelector('[data-card]')!;
+    expect(section.className).not.toMatch(/border|bg-|\bp-\d/);
+    expect(section.querySelector('hr')).toBeNull();
+    expect(section.querySelector('h2')!.className).toContain('font-semibold');
+  });
+
+  it('puts a tag beside a row label', () => {
+    render(<SettingsRow label="Encumbrance" hint="Track weight" tag="Campaign"><span /></SettingsRow>);
+    expect(screen.getByText('Campaign')).toBeTruthy();
+    expect(screen.getByText('Track weight')).toBeTruthy();
   });
 
   it('ties a field label to its control and shows its hint', () => {
@@ -54,8 +64,8 @@ describe('SettingsBlocks', () => {
     expect(screen.getByText('Shown to everyone')).toBeTruthy();
   });
 
-  it('puts a text and its action in one 52 px row', () => {
+  it('puts a text and its action in one row', () => {
     render(<SettingsSplitRow action={<button type="button">Reset</button>}><p>Puts things back</p></SettingsSplitRow>);
-    expect(screen.getByRole('button', { name: 'Reset' }).parentElement!.className).toContain('min-h-[52px]');
+    expect(screen.getByRole('button', { name: 'Reset' }).parentElement!.className).toContain('py-4');
   });
 });
