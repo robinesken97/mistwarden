@@ -368,3 +368,35 @@ describe('charges by hand', () => {
     expect(logLine).not.toHaveBeenCalled();
   });
 });
+
+describe('a spell with a random table rolls it after the cast line', () => {
+  const cast = (name: string, level: number) => ({ name, spellLevel: level, slotLevel: 3, ritual: false, spend: true });
+  it('says the row the roll lands on', async () => {
+    const { hook, rollTotal, logLine } = setup({ total: 3 });
+    act(() => hook.result.current.sheetProps.live!.cast(cast('Prismatic Spray', 3)));
+    await flush();
+    expect(rollTotal).toHaveBeenCalledWith('1d8', 'Prismatic Spray ray (Prismatic Spray)');
+    expect(logLine).toHaveBeenLastCalledWith(expect.stringMatching(/^rolls Prismatic Spray ray · 1d8 = 3: Yellow, lightning/));
+  });
+  it('reads 100 on the d100 as the last row, and rolls nothing for a spell without a table', async () => {
+    const { hook, logLine } = setup({ total: 100 });
+    act(() => hook.result.current.sheetProps.live!.cast(cast('Reincarnate', 5)));
+    await flush();
+    expect(logLine).toHaveBeenLastCalledWith('rolls Reincarnate form · 1d100 = 100: Tiefling');
+    const plain = setup();
+    act(() => plain.hook.result.current.sheetProps.live!.cast(cast('Fireball', 3)));
+    await flush();
+    expect(plain.rollTotal).not.toHaveBeenCalled();
+  });
+  it('only says the table when the Effects rule is manual or nothing can be rolled', async () => {
+    const manual = setup({ campaign: { automation: { effects: 'manual' } } });
+    act(() => manual.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)));
+    await flush();
+    expect(manual.rollTotal).not.toHaveBeenCalled();
+    expect(manual.logLine).toHaveBeenLastCalledWith(expect.stringMatching(/^rolls Confusion behavior · d10: 1 moves/));
+    const none = setup({ noRoll: true });
+    act(() => none.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)));
+    await flush();
+    expect(none.logLine).toHaveBeenLastCalledWith(expect.stringContaining('d10: 1 moves'));
+  });
+});
