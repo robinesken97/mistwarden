@@ -21,12 +21,14 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { arcaneRecovery, castLevels, type SlotPool, concentrationOnCast, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, type DamagePart } from '@/utils/spellDice';
-import { sheetModifiers, spellTermText, withSpellDamageMods, type SourcedModifier } from '@/utils/rules/effects';
+import { innateSpells, sheetModifiers, spellTermText, withSpellDamageMods, type InnateSpell, type SourcedModifier } from '@/utils/rules/effects';
+import { innateAttack, innateDC } from '@/utils/innateSpells';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
+import { UsePips } from './FeatureUses';
 import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
 import { sheetRoll } from '../../useSheetRolls';
 import type { CastRequest, SheetLive } from '../sheetLive';
@@ -104,7 +106,7 @@ export function spellCost(castingTime: string | null | undefined): { cost: Cost 
 type Filter = 'all' | Cost | 'ritual' | 'concentration';
 
 /** One row of the tab: a sheet spell, or a cantrip typed by name alone. */
-interface Row { spell: Spell; linked: SpellSummary | null; /** Its place in the sheet's spell list; -1 for a cantrip typed by name alone. */ index: number }
+interface Row { spell: Spell; linked: SpellSummary | null; /** Its place in the sheet's spell list; -1 for a cantrip typed by name alone and for an innate spell. */ index: number; /** Set where a feature gives the spell without a slot (rules/effects/innate.ts). */ innate?: InnateSpell }
 
 const ordinal = levelName;
 
@@ -134,20 +136,22 @@ function CostPill({ castingTime }: { castingTime: string | null | undefined }) {
   return <span className={cn(ROW_PILL, 'w-19 bg-transparent px-1 text-(--sheet-accent)', cost.cost === 'reaction' && 'border-success-ink text-success-ink', cost.cost === 'bonus' && 'border-warning-ink text-warning-ink')}><span className={CAP}>{cost.label}</span></span>;
 }
 
-type CastStep = { kind: 'level' } | { kind: 'slot'; level: number } | { kind: 'concentration'; level: number | null; spend: boolean };
+type CastStep = { kind: 'level' } | { kind: 'slot'; level: number } | { kind: 'use' } | { kind: 'concentration'; level: number | null; spend: boolean };
 
 /**
  * "Cast at": the levels a spell can go at with what is left, As ritual where it can, and the questions the rules
  * ask: spend the slot (suggest mode) and end the concentration held (suggest mode, for a concentration spell).
- * A cantrip comes here only for the second question.
+ * A cantrip comes here only for the second question. A spell a feature gives without a slot (`innate`) asks to spend its own
+ * use instead of a slot (suggest mode, where it has a count) and then the second question.
  */
-function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }: {
+function CastPicker({ spell, spellcasting, live, held, build, cantrip, innate, onClose }: {
   spell: Spell; spellcasting: Spellcasting; live: SheetLive; held: FifthEditionConcentration | null;
-  build: (slotLevel: number | null, spend: boolean, keepConcentration: boolean) => CastRequest; cantrip: boolean; onClose: () => void;
+  build: (slotLevel: number | null, spend: boolean, keepConcentration: boolean) => CastRequest; cantrip: boolean; innate?: { asksUse: boolean }; onClose: () => void;
 }) {
   const mode = spendsOnCast(live.slotsOnCast);
   const asksToEnd = !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
-  const [step, setStep] = useState<CastStep>(cantrip ? { kind: 'concentration', level: null, spend: false } : { kind: 'level' });
+  const asksOnly = cantrip || (!!innate && !innate.asksUse);
+  const [step, setStep] = useState<CastStep>(innate?.asksUse ? { kind: 'use' } : asksOnly ? { kind: 'concentration', level: null, spend: false } : { kind: 'level' });
   const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep)); onClose(); };
   const afterSlot = (level: number | null, spend: boolean) => (asksToEnd ? setStep({ kind: 'concentration', level, spend }) : send(level, spend));
   const choose = (level: number) => (mode === 'ask' ? setStep({ kind: 'slot', level }) : afterSlot(level, mode === 'spend'));
@@ -181,6 +185,14 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
           </div>
         </>
       )}
+      {step.kind === 'use' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={LINE_LABEL}>Spend a use of {spell.name}?</span>
+          <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON)} onClick={() => afterSlot(null, true)}><span className={CAP}>Spend use</span></button>
+          <button type="button" className={cn(SHEET_PILL, SHEET_PILL_OFF)} onClick={() => afterSlot(null, false)}><span className={CAP}>Just log it</span></button>
+          <button type="button" className={cn(SHEET_CHIP, 'ml-auto')} onClick={onClose}><span className={CAP}>Cancel</span></button>
+        </div>
+      )}
       {step.kind === 'slot' && (
         <div className="flex flex-wrap items-center gap-2">
           <span className={LINE_LABEL}>Spend a {levelName(step.level).replace(' level', '-level')} slot?</span>
@@ -194,7 +206,7 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
           <span className={LINE_LABEL}>End concentration on {held?.spell}?</span>
           <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON)} onClick={() => send(step.level, step.spend, false)}><span className={CAP}>End it</span></button>
           <button type="button" className={cn(SHEET_PILL, SHEET_PILL_OFF)} onClick={() => send(step.level, step.spend, true)}><span className={CAP}>Keep it</span></button>
-          <button type="button" className={cn(SHEET_CHIP, 'ml-auto')} onClick={() => (cantrip ? onClose() : setStep({ kind: 'level' }))}><span className={CAP}>{cantrip ? 'Cancel' : 'Back'}</span></button>
+          <button type="button" className={cn(SHEET_CHIP, 'ml-auto')} onClick={() => (asksOnly ? onClose() : innate ? setStep({ kind: 'use' }) : setStep({ kind: 'level' }))}><span className={CAP}>{asksOnly ? 'Cancel' : 'Back'}</span></button>
         </div>
       )}
     </div>
@@ -256,14 +268,16 @@ const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-se
 
 interface RowContext { /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
-const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }) => {
+const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
   const range = linked?.range ?? spell.range;
   const duration = linked?.duration ?? spell.duration;
   // The casting time has a column of its own from 40 rem; narrower it moves into this line.
+  const innateLeft = innate?.uses ? innate.uses.max - innate.uses.used : null;
   const rest = [
+    innate ? `${innate.source} · ${innateLeft === null ? 'at will' : `${innateLeft} of ${innate.uses!.max} left`}` : null,
     range ? rangeInBrief(range) : null,
     linked?.area ? areaInWords(linked.area) : null,
     duration ? duration.toLowerCase() : null,
@@ -278,6 +292,10 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
 
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
   const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean): CastRequest => {
+    if (innate) return {
+      name: spell.name, spellLevel: spell.level, slotLevel: null, ritual: false, spend: spend && !!innate.uses, innate: { key: innate.key, source: innate.source },
+      ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
+    };
     const raised = slotLevel !== null && slotLevel > spell.level && linked?.damage
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel, characterLevel })[0] : undefined;
     const grown = raised && modifiedDamage([raised], spell, linked, slotLevel!, sheet, mods)[0];
@@ -287,7 +305,12 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
     };
   };
-  const cantripAsks = !!live && spell.level === 0 && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
+  // A cantrip and an innate spell cast at once, unless the rules ask something first: to end the concentration held, or (innate, with a count) whether to spend its use.
+  const spendMode = spendsOnCast(live?.slotsOnCast ?? 'auto');
+  const innateAsks = !!innate?.uses && spendMode === 'ask';
+  const cantripAsks = !!live && (spell.level === 0 || !!innate) && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
+  const castsAtOnce = (spell.level === 0 || !!innate) && !cantripAsks && !innateAsks;
+  const noUseLeft = !!innate?.uses && innateLeft === 0 && spendMode === 'spend';
   return (
     <li className="border-t border-ink/8">
       <div className={cn('grid min-h-16 items-center gap-x-3 py-2 [--chev:2.75rem]',
@@ -315,8 +338,9 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
             <span className={CAP}>{spell.alwaysPrepared ? 'Always' : spell.prepared ? 'Prepared' : 'Prepare'}</span>
           </button>
         ) : live && (
-          <button type="button" aria-expanded={spell.level > 0 || cantripAsks ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}
-            onClick={() => (spell.level === 0 && !cantripAsks ? live.cast(build(null, false, false)) : setPicking(!picking))}>
+          <button type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} disabled={noUseLeft} title={noUseLeft ? 'No use left' : undefined}
+            className={cn(CAST_BUTTON, picking && 'border-(--sheet-accent) bg-(--sheet-accent-bg)', noUseLeft && 'cursor-not-allowed border-dashed border-ink/25 bg-ink/[.04] text-ink-secondary hover:bg-ink/[.04]')}
+            onClick={() => (castsAtOnce ? live.cast(build(null, spendMode === 'spend', false)) : setPicking(!picking))}>
             <span className={CAP}>{spell.level > 0 && spell.ritual ? 'Cast · Ritual' : 'Cast'}</span>
           </button>
         )}
@@ -330,14 +354,20 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </div>
-      {live && picking && <CastPicker spell={spell} spellcasting={spellcasting} live={live} held={held} build={build} cantrip={spell.level === 0} onClose={() => setPicking(false)} />}
+      {live && picking && <CastPicker spell={spell} spellcasting={spellcasting} live={live} held={held} build={build} cantrip={spell.level === 0} innate={innate ? { asksUse: innateAsks } : undefined} onClose={() => setPicking(false)} />}
       {open && (
         <div className="mb-3 space-y-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
           {kind && <p className="text-ink-secondary">{kind}</p>}
           {(spellCost(castingTime) || hasTags) && (
             <div className="flex items-center gap-2 @min-[40rem]:hidden"><CostPill castingTime={castingTime} /><Tags spell={spell} /></div>
           )}
-          <SpellChips spell={spell} linked={linked} attackBonus={attackBonus} saveDC={saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+          {innate?.uses && (
+            <div className="flex flex-wrap items-center gap-x-3">
+              <span className={LINE_LABEL}>{innate.source}</span>
+              <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />
+            </div>
+          )}
+          <SpellChips spell={spell} linked={linked} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
           {live && spell.concentration && (
             held?.spell === spell.name
@@ -548,9 +578,20 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const saveDC = character ? fifthEditionSpellSaveDC(character) : spellcasting.spellSaveDC;
   const attackBonus = character ? fifthEditionSpellAttackBonus(character) : (spellcasting.spellAttackBonus ?? 0);
   const spells = spellRows(spellcasting);
+  const typed = typedCantrips(spellcasting);
+  // Spells a feature gives without a slot, each in its level's group. A spell of the sheet's own by that name lends its text and library link;
+  // a cantrip cast at will that the sheet already lists is not shown twice.
+  const innateRows: Row[] = (sheet ? innateSpells(sheet) : []).flatMap((innate): Row[] => {
+    if (!innate.spell) return [];
+    const at = spells.findIndex((own) => own.name.toLowerCase() === innate.spell!.toLowerCase());
+    if (!innate.uses && innate.level === 0 && (at >= 0 || typed.some((name) => name.toLowerCase() === innate.spell!.toLowerCase()))) return [];
+    const own = at >= 0 ? spells[at] : undefined;
+    return [{ spell: { ...own, name: own?.name ?? innate.spell, level: innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration, alwaysPrepared: undefined }, linked: at >= 0 ? linked[at] ?? null : null, index: -1, innate }];
+  });
   const rows: Row[] = [
     ...spells.map((spell, i) => ({ spell, linked: linked[i] ?? null, index: i })),
-    ...typedCantrips(spellcasting).map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null, index: -1 })),
+    ...typed.map((name) => ({ spell: { name, level: 0, prepared: true, ritual: false, concentration: false }, linked: null, index: -1 })),
+    ...innateRows,
   ];
   // Each level's slots, and the pact slots at theirs (kept apart, spent apart).
   const slots = new Map<number, Array<{ pool: SlotPool; slot: SpellSlot }>>();

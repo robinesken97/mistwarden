@@ -108,6 +108,23 @@ describe('effect schemas', () => {
     expect(modifierSchema.parse(modifier)).toEqual(modifier);
   });
 
+  it('takes an innate spell that is named or picked, and refuses one that is both or neither', () => {
+    const named = { kind: 'spell', spell: 'Darkness', noSlot: true, level: 2, minLevel: 5, concentration: true, uses: { max: 1, recharge: 'long' }, ability: 'cha' };
+    const picked = { kind: 'spell', pick: { id: 'a', level: 3, list: 'wizard' }, noSlot: true, uses: { max: 1, recharge: 'short' }, ability: 'int' };
+    expect(modifierSchema.parse(named)).toEqual(named);
+    expect(modifierSchema.parse(picked)).toEqual(picked);
+    expect(modifierSchema.safeParse({ ...named, pick: picked.pick }).success).toBe(false);
+    expect(modifierSchema.safeParse({ kind: 'spell', noSlot: true }).success).toBe(false);
+    expect(modifierSchema.safeParse({ ...named, minLevel: 21 }).success).toBe(false);
+  });
+
+  it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
+    const sheet = (innate: unknown) => ({ ...blank, spellcasting: { ...blank.spellcasting, innate } });
+    const good = { 'infernal legacy|hellish rebuke': { used: 1 }, 'signature spell|a': { used: 0, spell: 'Fireball' } };
+    expect(fifthEditionCharacterDataSchema.parse(sheet(good)).spellcasting?.innate).toEqual(good);
+    expect(fifthEditionCharacterDataSchema.safeParse(sheet({ x: { used: -1 } })).success).toBe(false);
+  });
+
   it('takes a turn hook that gives temporary hit points, and refuses one that gives none', () => {
     const effect = (hooks: unknown) => ({ name: 'Heroism', source: { kind: 'spell', name: 'Heroism' }, modifiers: [], hooks });
     expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: { ability: 'cha' } } }])).success).toBe(true);

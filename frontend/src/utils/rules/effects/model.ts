@@ -98,7 +98,13 @@ export type Modifier =
    */
   | { kind: 'proficiency'; what: (typeof PROFICIENCY_WHATS)[number]; key: string; level: (typeof PROFICIENCY_LEVELS)[number] }
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number }
-  | { kind: 'spell'; spell: string; noSlot: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
+  /**
+   * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
+   * (Signature Spell); `level` is the level it is cast at (its own where absent), `minLevel` the character level from
+   * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
+   * attack (the sheet's own where absent).
+   */
+  | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
   | { kind: 'rider'; rider: DamageRider }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */

@@ -174,6 +174,22 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:wizard:arcane recovery': {
     effects: [{ name: 'Arcane Recovery', source: { kind: 'feature', name: 'Arcane Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 } }] }],
   },
+  // Spell Mastery: a chosen 1st-level and a chosen 2nd-level wizard spell, cast at will at their lowest level.
+  'class:wizard:spell mastery': {
+    level: 18,
+    effects: [{
+      name: 'Spell Mastery', source: { kind: 'feature', name: 'Spell Mastery' },
+      modifiers: [1, 2].map((level) => ({ kind: 'spell' as const, noSlot: true as const, pick: { id: `${level}`, level, list: 'wizard' }, ability: 'int' as const })),
+    }],
+  },
+  // Signature Spell: two chosen 3rd-level wizard spells, each cast once without a slot, back on a short rest.
+  'class:wizard:signature spell': {
+    level: 20,
+    effects: [{
+      name: 'Signature Spell', source: { kind: 'feature', name: 'Signature Spell' },
+      modifiers: ['a', 'b'].map((id) => ({ kind: 'spell' as const, noSlot: true as const, pick: { id, level: 3, list: 'wizard' }, uses: { max: 1, recharge: 'short' as const }, ability: 'int' as const })),
+    }],
+  },
   // Each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
   'class:warlock:mystic arcanum': { uses: { max: 1, recharge: 'long', distinct: true } },
 };

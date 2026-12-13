@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (innate spells with their own uses: SRD 5.1)
+- A feature gives a spell without a slot through the `spell` modifier (effects/innate.ts, now read): `level` it is cast at, `minLevel` of the character, its own `uses` and recharge (none: at will), its own casting `ability`, or a `pick` the player makes. What the sheet stores is only the uses spent and the pick (`spellcasting.innate`, by feature and spell); the rest is read from the mapping every time.
+- SRD rows: Infernal Legacy (Tiefling: Thaumaturgy at will, Hellish Rebuke as a 2nd-level spell from level 3 and Darkness from level 5, each once until a long rest, Charisma), Spell Mastery (Wizard 18: a chosen 1st-level and 2nd-level spell at will) and Signature Spell (Wizard 20: two chosen 3rd-level spells, each once until a short rest).
+- The Spells tab shows each innate spell as a row in its level's group with the feature and its uses in the meta line. Cast spends the feature's use instead of a slot (the campaign's slot rule applies: auto spends, suggest asks, manual only logs), is blocked while none is left, and is logged as "casts Hellish Rebuke (2nd level, Infernal Legacy)". The opened row shows the feature's use pips, and the save DC and attack use the feature's ability. A rest brings the uses back by their recharge.
+- Not built: no control yet to choose the spells of Spell Mastery and Signature Spell (`setInnatePick` is the move, unwired), so those rows show only once a pick is written into the sheet.
+
 ### Added (features give proficiencies and expertise: SRD 5.1)
 - A feature mapping's `grants` (rules/effects/srdFeatures.ts `ProfGrant`, instance rows and the SRD table): skills, saving throws, tools, weapons, armor and languages given outright or for the player to pick, and expertise on a skill held. The level-up and the builder write them once into the sheet's flags and boxes, as the spells a feature teaches are written; nothing is evaluated later, so existing sheets stay as they are. Grants only add: what the sheet has stays, nothing is taken away, a name a box holds is not added twice, and every value stays editable by hand. A pick not made grants nothing.
 - SRD rows: Expertise (Rogue, Bard), Bonus Proficiencies (College of Lore: three skills), Bonus Proficiency (Life Domain: heavy armor), Dwarven Combat Training, Tool Proficiency (Dwarf: one of three tools), Keen Senses, Menacing, Elf Weapon Training.

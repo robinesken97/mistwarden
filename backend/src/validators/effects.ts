@@ -96,7 +96,11 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
-  z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
+  z.object({
+    kind: z.literal('spell'), spell: shortText.min(1).optional(), pick: z.object({ id: shortText.min(1).max(40), level: whole(0, 9), list: shortText.min(1).max(60).optional() }).strict().optional(),
+    noSlot: z.literal(true), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
+    uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional(),
+  }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
   z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional() })

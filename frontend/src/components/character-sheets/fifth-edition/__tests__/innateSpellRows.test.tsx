@@ -1,0 +1,80 @@
+// Added for Mistwarden on 2026-12-13.
+/**
+ * Spells a feature gives without a slot (utils/innateSpells.ts) on the Spells tab: a row in the spell's level group with
+ * the feature and its uses in the meta line, a Cast that spends the feature's use and no slot, and the feature's own ability.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import type { SheetLive } from '../sheetLive';
+
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+const tiefling = (level: number, innate?: Record<string, { used: number }>, spells: unknown[] = []) => ({
+  level, proficiencyBonus: 3, race: 'Tiefling', class: 'Fighter', classes: [{ name: 'Fighter', level }],
+  stats: { strength: stat(16), dexterity: stat(14), constitution: stat(14), intelligence: stat(10), wisdom: stat(10), charisma: stat(16) },
+  featuresAndTraits: [{ name: 'Infernal Legacy' }],
+  spellcasting: { ability: 'Intelligence', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells, ...(innate && { innate }) },
+});
+
+const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => render(
+  <SpellcastingBlock spellcasting={data.spellcasting as never} character={data} live={{ slotsOnCast: 'auto', concentrationMode: 'auto', ...live } as SheetLive} />,
+);
+
+describe('an innate spell row', () => {
+  it('shows the feature and its uses in the level group of the spell, from the level the feature gives it', () => {
+    const { unmount } = show(tiefling(2));
+    expect(screen.getByText(/Infernal Legacy · at will/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cast Hellish Rebuke' })).toBeNull();
+    unmount();
+    show(tiefling(5));
+    expect(screen.getAllByText(/Infernal Legacy · 1 of 1 left/, { selector: 'span' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Cast Hellish Rebuke' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cast Darkness' })).toBeInTheDocument();
+  });
+  it('casts without a slot, spending the feature\'s use', () => {
+    const cast = vi.fn();
+    show(tiefling(5), { cast });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hellish Rebuke', spellLevel: 2, slotLevel: null, spend: true, ritual: false, innate: { key: 'infernal legacy|hellish rebuke', source: 'Infernal Legacy' } }));
+  });
+  it('casts Thaumaturgy at will, spending nothing', () => {
+    const cast = vi.fn();
+    show(tiefling(1), { cast });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Thaumaturgy' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Thaumaturgy', spend: false, innate: expect.anything() }));
+  });
+  it('cannot cast once its use is spent, and says so', () => {
+    show(tiefling(5, { 'infernal legacy|hellish rebuke': { used: 1 } }));
+    const button = screen.getByRole('button', { name: 'Cast Hellish Rebuke' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'No use left');
+    expect(screen.getByText(/Infernal Legacy · 0 of 1 left/, { selector: 'span' })).toBeInTheDocument();
+  });
+  it('asks before spending the use where the campaign suggests slots, and logs without spending on Just log it', () => {
+    const cast = vi.fn();
+    show(tiefling(5), { cast, slotsOnCast: 'suggest' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
+    expect(cast).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Just log it' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hellish Rebuke', spend: false, slotLevel: null }));
+  });
+  it('leaves the use alone where the campaign leaves slots to the player', () => {
+    const cast = vi.fn();
+    show(tiefling(5), { cast, slotsOnCast: 'manual' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ spend: false }));
+  });
+  it('opens to the feature\'s own pips, which set the uses by hand', () => {
+    const setInnateUsed = vi.fn();
+    show(tiefling(5), { setInnateUsed });
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Hellish Rebuke' }));
+    const pips = within(screen.getByRole('group', { name: 'Hellish Rebuke uses' })).getAllByRole('button');
+    expect(pips).toHaveLength(1);
+    fireEvent.click(pips[0]);
+    expect(setInnateUsed).toHaveBeenCalledWith('infernal legacy|hellish rebuke', 1);
+  });
+  it('is not shown twice where the sheet lists the cantrip already', () => {
+    show(tiefling(1, undefined, [{ name: 'Thaumaturgy', level: 0, prepared: true, ritual: false, concentration: false }]));
+    expect(screen.getAllByRole('button', { name: 'Cast Thaumaturgy' })).toHaveLength(1);
+  });
+});
