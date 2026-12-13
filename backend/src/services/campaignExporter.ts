@@ -342,6 +342,7 @@ export async function prepareCampaignExport(
     saveAbility: spell.saveAbility,
     attackType: spell.attackType,
     higherLevel: spell.higherLevel,
+    classes: spell.classes,
   }));
 
   // 5b'. The campaign's own classes and subclasses, as the class library takes

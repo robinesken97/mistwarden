@@ -11,6 +11,7 @@
  *   **Range:** 150 feet              (`- **Range:** ...`, `* **Range:** ...`)
  *   **Components:** V, S, M (...)
  *   **Duration:** Concentration, up to 1 minute
+ *   **Classes:** Bard, Wizard        optional: the class spell lists it is on
  *
  *   Description paragraphs, an "At Higher Levels." paragraph among them.
  *
@@ -53,8 +54,11 @@ const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 /** `**Label:** value`, `**Label**: value`, either as a list item. */
 const FIELD = /^\s*(?:[-*+]\s+)?\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.*)$/;
-const FIELDS = { 'casting time': 'castingTime', range: 'range', components: 'components', duration: 'duration' } as const;
+const FIELDS = { 'casting time': 'castingTime', range: 'range', components: 'components', duration: 'duration', classes: 'classes' } as const;
 type FieldKey = (typeof FIELDS)[keyof typeof FIELDS];
+
+/** "Bard, Cleric and Wizard." → the class names, in the order written. */
+const classNames = (text: string): string[] => text.replace(/\.$/, '').split(/\s*(?:,|\band\b)\s*/i).map((n) => n.trim()).filter(Boolean).map(titleCase);
 
 const isCastingTime = (line: string) => FIELD.exec(line)?.[1].trim().toLowerCase() === 'casting time';
 
@@ -159,7 +163,7 @@ function readSpell(block: Block): SpellBlockRow {
   if (strayCastingTime) errors.push(`Line ${strayCastingTime.line}: a second Casting Time in the text, so a spell's heading is missing`);
   if (!levelLine) errors.push('No level and school line, such as *3rd-level evocation* or *Evocation cantrip*');
   for (const [label, key] of Object.entries(FIELDS)) {
-    if (fields[key] === undefined && key !== 'castingTime') warnings.push(`No ${label[0].toUpperCase()}${label.slice(1)} field`);
+    if (fields[key] === undefined && key !== 'castingTime' && key !== 'classes') warnings.push(`No ${label[0].toUpperCase()}${label.slice(1)} field`);
   }
   if (block.cutAt) warnings.push(`Ends at the page marker on line ${block.cutAt.line}: ${block.cutAt.unread} line(s) after it, up to the next heading, not read`);
   if (block.nextDeeper) warnings.push(`Ends at the heading "${block.nextDeeper.heading}" on line ${block.nextDeeper.line}, read as a block of its own`);
@@ -182,6 +186,7 @@ function readSpell(block: Block): SpellBlockRow {
     description,
     area,
     element: override.element ?? (area ? spellElementFromText(description) : 'none'),
+    ...(fields.classes !== undefined && { classes: classNames(fields.classes) }),
   });
   if (!checked.success) return { status: 'error', line: block.line, name, errors: [issueMessages(checked.error)], warnings };
   return { status: 'spell', line: block.line, name, spell: checked.data, warnings };
