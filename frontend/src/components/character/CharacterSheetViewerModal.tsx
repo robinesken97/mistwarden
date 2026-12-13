@@ -2,6 +2,7 @@
  * Character Sheet Viewer Modal
  */
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, Play, User as UserIcon } from 'lucide-react';
@@ -194,7 +195,10 @@ export default function CharacterSheetViewerModal({
     campaign,
     canEdit,
     isGm: isGmViewer,
-    spendHitDie: canRoll && socket ? (index: number) => socket.emitHitDiceSpend({ characterId: character.id, index }) : undefined,
+    // The server rolls the die and heals, filed as this sheet files its rolls.
+    spendHitDie: canRoll && socket
+      ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))
+      : undefined,
     // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
     logLine: canRoll && socket
       ? async (text: string) => (await socket.sendChatMessage({

@@ -5,6 +5,7 @@
 // HTML Canvas-based map viewer with zoom/pan controls
 // ============================================
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, type LucideIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -6530,8 +6531,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {rollPicker && (
         <CharacterRollPicker
           characterId={rollPicker.characterId}
-          onSpendHitDie={(index) =>
-            socket?.emitHitDiceSpend({ characterId: rollPicker.characterId, index })
+          onSpendHitDie={(index, roll) =>
+            socket?.emitHitDiceSpend(hitDieSpendAtTable(rollPicker.characterId, index, {
+              characterName: roll.characterName, ...tokenRollFields(rollPicker.tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}),
+            }))
           }
           anchorX={rollPicker.at.x}
           anchorY={rollPicker.at.y}

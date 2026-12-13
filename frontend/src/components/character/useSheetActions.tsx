@@ -12,6 +12,7 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
+import type { HitDieRoll } from '@/utils/hitDice';
 import { addManualAttack } from '@/utils/sheetAttacks';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { api } from '@/services/api';
@@ -33,7 +34,7 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
+  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
   followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -56,9 +57,9 @@ export interface SheetActionsOptions {
   canEdit: boolean;
   /** The campaign's GM: gives and takes inspiration, and levels up without approval. */
   isGm: boolean;
-  /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
-  spendHitDie?: (index: number) => void;
-  /** Spends a hit die as a saved change to the sheet instead (the play page); wins over `spendHitDie`. */
+  /** Spends a hit die at the table: the server rolls it and heals (`character.hitdice.spend` with heal); omitted where the sheet cannot roll there. */
+  spendHitDie?: (index: number, roll: HitDieRoll) => void;
+  /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
   hitDiceBySave?: boolean;
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
   logLine?: (text: string) => Promise<boolean>;
@@ -87,7 +88,7 @@ export interface SheetActionsOptions {
 export interface SheetActionProps {
   rollMode: RollMode;
   onRollModeChange: (mode: RollMode) => void;
-  onSpendHitDie?: (index: number) => void;
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
   onLevelUp?: () => void;
   levelUpDisabled: boolean;
   levelUpHint?: string;
@@ -441,7 +442,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetProps: SheetActionProps = {
     rollMode,
     onRollModeChange: setRollMode,
-    onSpendHitDie: hitDiceBySave && canEdit ? (index) => void move((sheet) => spendHitDieOnSheet(sheet, index), 'The hit die could not be saved.') : spendHitDie,
+    // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.
+    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && rollTotal
+      ? (index, roll) => void rolled(roll.expression, roll.purpose).then((total) => {
+        if (total !== null) void move((sheet) => spendHitDieAndHeal(sheet, index, total), 'The hit die could not be saved.');
+      })
+      : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,

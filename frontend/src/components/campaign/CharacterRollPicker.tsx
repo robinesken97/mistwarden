@@ -20,6 +20,7 @@
  * which closes itself: the popover's placing and closers are off there.
  */
 
+import type { HitDieRoll } from '@/utils/hitDice';
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { api } from '@/services/api';
@@ -77,9 +78,11 @@ interface CharacterRollPickerProps {
   publicName?: string;
   /**
    * Called when the chosen roll spends a hit die, with the position of the
-   * pool. The roll itself still goes through `onRoll`; this is the decrement.
+   * pool and the roll as the picker would have made it, filed under the name
+   * it shows. The spend makes the roll (the server rolls it and heals), so
+   * it does not also go through `onRoll`.
    */
-  onSpendHitDie?: (index: number) => void;
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
   /**
    * Roll initiative for the token this picker was opened from, sending the
    * result to the initiative tracker rather than only to the dice log.
@@ -283,15 +286,10 @@ export default function CharacterRollPicker({
   const handleRollOption = (opt: RollOption) => {
     const { expression, purpose } = rolledFor(opt);
 
-    const made = onRoll(expression, purpose, publicName ?? character?.name);
-    // Spent once the roll is made: a refused roll used to take the die
-    // anyway. After the roll, so a failure to decrement cannot swallow it.
+    // A hit die is rolled by its spend, once (character.hitdice.spend with heal).
     const hitDiceIndex = opt.hitDiceIndex;
-    if (hitDiceIndex !== undefined) {
-      void Promise.resolve(made).then((ok) => {
-        if (ok !== false) onSpendHitDie?.(hitDiceIndex);
-      });
-    }
+    if (hitDiceIndex !== undefined) onSpendHitDie?.(hitDiceIndex, { expression, purpose, characterName: publicName ?? character?.name });
+    else onRoll(expression, purpose, publicName ?? character?.name);
     onClose();
   };
 

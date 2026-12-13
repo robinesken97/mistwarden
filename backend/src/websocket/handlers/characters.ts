@@ -213,17 +213,36 @@ function spendHitDie(stored: unknown, index: number): { data: CharacterHitDiceDa
   return { data: { ...charData, hitDice } };
 }
 
-/** The die one Hit Die of the pool at `index` rolls ("d10", "1d10", or an older "5d10" pool string), or null where none can be read. */
-function hitDieOfPool(stored: unknown, index: number): { count: number; sides: number; className: string } | null {
+/**
+ * What one Hit Die of the pool at `index` rolls, written as the sheet's spend button writes it
+ * (frontend utils/hitDice.ts hitDieExpression and spendRoll), so the roll line reads the same:
+ * the pool's `die` as written ("d10", "2d6", one trailing + dropped), else one die of the older
+ * pool string ("5d10" → "1d10"), then the Constitution modifier with its sign ("d10+2", "d10+0").
+ * Null where the pool names no die; the dice parser judges the rest when it is rolled.
+ */
+function hitDieRoll(stored: unknown, index: number, con: number): { expression: string; className: string } | null {
   const pools = (stored as CharacterHitDiceData | null)?.hitDice;
   const pool = Array.isArray(pools) ? (pools[index] as HitDiceEntry | undefined) : undefined;
   if (!pool) return null;
-  const own = typeof pool.die === 'string' ? /^\s*(\d*)\s*d\s*(\d+)\s*$/i.exec(pool.die) : null;
-  const old = !own && typeof pool.total === 'string' ? /d\s*(\d+)/i.exec(pool.total) : null;
-  const count = own ? Number(own[1] || 1) : 1;
-  const sides = Number(own?.[2] ?? old?.[1]);
-  const className = typeof pool.class === 'string' ? pool.class : '';
-  return Number.isInteger(sides) && sides >= 2 && sides <= 100 && count >= 1 && count <= 10 ? { count, sides, className } : null;
+  const written = typeof pool.die === 'string' ? pool.die.trim().replace(/\+$/, '').trimEnd() : '';
+  const size = !written && typeof pool.total === 'string' ? /d\s*(\d+)/i.exec(pool.total)?.[1] : undefined;
+  const die = written || (size ? `1d${Number(size)}` : '');
+  if (!die) return null;
+  return { expression: `${die}${con >= 0 ? '+' : ''}${con}`, className: typeof pool.class === 'string' ? pool.class.trim() : '' };
+}
+
+/** How the roll a spent Hit Die makes is filed, as the client would file its own roll: the name shown, the token, secret. */
+type HitDieRollContext = { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean };
+
+/** The roll context of a `character.hitdice.spend` payload, read loosely: rollForMember's schema checks each field again. */
+function hitDieRollContext(value: unknown): HitDieRollContext {
+  if (!value || typeof value !== 'object') return {};
+  const v = value as Record<string, unknown>;
+  return {
+    ...(typeof v.characterName === 'string' && { characterName: v.characterName }),
+    ...(typeof v.tokenId === 'string' && typeof v.mapId === 'string' && { tokenId: v.tokenId, mapId: v.mapId }),
+    ...(v.secret === true && { secret: true }),
+  };
 }
 
 /** The 5E sheets of the campaign's party: every character a member plays, and `self`. */
@@ -683,7 +702,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * simply declines to send it. Same permission rule as HP: the character's
    * owner, or the GM covering for an absent player.
    */
-  socket.on('character.hitdice.spend', async (data: { characterId: string; index: number; heal?: boolean }) => {
+  socket.on('character.hitdice.spend', async (data: { characterId: string; index: number; heal?: boolean; roll?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -709,7 +728,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
 
       if (data.heal === true) {
-        await spendHitDieAndHeal(io, socket, character, index);
+        await spendHitDieAndHeal(io, socket, character, index, hitDieRollContext(data.roll));
         return;
       }
 
@@ -757,7 +776,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * next rest (featureUses.ts takeRest) clears it. Without `heal` the event
    * only counts the die down, for a client that rolls it itself.
    */
-  async function spendHitDieAndHeal(io: Server, socket: AuthenticatedSocket, character: Character, index: number): Promise<void> {
+  async function spendHitDieAndHeal(io: Server, socket: AuthenticatedSocket, character: Character, index: number, context: HitDieRollContext): Promise<void> {
     const campaignId = socket.campaignId!;
     const sheet = sheetAsRead(character.gameSystem, character.data) as CharacterHpData & { songOfRestHeard?: unknown };
     // Refused before anything is rolled, so a refused spend logs no roll; checked again under the lock.
@@ -766,7 +785,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       socket.emit('error', { message: check.error });
       return;
     }
-    const die = hitDieOfPool(sheet, index);
+    const con = abilityKeyModifier(sheet, 'con');
+    const die = hitDieRoll(sheet, index, con);
     if (!die) {
       socket.emit('error', { message: 'That hit dice pool names no die to roll' });
       return;
@@ -776,10 +796,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       return;
     }
     const roller = { campaignId, userId: socket.userId!, role: socket.role };
-    const con = abilityKeyModifier(sheet, 'con');
+    // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
+    const filed = { characterName: character.name, ...context };
     const rolled = await rollForMember(io, roller, {
-      expression: `${die.count}d${die.sides}${con ? formatModifier(con) : ''}`, characterName: character.name,
-      purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', label: `${die.className ? `${die.className} ` : ''}d${die.sides}`,
+      ...filed, expression: die.expression,
+      purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
     }, socket);
     if (!rolled.ok) {
       socket.emit('error', { message: rolled.error });
@@ -791,7 +812,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const extra = partyRestHealDie(await partySheets(campaignId, { id: character.id, name: character.name, data: sheet }));
       if (extra) {
         const sung = await rollForMember(io, roller, {
-          expression: `${extra.count}d${extra.sides}`, characterName: character.name, purpose: `${extra.name} (${extra.from})`, kind: 'custom', label: extra.name,
+          ...filed, expression: `${extra.count}d${extra.sides}`, purpose: `${extra.name} (${extra.from})`, kind: 'custom', label: extra.name,
         }, socket);
         if (sung.ok) song = Math.max(0, sung.roll.result);
       }

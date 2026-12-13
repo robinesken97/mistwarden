@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
+  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendHitDieAndHeal, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -145,5 +145,14 @@ describe('spending a hit die', () => {
   it('refuses an empty pool and a pool that is not there', () => {
     expect(() => spendHitDie(pools, 1)).toThrow('No hit dice remaining');
     expect(() => spendHitDie(pools, 5)).toThrow('No hit dice pool');
+  });
+
+  it('heals the roll\'s total off the table, at least 0 and no further than the maximum', () => {
+    const hurt = { ...pools, hp: { current: 4, maximum: 10, temporary: 0 } };
+    expect(spendHitDieAndHeal(hurt, 0, 5).hp).toEqual({ current: 9, maximum: 10, temporary: 0 });
+    expect(spendHitDieAndHeal(hurt, 0, 9).hp?.current).toBe(10);
+    expect(spendHitDieAndHeal(hurt, 0, -1).hp?.current).toBe(4);
+    expect(spendHitDieAndHeal(hurt, 0, 5).hitDice?.[0].remaining).toBe(1);
+    expect(() => spendHitDieAndHeal(hurt, 1, 5)).toThrow('No hit dice remaining');
   });
 });

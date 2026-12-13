@@ -12,7 +12,7 @@
 
 import React, { useId, useMemo, useState } from 'react';
 import { Box, Minus, Pencil, Plus } from 'lucide-react';
-import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
+import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
@@ -108,7 +108,8 @@ interface FifthEditionCharacterViewProps {
    * Called when a hit die is spent, with the position of the pool. Omit and
    * the dice still roll but nothing is decremented.
    */
-  onSpendHitDie?: (index: number) => void;
+  /** Spends a hit die and rolls it, once: at the table the server rolls and heals (character.hitdice.spend), off it the page rolls `roll` itself. */
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
   /** Offers Print (the print view in a new tab): for a stored character, not a template. */
   printable?: boolean;
   /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
@@ -261,12 +262,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ...(conditionsOnRollsMode(rollRules?.automation) !== 'manual' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
   ].filter(Boolean).join('\n');
 
-  // A hit die is spent once its roll is made: a roll refused (too many rolls,
-  // no connection) used to take the die anyway.
+  // The spend makes the roll (at the table the server rolls it and heals), so the die is rolled once.
   const spendHitDie = (expression: string, purpose: string, index: number) => {
-    void Promise.resolve(handleRoll(expression, purpose)).then((made) => {
-      if (made !== false) onSpendHitDie?.(index);
-    });
+    onSpendHitDie?.(index, { expression, purpose });
   };
 
   // ── Header ──

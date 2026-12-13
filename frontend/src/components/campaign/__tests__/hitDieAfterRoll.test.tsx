@@ -1,14 +1,15 @@
 /**
- * A hit die is spent only when its roll is made.
+ * A hit die is rolled once, by its spend.
  *
- * Spending a hit die sends the roll, then the decrement. The decrement went
- * out whatever happened to the roll, so a roll refused for too many rolls,
- * or lost with the connection, still took the die away. The roll's answer now
- * comes first.
+ * The roll picker and the 5E sheet used to roll the die themselves and then
+ * send the decrement. The spend now makes the roll (at the table the server
+ * rolls and heals, character.hitdice.spend with heal), so they hand it the
+ * roll they would have made and make none of their own: no double roll. A
+ * roll the server refuses keeps the die (server side).
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import CharacterRollPicker from '../CharacterRollPicker';
 import type { Character, CharacterData, GameSystem } from '@/types';
 
@@ -31,47 +32,23 @@ const corvel: Character = {
   updatedAt: '',
 };
 
-async function spendWith(made: boolean) {
+it('the roll picker hands the spend its roll, filed under the name it shows, and rolls nothing itself', () => {
   const onSpendHitDie = vi.fn();
-  const onRoll = vi.fn().mockResolvedValue(made);
+  const onRoll = vi.fn();
   render(
-    <CharacterRollPicker character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} onClose={() => undefined} anchorX={0} anchorY={0} />
+    <CharacterRollPicker character={corvel} publicName="Someone hooded" onRoll={onRoll} onSpendHitDie={onSpendHitDie} onClose={() => undefined} anchorX={0} anchorY={0} />
   );
   fireEvent.click(screen.getByRole('button', { name: /Fighter 1d10/ }));
-  expect(onRoll).toHaveBeenCalledWith('1d10+2', 'Spend a Hit Die (Fighter)', 'Corvel');
-  await waitFor(() => expect(onRoll.mock.results[0]?.value).toBeDefined());
-  await Promise.resolve();
-  return onSpendHitDie;
-}
-
-it('spends the hit die once its roll is made', async () => {
-  const onSpendHitDie = await spendWith(true);
-  await waitFor(() => expect(onSpendHitDie).toHaveBeenCalledWith(0));
+  expect(onSpendHitDie).toHaveBeenCalledWith(0, { expression: '1d10+2', purpose: 'Spend a Hit Die (Fighter)', characterName: 'Someone hooded' });
+  expect(onRoll).not.toHaveBeenCalled();
 });
 
-it('keeps the hit die when its roll is refused', async () => {
-  const onSpendHitDie = await spendWith(false);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(onSpendHitDie).not.toHaveBeenCalled();
-});
-
-describe('on the 5E sheet', () => {
-  async function clickHitDie(made: boolean) {
-    const { FifthEditionCharacterView } = await import('@/components/character-sheets/fifth-edition/FifthEditionCharacterView');
-    const onSpendHitDie = vi.fn();
-    const onRoll = vi.fn().mockResolvedValue(made);
-    render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
-    fireEvent.click(screen.getByTitle('Spend one hit die: roll 1d10+2'));
-    expect(onRoll).toHaveBeenCalledWith('1d10+2', 'Spend a Hit Die (Fighter)');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    return onSpendHitDie;
-  }
-
-  it('spends the hit die once its roll is made', async () => {
-    expect(await clickHitDie(true)).toHaveBeenCalledWith(0);
-  });
-
-  it('keeps the hit die when its roll is refused', async () => {
-    expect(await clickHitDie(false)).not.toHaveBeenCalled();
-  });
+it('the 5E sheet hands the spend its roll and rolls nothing itself', async () => {
+  const { FifthEditionCharacterView } = await import('@/components/character-sheets/fifth-edition/FifthEditionCharacterView');
+  const onSpendHitDie = vi.fn();
+  const onRoll = vi.fn();
+  render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
+  fireEvent.click(screen.getByTitle('Spend one hit die: roll 1d10+2'));
+  expect(onSpendHitDie).toHaveBeenCalledWith(0, { expression: '1d10+2', purpose: 'Spend a Hit Die (Fighter)' });
+  expect(onRoll).not.toHaveBeenCalled();
 });

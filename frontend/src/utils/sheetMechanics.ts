@@ -23,7 +23,7 @@ import { defendedDamage, type DamageType, type DefenseResult, type Effect, type 
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaValue, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
+import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
 
@@ -352,6 +352,20 @@ export function xpReachesNextLevel(sheet: Sheet): boolean {
 export function awardXp(sheet: Sheet, amount: number): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Award a whole number of XP, 1 or more.');
   return { ...sheet, experiencePoints: (sheet.experiencePoints ?? 0) + amount };
+}
+
+/**
+ * One hit die of the pool at `index` spent and its roll's `total` healed, off the table (the play
+ * page with no table to roll at; at one the server rolls and heals, character.hitdice.spend):
+ * at least 0, raised by the sheet's `hitDie` rest hooks (hitDieHealing), never past the maximum.
+ * Throws as spendHitDie does.
+ */
+export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number): Sheet {
+  const spent = spendHitDie(sheet, index);
+  const hp = spent.hp;
+  if (!hp || typeof hp.maximum !== 'number') return spent;
+  const current = typeof hp.current === 'number' ? hp.current : hp.maximum;
+  return { ...spent, hp: { ...hp, current: Math.min(hp.maximum, current + hitDieHealing(sheet, Math.max(0, total))) } };
 }
 
 /** One hit die of the pool at `index` spent; throws when there is none left, as the server's `character.hitdice.spend` refuses it. */
