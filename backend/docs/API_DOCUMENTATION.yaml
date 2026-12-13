@@ -16755,6 +16755,55 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/feature-mappings:
+    get:
+      tags: [Characters]
+      summary: The instance's feature mappings, read only
+      description: >-
+        Any signed-in user (Mistwarden). The mappings as the feature re-sync
+        reads them, for the level-up, the character builder and the sheet:
+        `kind`, `owner`, `name` and `mapping`, without the admin fields.
+        Writing stays with `PUT /api/admin/feature-mappings`.
+      operationId: readFeatureMappings
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ mappings: [{ kind, owner, name, mapping }] }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/feature-mappings/origins:
+    get:
+      tags: [Characters]
+      summary: The library rows a sheet's names point at
+      description: >-
+        Any signed-in user (Mistwarden). The class, subclass, species and
+        background rows of the given names, and every feat, in the shape the
+        re-sync's origin inference reads: the sheet's feature groups place a
+        feature by it. The rows are those the library's own read routes list
+        for the reader. `campaignId` adds that campaign's own rows and listed
+        sources and needs membership (403 otherwise); without it, the
+        instance's rows alone.
+      operationId: readFeatureOrigins
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: class, in: query, schema: { type: array, items: { type: string } }, explode: true }
+        - { name: subclass, in: query, schema: { type: array, items: { type: string } }, explode: true }
+        - { name: race, in: query, schema: { type: string } }
+        - { name: background, in: query, schema: { type: string } }
+        - { name: campaignId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '`{ library: { classes, subclasses, species, backgrounds, feats } }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/admin/feature-mappings:
     get:
       tags: [Admin]

@@ -27,7 +27,8 @@ import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveH
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeatureGroups } from './components/FeatureGroups';
-import { groupFeatures } from '@/utils/featureGroups';
+import { groupFeatures, originNames } from '@/utils/featureGroups';
+import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
@@ -204,6 +205,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const sheetTabsId = useId();
   const notesId = useId();
   const data = character.data as FifthEditionCharacterData;
+  // The library rows the sheet's names point at, for the feature groups; the groups fall back to the SRD table while it loads or if it fails.
+  const origins = originNames(data);
+  const originLibrary = useFeatureOriginsQuery(origins, character.campaignId ?? null, origins.classes.length > 0 || !!origins.race || !!origins.background).data;
   const spendForAdvantage = inspirationEffect !== 'reroll' && inspirationCount(data.inspiration) > 0 ? onUseInspiration : undefined;
   const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
@@ -683,7 +687,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               )}
             </h3>
             {features.length > 0 ? (
-              <FeatureGroups groups={groupFeatures(data, features)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} />
+              <FeatureGroups groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} />
             ) : (
               <p className="text-ink-muted">None recorded</p>
             )}

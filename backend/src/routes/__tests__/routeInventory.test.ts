@@ -156,6 +156,8 @@ const TESTED: Record<string, string> = {
   'DELETE /api/admin/library/:tag': 'routes/__tests__/librarySources.e2e.test.ts',
   'GET /api/admin/feature-mappings': 'routes/__tests__/featureMappingsSurviveReimport.e2e.test.ts',
   'PUT /api/admin/feature-mappings': 'routes/__tests__/featureMappingsSurviveReimport.e2e.test.ts',
+  'GET /api/feature-mappings': 'routes/__tests__/featureMappingsRead.e2e.test.ts',
+  'GET /api/feature-mappings/origins': 'routes/__tests__/featureMappingsRead.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/classes/:classId': 'routes/__tests__/classes.e2e.test.ts',
   'GET /api/campaigns/:campaignId/character-options': 'routes/__tests__/classes.e2e.test.ts',
