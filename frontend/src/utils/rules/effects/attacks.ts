@@ -241,6 +241,10 @@ export interface DerivedAttack {
   /** False where the sheet's proficiency check says so. */
   proficient: boolean;
   riders: AttackRider[];
+  /** The lowest d20 that scores a critical hit, where a feature lowers it below 20 (Improved Critical: 19), and the feature. */
+  critRange?: { min: number; from: string };
+  /** Attacks with one Attack action, where a feature gives more than one (Extra Attack), and the feature. Not on the off-hand row: that is a bonus action. */
+  attacksPerAction?: { count: number; from: string };
 }
 
 /** A stored attack row as deriveAttacks reads it. */
@@ -309,6 +313,44 @@ function ridersOf(mods: readonly SourcedModifier[], data: unknown): AttackRider[
   return mods.flatMap(({ source, modifier: m }) => (m.kind === 'rider' ? [{ name: source.name, damage: riderDamage(source.name, m.rider, data) }] : []));
 }
 
+/** The lowest d20 that crits by the sheet's `critRange` modifiers (the lowest counts), or undefined for 20 alone. */
+export function critRangeOf(mods: readonly SourcedModifier[]): { min: number; from: string } | undefined {
+  let best: { min: number; from: string } | undefined;
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'critRange' || !Number.isInteger(m.min) || m.min < 2 || m.min > 19) continue;
+    if (!best || m.min < best.min) best = { min: m.min, from: source.name };
+  }
+  return best;
+}
+
+/** Attacks with one Attack action by the sheet's `attackCount` modifiers (the highest counts, they do not add up), or undefined for one. */
+export function attacksPerActionOf(mods: readonly SourcedModifier[], data: unknown): { count: number; from: string } | undefined {
+  let best: { count: number; from: string } | undefined;
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'attackCount') continue;
+    const count = Math.min(8, formulaValue(m.count, data));
+    if (count > 1 && (!best || count > best.count)) best = { count, from: source.name };
+  }
+  return best;
+}
+
+/**
+ * Whether a d20 on an attack roll scores a critical hit (SRD 5.1, "Critical
+ * Hits": a 20, or lower where a feature says so). `critRange` is the row's
+ * own, as deriveAttacks gives it.
+ */
+export function isCriticalHit(d20: number, critRange?: { min: number } | number): boolean {
+  const min = typeof critRange === 'number' ? critRange : critRange?.min ?? 20;
+  return Number.isInteger(d20) && d20 <= 20 && d20 >= Math.min(20, Math.max(2, min));
+}
+
+/** The property an unarmed strike gets where a feature makes it magical: "magical (Ki-Empowered Strikes)", read by weaponHitTraits (res.ts). */
+function magicStrikeProperty(name: string, mods: readonly SourcedModifier[]): string[] {
+  if (!sameName(name, 'Unarmed Strike')) return [];
+  const from = mods.find(({ modifier: m }) => m.kind === 'magicStrikes');
+  return from ? [`magical (${from.source.name})`] : [];
+}
+
 interface Build {
   name: string;
   origin: AttackOrigin;
@@ -327,6 +369,8 @@ interface Build {
 }
 
 function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders: AttackRider[]): DerivedAttack {
+  const crit = critRangeOf(mods);
+  const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
   const magicTerm = b.magic ? [{ label: b.name, amount: b.magic }] : [];
   const toHit = breakdown([
@@ -349,11 +393,13 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     damageType: b.damageType,
     damage,
     range: b.range,
-    properties: b.properties,
+    properties: [...b.properties, ...magicStrikeProperty(b.name, mods)],
     ...(b.versatile && { additionalDamage: [{ label: 'Two-handed', damageRoll: damageExpression(b.versatile, damage.total), damageType: b.damageType }] }),
     ability: b.ability,
     proficient: b.proficient,
     riders,
+    ...(crit && { critRange: crit }),
+    ...(perAction && !b.offHand && { attacksPerAction: perAction }),
   };
 }
 
@@ -372,6 +418,10 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
  * bonuses. Damage: the dice, the ability, the magic bonus and the effects'
  * `damage.*` bonuses. A bonus of dice alone (Bless) is listed, not added.
  * Riders are listed as the roll menu offers them, never added.
+ * Every row carries the critical range the features give (`critRange`,
+ * isCriticalHit), and each row made with the Attack action the number of
+ * attacks it allows (`attacksPerAction`). An unarmed strike a feature makes
+ * magical lists "magical (<feature>)" among its properties.
  */
 export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], library?: ReadonlyArray<LibraryWeapon | null | undefined>, options: DeriveOptions = {}): DerivedAttack[] {
   const data = rec(sheet);

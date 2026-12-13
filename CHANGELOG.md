@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (5E effects: crit range, Extra Attack, Fighting Styles, Divine Health, Ki-Empowered Strikes)
+- Effect kinds `critRange` (the lowest counts), `attackCount` (the highest counts, sources do not add up) and `magicStrikes`. Every worked-out attack row carries `critRange` where a feature lowers it, and each row made with the Attack action carries `attacksPerAction` (not the off-hand row); `isCriticalHit(d20, row.critRange)` is the check.
+- SRD rows: Improved Critical (19-20) and Superior Critical (18-20) for the Champion where listed; Extra Attack by class level (Fighter 2/3/4 at 5/11/20; Barbarian, Monk, Paladin, Ranger 2 at 5); Archery (+2 ranged attack), Defense (+1 AC while wearing armor), Dueling (+2 melee damage with one melee weapon and no other weapon); Divine Health (Paladin 3, immune to disease, listed by `conditionImmunities`); Ki-Empowered Strikes (Monk 6: the unarmed strike row lists "magical (Ki-Empowered Strikes)", so a nonmagical resistance does not hold against it).
+- Sheet tags `wearingArmor` and `oneMeleeWeaponOnly` for a modifier's `when`.
 ### Added (always-prepared feature spells; class-list filter in the level-up picker)
 - `FeatureMapping.alwaysSpells` (`{ level, spells }[]`, by the feature's class level): the SRD table has Life Domain's Domain Spells and Oath of Devotion's Oath Spells. The level-up adds every group up to the class's new level as spell rows marked `alwaysPrepared` (the class's, not counted toward the prepared maximum), skipping a spell the sheet already has; undo takes them away with the level. A spell's level, ritual and concentration come from the campaign's spell library where it has the name, otherwise the level is the highest the class's own table gives at the group's level. Instance mappings accept the block (validated: 1 to 20 groups, levels 1 to 20, 1 to 10 names).
 - The level-up's spell library picker offers only the spells on the list a feature's pick names (Bonus Cantrip: druid), beside the levelled class's own list, through `spellOnClassList`.
