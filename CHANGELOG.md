@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (5E effects: crit range, Extra Attack, Fighting Styles, Divine Health, Ki-Empowered Strikes)
+- Effect kinds `critRange` (the lowest counts), `attackCount` (the highest counts, sources do not add up) and `magicStrikes`. Every worked-out attack row carries `critRange` where a feature lowers it, and each row made with the Attack action carries `attacksPerAction` (not the off-hand row); `isCriticalHit(d20, row.critRange)` is the check.
+- SRD rows: Improved Critical (19-20) and Superior Critical (18-20) for the Champion where listed; Extra Attack by class level (Fighter 2/3/4 at 5/11/20; Barbarian, Monk, Paladin, Ranger 2 at 5); Archery (+2 ranged attack), Defense (+1 AC while wearing armor), Dueling (+2 melee damage with one melee weapon and no other weapon); Divine Health (Paladin 3, immune to disease, listed by `conditionImmunities`); Ki-Empowered Strikes (Monk 6: the unarmed strike row lists "magical (Ki-Empowered Strikes)", so a nonmagical resistance does not hold against it).
+- Sheet tags `wearingArmor` and `oneMeleeWeaponOnly` for a modifier's `when`.
+
 ### Changed (Library › Items: filter bar, meta line, price slot)
 - Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
 
