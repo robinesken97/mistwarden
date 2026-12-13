@@ -40,6 +40,7 @@ import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fi
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
+import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode } from '@/utils/rules/hitPoints';
@@ -274,6 +275,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (await move((sheet) => withForetoldRolls(sheet, values), 'The foretold rolls could not be saved.')) await say(lineText('rolls', foretoldRolled(foretelling.count)));
   };
 
+  // A spell with a random table (Confusion, Prismatic Spray, Reincarnate) rolls it with the cast and says the row; the Effects rule on manual, or
+  // dice at the table, only says the table. Reincarnate is the GM's roll, but the line costs nothing.
+  const sayTable = async (spell: string) => {
+    const table = spellTable(spell);
+    if (!table) return;
+    const expression = `1d${table.die}`;
+    const total = (automation as { effects?: string } | null | undefined)?.effects === 'manual' ? null : await rolled(expression, `${table.name} (${spell})`);
+    const row = total === null ? undefined : tableResult(table, total);
+    await say(row ? lineText('rolls', table.name, null, `${rollText(expression, total)}: ${row}`) : lineText('rolls', table.name, null, tableHint(table)));
+  };
+
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
@@ -292,6 +304,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
         const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
         await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
+        await sayTable(request.name);
       });
   };
 

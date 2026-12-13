@@ -284,7 +284,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
           {LEGEND.map(([origin, label]) => <span key={label} className="flex items-center gap-1.5"><Dot origin={origin} />{label}</span>)}
         </div>
         {offers.length > 0 && (
-          <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+          <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
             <div className={CARD_TITLE}>Given by features</div>
             {offers.map((o) => <GrantOfferRow key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
           </div>
