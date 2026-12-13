@@ -47,6 +47,17 @@ describe('FilterBar', () => {
     expect(onChange).toHaveBeenLastCalledWith('');
   });
 
+  it("opens the app's one menu, as a Select's: no heading, and Enter takes the row the keys are on", async () => {
+    const onChange = vi.fn();
+    render(<FilterBar fields={fields(onChange)} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Rarity/ }));
+    const menu = screen.getByRole('listbox', { name: 'Rarity' });
+    expect(menu).toHaveAttribute('data-select-menu');
+    expect(menu).not.toHaveTextContent('Pick one');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(onChange).toHaveBeenCalledWith('very rare');
+  });
+
   it('moves along the rows with the arrows and closes on Escape, back on its segment', async () => {
     render(<FilterBar fields={fields(vi.fn())} />);
     const segment = screen.getByRole('button', { name: /^Rarity/ });

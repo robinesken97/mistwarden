@@ -1,0 +1,163 @@
+// Added for Mistwarden on 2026-12-13.
+// ============================================
+// MenuPanel: the app's one open menu (Robin 13.12., mock B in
+// .claude/mock-selectcmp, `.xmenu`/`.xmi`), used by Select and by the
+// Library's FilterBar. A rounded panel (radius 12, card surface, 1 px line,
+// shadow, 6 px inside) 8 px under its trigger, at least as wide as it and at
+// most the screen less 16 px a side; rows of 40 px (44 on a touch screen),
+// 12 px in from the sides, radius 8, the row under the pointer or the keys and
+// the chosen one filled, a check in the brand colour at the right of the
+// chosen one, a long name wrapping inside its row. No heading and no lines;
+// group names are muted labels. It scrolls inside past 20 rem, flips above
+// the trigger where there is no room below, and is drawn on <body>
+// (FloatingLayer), so a dialog or a scroll box never clips it.
+//
+// A press inside it reaches nothing below it (not a dialog's or a menu's
+// "press outside"), and keeps the focus where it was.
+// ============================================
+
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { Check } from 'lucide-react';
+import FloatingLayer from '@/components/ui/FloatingLayer';
+import { cn } from '@/utils/cn';
+
+/** Words centred on their cap height (text-box; Safari 17 centres the line box). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+/** A lone mixed-case word beside a dot sits on its x-height band (ui rules), its centre on the dot's. */
+const EX = '[text-box:trim-both_ex_alphabetic]';
+
+export interface MenuItem {
+  label: string;
+  selected: boolean;
+  disabled?: boolean;
+  /** A group label shown above this row (an optgroup's). */
+  group?: string;
+  /** A colour for the row's dot (a rarity's); a menu with any dot gives every row the dot column. */
+  color?: string;
+  /** Drawn in the muted ink when not chosen (a filter's "All rarities"). */
+  muted?: boolean;
+}
+
+export interface MenuPanelProps {
+  id: string;
+  anchor: React.RefObject<HTMLElement | null>;
+  items: MenuItem[];
+  /** The row the pointer or the keys are on. */
+  active: number;
+  onActive: (index: number) => void;
+  onChoose: (index: number) => void;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
+  focusRows?: boolean;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+}
+
+const GAP = 8;
+const EDGE = 16;
+
+export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, ...label },
+  ref
+) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => panelRef.current as HTMLDivElement);
+
+  // Under the trigger, at least as wide, flipped above where there is no room, on the screen.
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchor.current;
+      const panel = panelRef.current;
+      if (!a || !panel) return;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const r = a.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      panel.style.minWidth = `${Math.min(r.width, vw - 2 * EDGE)}px`;
+      // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
+      const below = vh - r.bottom - GAP - EDGE;
+      const above = r.top - GAP - EDGE;
+      const want = Math.min(panel.scrollHeight, 20 * rem);
+      const up = want > below && above > below;
+      const room = Math.max(0, up ? above : below);
+      const height = Math.min(want, room);
+      panel.style.maxHeight = `${Math.min(20 * rem, room)}px`;
+      const top = up ? r.top - GAP - height : r.bottom + GAP;
+      const width = panel.offsetWidth;
+      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
+      panel.style.left = `${Math.max(EDGE, Math.min(r.left, vw - EDGE - width))}px`;
+      panel.dataset.side = up ? 'top' : 'bottom';
+    };
+    place();
+    // The page scrolling moves the trigger; the panel's own scrolling does not.
+    const onScroll = (e: Event) => { if (e.target !== panelRef.current) place(); };
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [anchor, items]);
+
+  // The row the keys are on stays in view.
+  useLayoutEffect(() => {
+    if (active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, id]);
+
+  const dots = items.some((it) => it.color);
+  let lastGroup: string | undefined;
+  return (
+    <FloatingLayer>
+      <div
+        ref={panelRef}
+        id={id}
+        role="listbox"
+        data-select-menu=""
+        {...label}
+        onKeyDown={onKeyDown}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => {
+          e.preventDefault(); // the focus stays on the trigger or the row
+          e.stopPropagation();
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="fixed left-0 top-0 z-100 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
+      >
+        {items.map((it, i) => {
+          const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
+          lastGroup = it.group;
+          return (
+            <div key={i} role="presentation">
+              {heading !== undefined && (
+                <div aria-hidden="true" className="flex h-8 items-end px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  <span className={CAP}>{heading}</span>
+                </div>
+              )}
+              <div
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={it.selected}
+                aria-disabled={it.disabled || undefined}
+                tabIndex={focusRows ? -1 : undefined}
+                onPointerMove={() => !it.disabled && i !== active && onActive(i)}
+                onClick={() => !it.disabled && onChoose(i)}
+                className={cn(
+                  'grid min-h-10 cursor-pointer select-none items-center gap-x-3 rounded-lg px-3 py-2 outline-none pointer-coarse:min-h-11',
+                  dots ? 'grid-cols-[8px_minmax(0,1fr)_1rem]' : 'grid-cols-[minmax(0,1fr)_1rem]',
+                  (i === active || it.selected) && 'bg-ink/[.08]',
+                  it.muted && !it.selected && 'text-ink-secondary',
+                  it.disabled && 'cursor-not-allowed opacity-50'
+                )}
+              >
+                {dots && <i aria-hidden="true" className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} />}
+                {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
+                <span className={cn('min-w-0 [overflow-wrap:anywhere]', dots ? EX : CAP)}>{it.label}</span>
+                {it.selected && <Check aria-hidden="true" className="size-4 text-brand-ink" />}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </FloatingLayer>
+  );
+});

@@ -2,14 +2,8 @@
 // ============================================
 // Select: the app's one select, drawn as our own menu (Robin 13.12., mock B
 // in .claude/mock-selectcmp): closed, a ghost button (words and a chevron, no
-// border, a fill only under the pointer or while open); open, a rounded panel
-// over the page with 40 px rows (44 on a touch screen), the row under the
-// pointer or the keys filled, a check mark in the brand colour at the right
-// of the chosen one, optgroups as muted group labels, a long list scrolling
-// inside the panel. The panel is drawn on <body> (FloatingLayer), so a
-// dialog, a scroll box or a transform around the select never clips it; it
-// opens below the button, flips above it where there is no room, and stays on
-// the screen.
+// border, a fill only under the pointer or while open); open, the shared
+// MenuPanel.
 //
 // The WAI-ARIA select-only combobox: the focus stays on the button
 // (aria-activedescendant names the row the keys are on). Enter, Space, Alt+Down
@@ -28,8 +22,8 @@
 // ============================================
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
-import FloatingLayer from '@/components/ui/FloatingLayer';
+import { ChevronDown } from 'lucide-react';
+import { MenuPanel } from '@/components/ui/MenuPanel';
 import { menuShown } from '@/components/ui/openMenus';
 import { cn } from '@/utils/cn';
 
@@ -164,49 +158,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     return () => anchor.removeEventListener('keydown', onKey);
   }, [open]);
 
-  // Where the panel stands: under the button, at least as wide, flipped above where there is no room, on the screen.
-  useLayoutEffect(() => {
-    if (!open) return undefined;
-    const place = () => {
-      const anchor = buttonRef.current;
-      const panel = panelRef.current;
-      if (!anchor || !panel) return;
-      const gap = 4;
-      const edge = 8;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const r = anchor.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      panel.style.minWidth = `${Math.min(r.width, vw - 2 * edge)}px`;
-      panel.style.maxHeight = '';
-      const below = vh - r.bottom - gap - edge;
-      const above = r.top - gap - edge;
-      const want = Math.min(panel.scrollHeight, 20 * rem);
-      const up = want > below && above > below;
-      const room = Math.max(0, up ? above : below);
-      const height = Math.min(want, room);
-      panel.style.maxHeight = `${Math.min(20 * rem, room)}px`;
-      const top = up ? r.top - gap - height : r.bottom + gap;
-      const width = panel.offsetWidth;
-      panel.style.top = `${Math.max(edge, Math.min(top, vh - edge - height))}px`;
-      panel.style.left = `${Math.max(edge, Math.min(r.left, vw - edge - width))}px`;
-      panel.dataset.side = up ? 'top' : 'bottom';
-    };
-    place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-    };
-  }, [open, rows]);
-
-  // The row the keys are on stays in view.
-  useEffect(() => {
-    if (!open || active < 0) return;
-    document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [open, active, listId]);
-
   // Type-ahead: what was typed in the last half second, matched against the rows' starts.
   const typed = useRef({ text: '', at: 0 });
   const typeAhead = (key: string): boolean => {
@@ -289,7 +240,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     }
   };
 
-  let lastGroup: string | undefined;
   return (
     <>
       <button
@@ -341,56 +291,17 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         {children}
       </select>
       {open && (
-        <FloatingLayer>
-          <div
-            ref={panelRef}
-            id={listId}
-            role="listbox"
-            data-select-menu=""
-            aria-label={typeof button['aria-label'] === 'string' ? (button['aria-label'] as string) : undefined}
-            aria-labelledby={button['aria-label'] ? undefined : (button['aria-labelledby'] as string | undefined)}
-            // Inside the panel, nothing below it hears a press: not a row's click, not a menu's "press outside".
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => {
-              e.preventDefault(); // the focus stays on the button
-              e.stopPropagation();
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="fixed left-0 top-0 z-100 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
-          >
-            {rows.map((row, i) => {
-              const heading = row.group !== undefined && row.group !== lastGroup ? row.group : undefined;
-              lastGroup = row.group;
-              const selected = i === chosen.index;
-              return (
-                <div key={i} role="presentation">
-                  {heading !== undefined && (
-                    <div aria-hidden="true" className="flex h-8 items-end px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                      <span className={CAP}>{heading}</span>
-                    </div>
-                  )}
-                  <div
-                    id={`${listId}-${i}`}
-                    role="option"
-                    aria-selected={selected}
-                    aria-disabled={row.disabled || undefined}
-                    onPointerMove={() => !row.disabled && setActive(i)}
-                    onClick={() => choose(i)}
-                    className={cn(
-                      'flex min-h-10 cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-3 py-2 pointer-coarse:min-h-11',
-                      i === active && 'bg-ink/[.08]',
-                      row.disabled && 'cursor-not-allowed opacity-50'
-                    )}
-                  >
-                    {/* The row's words on its cap band, chosen or not: the check sits at the far end, not beside them. */}
-                    <span className={cn('min-w-0', CAP)}>{row.label}</span>
-                    {selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </FloatingLayer>
+        <MenuPanel
+          ref={panelRef}
+          id={listId}
+          anchor={buttonRef}
+          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group }))}
+          active={active}
+          onActive={setActive}
+          onChoose={choose}
+          aria-label={typeof button['aria-label'] === 'string' ? (button['aria-label'] as string) : undefined}
+          aria-labelledby={button['aria-label'] ? undefined : (button['aria-labelledby'] as string | undefined)}
+        />
       )}
     </>
   );
