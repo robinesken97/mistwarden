@@ -694,11 +694,11 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
               <div className="flex w-full min-w-0 items-center gap-3">
                 <div data-tile-text className="flex min-w-0 flex-1 flex-col items-start gap-0.5">{text}</div>
                 {action ? <div data-tile-slot className="w-24 shrink-0">{action}</div> : null}
-              </div>}
+              </div>
             </div>
           );
         })}
-      </div>
+      </div>}
       {recovering && recovery && live && <RecoverPanel recovery={recovery} live={live} onClose={() => setRecovering(false)} />}
       <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
         {filters.map(([value, label]) => (
