@@ -257,6 +257,12 @@ model Campaign {
   // and feat texts; never creatures or items.
   playersReadImportedTexts Boolean @default(false)
 
+  // Mistwarden, 2026-12-13: whether players are told a creature's damage
+  // defenses (resistance, immunity, vulnerability, "11 becomes 5"). Off, only
+  // the GM is, and a player's own character's owner; the server filters it
+  // (websocket/handlers/characters.ts, sendHpUpdated).
+  playersSeeDefenses Boolean @default(false)
+
   // Mistwarden, 2026-12-06: when on, players need GM approval per character
   // before applying a level-up. The GM can always level up.
   requireLevelUpApproval Boolean @default(false)
