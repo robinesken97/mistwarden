@@ -87,6 +87,9 @@ export interface FeatureMapping extends FeatureBlocks {
   level?: number;
 }
 
+const IOUN_SCORES = { agility: 'dex', fortitude: 'con', insight: 'wis', intellect: 'int', leadership: 'cha', strength: 'str' } as const;
+const titled = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   // Applies while equipped, and attuned where the row asks, as an item's own acBonus does.
   'item:*:ring of protection': {
@@ -103,6 +106,10 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   'item:*:stone of good luck': {
     effects: [{ name: 'Stone of Good Luck', source: { kind: 'item', name: 'Stone of Good Luck' }, modifiers: [{ kind: 'bonus', target: 'check.all', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
   },
+  // SRD 5.1 Ioun Stones with a static number. Absorption, Awareness, Greater Absorption, Regeneration, Reserve and Sustenance have none.
+  ...Object.fromEntries(Object.entries(IOUN_SCORES).map(([variant, key]) => [`item:*:ioun stone of ${variant}`, { effects: [{ name: `Ioun Stone of ${titled(variant)}`, source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: `score.${key}`, amount: 2, max: 20 }] }] }])),
+  'item:*:ioun stone of protection': { effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }] },
+  'item:*:ioun stone of mastery': { effects: [{ name: 'Ioun Stone of Mastery', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'proficiencyBonus', amount: 1 }] }] },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
   // Bonus Cantrip: one druid cantrip more.
@@ -114,6 +121,12 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
 };
 
 export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_OTHER_FEATURES };
+
+/** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, otherwise the base name. */
+export function itemMappingKey(rowName: string): string {
+  const variant = /^ioun stone\s*(?:\(\s*([a-z ]+?)\s*\)|of\s+([a-z ]+?))\s*$/i.exec(rowName.trim());
+  return `item:*:${variant ? `ioun stone of ${(variant[1] ?? variant[2]).toLowerCase()}` : baseFeatureName(rowName)}`;
+}
 
 /** A key's parts: `class:monk:ki` → kind class, owner monk, name ki. */
 export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string; name: string } {

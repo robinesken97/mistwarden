@@ -30,7 +30,7 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, breakdown, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
+import { abilityModifier, breakdown, sheetAbilityScore, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { checkTerms, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
@@ -138,7 +138,7 @@ function fifthEditionDexModifier(data: unknown): number {
   const dexRecord = rec(rec(rec(data)?.stats)?.dexterity);
   if (!dexRecord) return 0;
   return typeof dexRecord.score === 'number'
-    ? abilityModifier(dexRecord.score)
+    ? abilityModifier(sheetAbilityScore(data, 'dexterity', dexRecord.score))
     : num(dexRecord.modifier);
 }
 

@@ -76,8 +76,8 @@ const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n
 
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(
-  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|passive\\.perception`
-  + `|speed\\.(${SPEED_KINDS.join('|')})|ability\\.(${ABILITY})|(save|check)\\.(${ABILITY}|all)|skill\\.[A-Za-z]{1,40}`
+  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|proficiencyBonus|passive\\.perception`
+  + `|speed\\.(${SPEED_KINDS.join('|')})|(ability|score)\\.(${ABILITY})|(save|check)\\.(${ABILITY}|all)|skill\\.[A-Za-z]{1,40}`
   + `|(attack|damage)\\.(melee|ranged|spell|all))$`,
 );
 const statTarget = z.string().regex(STAT_TARGET, 'Not a stat an effect can change').transform((s) => s as StatTarget);
@@ -86,7 +86,7 @@ const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abil
 const damageType = z.enum(DAMAGE_TYPES);
 
 export const modifierSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), when: when.optional() })
+  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
