@@ -9,7 +9,7 @@ import type { Server } from 'socket.io';
 import { contestWinner, modeOf, spendsSlot } from '../turnEconomy';
 import { canReact, clearOffers, offerReaction, reachFt, reachesLeft, reactionTimeoutMs, sideOf, withinReach } from '../reactions';
 import { clearState, freshEconomy, getState, projectCombatState, setState, startTurn, withoutCombatants, type CombatState, type CombatantEntry } from '../../websocket/initiativeState';
-import { EconomyUseSchema } from '../../validators/economy';
+import { CHECK_EXPRESSION, EconomyUseSchema } from '../../validators/economy';
 import { AutomationSchema } from '../../validators/campaigns';
 import type { Token } from '../../websocket/shared';
 
@@ -35,6 +35,14 @@ describe('the economy at turn start', () => {
     const next = withoutCombatants(state, (c) => c.tokenId === 'a')!;
     expect(next.currentTokenId).toBe('b');
     expect(next.combatants[0].economy).toEqual(freshEconomy());
+  });
+
+  it('sends a readied trigger to the GM and the token\'s controller alone', () => {
+    const state: CombatState = { active: true, round: 1, currentTokenId: 'a', combatants: [entry('a')] };
+    const tokens = new Map([['a', { id: 'a', name: 'a', imageUrl: '', controlledBy: 'p1' }]]);
+    expect(projectCombatState(state, tokens, true).combatants[0].economy?.readied).toEqual({ trigger: 'x' });
+    expect(projectCombatState(state, tokens, false, false, 'p1').combatants[0].economy?.readied).toEqual({ trigger: 'x' });
+    expect(projectCombatState(state, tokens, false, false, 'p2').combatants[0].economy).toEqual({ action: true, bonus: true, reaction: true, movementFt: 25, dashed: true, disengaged: true });
   });
 
   it('is sent fresh for a stored fight from before it existed', () => {
@@ -65,8 +73,13 @@ describe('the standard actions automation', () => {
 });
 
 describe('a contest', () => {
-  it('goes to the attacker only on a higher total', () => {
+  it('goes to the attacker only on a higher total: a tie keeps the target free', () => {
     expect([contestWinner(17, 9), contestWinner(12, 12), contestWinner(5, 6)]).toEqual(['attacker', 'target', 'target']);
+  });
+
+  it('is rolled with a check\'s dice alone', () => {
+    expect(['1d20+5', '1d20', '2d20kh1 - 1', '2D20KL1+12'].every((e) => CHECK_EXPRESSION.test(e))).toBe(true);
+    expect(['1d1+19', '20', '1d20+100', '3d20kh1', '1d20+1d6'].some((e) => CHECK_EXPRESSION.test(e))).toBe(false);
   });
 });
 

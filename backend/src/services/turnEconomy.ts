@@ -198,12 +198,25 @@ export interface Contest {
   };
 }
 
-interface HeldContest { contest: Contest; campaignId: string; controllers: Array<string | null>; startedBy: EconomyActor; attackerCharacterId: string | null }
+interface HeldContest { contest: Contest; campaignId: string; controllers: Array<string | null>; startedBy: EconomyActor; attackerCharacterId: string | null; startedAt: number }
 
 /** Open contests by id. */
 const contests = new Map<string, HeldContest>();
-/** shortcut: open contests are capped per campaign and never time out; a cleanup timer if tables leave many unrolled. */
+/** At most this many open contests per campaign. */
 export const OPEN_CONTESTS_MAX = 20;
+/** A contest not rolled out within this long is dropped (when next read), as a proposal is. */
+export const CONTEST_TTL_MS = 10 * 60 * 1000;
+
+/** The open contests of a campaign; those past CONTEST_TTL_MS are dropped here. */
+function campaignContests(campaignId: string): HeldContest[] {
+  const now = Date.now();
+  return [...contests.values()].filter((h) => {
+    if (h.campaignId !== campaignId) return false;
+    if (now - h.startedAt <= CONTEST_TTL_MS) return true;
+    contests.delete(h.contest.id);
+    return false;
+  });
+}
 
 /** The winner of a contest: the attacker only on a higher total (SRD 5.1, Contests: a tie leaves things as they were). */
 export const contestWinner = (attacker: number, target: number): 'attacker' | 'target' => (attacker > target ? 'attacker' : 'target');
@@ -223,7 +236,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   if (!attacker || !target) return refuse('Token not found');
   if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
   if (actor.role !== 'GM' && target.visible === false) return refuse('Token not found');
-  if ([...contests.values()].filter((h) => h.campaignId === actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
+  if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
 
   // In a fight, the attacker spends its action (one attack of it, SRD 5.1); out of one there is nothing to spend.
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
@@ -238,6 +251,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     controllers: [attacker.controlledBy ?? null, target.controlledBy ?? null],
     startedBy: actor,
     attackerCharacterId: attacker.characterId ?? null,
+    startedAt: Date.now(),
     contest: {
       id: randomUUID(),
       kind: data.kind,
@@ -255,8 +269,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
 
 /** One side rolls its check on the server, as any roll is made and logged; with both in, the contest is decided. */
 export async function rollContest(io: Server, actor: EconomyActor, data: ContestRoll): Promise<Outcome<{ contest: Contest }>> {
-  const held = contests.get(data.contestId);
-  if (!held || held.campaignId !== actor.campaignId) return refuse('That contest is over');
+  const held = campaignContests(actor.campaignId).find((h) => h.contest.id === data.contestId);
+  if (!held) return refuse('That contest is over');
   const { contest } = held;
   const side = contest[data.side];
   if (side.total !== null) return refuse('That side has rolled already');
@@ -310,8 +324,8 @@ async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'targe
 
 /** The open contests a member is part of: every one for the GM, those with a token they control for a player. */
 export function openContests(campaignId: string, role: string | undefined, userId: string | undefined): Contest[] {
-  return [...contests.values()]
-    .filter((h) => h.campaignId === campaignId && (role === 'GM' || (role === 'PLAYER' && !!userId && h.controllers.includes(userId))))
+  return campaignContests(campaignId)
+    .filter((h) => role === 'GM' || (role === 'PLAYER' && !!userId && h.controllers.includes(userId)))
     .map((h) => h.contest);
 }
 

@@ -165,7 +165,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId)));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId), r.userId));
   }
 }
 

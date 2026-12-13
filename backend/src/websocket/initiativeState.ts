@@ -60,6 +60,12 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
+/** The economy without what a readied action waits for: the table sees the action spent, not the plan. */
+function withoutTrigger(economy: TurnEconomy): TurnEconomy {
+  const { readied: _readied, ...rest } = economy;
+  return rest;
+}
+
 /** The acting combatant's turn begins: its economy is cleared. Changes `state` in place, and returns it. */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
@@ -432,6 +438,8 @@ export interface CombatantSource {
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   characterId?: string | null;
   down?: boolean;
+  /** Who controls it: their readied trigger is sent to them (projectCombatState). */
+  controlledBy?: string | null;
 }
 
 /**
@@ -451,7 +459,9 @@ export function projectCombatState(
   tokens: ReadonlyMap<string, CombatantSource>,
   isGM: boolean,
   /** deathSaveRolledNow for the campaign. */
-  deathSaveRolled = false
+  deathSaveRolled = false,
+  /** The player the copy is for: a readied trigger goes to the GM and the token's controller alone. */
+  viewerId?: string
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
@@ -468,7 +478,7 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
-      economy: economyOf(entry),
+      economy: isGM || (!!viewerId && token.controlledBy === viewerId) ? economyOf(entry) : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
     });

@@ -6,8 +6,8 @@
  * - Dodge sets Dodging until the next turn start, Disengage stops the
  *   opportunity attack card, Dash sets `dashed`; the automation decides
  *   whether the action is marked;
- * - Grapple as a contest: the winner's target gets Grappled from the
- *   grappler, a tie keeps it free, and moving out of reach ends it;
+ * - Grapple and Shove as a contest: the winner's target gets Grappled (or
+ *   Prone) from the attacker, and moving it out of reach ends a grapple;
  * - the opportunity attack card on leaving reach, answered or let pass.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -20,7 +20,7 @@ import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '.
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
-import { clearContests, type Contest } from '../../services/turnEconomy';
+import { clearContests, openContests, type Contest } from '../../services/turnEconomy';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 
 jest.setTimeout(15000);
@@ -223,16 +223,17 @@ describe('Ready', () => {
   });
 });
 
-describe('Grapple', () => {
-  /** Brann grapples the cultist; each side rolls a fixed total. */
-  async function grapple(attacker: number, target: number): Promise<Contest> {
-    const started = await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' });
+describe('Grapple and Shove', () => {
+  /** Brann grapples (or shoves) the cultist: a modifier no d20 can make up decides it. */
+  async function contest(winner: 'attacker' | 'target', extra: Record<string, unknown> = { kind: 'grapple' }): Promise<Contest> {
+    const started = await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, ...extra });
     expect(started.ok).toBe(true);
     const id = started.contest!.id;
-    expect((await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: `1d1+${attacker - 1}` })).ok).toBe(true);
-    // Not the player's side to roll.
+    expect((await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: winner === 'attacker' ? '1d20+40' : '1d20' })).ok).toBe(true);
+    // Not the player's side to roll; nor any dice but a check's.
     expect((await call(player, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: '1d20' })).ok).toBe(false);
-    const done = await call(gm, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: `1d1+${target - 1}` });
+    expect((await call(gm, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: '1d1+90' })).error).toMatch(/A check is 1d20/);
+    const done = await call(gm, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: winner === 'target' ? '2d20kh1+40' : '1d20' });
     expect(done.ok).toBe(true);
     return done.contest!;
   }
@@ -241,9 +242,9 @@ describe('Grapple', () => {
     await automation({ effects: 'auto' });
     await start();
     const result = waitForEvent<Contest>(player, 'contest.state', 3000);
-    const contest = await grapple(17, 9);
-    expect(contest.result).toEqual({ winner: 'attacker', effect: 'applied', text: 'Brann grapples Cult Fanatic.' });
-    expect((await result).id).toBe(contest.id);
+    const done = await contest('attacker');
+    expect(done.result).toEqual({ winner: 'attacker', effect: 'applied', text: 'Brann grapples Cult Fanatic.' });
+    expect((await result).id).toBe(done.id);
     const [row] = await effects();
     expect(row).toMatchObject({ targetTokenId: 'cultist', sourceCharacterId: charId, setConditions: ['grappled'] });
     expect(economy('brann')?.action).toBe(true);
@@ -251,26 +252,45 @@ describe('Grapple', () => {
     expect(cultist?.conditions).toContain('Grappled');
   });
 
-  it('holds Grappled for the DM where effects on others are suggested', async () => {
-    const contest = await grapple(17, 9);
-    expect(contest.result).toMatchObject({ winner: 'attacker', effect: 'pending' });
+  it('holds Grappled for the DM where effects on others are suggested, and sets nothing when the target wins', async () => {
+    expect((await contest('attacker')).result).toMatchObject({ winner: 'attacker', effect: 'pending' });
     expect(await effects()).toMatchObject([{ pending: true }]);
-  });
-
-  it('keeps the target free on a tie', async () => {
-    const contest = await grapple(12, 12);
-    expect(contest.result).toMatchObject({ winner: 'target', effect: null });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect((await contest('target')).result).toMatchObject({ winner: 'target', effect: null, text: 'Cult Fanatic resists the grapple.' });
     expect(await effects()).toHaveLength(0);
   });
 
-  it('ends when the grappled creature is moved out of the grappler\'s reach', async () => {
+  it('ends when the grappled creature is moved out of reach, not when the grappler moves', async () => {
     await automation({ effects: 'auto' });
-    await grapple(17, 9);
+    await contest('attacker');
+    await move('brann', 6); // the grappler drags it along
+    await move('brann', 1);
     expect(await effects()).toHaveLength(1);
     await move('cultist', 2); // still next to Brann
     expect(await effects()).toHaveLength(1);
     await move('cultist', 6);
     expect(await effects()).toHaveLength(0);
+  });
+
+  it('shoves prone with a Prone effect, or says the push for the DM to move', async () => {
+    await automation({ effects: 'auto' });
+    expect((await contest('attacker', { kind: 'shove', shove: 'prone' })).result).toMatchObject({ effect: 'applied', text: 'Brann knocks Cult Fanatic prone.' });
+    expect(await effects()).toMatchObject([{ targetTokenId: 'cultist', setConditions: ['prone'] }]);
+    expect((await contest('attacker', { kind: 'shove', shove: 'push' })).result).toMatchObject({ effect: 'byHand', text: 'Brann pushes Cult Fanatic 5 feet away. Move the token.' });
+    expect(await effects()).toHaveLength(1);
+  });
+
+  it('drops a contest left unrolled for ten minutes', async () => {
+    const started = await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' });
+    expect(openContests(campaignId, 'GM', gmId).map((c) => c.id)).toEqual([started.contest!.id]);
+    // Read eleven minutes on: dropped. The clock is moved only for this synchronous read, not under the sockets.
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60 * 1000);
+    try {
+      expect(openContests(campaignId, 'GM', gmId)).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+    expect((await call(player, 'contest.roll', { contestId: started.contest!.id, side: 'attacker', skill: 'athletics', expression: '1d20' })).error).toBe('That contest is over');
   });
 
   it('is refused under the 2024 rules', async () => {

@@ -52,12 +52,19 @@ export const ContestStartSchema = z.object({
 }).strict();
 export type ContestStart = z.infer<typeof ContestStartSchema>;
 
-/** `contest.roll`: one side's check, rolled on the server from the client's expression (as dice.roll). */
+/**
+ * A check's dice: one d20, or two keeping the higher or lower (advantage,
+ * disadvantage), and a modifier of at most 99. The client works the modifier
+ * out from the sheet, as for any roll it sends.
+ */
+export const CHECK_EXPRESSION = /^\s*(?:1d20|2d20k[hl]1)\s*(?:[+-]\s*\d{1,2})?\s*$/i;
+
+/** `contest.roll`: one side's check, rolled on the server (as dice.roll). */
 export const ContestRollSchema = z.object({
   contestId: id,
   side: z.enum(['attacker', 'target']),
   skill: z.enum(['athletics', 'acrobatics']),
-  expression: z.string().min(1).max(100),
+  expression: z.string().max(40).regex(CHECK_EXPRESSION, { error: 'A check is 1d20, 2d20kh1 or 2d20kl1 with its modifier' }),
 }).strict();
 export type ContestRoll = z.infer<typeof ContestRollSchema>;
 

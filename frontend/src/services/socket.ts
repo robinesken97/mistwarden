@@ -936,7 +936,7 @@ class SocketClient {
   // ============================================
 
   /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
-  useStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
+  takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
     return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 

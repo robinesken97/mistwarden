@@ -19,8 +19,8 @@
  *   60s the card counts as Skip when the time runs out; with no limit (the
  *   default) it waits for the holder or the DM. Either way the outcome goes
  *   out as `reaction.resolved`.
- * - A grapple ends when the grappled creature or its grappler is moved out
- *   of the grappler's reach (SRD 5.1, Grappled).
+ * - A grapple ends when the grappled creature is moved out of its
+ *   grappler's reach (SRD 5.1, Grappled).
  *
  * The cards are held in memory: a restart drops the open ones, as a fight
  * that ends does (an offer outside an active fight is dropped when next read).
@@ -253,7 +253,11 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   return offered;
 }
 
-/** End the grapples a move breaks: the grappled creature and its grappler out of the grappler's reach. */
+/**
+ * End the grapples a move breaks: the grappled creature moved out of its
+ * grappler's reach. A grappler that moves drags the creature along (SRD 5.1,
+ * Moving a Grappled Creature), so its own move ends nothing.
+ */
 export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
   const rows = (await prisma.activeEffect.findMany({ where: inForce(event.campaignId) }))
     .filter((r) => { const e = readEffects([r.effect])?.[0]; return e?.name === 'Grappled' && e.source.kind === 'condition' && e.source.name === 'Grapple'; });
@@ -266,7 +270,7 @@ export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Pro
   const broken = rows.filter((r) => {
     const target = tokenOf(r.targetTokenId, r.targetCharacterId);
     const grappler = tokenOf(r.sourceTokenId, r.sourceCharacterId);
-    if (!target || !grappler || (target.id !== moved.id && grappler.id !== moved.id)) return false;
+    if (!target || !grappler || target.id !== moved.id) return false;
     return !withinReach(grappler, target, reachFt(grappler), map.feetPerSquare);
   });
   if (broken.length === 0) return 0;
