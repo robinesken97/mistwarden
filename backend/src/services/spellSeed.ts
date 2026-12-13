@@ -36,6 +36,17 @@ interface Open5eSpell {
   casting_time: string;
   level_int: number;
   school: string;
+  /** "Bard, Paladin": the class lists it is on; Open5e also lists "Ritual Caster" here. */
+  dnd_class?: string;
+}
+
+/** The classes of the SRD 5.1 with a spell list; anything else Open5e puts in `dnd_class` is not a class. */
+export const SRD_SPELL_CLASSES = ['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock', 'Wizard'] as const;
+
+/** The SRD class lists in an Open5e `dnd_class` ("Bard, Ritual Caster, Wizard" gives Bard and Wizard). */
+export function spellClassesFromOpen5e(value: string | undefined): string[] {
+  const names = (value ?? '').split(',').map((n) => n.trim().toLowerCase());
+  return SRD_SPELL_CLASSES.filter((c) => names.includes(c.toLowerCase()));
 }
 
 // v1 has no area fields; v2 has them for 49 spells, some wrong (spellAreaText.ts).
@@ -78,6 +89,7 @@ export function transformSpell(s: Open5eSpell) {
     description,
     area,
     element: override.element ?? (area ? spellElementFromText(s.desc) : 'none'),
+    classes: spellClassesFromOpen5e(s.dnd_class),
   });
 }
 

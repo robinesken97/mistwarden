@@ -41,7 +41,8 @@ import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fif
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
-import { endConcentration, resendEffects } from '../../services/effects';
+import { campaignEffectsMode, endConcentration, resendEffects } from '../../services/effects';
+import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -71,7 +72,7 @@ interface CharacterHpData {
 type Refusal = { error: string };
 
 /** A hit point change as applied, with what it did to a 5E sheet's death saves. */
-type HpApplied = { data: CharacterHpData; hp: { current: number; max: number; temp: number }; deathSave?: DeathSaveChange };
+type HpApplied = { data: CharacterHpData; hp: { current: number; max: number; temp: number }; deathSave?: DeathSaveChange; /** A buffer pool took damage: the sheet changed beyond its hit points. */ buffered?: true };
 
 /**
  * `data` with the death save rules applied to a 5E sheet whose current hit
@@ -103,6 +104,11 @@ function withDeathSaves(
  * healing does not restore them (both rulebooks say so). A Horror d100
  * character's hit points stop at the maximum alone: damage takes them below 0.
  *
+ * With `buffers` (the campaign lets effects act), damage meets the sheet's
+ * buffer pools (effects/buffers.ts, Arcane Ward) before temporary hit
+ * points; damage a pool took is no damage to the creature, so it owes no
+ * death save and no concentration save.
+ *
  * Only the HP-bearing corners of the sheet are described: the blob is a full
  * character in one of several systems, and nothing else is read or written.
  * The values stay `unknown` until the checks below establish they are numbers.
@@ -113,6 +119,7 @@ function applyHpDelta(
   delta: number,
   mode: AutomationMode = 'manual',
   critical = false,
+  buffers = false,
 ): HpApplied | Refusal {
   const charData = stored as CharacterHpData;
   switch (gameSystem) {
@@ -121,14 +128,18 @@ function applyHpDelta(
       if (!charData?.hp || typeof charData.hp.maximum !== 'number') {
         return { error: 'Character does not have HP tracking' };
       }
+      // Buffer pools are a 5E sheet's (featuresAndTraits).
+      const warded = buffers && gameSystem === 'FIFTH_EDITION' && delta < 0 ? damageThroughBuffers(charData, -delta) : null;
+      const sheet = warded?.data ?? charData;
+      const change = warded ? -warded.damage : delta;
       const max = charData.hp.maximum;
       const heldTemp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
       const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
-      const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, delta);
+      const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, change);
       const hp = temp !== heldTemp ? { ...charData.hp, current, temporary: temp } : { ...charData.hp, current };
-      // The damage temporary hit points did not take.
-      const damageThrough = delta < 0 ? -delta - (heldTemp - temp) : 0;
-      return withDeathSaves(gameSystem, { data: { ...charData, hp }, hp: { current, max, temp } }, { before, damageThrough }, mode, critical);
+      // The damage neither a buffer pool nor temporary hit points took.
+      const damageThrough = change < 0 ? -change - (heldTemp - temp) : 0;
+      return withDeathSaves(gameSystem, { data: { ...sheet, hp }, hp: { current, max, temp }, ...(warded && warded.absorbed > 0 && { buffered: true as const }) }, { before, damageThrough }, mode, critical);
     }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
@@ -281,16 +292,17 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
+  const buffers = delta < 0 && (await campaignBuffersMode(campaignId, character.gameSystem));
   const outcome = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     if (!fresh) return null;
     const read = sheetAsRead(character.gameSystem, fresh.data);
-    const applied = applyHpDelta(character.gameSystem, read, delta, mode);
+    const applied = applyHpDelta(character.gameSystem, read, delta, mode, false, buffers);
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-    return { ...applied, updated, owesSave: data !== applied.data };
+    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true };
   });
   if (!outcome) return false;
   io.to(campaignId).emit('character.hp.updated', {
@@ -306,10 +318,45 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   return true;
 }
 
+/**
+ * A character takes `amount` temporary hit points with no one acting at the
+ * table (an effect put on it, services/effectTempHp.ts). They never add
+ * together: it keeps the ones it has or takes these, whichever is more, as the
+ * rules let it choose and no one is here to. Under the row's lock, sent as
+ * `character.hp.updated`. Null when the sheet keeps no hit points to hold them.
+ */
+export async function grantCharacterTemporaryHp(io: Server, campaignId: string, characterId: string, amount: number): Promise<{ temp: number; kept: boolean } | null> {
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
+    const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true, gameSystem: true } });
+    if (!fresh) return null;
+    const held = (fresh.data as CharacterHpData | null)?.hp?.temporary;
+    const grant = grantTemporaryHitPoints(typeof held === 'number' ? held : 0, amount, fresh.gameSystem);
+    if (!grant) return null;
+    const taken = takeTemporaryHp(fresh.gameSystem, fresh.data, Math.max(grant.keep ?? 0, grant.take));
+    if ('error' in taken) return null;
+    await tx.character.update({ where: { id: characterId }, data: { data: toJson(taken.data) } });
+    return { hp: taken.hp, kept: grant.keep !== null && grant.keep > grant.take };
+  });
+  if (!outcome) return null;
+  io.to(campaignId).emit('character.hp.updated', { characterId, hp: outcome.hp });
+  return { temp: outcome.hp.temp, kept: outcome.kept };
+}
+
 /** The campaign's `deathSaves` automation mode. */
 export async function campaignDeathSavesMode(campaignId: string): Promise<AutomationMode> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   return deathSavesMode(campaign?.automation);
+}
+
+/**
+ * Whether damage to a sheet of this system meets its buffer pools: a 5E sheet,
+ * in a campaign whose `effects` setting is not `manual` (the Table preset
+ * leaves the pool to the player's own hand, as every effect). `suggest`, the
+ * default, acts: a proposal is already the GM's say on another creature's effect.
+ */
+async function campaignBuffersMode(campaignId: string, gameSystem: string | null): Promise<boolean> {
+  return gameSystem === 'FIFTH_EDITION' && (await campaignEffectsMode(campaignId)) !== 'manual';
 }
 
 /** The campaign's `concentration` automation mode; `suggest` where it never set one (sheetMechanics concentrationMode). */
@@ -413,6 +460,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to update this character\'s HP');
       if (!character) return;
       const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(socket.campaignId) : 'manual';
+      const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -424,12 +472,12 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
         const read = sheetAsRead(character.gameSystem, fresh.data);
-        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode) : applyHpDelta(character.gameSystem, read, delta, mode, critical);
+        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode) : applyHpDelta(character.gameSystem, read, delta, mode, critical, buffers);
         if ('error' in applied) return applied;
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-        return { ...applied, data, updated, owesSave: data !== applied.data };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });

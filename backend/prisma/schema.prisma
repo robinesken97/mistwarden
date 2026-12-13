@@ -1179,6 +1179,8 @@ model SpellTemplate {
   higherLevel     String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
   castingTimeKind String?
+  /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known
+  classes         String[]    @default([])
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 

@@ -1,0 +1,44 @@
+// Added for Mistwarden on 2026-12-13.
+/**
+ * Temporary hit points an effect gives when it comes into force: a spell, a
+ * feature or a hand-made effect with a `tempHp` modifier (utils/rules/effects/
+ * tempHp.ts). Called where rows go into force (handlers/effects.ts: an
+ * apply, and the GM's accept of a proposal), never from the service itself,
+ * so a failure here is logged and the effect stands.
+ *
+ * Rolled once per call and the same number goes to every target. The formula
+ * reads the source character's sheet, else the first target's. What a target
+ * does with it is `giveTempHp` (effectClock.ts): written to a character's
+ * sheet, never added to what it has; said only, for the GM to apply by hand,
+ * on a token with no sheet or where the campaign's `effects` setting is manual.
+ */
+
+import type { Server } from 'socket.io';
+import type { ActiveEffect } from '@prisma/client';
+import { prisma } from '../config/database';
+import { effectTempHp, givesTempHp } from '../utils/rules/effects/tempHp';
+import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { bestEffort } from '../websocket/utils';
+import { giveTempHp, rollOneDie } from './effectClock';
+import { inForce } from './effects';
+
+export async function grantEffectTempHp(io: Server, campaignId: string, rowIds: readonly string[]): Promise<void> {
+  if (rowIds.length === 0) return;
+  await bestEffort('effects.tempHp', async () => {
+    const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), id: { in: [...rowIds] } } });
+    const groups = new Map<string, { effect: Effect; rows: ActiveEffect[] }>();
+    for (const row of rows) {
+      const effect = readEffects([row.effect])?.[0];
+      if (!effect || effect.off || !givesTempHp(effect)) continue;
+      const key = JSON.stringify([row.effect, row.sourceCharacterId]);
+      groups.set(key, { effect, rows: [...(groups.get(key)?.rows ?? []), row] });
+    }
+    for (const { effect, rows: group } of groups.values()) {
+      const byId = group[0].sourceCharacterId ?? group.find((r) => r.targetCharacterId)?.targetCharacterId;
+      const sheet = byId ? await prisma.character.findFirst({ where: { id: byId, campaignId }, select: { data: true } }) : null;
+      const amount = effectTempHp(effect, sheet?.data, rollOneDie);
+      if (amount <= 0) continue;
+      for (const row of group) await giveTempHp(io, campaignId, row, effect, amount);
+    }
+  });
+}

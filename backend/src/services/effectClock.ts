@@ -25,14 +25,15 @@ import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
 import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
+import { tempHpValue } from '../utils/rules/effects/tempHp';
 import { readEffects, type DiceFormula, type Effect, type Formula, type TurnHook } from '../utils/rules/effects/model';
 import type { TimePass } from '../validators/effects';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
-import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
-import { inForce, sendEffectsState } from './effects';
+import { campaignEffectsMode, inForce, sendEffectsState } from './effects';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -68,13 +69,44 @@ function amountOf(value: Formula | DiceFormula, sheet: unknown): number {
   return rollDice(`${count}d${value.sides}`).total;
 }
 
-/** Tell the GM, and the target's owner unless the row is hidden. */
-async function tell(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string, ownerId: string | null): Promise<void> {
-  const payload = { effectId: row.id, effect: effect.name, text, ...(row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId }) };
+/** One die of `sides`, rolled as the table's other dice are. */
+export const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
+
+/**
+ * Tell the GM, and the target's owner unless the row is hidden. For a hidden
+ * row the owner is told `hiddenText` instead where one is given, with no
+ * effect name or id, so a notice never names what the GM hid.
+ */
+export async function tell(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string, ownerId: string | null, hiddenText?: string): Promise<void> {
+  const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
+  const payload = { effectId: row.id, effect: effect.name, text, ...where };
+  const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
-    if (role === 'GM' || (!row.hidden && ownerId !== null && role !== 'SPECTATOR' && userId === ownerId)) s.emit('effect.hook', payload);
+    if (role === 'GM') s.emit('effect.hook', payload);
+    else if (ownerId !== null && role !== 'SPECTATOR' && userId === ownerId && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : payload);
   }
+}
+
+/**
+ * The row's target takes `amount` temporary hit points: written to a
+ * character's sheet (the higher of what it has and these, as the rules let it
+ * choose), unless the campaign's `effects` setting is `manual` or the target
+ * is a token with no sheet, which is only said, for the GM to apply by hand.
+ * Said to the GM and the owner either way.
+ */
+export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, amount: number): Promise<void> {
+  const character = row.targetCharacterId
+    ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } })
+    : null;
+  const got = row.targetCharacterId && (await campaignEffectsMode(campaignId)) !== 'manual'
+    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount)
+    : null;
+  const text = got
+    ? `gains ${amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`
+    : `gains ${amount} temporary hit points (apply by hand)`;
+  // A hidden effect is never named to the owner: the sheet shows the points, the notice says only that.
+  await tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, `Temporary hit points: ${text}`);
 }
 
 async function runHook(io: Server, campaignId: string, { row, effect, hook }: Hooked): Promise<void> {
@@ -84,6 +116,12 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   const tellIt = (text: string) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null);
   const a = hook.action;
   if ('prompt' in a) return tellIt(a.prompt);
+  if ('tempHp' in a) {
+    // "Your spellcasting ability modifier": the source's sheet where there is one.
+    const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true } }) : null;
+    const amount = tempHpValue(a.tempHp, source?.data ?? character?.data, rollOneDie);
+    return amount > 0 ? giveTempHp(io, campaignId, row, effect, amount) : undefined;
+  }
   if ('save' in a) {
     const dc = a.save.dc === 'sourceSpellDC' ? 'the spell save DC' : `DC ${formulaValue(a.save.dc, character?.data)}`;
     return tellIt(`make a ${ABILITY_LABELS[a.save.ability]} saving throw, ${dc}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`);

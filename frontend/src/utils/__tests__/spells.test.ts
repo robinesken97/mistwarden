@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -86,5 +86,17 @@ describe('withoutHigherLevels', () => {
   it('keeps a description that only says it in passing, or not at all', () => {
     expect(withoutHigherLevels('It works at higher levels too, as it grows.')).toBe('It works at higher levels too, as it grows.');
     expect(withoutHigherLevels('')).toBe('');
+  });
+});
+
+describe('spellOnClassList', () => {
+  it('finds a class on a spell\'s lists, in any case', () => {
+    expect(spellOnClassList({ classes: ['Bard', 'Wizard'] }, 'wizard')).toBe(true);
+    expect(spellOnClassList({ classes: ['Bard', 'Wizard'] }, ' Bard ')).toBe(true);
+    expect(spellOnClassList({ classes: ['Bard', 'Wizard'] }, 'Cleric')).toBe(false);
+  });
+  it('puts a spell with no list recorded on none', () => {
+    expect(spellOnClassList({}, 'Wizard')).toBe(false);
+    expect(spellOnClassList({ classes: [] }, 'Wizard')).toBe(false);
   });
 });
