@@ -22,6 +22,7 @@ import type { AuthenticatedFields } from '../auth';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import {
   applyHitPointChange,
+  effectiveMaxHitPoints,
   grantTemporaryHitPoints,
   deathSavesAfterHitPoints,
   deathSavesMode,
@@ -41,10 +42,10 @@ import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fif
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
-import { campaignEffectsMode, endConcentration, inForce, resendEffects } from '../../services/effects';
+import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
-import { defendedDamage } from '../../utils/rules/effects/evaluate';
+import { collectModifiers, defendedDamage, hpMaxBonus } from '../../utils/rules/effects/evaluate';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -122,6 +123,7 @@ function applyHpDelta(
   mode: AutomationMode = 'manual',
   critical = false,
   buffers = false,
+  maxBonus = 0,
 ): HpApplied | Refusal {
   const charData = stored as CharacterHpData;
   switch (gameSystem) {
@@ -134,7 +136,8 @@ function applyHpDelta(
       const warded = buffers && gameSystem === 'FIFTH_EDITION' && delta < 0 ? damageThroughBuffers(charData, -delta) : null;
       const sheet = warded?.data ?? charData;
       const change = warded ? -warded.damage : delta;
-      const max = charData.hp.maximum;
+      // The maximum as the effects in force read it (Aid); the stored one is written back as it was.
+      const max = effectiveMaxHitPoints(charData.hp.maximum, maxBonus);
       const heldTemp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
       const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
       const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, change);
@@ -171,7 +174,8 @@ function applyHpSet(
   gameSystem: string | null,
   stored: unknown,
   target: number,
-  mode: AutomationMode = 'manual'
+  mode: AutomationMode = 'manual',
+  maxBonus = 0,
 ): HpApplied | Refusal {
   const charData = stored as CharacterHpData;
   switch (gameSystem) {
@@ -180,7 +184,7 @@ function applyHpSet(
       if (!charData?.hp || typeof charData.hp.maximum !== 'number') {
         return { error: 'Character does not have HP tracking' };
       }
-      const max = charData.hp.maximum;
+      const max = effectiveMaxHitPoints(charData.hp.maximum, maxBonus);
       const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
       const current = Math.min(max, Math.max(0, target));
       const temp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
@@ -352,6 +356,18 @@ async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | n
 }
 
 /**
+ * What the effects in force on a 5E character add to its hit point maximum
+ * (Aid: +5): the table's rows on it and the sheet's own (evaluate.ts
+ * hpMaxBonus). 0 for any other system. Read inside the caller's transaction.
+ */
+export async function liveHpMaxBonus(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, characterId: string, gameSystem: string | null, sheet: unknown): Promise<number> {
+  if (gameSystem !== 'FIFTH_EDITION') return 0;
+  const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true } });
+  const applied = rows.flatMap((row) => readEffects([row.effect]) ?? []);
+  return hpMaxBonus(sheet, collectModifiers({ sheet, applied }));
+}
+
+/**
  * A character's hit points changed by `delta` with no one acting at the table
  * (a turn hook of an effect, services/effectClock.ts): the same change as
  * `character.hp.update` makes, under the row's lock, with the death save rules
@@ -370,7 +386,8 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const read = sheetAsRead(character.gameSystem, fresh.data);
     const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers) : null;
     const change = hitBy ? 0 - hitBy.amount : delta;
-    const applied = applyHpDelta(character.gameSystem, read, change, mode, false, buffers);
+    const maxBonus = await liveHpMaxBonus(tx, campaignId, characterId, character.gameSystem, read);
+    const applied = applyHpDelta(character.gameSystem, read, change, mode, false, buffers, maxBonus);
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
@@ -560,7 +577,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const read = sheetAsRead(character.gameSystem, fresh.data);
         const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers) : null;
         const change = hitBy ? 0 - hitBy.amount : delta;
-        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode) : applyHpDelta(character.gameSystem, read, change, mode, critical, buffers);
+        const maxBonus = await liveHpMaxBonus(tx, socket.campaignId!, characterId, character.gameSystem, read);
+        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode, maxBonus) : applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, maxBonus);
         if ('error' in applied) return applied;
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
@@ -1040,16 +1058,18 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const passed = total >= taken.save.dc;
       const ends = !passed && await campaignConcentrationMode(socket.campaignId) === 'auto';
       let effectsEnded = 0;
+      const ended: EndedRow[] = [];
       const updated = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
         const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId } });
         // Ended only while it still holds the spell the save was for.
         if (!ends || (fresh.data as ConcentrationSheet)?.concentration?.spell !== taken.spell) return fresh;
         // The effects the concentration held, on every character and token, go in the same transaction.
-        effectsEnded = await endConcentration(socket.campaignId!, characterId, tx);
+        effectsEnded = await endConcentration(socket.campaignId!, characterId, tx, ended);
         return tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutConcentration(fresh.data)) } });
       });
       if (effectsEnded > 0) await resendEffects(socket.campaignId, io);
+      await clearEffectConditions(ended);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
       const result = { characterId, spell: taken.spell, dc: taken.save.dc, damage: taken.save.damage, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {

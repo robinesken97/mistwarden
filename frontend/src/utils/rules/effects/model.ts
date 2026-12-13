@@ -20,7 +20,8 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), and `spellMod` (spellMods.ts);
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
+ * and `critRange`, `attackCount` and `magicStrikes` (attacks.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -61,8 +62,12 @@ export type StatTarget =
 export const ROLL_SELECTOR_KINDS = ['attack', 'save', 'check', 'attackAgainst', 'death'] as const;
 export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability?: AbilityKey; skill?: string };
 
-/** Sheet state the evaluator reads off the sheet itself (worn armor, shield). */
-export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield'] as const;
+/**
+ * Sheet state the evaluator reads off the sheet itself (worn armor, shield, weapons in use).
+ * `wearingArmor`: body armor worn (a shield alone is no armor). `oneMeleeWeaponOnly`: exactly one weapon in use,
+ * a melee weapon without the two-handed property (Dueling). Weapons are known by the SRD table's names.
+ */
+export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
 export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency'] as const;
@@ -82,6 +87,13 @@ export type TempHitPointModifier =
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
 
+/**
+ * The conditions an effect can give, as a 5E sheet ticks them (SRD 5.1, Appendix PH-A: Conditions). Exhaustion is a
+ * level, not a tick, so an effect does not give it.
+ */
+export const EFFECT_CONDITIONS = ['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious'] as const;
+export type EffectCondition = (typeof EFFECT_CONDITIONS)[number];
+
 export type Modifier =
   | TempHitPointModifier
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
@@ -95,6 +107,12 @@ export type Modifier =
   /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). */
   | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine' }
   | { kind: 'conditionImmunity'; conditions: string[] }
+  /**
+   * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
+   * on it, unless it is immune or has it already, and cleared where the effect ends, only where this effect set it
+   * (services/effectConditions.ts).
+   */
+  | { kind: 'condition'; condition: EffectCondition }
   /**
    * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
    * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down
@@ -114,8 +132,14 @@ export type Modifier =
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
-  | { kind: 'spellMod'; mod: SpellMod };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod'];
+  | { kind: 'spellMod'; mod: SpellMod }
+  /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
+  | { kind: 'critRange'; min: number }
+  /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
+  | { kind: 'attackCount'; count: Formula }
+  /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts). */
+  | { kind: 'magicStrikes' };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes'];
 
 /**
  * A spell modifier, by what it does:

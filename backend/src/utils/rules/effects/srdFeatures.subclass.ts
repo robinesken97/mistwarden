@@ -57,6 +57,14 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:school of evocation:empowered evocation': {
     effects: [{ name: 'Empowered Evocation', source: { kind: 'feature', name: 'Empowered Evocation' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'int' }, school: 'Evocation', list: 'Wizard' } }] }],
   },
+  // Improved Critical (Champion, 3rd level): weapon attacks score a critical hit on a roll of 19 or 20.
+  'subclass:champion:improved critical': {
+    effects: [{ name: 'Improved Critical', source: { kind: 'feature', name: 'Improved Critical' }, modifiers: [{ kind: 'critRange', min: 19 }] }],
+  },
+  // Superior Critical (Champion, 15th level): weapon attacks score a critical hit on a roll of 18-20.
+  'subclass:champion:superior critical': {
+    effects: [{ name: 'Superior Critical', source: { kind: 'feature', name: 'Superior Critical' }, modifiers: [{ kind: 'critRange', min: 18 }] }],
+  },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {
     effects: [{

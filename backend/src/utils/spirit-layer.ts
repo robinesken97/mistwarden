@@ -3,7 +3,7 @@ import { createHash } from 'crypto';
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeen, carriedLightCounts, type Viewer, type Lit, type InsideFn } from './visibilityRule';
+import { isSeen, carriedLightCounts, sightSquares, type Viewer, type Lit, type InsideFn } from './visibilityRule';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
 import { tokenSentTo } from './tokenMask';
@@ -550,8 +550,9 @@ export function playerSightOnLitMap(
       cy,
       sight: computeVisibility({ x: cx, y: cy }, wallSegs, mapWidthPx, mapHeightPx, 0),
       // 0 means none: a token with no sight radius makes nothing out in the
-      // dark and relies on light (or global illumination).
-      darkvisionPx: (t.sightRadius ?? 0) * gridSize,
+      // dark and relies on light (or global illumination). The farther of its
+      // own and what its effects give (a Darkvision spell).
+      darkvisionPx: sightSquares(t) * gridSize,
       selfPx: (Math.max(w, h) / 2) * gridSize,
     };
   });
