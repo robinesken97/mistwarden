@@ -170,6 +170,8 @@ describe('stat block defense text (parseDefenseText)', () => {
     ['nonmagical first, a note in brackets', 'damage from spells; nonmagical bludgeoning, piercing, and slashing (from stoneskin)',
       [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], ['damage from spells']],
     ['a condition it does not know stays unread', 'piercing from magic weapons wielded by good creatures', [], ['piercing from magic weapons wielded by good creatures']],
+    ['nonmagical with no bludgeoning, piercing or slashing stays unread', 'fire from nonmagical attacks', [], ['fire from nonmagical attacks']],
+    ['silvered without nonmagical stays unread', 'slashing that is silvered', [], ['slashing that is silvered']],
     ['nothing', undefined, [], []],
   ] as const)('%s', (_name, text, modifiers, unread) => {
     const read = parseDefenseText(text, 'resistance');

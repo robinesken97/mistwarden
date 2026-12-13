@@ -93,6 +93,7 @@ export function defenseLines(parts: ReadonlyArray<Pick<PartDefense, 'type' | 'le
 }
 
 /** What a weapon attack is made with, from the row's name and properties ("Silvered Longsword", "+1 Mace", "magical"); `magic` is its magic bonus where known. */
+// shortcut: a magic weapon with no +N bonus and no "magic" in its name or properties reads as nonmagical; read the library item's rarity once attacks carry it.
 export function weaponHitTraits(name: string, properties: readonly string[] = [], magic = 0): HitTraits {
   const text = [name, ...properties].join(' ').toLowerCase();
   return { magical: magic !== 0 || /\bmagic(al)?\b/.test(text), silvered: /\bsilver(ed)?\b/.test(text), adamantine: /\badamantine\b/.test(text) };
@@ -125,8 +126,9 @@ export function parseDefenseText(text: unknown, level: DefenseLevel): { modifier
       .replace(/\b(from|non-?magical|attacks?|weapons?|that|aren['’]t|are not|not made with|silvered|adamantine|damage)\b|\(from stoneskin\)/g, '')
       .replace(/\b(and|or)\b|[,.]/g, '')
       .trim();
-    if (!types.length || rest || (except && !nonmagical)) { unread.push(part); continue; }
     const physical = nonmagical ? types.filter((t) => PHYSICAL.includes(t)) : [];
+    // "nonmagical" with no bludgeoning, piercing or slashing to name is a condition this does not know.
+    if (!types.length || rest || (except && !nonmagical) || (nonmagical && !physical.length)) { unread.push(part); continue; }
     const plain = types.filter((t) => !physical.includes(t));
     if (plain.length) modifiers.push({ kind: 'resist', damage: plain, level });
     if (physical.length) modifiers.push({ kind: 'resist', damage: physical, level, nonmagical: true, ...(except && { except }) });
