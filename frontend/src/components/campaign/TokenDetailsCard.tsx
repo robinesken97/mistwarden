@@ -97,7 +97,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 const EFFECTS_SHOWN = 6;
 /** A label set on its cap height, as the sheet's buttons are. */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const EFFECT_BUTTON = 'pointer-events-auto inline-flex h-8.5 pointer-coarse:h-11 w-full items-center justify-center rounded-ui border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] pointer-coarse:text-base font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
+const EFFECT_BUTTON = 'pointer-events-auto inline-flex h-8.5 pointer-coarse:h-11 w-full items-center justify-center rounded-ui border border-ink/20 bg-ink/[.03] px-1 text-[0.875rem] pointer-coarse:text-base font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
 
 /**
  * The effects on what the token stands for (the table's ActiveEffect rows):
@@ -178,14 +178,14 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
             {hp && (
               <span className="whitespace-nowrap">
-                HP <b className="text-[0.9375rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
+                HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
                 {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
               </span>
             )}
             {down && downPill}
             {inTurnOrder && (
               <span className="whitespace-nowrap">
-                Initiative <b className="text-[0.9375rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
+                Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
               </span>
             )}
             {above}

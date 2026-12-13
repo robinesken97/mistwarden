@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (type sizes on the scale)
+- Robin chose this on 13.12.: 15 px text is now 16 px, and the half-pixel sizes move to the type set (10 to 14, 16, 18, 20 and up). Rules: 15 px becomes 16 px; 12.5 px becomes 13 px; 13.5 px becomes 14 px; 14.5 px becomes 14 px, except the sheet's row name (`ROW_NAME`), which becomes 16 px; 11.5 px becomes 12 px; 10.5 px becomes 11 px; 9.5 px becomes 10 px. The rem forms (0.9375rem and so on) follow the same rules. 95 class strings in 29 files; no text changes size by more than 1 px. The dead rem rules for the old sizes are gone from index.css and the touch-screen form-control rule lists the new rem sizes.
+
 ### Changed (role names: DM and Dungeon Master)
 - Robin chose this wording on 13.12.: the role that runs a campaign is shown as "DM" in short places (badges, pills, chips) and "Dungeon Master" in sentences and headings, in the app, in the server's messages and refusals, in the invitation email and in the user guides. The player role's badge reads "PC" and the spectator's "SP", each with its full name as title and label ("Player Character", "Spectator"). The stored values (`GM`, `PLAYER`, `SPECTATOR`), the API, the routes and the MCP tool names are unchanged.
 - The Members tab and the invitation rows of the campaign settings page keep their old wording for now; a later change moves them.

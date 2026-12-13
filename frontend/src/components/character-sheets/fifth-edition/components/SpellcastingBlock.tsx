@@ -202,7 +202,7 @@ function CastPicker({ spell, spellcasting, live, held, build, cantrip, onClose }
 }
 
 /** What only shows (the save DC, or a roll the sheet cannot make): plain text in the chips' row, with no border, so it is not taken for a button. */
-const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[13.5px] pointer-coarse:text-base font-medium text-ink-secondary';
+const STATIC_CHIP = 'inline-flex min-h-8.5 items-center px-1 text-[0.875rem] pointer-coarse:text-base font-medium text-ink-secondary';
 
 /**
  * The dice a spell offers in its detail: the spell attack to roll, the save DC it sets (nothing to roll, so
@@ -249,7 +249,7 @@ function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): 
 }
 
 /** The mockup's Cast button (118 px by 32, 44 px high on a touch screen) and its 44 px chevron column, the same at every width. */
-const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-[9px] border border-ink/20 bg-ink/[.03] px-1 text-[13.5px] pointer-coarse:text-base font-medium text-ink whitespace-nowrap transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const CAST_BUTTON = 'inline-flex h-8 w-full items-center justify-center rounded-[9px] border border-ink/20 bg-ink/[.03] px-1 text-[0.875rem] pointer-coarse:text-base font-medium text-ink whitespace-nowrap transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /** The prepare pill in the Cast slot: as wide as the slot, 32 px high (44 on a touch screen). */
 const PREPARE_PILL = cn(SHEET_PILL, 'w-full min-h-8 px-1 whitespace-nowrap');
 const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
@@ -385,7 +385,7 @@ function Slots({ slot, pool, live }: { slot: SpellSlot; pool: SlotPool; live?: S
     <span className={cn('inline-flex flex-wrap items-center justify-end', live ? 'gap-0' : 'gap-1')}>
       {gems(total, left, true, live && ((use) => live.markSlot(pool, use)), pool === 'pact' ? 'Pact' : `Level ${pool}`)}
       {/* Not x-height trimmed: the gem's mass is in its upper half, and the line box puts the words where the mockup does, on the gem's. */}
-      <span className="ml-1.5 text-[12.5px] leading-4 font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total}{pool === 'pact' ? ' pact' : ''} left</span>
+      <span className="ml-1.5 text-[13px] leading-4 font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total}{pool === 'pact' ? ' pact' : ''} left</span>
     </span>
   );
 }
@@ -415,7 +415,7 @@ function LevelGem({ level, left, soft = false, className = 'h-5.5 w-4.75' }: { l
 function PactTag({ level, left, word = 'PACT' }: { level: number; left: boolean; word?: string }) {
   return (
     <span className={cn('grid h-5 shrink-0 place-items-center rounded-[5px] border px-1', left ? 'border-(--sheet-accent) bg-(--sheet-accent) text-(--sheet-on-fill)' : 'border-ink/40 text-ink-secondary')}>
-      <span className={cn(CAP, 'text-[10.5px] font-bold tracking-[.04em] whitespace-nowrap lining-nums tabular-nums')}>{word} {level}</span>
+      <span className={cn(CAP, 'text-[11px] font-bold tracking-[.04em] whitespace-nowrap lining-nums tabular-nums')}>{word} {level}</span>
     </span>
   );
 }
@@ -612,10 +612,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             : <span data-prepared-count className={cn('tabular-nums', over && 'font-semibold text-warning-ink')}>{countText}</span>)}
         </span>
       </h3>
-      {over && <p data-over-max role="status" className="mb-2 text-[12.5px] text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
+      {over && <p data-over-max role="status" className="mb-2 text-[13px] text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
       {preparingNow && (
         <div data-prepare-bar className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-2 text-sm text-ink">
-          <span className="min-w-0">Tap a spell to prepare it or not.{limit.max !== undefined && maxWhy && <span className="block text-[12.5px] text-ink-secondary">Maximum {limit.max}: {maxWhy}</span>}</span>
+          <span className="min-w-0">Tap a spell to prepare it or not.{limit.max !== undefined && maxWhy && <span className="block text-[13px] text-ink-secondary">Maximum {limit.max}: {maxWhy}</span>}</span>
           <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON, 'shrink-0')} onClick={() => setPreparing(false)}><span className={CAP}>Done</span></button>
         </div>
       )}
@@ -663,7 +663,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           <div key={level}>
             <h4 className={LEVEL_HEADING}>
               <span>{level === 0 ? 'Cantrips' : ordinal(level)}</span>
-              {level === 0 ? <span className="text-[12.5px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : pools && (
+              {level === 0 ? <span className="text-[13px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : pools && (
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-3">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
               )}
             </h4>

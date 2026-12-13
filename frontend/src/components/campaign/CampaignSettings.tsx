@@ -402,12 +402,12 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
         <header className={cn('flex h-14 items-center gap-3 border-b border-ink/10 xl:h-16 xl:gap-3.5', pagePad)}>
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand/18 font-bold text-brand-ink">M</span>
           <span className="min-w-0 truncate font-heading text-lg font-semibold xl:shrink-0 xl:text-xl">{campaign.name}</span>
-          <span className="hidden text-[15px] text-ink-muted xl:inline">Campaign settings</span>
+          <span className="hidden text-[1rem] text-ink-muted xl:inline">Campaign settings</span>
           <span className="flex-1" />
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-ink/15 bg-surface-light px-4 text-[15px] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+            className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-ink/15 bg-surface-light px-4 text-[1rem] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
           >
             <span className="md:hidden">Back</span>
             <span className="hidden md:inline">Back to the table</span>
@@ -422,7 +422,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
               aria-pressed={tab === t.id}
               onClick={() => setActiveTab(t.id)}
               className={cn(
-                'inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-2 text-[15px] md:justify-start md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
+                'inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-2 text-[1rem] md:justify-start md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
                 tabSpan(tabs.length, i),
                 tab === t.id ? 'bg-brand/16 font-semibold text-ink ring-1 ring-inset ring-brand/55' : 'text-ink-secondary hover:bg-ink/5',
               )}

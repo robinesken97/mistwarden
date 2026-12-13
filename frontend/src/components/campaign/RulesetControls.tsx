@@ -53,7 +53,7 @@ export function RulesetSegments({ value, onPick, customLocked, disabled2024, cla
           disabled={locked(v)}
           aria-describedby={disabled2024 && v === '2024' ? 'rules-2024-hint' : undefined}
           onClick={() => onPick(v)}
-          className={cn(SEGMENT_BUTTON, 'min-h-10 text-[15px]', v === value ? SEGMENT_ON : SEGMENT_OFF)}
+          className={cn(SEGMENT_BUTTON, 'min-h-10 text-[1rem]', v === value ? SEGMENT_ON : SEGMENT_OFF)}
         >
           {text}
         </button>
@@ -63,9 +63,9 @@ export function RulesetSegments({ value, onPick, customLocked, disabled2024, cla
 }
 
 /** A row with an On/Off pill at its right. */
-const ROW = 'flex min-h-[60px] items-center justify-between gap-4 border-t border-ink/10 text-[15px] text-ink';
+const ROW = 'flex min-h-[60px] items-center justify-between gap-4 border-t border-ink/10 text-[1rem] text-ink';
 /** A row whose segment sits at its right from the tablet up, under its label on a phone. */
-const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[60px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-2';
+const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink md:min-h-[60px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-2';
 const SEG = 'w-full md:w-[240px] md:shrink-0 [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
 const SUB_LINE = 'text-[13px] text-ink-muted';
 
@@ -74,7 +74,7 @@ const Label = ({ title, note }: { title: string; note: string }) => (
   <span className="flex flex-col gap-1">
     <span className="flex flex-wrap items-center gap-2.5">
       {title}
-      <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>
+      <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[13px] font-semibold text-warning-ink">With the rules build</span>
     </span>
     <span className={SUB_LINE}>{note}</span>
   </span>
@@ -93,7 +93,7 @@ interface RuleRowsProps {
 /** The six rule parameters as rows: three segmented choices, three On/Off pills. */
 export function RuleParameterRows({ rules, onChange, disabled, stacked, columns }: RuleRowsProps) {
   const value = withDefaults(rules);
-  const segRow = stacked ? 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink' : SEG_ROW;
+  const segRow = stacked ? 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink' : SEG_ROW;
   return (
     <div className={cn(columns && 'grid grid-flow-col grid-rows-[repeat(6,auto)] gap-x-8 xl:grid-rows-[repeat(3,auto)]')}>
       {RULE_CHOICES.map(({ key, label, note, options }) => (

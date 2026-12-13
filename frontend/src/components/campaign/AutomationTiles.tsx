@@ -46,7 +46,7 @@ export function AutomationRuleTile({ ruleKey, label, note, values, onChange }: {
   const coming = !AUTOMATION_LIVE.has(ruleKey);
   return (
     <div className="relative flex flex-col rounded-xl border border-ink/10 p-3">
-      <span className={cn('min-h-5 text-[15px] font-semibold text-ink', coming && 'pr-20')}>{label}</span>
+      <span className={cn('min-h-5 text-[1rem] font-semibold text-ink', coming && 'pr-20')}>{label}</span>
       {coming && <span className="absolute right-2.5 top-2.5 inline-flex h-5 items-center rounded-full border border-warning/50 px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-warning-ink">Coming</span>}
       <p className={cn(SUB_LINE, 'mt-1.5 flex-1')}>{note}</p>
       {ruleKey === 'dice' ? (

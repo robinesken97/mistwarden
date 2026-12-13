@@ -16,7 +16,7 @@ import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented } from './ui';
 const MODES: Array<{ value: Improvement['mode']; label: string }> = [{ value: 'one', label: '+2 to one' }, { value: 'two', label: '+1 to two' }, { value: 'feat', label: 'Feat' }];
 // A phone: a card per slot, stacked. Wider: rows of one list, label | controls | remove; from 1024 px the controls are two columns, the same in every row.
 const ROW = 'grid grid-cols-[minmax(0,1fr)_44px] gap-x-3 gap-y-2 border-l-[3px] p-3 max-sm:rounded-[10px] max-sm:border max-sm:border-l-[3px] max-sm:border-y-ink/12 max-sm:border-r-ink/12 sm:grid-cols-[96px_minmax(0,1fr)_44px] lg:grid-cols-[112px_340px_minmax(0,1fr)_44px]';
-const LABEL = 'col-start-1 row-start-1 flex h-11 items-center text-[0.9375rem] font-bold text-ink';
+const LABEL = 'col-start-1 row-start-1 flex h-11 items-center text-[1rem] font-bold text-ink';
 const COL_A = 'max-sm:col-span-2 sm:col-start-2 lg:col-start-2';
 const COL_B = 'max-sm:col-span-2 sm:col-start-2 lg:col-start-3';
 const COL_AB = 'max-sm:col-span-2 sm:col-start-2 lg:col-[2/4]';
@@ -33,7 +33,7 @@ function FeatText({ row }: { row: FeatRow }) {
     <>
       {row.data.prerequisite && <p><b className="text-ink">Prerequisite:</b> {row.data.prerequisite}</p>}
       {bonus && <p><b className="text-ink">+{bonus.value} {capital(bonus.from[0])}</b></p>}
-      {row.description && <div className="prose-notes text-[13.5px]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown>{row.description}</Markdown></div>}
+      {row.description && <div className="prose-notes text-[0.875rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown>{row.description}</Markdown></div>}
     </>
   );
 }
@@ -63,7 +63,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
       )}
       {picking && (
         <PickerDialog title="Choose a feat" what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
-          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 px-4 pb-3 text-[13.5px] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
+          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 px-4 pb-3 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
           onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />
       )}
@@ -84,7 +84,7 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
   const row = feats.find((f) => f.id === feat?.id);
   if (!row || !hasFeatText(row)) return null;
   return (
-    <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[13.5px] leading-5 text-ink-muted')}>
+    <div className={cn(COL_AB, 'flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted')}>
       <FeatText row={row} />
     </div>
   );

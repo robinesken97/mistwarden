@@ -59,7 +59,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
             {/* A fixed 20 px pill, centred on the title's line. */}
             {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
           </div>
-          <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{subtitle}</p>
+          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{subtitle}</p>
         </div>
         {actions}
       </div>

@@ -39,9 +39,9 @@ const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibol
 const CARD_SUB = 'mt-1 text-sm text-ink-muted';
 const SUB_LINE = 'text-[13px] text-ink-muted';
 /** A row with an On/Off pill at its right. */
-const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 text-[15px] text-ink';
+const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 text-[1rem] text-ink';
 /** A row whose segment sits at its right from the tablet up, under its label on a phone. */
-const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[52px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-0';
+const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink md:min-h-[52px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-0';
 /** The boards' darker, outlined track. */
 const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
 const SEG = cn('w-full md:w-[336px] md:shrink-0', '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10');
@@ -75,8 +75,8 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
         <Book className="size-5" aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-col gap-1">
-        <b className="line-clamp-2 text-[15px] leading-[19px] font-semibold text-ink">{name}</b>
-        <span className="text-[13.5px] text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
+        <b className="line-clamp-2 text-[1rem] leading-[19px] font-semibold text-ink">{name}</b>
+        <span className="text-[0.875rem] text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
       </span>
       <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
       <OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />
@@ -93,7 +93,7 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
     <div role="group" aria-label={title}>
       <div className="flex h-11 items-baseline gap-3 border-t border-ink/10 pt-3">
         <b className="text-base font-semibold text-ink">{title}</b>
-        <span className="text-[13.5px] text-ink-muted">{note}</span>
+        <span className="text-[0.875rem] text-ink-muted">{note}</span>
       </div>
       <div
         className="mb-2 grid grid-flow-col grid-rows-[repeat(var(--rows-1),auto)] gap-x-8 md:grid-cols-2 md:grid-rows-[repeat(var(--rows-2),auto)] xl:grid-cols-3 xl:grid-rows-[repeat(var(--rows-3),auto)]"
@@ -270,7 +270,7 @@ export default function RulesSettings() {
           <h2 id="rules-builder" className={CARD_TITLE}>Character builder</h2>
           <p className={CARD_SUB}>How players create and level their characters in this campaign. Without a campaign, every way is open.</p>
           <div className="mt-3">
-            <div role="group" aria-label="Ability scores" className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink xl:min-h-[60px] xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:py-2">
+            <div role="group" aria-label="Ability scores" className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink xl:min-h-[60px] xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:py-2">
               <span className="xl:flex xl:flex-col xl:gap-1">
                 Ability scores
                 <span className={cn(SUB_LINE, 'xl:hidden')}> · ways players may choose from</span>

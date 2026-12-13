@@ -577,7 +577,7 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
           </div>
           <div className="min-w-0 flex-1">
             {found.title !== null ? (
-              <p className="truncate text-[0.9375rem] font-semibold text-ink">{found.title}</p>
+              <p className="truncate text-[1rem] font-semibold text-ink">{found.title}</p>
             ) : (
               <Input aria-label="Title" placeholder="Title (YouTube could not be asked)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="h-9" />
             )}

@@ -55,7 +55,7 @@ export function Dot({ origin, className }: { origin: Origin | 'pickable' | 'none
 /** A dot list: the dot in its own column, wrapped text never under it. */
 export function DotList({ items }: { items: Array<{ key: string; origin: Origin; children: React.ReactNode }> }) {
   return (
-    <ul className="grid grid-cols-[10px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 text-[13.5px] leading-[1.45] text-ink-muted">
+    <ul className="grid grid-cols-[10px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 text-[0.875rem] leading-[1.45] text-ink-muted">
       {items.map((item) => (
         <li key={item.key} className="contents">
           <Dot origin={item.origin} className="mt-[5px]" />

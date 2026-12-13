@@ -154,7 +154,7 @@ export default function CreateCampaignModal({
           {ruleset === 'custom' && (
             <div>
               <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
-              <div className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink">
+              <div className="flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink">
                 <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
                 <ChoiceSegments
                   label="Content policy"
