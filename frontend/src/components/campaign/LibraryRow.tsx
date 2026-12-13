@@ -97,10 +97,11 @@ export function StaticLibraryRow({ symbol, name, line, pill, action, className, 
 }
 
 /** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
-export function RowPill({ on, title, children }: { on?: boolean; title?: string; children: ReactNode }) {
+export function RowPill({ on, full, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; children: ReactNode }) {
   return (
-    <span title={title} className={cn('library-row-source library-row-pill grid h-7 items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
-      <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+    <span title={full} className={cn('library-row-source library-row-pill grid h-7 items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
+      <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+      {full && <span className="sr-only">{full}</span>}
     </span>
   );
 }

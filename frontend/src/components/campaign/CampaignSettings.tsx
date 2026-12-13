@@ -29,7 +29,7 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { CAP, EX, FIELD, OnOff, ROW, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
-import { CAMPAIGN_ROLE_LABEL, isCampaignOwner } from '@/utils/campaignRoles';
+import { isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
 import { RowPill, StaticLibraryRow } from './LibraryRow';
@@ -50,8 +50,9 @@ interface CampaignSettingsProps {
 
 type SettingsTabId = 'campaign' | 'rules';
 
-/** The roles' names in this page's rows, dialogs and toasts; the stored roles are GM and SPECTATOR, and a tooltip keeps the app's names for them. */
-const ROW_ROLE_LABEL: Record<CampaignRole, string> = { ...CAMPAIGN_ROLE_LABEL, [CampaignRole.GM]: 'DM', [CampaignRole.SPECTATOR]: 'Viewer' };
+/** A role's short form on a pill, and its full words in menus, dialogs, toasts and tooltips; the stored roles are still GM, PLAYER and SPECTATOR. */
+const ROLE_SHORT: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'PC', [CampaignRole.SPECTATOR]: 'SP' };
+const ROLE_FULL: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'Player Character', [CampaignRole.SPECTATOR]: 'Spectator' };
 /** What the Role picker beside a member offers, in its order. */
 const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const satisfies readonly AssignableCampaignRole[];
 
@@ -122,7 +123,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
   const memberListRef = useRef<HTMLUListElement>(null);
   const inviteButtonRef = useRef<HTMLButtonElement>(null);
   // What Remove's question calls the member asked about.
-  const removingRole = memberToRemove ? ROW_ROLE_LABEL[memberToRemove.role] : ROW_ROLE_LABEL[CampaignRole.PLAYER];
+  const removingRole = memberToRemove ? ROLE_FULL[memberToRemove.role] : ROLE_FULL[CampaignRole.PLAYER];
   const [memberToPromote, setMemberToPromote] = useState<CampaignMembership | null>(null);
   const [promotingMemberId, setPromotingMemberId] = useState<string | null>(null);
   // The role each Role picker shows while its change is on its way, by member;
@@ -288,7 +289,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     try {
       await api.removeCampaignMember(campaign.id, memberToRemove.userId);
       await refreshCampaign();
-      showToast(`${ROW_ROLE_LABEL[memberToRemove.role]} removed from campaign`, 'success');
+      showToast(`${ROLE_FULL[memberToRemove.role]} removed from campaign`, 'success');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to remove member', 'error');
     } finally {
@@ -309,7 +310,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     try {
       await api.changeCampaignMemberRole(campaign.id, userId, role);
       await refreshCampaign();
-      showToast(`${membership.user?.displayName ?? 'The member'} is now a ${ROW_ROLE_LABEL[role].toLowerCase()}`, 'success');
+      showToast(`${membership.user?.displayName ?? 'The member'} is now a ${ROLE_FULL[role].toLowerCase()}`, 'success');
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'Failed to change the role', 'error');
     } finally {
@@ -552,25 +553,31 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                         // control disabled under it, and a change from the keyboard
                         // is sent at once. A change made meanwhile is ignored, and
                         // the controlled value puts the choice back.
-                        <Select
-                          aria-label={`Role of ${memberName}`}
-                          title={CAMPAIGN_ROLE_LABEL[pendingRole ?? membership.role]}
-                          value={pendingRole ?? membership.role}
-                          aria-busy={pendingRole !== undefined || undefined}
-                          aria-disabled={pendingRole !== undefined || isRemoving || undefined}
-                          onChange={(e) => {
-                            if (pendingRole !== undefined || isRemoving) return;
-                            const role = roleChoice(e.target.value);
-                            if (role) void handleChangeRole(membership, role);
-                          }}
-                          className="library-row-pill h-11 w-full rounded-full text-sm aria-disabled:opacity-60"
-                        >
-                          {ROLE_CHOICES.map((role) => (
-                            <option key={role} value={role} title={CAMPAIGN_ROLE_LABEL[role]}>{ROW_ROLE_LABEL[role]}</option>
-                          ))}
-                        </Select>
+                        <div className="library-row-role relative">
+                          <Select
+                            aria-label={`Role of ${memberName}`}
+                            title={ROLE_FULL[pendingRole ?? membership.role]}
+                            value={pendingRole ?? membership.role}
+                            aria-busy={pendingRole !== undefined || undefined}
+                            aria-disabled={pendingRole !== undefined || isRemoving || undefined}
+                            onChange={(e) => {
+                              if (pendingRole !== undefined || isRemoving) return;
+                              const role = roleChoice(e.target.value);
+                              if (role) void handleChangeRole(membership, role);
+                            }}
+                            // The closed picker shows the short form (the span over it); its list reads the full words.
+                            className="library-row-pill h-11 w-full rounded-full text-sm text-transparent aria-disabled:opacity-60 [&_option]:text-ink"
+                          >
+                            {ROLE_CHOICES.map((role) => (
+                              <option key={role} value={role}>{ROLE_FULL[role]}</option>
+                            ))}
+                          </Select>
+                          <span aria-hidden="true" className="library-row-role-label pointer-events-none">
+                            <span className="text-sm pointer-coarse:text-base text-ink">{ROLE_SHORT[pendingRole ?? membership.role]}</span>
+                          </span>
+                        </div>
                       ) : (
-                        <RowPill on={isGm} title={CAMPAIGN_ROLE_LABEL[membership.role]}>{ROW_ROLE_LABEL[membership.role]}</RowPill>
+                        <RowPill on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
                       )}
                       // One ⋯ menu: Make GM (anyone who is not the GM yet, a viewer included, to the GM or the owner) and Remove (not yourself, the GM or the owner).
                       action={menuItems(membership).length > 0 ? (
