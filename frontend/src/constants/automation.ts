@@ -22,6 +22,13 @@ export const AUTOMATION_DEFAULTS: AutomationValues = {
 /** The rules the table already follows; the others say "Coming" on their tile. Only what code reads counts. */
 export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects']);
 
+/**
+ * Rules whose tile has no mode: nothing reads the stored mode, and the table does the work whatever it says.
+ * Damage defenses (#245): a hit that names its damage type is always cut by the sheet's, the stat block's and the effects' resistances,
+ * immunities and vulnerabilities (rules/effects/res.ts). Whether effects from other players take hold is the Effects rule's.
+ */
+export const AUTOMATION_ALWAYS: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['damageDefenses']);
+
 export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyArray<{ key: AutomationKey; label: string; note: string }> }> = [
   { title: 'Dice', rules: [
     { key: 'dice', label: 'Rolls', note: 'Where dice are rolled. At the table: players type the result.' },
@@ -34,7 +41,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
   ] },
   { title: 'Combat', rules: [
     { key: 'attackDamage', label: 'Attack and damage', note: 'Hit against AC, damage onto the target.' },
-    { key: 'damageDefenses', label: 'Damage resistances', note: 'Halves or ignores damage by type.' },
+    { key: 'damageDefenses', label: 'Damage resistances', note: 'Always applied to a hit that names its damage type.' },
     { key: 'conditionsOnRolls', label: 'Conditions on rolls', note: 'Advantage and disadvantage from conditions.' },
     { key: 'deathSaves', label: 'Death saves', note: 'Prompts the roll at the start of the turn.' },
     { key: 'opportunityAttacks', label: 'Opportunity attacks', note: 'Asks when a creature leaves reach without Disengage.' },

@@ -449,11 +449,11 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
         {tab === 'rules' && <RulesSettings />}
 
         {tab === 'campaign' && (
-          <div className="grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
+          <div className="grid items-stretch gap-6 md:grid-cols-2">
             {isGmViewer && (
               <>
                 {/* ════ GENERAL ════ */}
-                <SettingsCard title="General">
+                <SettingsCard title="General" body="fields">
                   <SettingsField label="Name" htmlFor="cs-name">
                     <Input
                       id="cs-name"
@@ -480,7 +480,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                   </SettingsField>
                 </SettingsCard>
 
-                <div className="flex flex-col gap-4 md:gap-5">
+                <div className="flex flex-col gap-6">
                   {/* ════ CHAT ════ */}
                   <SettingsCard title="Chat" note="A cooldown stops players from sending messages too quickly.">
                     <SettingsRow label="Message cooldown">
