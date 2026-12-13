@@ -155,6 +155,7 @@ model User {
   featTemplates       FeatTemplate[]       @relation("FeatTemplateAuthor")
   itemTemplates       ItemTemplate[]       @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
+  aiDrafts            AiDraft[]
   diceMacros          DiceMacro[]
   mapExplorations     MapExploration[]
   drawings            MapDrawing[]
@@ -250,6 +251,13 @@ model Campaign {
   // (the carried weight and capacity, Bulk, encumbrance). Off, they hide it
   // and nothing changes otherwise; on is how every campaign played until now.
   trackEncumbrance Boolean @default(true)
+
+  // Mistwarden, 2026-12-13: whether players may ask the server's AI for a draft
+  // (a character backstory, a session summary), and how many drafts each player
+  // gets per UTC day in this campaign. Off by default; the GM turns it on.
+  playersMayUseAi Boolean @default(false)
+  aiDraftsPerDay  Int     @default(10)
+  aiDrafts        AiDraft[]
 
   // Mistwarden, 2026-12-06: players may read the text of a library row
   // imported from Markdown (services/libraryText.ts); off, only the GM and an
@@ -1627,4 +1635,27 @@ model FeatureMapping {
   updatedAt DateTime @updatedAt
 
   @@unique([kind, owner, name])
+}
+
+// Mistwarden, 2026-12-13: a draft the server's AI wrote for a player (kind
+// backstory or session-summary). Kept when it is written, not when the player
+// uses it: it counts against the player's daily limit and the campaign's GM
+// reads it. The player sees only their own.
+model AiDraft {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  kind  String // AI_KINDS: 'backstory' or 'session-summary'
+  /// What the draft is for, e.g. the character's name or the session note's title.
+  label String?
+  text  String  @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([campaignId, userId, createdAt])
 }
