@@ -60,7 +60,7 @@ export default function EndSessionModal({
         <p className="text-xs text-ink-muted -mt-4">Campaign will become inactive until the next session.</p>
 
         {/* Session Summary */}
-        <div className="rounded-lg bg-parchment border border-moss-green/20 p-4 space-y-3">
+        <div className="space-y-3">
           <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">Session Summary</p>
 
           <div className="grid grid-cols-2 gap-3">

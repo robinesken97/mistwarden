@@ -65,7 +65,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
             <h1 id="new-character-title" className="font-heading text-2xl font-bold leading-[1.2]">New character</h1>
             <p className="mt-1 text-sm text-ink-muted">How do you want to start?</p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
+          <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand">
             <X className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
