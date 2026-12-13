@@ -330,6 +330,26 @@ async function defendHit(
 }
 
 /**
+ * `character.hp.updated`. What a typed hit met (`defense`: resistance, immunity,
+ * vulnerability, "11 becomes 5") goes to the GM, to the character's owner, and
+ * to everyone only where the campaign's `playersSeeDefenses` is on (off by
+ * default); every other socket is sent the hit points alone. A character with
+ * no player owner (an NPC's sheet) is thus the GM's to read.
+ */
+async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, payload: { characterId: string; hp: unknown; [key: string]: unknown }, defense: HitDefense | null | undefined): Promise<void> {
+  if (!defense) {
+    io.to(campaignId).emit('character.hp.updated', payload);
+    return;
+  }
+  const open = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
+  const withDefense = { ...payload, defense };
+  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+    const { role, userId } = s as unknown as AuthenticatedFields;
+    s.emit('character.hp.updated', open || role === 'GM' || (ownerId !== null && userId === ownerId) ? withDefense : payload);
+  }
+}
+
+/**
  * A character's hit points changed by `delta` with no one acting at the table
  * (a turn hook of an effect, services/effectClock.ts): the same change as
  * `character.hp.update` makes, under the row's lock, with the death save rules
@@ -355,12 +375,11 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
   });
   if (!outcome) return false;
-  io.to(campaignId).emit('character.hp.updated', {
+  await sendHpUpdated(io, campaignId, character.userId, {
     characterId,
     hp: outcome.hp,
-    ...(outcome.defense && !outcome.secret && { defense: outcome.defense }),
     ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
-  });
+  }, outcome.secret ? null : outcome.defense);
   if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
     await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
     await sendProposals(io, campaignId, characterId);
@@ -556,12 +575,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // did to a 5E character's death saves (stored, proposed or only said).
       // A proposal itself goes to the owner and the GM alone (sendProposals).
       const campaignId = socket.campaignId;
-      io.to(campaignId).emit('character.hp.updated', {
+      await sendHpUpdated(io, campaignId, character.userId, {
         characterId,
         hp: { current, max, temp },
-        ...(outcome.defense && !outcome.secret && { defense: outcome.defense }),
         ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
-      });
+      }, outcome.secret ? null : outcome.defense);
       if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
         await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
         await sendProposals(io, campaignId, characterId);

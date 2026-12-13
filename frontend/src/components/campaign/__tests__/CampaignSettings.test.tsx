@@ -332,6 +332,18 @@ describe('Players read book texts', () => {
   });
 });
 
+// Whether players are told a creature's damage defenses: Off unless the GM turns it on (the server filters, this is only the switch).
+describe('Players see creature defenses', () => {
+  it('is Off for a campaign that never set it, and is saved as soon as it is turned on', async () => {
+    current = campaign();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    openRules();
+    expect(pill('Players see creature defenses')).not.toBeChecked();
+    fireEvent.click(pill('Players see creature defenses'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersSeeDefenses: true }));
+  });
+});
+
 // A GM the game was handed to was offered Remove beside the owner, who sits
 // at the table as a player, and the server then refused it.
 describe('Remove under Members', () => {
