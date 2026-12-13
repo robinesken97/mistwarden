@@ -81,14 +81,14 @@ const SPECIES_MARKS: Record<string, { icon: string; ring: string }> = {
   'yuan-ti pureblood': { icon: 'M5 20c7 1 13-1 13-5s-10-2-10-6c0-3 3-5 6-4M14 5l4 1-3 3', ring: SPECIES_RING },
   tiefling: { icon: 'M6 3c0 5 2 8 6 8s6-3 6-8M12 11v10M8 17h8', ring: SPECIES_RING },
 };
-const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(169 155 224)' };
+const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(var(--rgb-brand))' };
 /** Any library species without a mark of its own: the step tab's symbol in the species green. */
 const SPECIES_FALLBACK = { icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z', ring: SPECIES_RING };
 // A scroll (lucide's scroll-text, ISC), in the background pink.
 const BACKGROUND_MARK = { icon: 'M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3', ring: '#e07ab8' };
 type Mark = { icon: string; ring: string };
 const mark = (name: string, fallback: Mark) => CLASS_MARKS[name.toLowerCase()] ?? SPECIES_MARKS[name.toLowerCase()] ?? fallback;
-const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-[5px] text-[11px] font-bold tracking-[.03em] text-brand-ink';
+const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-1.5 text-[11px] font-bold tracking-[.03em] text-brand-ink';
 
 function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fallback?: Mark }) {
   const m = mark(name, fallback ?? OWN_MARK);
@@ -312,7 +312,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
                   <span className="mt-1.5 flex items-center gap-1">
                     <b className="inline-flex h-[18px] w-[30px] items-center text-[13px] text-ink">d{c.progression.hitDie}</b>
                     {primary(c).map((a) => (
-                      <span key={a} className="inline-flex h-[18px] items-center rounded-md border border-ink/18 px-[5px] text-[11px] font-bold tracking-[.03em] text-brand-ink">{a}</span>
+                      <span key={a} className="inline-flex h-[18px] items-center rounded-md border border-ink/18 px-1.5 text-[11px] font-bold tracking-[.03em] text-brand-ink">{a}</span>
                     ))}
                   </span>
                 </span>

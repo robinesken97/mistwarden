@@ -79,7 +79,7 @@ interface SettingsPageProps {
 export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, children }: SettingsPageProps) {
   return (
     <div className="min-h-page bg-canvas text-ink">
-      <header className={cn('flex min-h-16 items-center gap-3 border-b border-ink/10 py-2 xl:gap-3.5', PAGE_PAD)}>
+      <header className={cn('flex min-h-16 items-center gap-3 border-b border-ink/10 py-2 xl:gap-4', PAGE_PAD)}>
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-brand/18 font-bold text-brand-ink"><span className={CAP}>M</span></span>
         <span className="min-w-0 flex-1 break-words font-heading text-lg font-semibold xl:text-xl">{title}</span>
         <button

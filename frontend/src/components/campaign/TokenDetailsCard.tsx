@@ -234,7 +234,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     <>
       {above && <div className="self-start">{above}</div>}
       <div className={`${DOCKED_BOX}${onClose ? ' pointer-events-none' : ''}`}>
-        <div className="flex items-start gap-3.5">
+        <div className="flex items-start gap-3">
           {/* Large enough to actually recognise the art. On the map a token
               is often only a few dozen pixels at play zoom, which is what
               made "token images are hard to see" a real complaint. */}

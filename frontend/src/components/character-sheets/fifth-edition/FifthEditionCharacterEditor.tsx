@@ -1379,7 +1379,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   type="button"
                   onClick={handleSubmit}
                   disabled={isSaving}
-                  className="flex min-h-11 items-center gap-2 rounded-[10px] bg-(--sheet-fill) px-3.5 font-semibold text-(--sheet-on-fill) transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex min-h-11 items-center gap-2 rounded-[10px] bg-(--sheet-fill) px-3 font-semibold text-(--sheet-on-fill) transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Save className="w-4 h-4" aria-hidden="true" />
                   <span>{isSaving ? 'Saving...' : 'Save'}</span>
@@ -1387,7 +1387,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg)"
+                  className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg)"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                   <span>Cancel</span>

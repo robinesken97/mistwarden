@@ -102,7 +102,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
 
   if (!state || !item) {
     return (
-      <div className={cn('flex items-center gap-u12 rounded-2xl border p-3.5 text-sm text-ink-secondary', LINE)}>
+      <div className={cn('flex items-center gap-u12 rounded-2xl border p-4 text-sm text-ink-secondary', LINE)}>
         <Music className="size-5 shrink-0" aria-hidden="true" />
         {readOnly ? 'Nothing is playing.' : 'Nothing is playing. Start a playlist below.'}
       </div>
@@ -126,7 +126,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
   return (
     <section
       aria-label="Now playing"
-      className="rounded-2xl border border-brand/40 bg-linear-135 from-spirit/30 to-info/20 p-3.5"
+      className="rounded-2xl border border-brand/40 bg-linear-135 from-spirit/30 to-info/20 p-4"
     >
       <div className="flex items-center gap-u12">
         <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-radial-[at_30%_30%] from-spirit to-charcoal text-paper-white">
@@ -153,7 +153,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
           aria-valuemin={0}
           aria-valuemax={Math.round(duration ?? 0)}
           aria-valuenow={Math.round(position)}
-          className="mt-3.5 mb-1 h-1 overflow-hidden rounded bg-ink/15"
+          className="mt-3 mb-1 h-1 overflow-hidden rounded bg-ink/15"
         >
           <div className="h-full bg-brand" style={{ width: `${share * 100}%` }} />
         </div>
@@ -384,7 +384,7 @@ function QueueFromAudio({ campaignId, userId, isGM, className }: { campaignId: s
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', className)}>
+      <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', className)}>
         <ListPlus className="size-4" aria-hidden="true" />
         Queue a track from your audio
       </button>
@@ -751,7 +751,7 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
         <button
           type="button"
           onClick={kinds.campaign.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', playlists && playlists.length > 0 && `border-t ${LINE}`)}
+          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', playlists && playlists.length > 0 && `border-t ${LINE}`)}
         >
           <Plus className="size-4" aria-hidden="true" />
           New playlist from your audio
@@ -790,7 +790,7 @@ export function OwnPlaylists({ userId }: { userId: string | undefined }) {
         <button
           type="button"
           onClick={editing.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
+          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
         >
           <Plus className="size-4" aria-hidden="true" />
           New playlist from your audio

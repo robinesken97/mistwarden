@@ -38,7 +38,7 @@ export const PICKABLE = 'border-dashed border-info-ink/70';
 /** A status pill: the header's 26 px, a list's 30–32. */
 export function Pill({ children, className, dashed }: { children: React.ReactNode; className?: string; dashed?: boolean }) {
   return (
-    <span className={cn('inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full border px-[11px] text-[13px]',
+    <span className={cn('inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[13px]',
       dashed ? 'border-dashed border-ink/25 text-ink-muted' : 'border-ink/18 text-ink', className)}>
       {children}
     </span>
@@ -103,7 +103,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={cn('h-10 whitespace-nowrap rounded-[9px] px-2 text-sm focus-visible:outline-2 focus-visible:outline-brand',
+          className={cn('h-10 whitespace-nowrap rounded-[10px] px-2 text-sm focus-visible:outline-2 focus-visible:outline-brand',
             o.value === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:bg-ink/5')}
         >
           {o.label}

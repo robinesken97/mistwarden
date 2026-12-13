@@ -38,12 +38,12 @@ const INSTANCE_CLASSES = ['campaign-classes', 'instance'] as const;
 /** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. */
 const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items'];
 
-const CARD = 'rounded-[14px] border border-ink/10 bg-surface px-4 py-4 sm:px-5 lg:px-[22px] lg:py-5';
+const CARD = 'rounded-[14px] border border-ink/10 bg-surface px-4 py-4 sm:px-5 lg:px-5 lg:py-5';
 const H3 = 'font-body text-[19px] font-semibold text-ink';
 const SUB = 'mt-1 text-sm text-ink-muted';
 const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />;
 /** The Books grid from 1024 px: icon, name, rule, eight counts, rule, actions. */
-const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3.5';
+const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3';
 const ROW = 'min-h-[60px] py-2 border-t border-ink/10';
 /** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
 const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-ink/10 bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
@@ -227,7 +227,7 @@ export default function AdminLibraryTab() {
                 const isOpen = open === s.tag;
                 return (
                   <div key={s.tag}>
-                    <div className={cn('grid grid-cols-[40px_minmax(0,1fr)_1px_44px] items-center gap-x-3.5', ROW)}>
+                    <div className={cn('grid grid-cols-[40px_minmax(0,1fr)_1px_44px] items-center gap-x-3', ROW)}>
                       <BookIcon builtIn={s.builtIn} />
                       <NameCell name={sourceName(s)} meta={bookMeta(s, phone)} />
                       {SEP}
@@ -242,7 +242,7 @@ export default function AdminLibraryTab() {
                       </button>
                     </div>
                     {isOpen && (
-                      <div className={cn('flex flex-col gap-3 border-t border-ink/10 pt-3 pb-3.5', !phone && 'pl-[54px]')}>
+                      <div className={cn('flex flex-col gap-3 border-t border-ink/10 pt-3 pb-3', !phone && 'pl-[54px]')}>
                         <Tiles counts={s.counts} />
                         <div className="grid grid-cols-2 gap-2">
                           <button type="button" className={SMALL_BUTTON} onClick={() => setEditing(s)}>Edit</button>
@@ -309,7 +309,7 @@ export default function AdminLibraryTab() {
             style={{ '--rows': `repeat(${Math.ceil(classRows.length / 2)},auto)` } as React.CSSProperties}
           >
             {classRows.map((c) => (
-              <div key={c.id} className={cn('grid items-center gap-x-3.5', ROW, phone ? 'grid-cols-[40px_minmax(0,1fr)_1px_96px]' : 'grid-cols-[40px_minmax(0,1fr)_1px_132px]')}>
+              <div key={c.id} className={cn('grid items-center gap-x-3', ROW, phone ? 'grid-cols-[40px_minmax(0,1fr)_1px_96px]' : 'grid-cols-[40px_minmax(0,1fr)_1px_132px]')}>
                 <SymbolDisc {...classSymbol(c)} className="size-10" />
                 <NameCell name={c.name} meta={`${tagLabel(c.source)} · ${countOf('subclasses', subclassCount(c))}`} />
                 {SEP}

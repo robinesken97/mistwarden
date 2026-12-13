@@ -389,7 +389,7 @@ export default function GmCharacterOverviewModal({
                     </span>
                   )}
                   {/* Both lines trimmed to their cap height, so the pair centres on the avatar when it is short (7 px above and below). Avatar and text start at the row's top, so a wrapped line in one card does not move the others'. A long name or class line wraps, never clips. */}
-                  <span className="mt-[0.4375rem] flex min-w-0 flex-1 flex-col gap-[0.5625rem] pb-[0.4375rem] text-left">
+                  <span className="mt-2 flex min-w-0 flex-1 flex-col gap-2 pb-2 text-left">
                     <span className={cn(TRIM, 'break-words font-heading text-[1.0625rem] leading-tight font-bold text-ink')}>
                       {displayName}
                     </span>

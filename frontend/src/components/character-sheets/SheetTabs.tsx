@@ -90,7 +90,7 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
       className={sheet
         ? 'flex flex-wrap gap-1 border-b border-ink/10'
         : boxed
-        ? `grid gap-2 rounded-[15px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) p-2 ${BOXED_COLUMNS[longLabels ? 'long' : 'short']}`
+        ? `grid gap-2 rounded-[14px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) p-2 ${BOXED_COLUMNS[longLabels ? 'long' : 'short']}`
         : 'flex flex-wrap gap-1 border-b-2 border-ink/10 bg-ink/5 px-4'}
     >
       {tabs.map(({ id: tab, label, icon: Icon, badge }, index) => {
@@ -108,7 +108,7 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
             onClick={() => onSelect(tab)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={sheet
-              ? cn('-mb-px flex min-h-10 items-center gap-2 border-b-2 px-4.5 text-[0.875rem] transition-colors pointer-coarse:min-h-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent)',
+              ? cn('-mb-px flex min-h-10 items-center gap-2 border-b-2 px-4 text-[0.875rem] transition-colors pointer-coarse:min-h-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent)',
                 isActive ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink')
               : boxed
               ? `flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] px-1 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent) ${

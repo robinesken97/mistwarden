@@ -41,7 +41,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Starting equipment{className ? ` · ${className}` : ''}</div>
           {lines.length === 0 && <p className="text-[13px] text-ink-muted">{className ? `${className} lists no starting equipment here. Add what you carry on the right.` : 'Choose a class for its starting equipment, or add items on the right.'}</p>}
           {lines.map((options, i) => {
@@ -67,7 +67,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           )}
         </div>
         {background && background.data.equipment.length > 0 && (
-          <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+          <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
             <div className={CARD_TITLE}>From the background · {background.name}</div>
             <EntryList campaignId={campaignId} kind="items">
               {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" />)}
@@ -123,7 +123,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Spells{className ? ` · ${className} ${classLevel}` : ''}</div>
           {!caster && <p className="text-[13px] text-ink-muted">{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
           {caster && (
@@ -177,7 +177,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
-        <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-3.5 sm:grid-cols-[120px_minmax(0,1fr)]')}>
+        <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-4 sm:grid-cols-[120px_minmax(0,1fr)]')}>
           <div className="flex flex-col items-center gap-2">
             <span className="grid size-[120px] place-items-center overflow-hidden rounded-full border-2 border-ink/12 bg-canvas">
               {picture ? <img src={picture} alt="" className="size-full object-cover" /> : <Upload className="size-6 text-ink-muted" aria-hidden="true" />}
@@ -200,7 +200,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
             </label>
           </div>
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-3 p-4')}>
           <div className={CARD_TITLE}>Personality</div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {PERSONALITY.map(([key, label]) => (
@@ -210,7 +210,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
             ))}
           </div>
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-3 p-4')}>
           <div className={CARD_TITLE}>Backstory and appearance</div>
           <label className={FIELD}>Backstory
             <Textarea rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA} />
