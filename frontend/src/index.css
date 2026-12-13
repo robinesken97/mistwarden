@@ -1013,6 +1013,8 @@ select:not([multiple], [size]) {
   .library-row-static { --role: 6.75rem; --role-gap: .375rem; --role-pad: .625rem; --name-pad: 10px 4px; }
 }
 .library-row-static:hover { background-color: transparent; }
+/* Line 2 here wraps rather than clips ("2 days ago" in a narrow card). */
+.library-row-static > .library-row-l2 > * { white-space: normal; overflow: visible; text-overflow: clip; }
 .library-row-static > .library-row-name,
 .library-row-static > .library-row-l2 { padding-inline: var(--name-pad); }
 .library-row-static > .library-row-pill { grid-column: 3; grid-row: 1 / 3; align-self: center; width: auto; margin-right: var(--role-gap); padding-inline: var(--role-pad) .5rem; justify-items: start; text-align: left; }
