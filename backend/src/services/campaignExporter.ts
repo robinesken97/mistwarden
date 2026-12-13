@@ -437,6 +437,7 @@ export async function prepareCampaignExport(
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     useCreatureSize: campaign.useCreatureSize,
+    trackEncumbrance: campaign.trackEncumbrance,
     playersReadImportedTexts: campaign.playersReadImportedTexts,
     requireLevelUpApproval: campaign.requireLevelUpApproval,
     inspirationAsPoints: campaign.inspirationAsPoints,

@@ -149,6 +149,7 @@ export const CampaignSettingsSchema = z.object({
   playersMayDraw: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   useCreatureSize: z.boolean().optional().catch(undefined),
+  trackEncumbrance: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   playersReadImportedTexts: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
