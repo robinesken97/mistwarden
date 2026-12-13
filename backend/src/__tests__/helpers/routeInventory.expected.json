@@ -55,6 +55,22 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/feature-mappings",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/feature-mappings/origins",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/auth/register",
       "handlers": [
@@ -2728,6 +2744,11 @@
     {
       "name": "router",
       "path": "/api/sheet-form",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/feature-mappings",
       "route": false
     },
     {

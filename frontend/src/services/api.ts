@@ -10,6 +10,8 @@ import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
+import type { MappingRow, OriginLibrary } from '@/utils/rules/effects';
+import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type {
   User,
@@ -255,6 +257,19 @@ class ApiClient {
   async getServerConfig(): Promise<ServerConfig> {
     const response = await this.client.get<ServerConfig>('/api/config');
     return response.data;
+  }
+
+  /** Mistwarden: the instance's feature mappings, readable by any signed-in user (backend routes/featureMappings.ts). */
+  async listFeatureMappings(): Promise<MappingRow[]> {
+    const response = await this.client.get<{ mappings: MappingRow[] }>('/api/feature-mappings');
+    return response.data.mappings;
+  }
+
+  /** Mistwarden: the library rows the names of a sheet point at, as inferOrigin reads them. */
+  async getFeatureOrigins(names: OriginNames, campaignId: string | null): Promise<OriginLibrary> {
+    const params = { class: names.classes, subclass: names.subclasses, race: names.race, background: names.background, campaignId: campaignId ?? undefined };
+    const response = await this.client.get<{ library: OriginLibrary }>('/api/feature-mappings/origins', { params, paramsSerializer: { indexes: null } });
+    return response.data.library;
   }
 
   /** Mistwarden: the instance's fillable sheet form PDF, as bytes. */

@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   getCampaignClass: vi.fn(),
   getCharacter: vi.fn(),
   updateCharacter: vi.fn(),
+  listFeatureMappings: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ default: api }));
 
@@ -56,6 +57,7 @@ async function nextUntil(title: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.listFeatureMappings.mockResolvedValue([]);
   api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [] });
   api.getCampaignClass.mockResolvedValue(detail(FIGHTER, { 'Action Surge': 'Starting at 2nd level, you can push yourself beyond your normal limits for a moment.' }));
 });
@@ -88,6 +90,26 @@ describe('the level-up wizard', () => {
     expect(body.data.level).toBe(2);
     expect(body.data.classes).toEqual([{ name: 'Fighter', level: 2 }]);
     expect(body.data.levelUps).toHaveLength(1);
+  });
+
+  it('gives a feature the instance\'s mapping, read through the route, before the SRD table', async () => {
+    // A made-up feature at level 2, which the SRD table has no key for.
+    const fighter = row('c-fighter', 'Fighter', 'srd', { 2: ['Lantern Drill'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [fighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(fighter, {}));
+    api.listFeatureMappings.mockResolvedValue([{ kind: 'class', owner: 'fighter', name: 'lantern drill', mapping: { uses: { max: 4, recharge: 'short' } } }]);
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
+
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+    expect((saved.featuresAndTraits as Array<{ name: string; uses?: { max: unknown } }>).find((f) => f.name === 'Lantern Drill')?.uses).toMatchObject({ max: 4, recharge: 'short' });
   });
 
   it('keeps the choices and says so when someone else saved first', async () => {
