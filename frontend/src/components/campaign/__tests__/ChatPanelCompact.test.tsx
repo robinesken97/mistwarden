@@ -61,7 +61,7 @@ it('puts the recipient, a one-line box and a square Send on one row, the keys sa
   expect(box.parentElement).toContainElement(send);
 });
 
-it('puts the count and the GM\'s eraser at the top of the log on the compact layout, beside Load More', async () => {
+it('puts the count and the DM\'s eraser at the top of the log on the compact layout, beside Load More', async () => {
   seat.role = 'GM';
   history.page = {
     messages: [{ id: 'm1', campaignId: 'campaign-1', userId: 'u2', user: { id: 'u2', displayName: 'Cass' }, type: MessageType.PLAYER, content: 'lol', metadata: null, createdAt: '2026-10-31T23:18:00Z' }],

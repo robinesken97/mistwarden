@@ -111,7 +111,7 @@ const SHARED = [
   'Characteristics', 'Sanity Points', 'Current Conditions', 'Major Wound', 'Dying', 'Unconscious', 'Temporary Insanity',
   'Effort', 'Stamina', 'Idea', 'Luck', 'Agility', 'Charm', 'Knowledge',
   'Skill Name', 'Base', 'Value', 'Combat', 'Communication', 'Manipulation', 'Mental', 'Perception', 'Physical', 'Own Skills',
-  'Weapons', 'Armor', 'Contacts', 'Distinctive Features', 'Appearance', 'Spells', "GM's Notes", 'Original values',
+  'Weapons', 'Armor', 'Contacts', 'Distinctive Features', 'Appearance', 'Spells', "DM's Notes", 'Original values',
   'Strength and size step', 'Kept as written',
 ];
 
@@ -147,7 +147,7 @@ describe('the editor', () => {
     const wanted = [
       'Character Name', 'Character name', 'Profession', 'Era', 'HP Max:', 'PP Max:', 'Current HP', 'Current PP',
       'Damage Modifier:', 'Experience Bonus:', 'Max SAN:', 'Major Wound:', '100 − Blasphemous Lore, at most 99',
-      'Only you, as the GM, can see or change these.', 'Current Sanity', 'Starting Sanity', 'MOV', 'Wealth Level',
+      'Only you, as the DM, can see or change these.', 'Current Sanity', 'Starting Sanity', 'MOV', 'Wealth Level',
       'Story', 'Add Note', 'Add Weapon', 'Add Armor', 'Add Contact', 'Derived Attributes (Auto-Calculated)',
       'Experience check for Spot', 'Value of Knowledge (Blasphemous Lore)',
       ...SHARED, ...SKILLS, ...SPECIALTIES.map((name) => `Value of ${name}`),

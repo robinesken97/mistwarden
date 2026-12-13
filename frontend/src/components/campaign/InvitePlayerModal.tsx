@@ -249,7 +249,7 @@ export default function InvitePlayerModal({
         {/* Email is opt-in. The invitation shows up on the player's dashboard
             regardless, so most of the time telling them yourself is enough.
             Note the label cannot name their email address — the invitable-users
-            endpoint withholds addresses so a GM cannot harvest them. */}
+            endpoint withholds addresses so a DM cannot harvest them. */}
         <div>
           <CheckChip
             checked={sendEmail && emailAvailable}

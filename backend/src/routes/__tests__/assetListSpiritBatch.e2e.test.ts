@@ -25,7 +25,7 @@ let player: ReturnType<typeof request.agent>;
 const spirit: Array<{ id: string; visible: boolean }> = [];
 
 beforeAll(async () => {
-  const [gm, p] = await Promise.all([createTestUser({ displayName: 'Spirit GM' }), createTestUser({ displayName: 'Spirit Player' })]);
+  const [gm, p] = await Promise.all([createTestUser({ displayName: 'Spirit DM' }), createTestUser({ displayName: 'Spirit Player' })]);
   gmId = gm.id;
   playerId = p.id;
   for (let i = 0; i < CAMPAIGNS; i += 1) {

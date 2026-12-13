@@ -62,7 +62,7 @@ describe('HeldTokenBar with a long name', () => {
 describe('HeldTokenBar on a touch screen', () => {
   // On a narrow tablet the bar and the GM's tool stack (z-30) meet under the
   // toolbar, and the stack covered Put back.
-  it('lies over the GM tool stack', () => {
+  it('lies over the DM tool stack', () => {
     const { container } = render(<HeldTokenBar name="Goblin" onPutBack={() => undefined} />);
     const layer = Number(/(?:^|\s)z-(\d+)(?:\s|$)/.exec((container.firstElementChild as HTMLElement).className)?.[1] ?? 0);
 

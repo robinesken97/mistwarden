@@ -115,7 +115,7 @@ afterAll(async () => {
 });
 
 describe('a roll for a token whose name is kept from the table', () => {
-  it('goes to the players under the placeholder, whatever name the client sends, and to the GM with the real name', async () => {
+  it('goes to the players under the placeholder, whatever name the client sends, and to the DM with the real name', async () => {
     const heard = [waitForEvent<Payload>(p1, 'dice.rolled'), waitForEvent<Payload>(p2, 'dice.rolled')];
     const toGm = waitForEvent<Payload>(gm, 'dice.rolled');
     const toGm2 = waitForEvent<Payload>(gm2, 'dice.rolled');
@@ -161,7 +161,7 @@ describe('a roll for a token whose name is kept from the table', () => {
 });
 
 describe('a roll for a hidden token', () => {
-  it('is secret by default: no player is sent anything, the GM the roll with the real name', async () => {
+  it('is secret by default: no player is sent anything, the DM the roll with the real name', async () => {
     const silent = [p1, p2].flatMap((p) => [expectNoEvent(p, 'dice.rolled', 500), expectNoEvent(p, 'dice.rolled.secret', 500)]);
     const toGm = waitForEvent<Payload>(gm, 'dice.rolled');
     const audit = waitForEvent<Payload>(gm2, 'dice.rolled.secret');
@@ -173,7 +173,7 @@ describe('a roll for a hidden token', () => {
     await Promise.all(silent);
   });
 
-  it('is public when the GM says so, still masked for the players', async () => {
+  it('is public when the DM says so, still masked for the players', async () => {
     const heard = [waitForEvent<Payload>(p1, 'dice.rolled'), waitForEvent<Payload>(p2, 'dice.rolled')];
     gm.emit('dice.roll', { expression: '1d20', secret: false, tokenId: 'hidden', mapId });
     for (const roll of await Promise.all(heard)) {
@@ -195,7 +195,7 @@ describe('a roll for a hidden token', () => {
 });
 
 describe('a player rolling for an obscured token they are sent', () => {
-  it('is named by the placeholder, the real name to the GM alone', async () => {
+  it('is named by the placeholder, the real name to the DM alone', async () => {
     const toGm = waitForEvent<Payload>(gm, 'dice.rolled');
     const own = waitForEvent<Payload>(p1, 'dice.rolled');
     p1.emit('dice.roll', { expression: '1d20', characterName: SECRET_NAME, tokenId: 'veiled', mapId });
@@ -207,7 +207,7 @@ describe('a player rolling for an obscured token they are sent', () => {
 });
 
 describe('an initiative roll for an obscured token', () => {
-  it('stores the real name and sends it to the GM alone', async () => {
+  it('stores the real name and sends it to the DM alone', async () => {
     clearState(campaignId);
     const heard = waitForEvent<Payload>(p1, 'dice.rolled');
     const toGm = waitForEvent<Payload>(gm, 'dice.rolled');
@@ -221,7 +221,7 @@ describe('an initiative roll for an obscured token', () => {
 });
 
 describe('the history', () => {
-  it('serves the real name to the GM and never to a player, and an old roll reads as none', async () => {
+  it('serves the real name to the DM and never to a player, and an old roll reads as none', async () => {
     const old = await prisma.diceRoll.create({ data: { campaignId, userId: ids.gm, expression: '1d4', result: 2, breakdown: {}, characterName: 'Old' } });
     const masked = await prisma.diceRoll.create({
       data: { campaignId, userId: ids.gm, expression: '1d6', result: 3, breakdown: {}, characterName: 'Unknown creature', realName: SECRET_NAME },

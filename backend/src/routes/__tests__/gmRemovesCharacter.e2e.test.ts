@@ -39,7 +39,7 @@ const login = async (name: string, email: string) => {
 };
 
 beforeAll(async () => {
-  const [gm, player, otherPlayer, otherGm] = await Promise.all(['GM', 'Player', 'Other player', 'Other GM'].map((displayName) => createTestUser({ displayName })));
+  const [gm, player, otherPlayer, otherGm] = await Promise.all(['GM', 'Player', 'Other player', 'Other DM'].map((displayName) => createTestUser({ displayName })));
   [gmId, playerId, otherPlayerId, otherGmId] = [gm.id, player.id, otherPlayer.id, otherGm.id];
   campaignId = (await createTestCampaign(gmId, { name: 'GM removes' })).id;
   otherCampaignId = (await createTestCampaign(otherGmId, { name: 'Elsewhere' })).id;
@@ -72,7 +72,7 @@ afterAll(async () => {
 
 const unassign = (who: string) => agents[who].post(`/api/characters/${characterId}/assign`).send({ campaignId: null });
 
-it('lets the GM of its campaign take a character out, leaving it with its owner', async () => {
+it('lets the DM of its campaign take a character out, leaving it with its owner', async () => {
   const res = await unassign('gm');
 
   expect(res.status).toBe(200);
@@ -89,7 +89,7 @@ it('lets the GM of its campaign take a character out, leaving it with its owner'
 // campaign may not, so is answered as for a character that is not there.
 it.each([
   ['another player of the campaign', 'otherPlayer', 403],
-  ['the GM of another campaign', 'otherGm', 404],
+  ['the DM of another campaign', 'otherGm', 404],
 ])('refuses %s', async (_who, agent, status) => {
   expect((await unassign(agent)).status).toBe(status);
   expect((await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).campaignId).toBe(campaignId);
@@ -98,7 +98,7 @@ it.each([
 // A character still naming a campaign its owner has left is its owner's
 // alone, as the read and edit routes already decide: that GM may not take
 // it out, nor read the sheet in the answer.
-it('refuses the GM a character whose owner has left the campaign', async () => {
+it('refuses the DM a character whose owner has left the campaign', async () => {
   await prisma.campaignMembership.delete({ where: { userId_campaignId: { userId: playerId, campaignId } } });
   try {
     const res = await unassign('gm');

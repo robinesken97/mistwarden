@@ -19,7 +19,7 @@ function rows(): Array<[string, string]> {
 }
 
 describe('the keyboard shortcuts window', () => {
-  it('shows the GM every shortcut, the wall keys among them', () => {
+  it('shows the DM every shortcut, the wall keys among them', () => {
     render(<ShortcutsPanel open onClose={() => undefined} role="GM" />);
 
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();

@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (role names: DM and Dungeon Master)
+- Robin chose this wording on 13.12.: the role that runs a campaign is shown as "DM" in short places (badges, pills, chips) and "Dungeon Master" in sentences and headings, in the app, in the server's messages and refusals, in the invitation email and in the user guides. The player role's badge reads "PC" and the spectator's "SP", each with its full name as title and label ("Player Character", "Spectator"). The stored values (`GM`, `PLAYER`, `SPECTATOR`), the API, the routes and the MCP tool names are unchanged.
+- The Members tab and the invitation rows of the campaign settings page keep their old wording for now; a later change moves them.
+- The two wording checks in `scripts/tests` follow: the system-names check no longer rejects "Dungeon Master" (the publisher's guide by that name still counts), and the wording check now holds the user guides to DM and Dungeon Master instead of rejecting DM.
+
 ### Fixed (Features heading)
 - Features & Traits: the first group (e.g. "Wizard 9") sat right on the heading's hairline. The heading keeps its 8 px of air below the rule again, like every other sheet heading.
 

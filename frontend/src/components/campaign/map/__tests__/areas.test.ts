@@ -230,7 +230,7 @@ describe('the area layer', () => {
     expect(areasAnimate([area('banana')], frame(), false, null)).toBe(false);
   });
 
-  it('draws an area for the GM alone for the GM only', () => {
+  it('draws an area for the DM alone for the DM only', () => {
     const { ctx, calls } = recordingContext(document.createElement('canvas'));
     const state = { areas: [area('fire', { audience: 'GM', label: 'Trap' })], frame: frame(), now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
     drawAreas(ctx, { ...state, showGmOnly: false }, viewport);

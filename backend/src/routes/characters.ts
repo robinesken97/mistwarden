@@ -763,7 +763,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             return res.status(403).json({
               error: 'Forbidden',
               code: 'LEVEL_UP_APPROVAL_REQUIRED',
-              message: 'Level-up requires GM approval for this character.',
+              message: 'Level-up requires DM approval for this character.',
             });
           }
           // One approval buys one level.
@@ -921,7 +921,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         return res.status(403).json({
           error: 'Forbidden',
           code: 'LEVEL_UP_APPROVAL_REQUIRED',
-          message: 'Level-up requires GM approval for this character.',
+          message: 'Level-up requires DM approval for this character.',
         });
       }
       updatedCharacter = txResult;
@@ -1470,7 +1470,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         return res.status(403).json({
           error: 'Forbidden',
           message: unassigning
-            ? 'Only the character owner, or the GM of its campaign, can take it out of a campaign'
+            ? 'Only the character owner, or the DM of its campaign, can take it out of a campaign'
             : 'Only the character owner can assign this character to a campaign',
         });
       }
@@ -1489,7 +1489,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         return res.status(403).json({
           error: 'Forbidden',
           code: 'LEVEL_UP_APPROVAL_LOCKED',
-          message: 'Only the GM can take this character out of a campaign that requires level-up approval',
+          message: 'Only the DM can take this character out of a campaign that requires level-up approval',
         });
       }
     }

@@ -46,7 +46,7 @@ describe('map token validation', () => {
   let spectator: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Token Validation GM' });
+    const gmUser = await createTestUser({ displayName: 'Token Validation DM' });
     gmId = gmUser.id;
     const campaign = await createTestCampaign(gmId, { name: 'Token Validation' });
     campaignId = campaign.id;
@@ -122,7 +122,7 @@ describe('map token validation', () => {
    * player cannot set it on their own token; the GM can.
    */
   describe('sight radius', () => {
-    it('stores the radius the GM gives a new token', async () => {
+    it('stores the radius the DM gives a new token', async () => {
       const res = await place({ sightRadius: 12 });
       expect(res.status).toBe(201);
       expect(res.body.token.sightRadius).toBe(12);
@@ -140,7 +140,7 @@ describe('map token validation', () => {
       expect(res.body.message).toMatch(/sightRadius/);
     });
 
-    it('lets the GM change it, and refuses a player', async () => {
+    it('lets the DM change it, and refuses a player', async () => {
       const created = await place({ controlledBy: playerId, sightRadius: 0 });
       expect(created.status).toBe(201);
       const tokenId = created.body.token.id;
@@ -161,7 +161,7 @@ describe('map token validation', () => {
   describe('carried light', () => {
     const torch = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
 
-    it('stores the light the GM gives a new token, and none when omitted', async () => {
+    it('stores the light the DM gives a new token, and none when omitted', async () => {
       const lit = await place({ light: torch });
       expect(lit.status).toBe(201);
       expect(lit.body.token.light).toEqual(torch);
@@ -180,7 +180,7 @@ describe('map token validation', () => {
       expect(res.body.message).toMatch(/light/);
     });
 
-    it('lets the GM change and remove it, and refuses a player', async () => {
+    it('lets the DM change and remove it, and refuses a player', async () => {
       const created = await place({ controlledBy: playerId });
       const tokenId = created.body.token.id;
       const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}`;
@@ -398,7 +398,7 @@ describe('map token validation', () => {
       expect(token.size).toEqual({ width: 1, height: 1 });
     });
 
-    it('the GM may resize it', async () => {
+    it('the DM may resize it', async () => {
       const res = await gm
         .put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${ownedTokenId}`)
         .send({ size: { width: 2, height: 2 } });
@@ -417,7 +417,7 @@ describe('map token validation', () => {
         hp: { current: 7, max: 7, temp: 0 }, showHpBar: false,
       });
       const seen = await place({
-        name: 'Cultist', position: { x: 8, y: 8 }, notes: 'a note for the GM',
+        name: 'Cultist', position: { x: 8, y: 8 }, notes: 'a note for the DM',
         hp: { current: 9, max: 9, temp: 0 }, showHpBar: false, sightRadius: 12,
       });
       expect(hidden.status).toBe(201);
@@ -442,7 +442,7 @@ describe('map token validation', () => {
       expect(ids).not.toContain(hidden.body.token.id);
       expect(ids).toContain(seen.body.token.id);
       expect(text).not.toContain('secret ambusher');
-      expect(text).not.toContain('a note for the GM');
+      expect(text).not.toContain('a note for the DM');
       expect(text).not.toContain('statBlock');
       expect(text).not.toContain('spirit-secret');
       const cultist = res.body.map.tokens.find((t: { id: string }) => t.id === seen.body.token.id);
@@ -471,7 +471,7 @@ describe('map token validation', () => {
         await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE' } });
       });
 
-      it.each(['PAUSED', 'INACTIVE'] as const)("refuses the player's move while %s, and the GM's goes through", async (status) => {
+      it.each(['PAUSED', 'INACTIVE'] as const)("refuses the player's move while %s, and the DM's goes through", async (status) => {
         await prisma.campaign.update({ where: { id: campaignId }, data: { status } });
         const before = await positionNow();
         const res = await playerUpdate({ position: { x: 2, y: 2 } });
@@ -493,7 +493,7 @@ describe('map token validation', () => {
         return after.body.map.tokens.find((t: { id: string }) => t.id === ownedTokenId).rotation;
       };
 
-      it.each(['PAUSED', 'INACTIVE'] as const)("refuses the player's turn while %s, and the GM's goes through", async (status) => {
+      it.each(['PAUSED', 'INACTIVE'] as const)("refuses the player's turn while %s, and the DM's goes through", async (status) => {
         await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE' } });
         expect((await playerUpdate({ rotation: 45 })).status).toBe(200);
         await prisma.campaign.update({ where: { id: campaignId }, data: { status } });
@@ -543,7 +543,7 @@ describe('map token validation', () => {
         expect(res.body.message).toMatch(/obscured/);
       });
 
-      it('is set by the GM, and reaches the player as a shape with no identity', async () => {
+      it('is set by the DM, and reaches the player as a shape with no identity', async () => {
         const set = await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${veiledId}`).send({ obscured: true });
         expect(set.status).toBe(200);
         expect(set.body.token.obscured).toBe(true);
@@ -586,7 +586,7 @@ describe('map token validation', () => {
         expect(toController.type).toBe('player');
       });
 
-      it('is revealed again by the GM', async () => {
+      it('is revealed again by the DM', async () => {
         const reveal = await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${veiledId}`).send({ obscured: false });
         expect(reveal.status).toBe(200);
         const seen = await player.get(`/api/campaigns/${campaignId}/maps/${mapId}`);
@@ -718,7 +718,7 @@ describe('map token validation', () => {
 
   // The GM's fields were stored as sent too: `visible: 'false'` is a truthy
   // string, so a token the GM believed hidden was shown to everyone.
-  describe('the fields the GM sets', () => {
+  describe('the fields the DM sets', () => {
     it.each([
       ['visible', 'false'],
       ['showHpBar', 'no'],
@@ -737,7 +737,7 @@ describe('map token validation', () => {
     });
 
     it('refuses the same on update, leaving the token as it was', async () => {
-      const placed = await place({ name: 'Typed GM Token', visible: false });
+      const placed = await place({ name: 'Typed DM Token', visible: false });
       const id = placed.body.token.id;
       const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`;
       expect((await gm.put(url).send({ visible: 'true' })).status).toBe(400);
@@ -745,7 +745,7 @@ describe('map token validation', () => {
       expect((await gm.put(url).send({ initiative: '12' })).status).toBe(400);
       const after = await gm.get(`/api/campaigns/${campaignId}/maps/${mapId}`);
       const token = after.body.map.tokens.find((t: { id: string }) => t.id === id);
-      expect(token).toMatchObject({ name: 'Typed GM Token', visible: false, initiative: null });
+      expect(token).toMatchObject({ name: 'Typed DM Token', visible: false, initiative: null });
     });
   });
 
@@ -834,7 +834,7 @@ describe('map token validation', () => {
       expect((await gm.put(url()).send({ nameHidden: 'yes' })).status).toBe(400);
     });
 
-    it('lets the GM alone set both', async () => {
+    it('lets the DM alone set both', async () => {
       expect((await player.put(url()).send({ icon: 'bard' })).status).toBe(403);
       expect((await player.put(url()).send({ nameHidden: true })).status).toBe(403);
       expect((await gm.put(url()).send({ icon: 'dragon' })).status).toBe(200);
@@ -847,7 +847,7 @@ describe('map token validation', () => {
       expect(token).not.toHaveProperty('statBlock');
     });
 
-    it('sends a hidden name to the controller alone, and the flag to nobody but the GM', async () => {
+    it('sends a hidden name to the controller alone, and the flag to nobody but the DM', async () => {
       expect((await gm.put(url()).send({ nameHidden: true })).status).toBe(200);
       expect((await asPlayer()).name).toBe('Hooded Stranger');
       expect(await asPlayer()).not.toHaveProperty('nameHidden');

@@ -130,7 +130,7 @@ describe("a combatant's right-click menu", () => {
     expect(menuItem('Roll...')).not.toBeInTheDocument();
   });
 
-  it("offers the GM a creature's rolls", () => {
+  it("offers the DM a creature's rolls", () => {
     seat.role = 'GM';
     render(<InitiativeTracker />);
 
@@ -174,7 +174,7 @@ describe('double-clicking a combatant', () => {
     expect(getCharacter).not.toHaveBeenCalled();
   });
 
-  it("leaves the GM's initiative value to its own editing", () => {
+  it("leaves the DM's initiative value to its own editing", () => {
     seat.role = 'GM';
     render(<InitiativeTracker />);
 
@@ -298,7 +298,7 @@ describe("a combatant's menu, as each viewer is shown it", () => {
     expect(openCharacterMenu()).toBeNull();
   });
 
-  it('offers the GM nothing on an object', () => {
+  it('offers the DM nothing on an object', () => {
     seat.role = 'GM';
     useGameStore.getState().setTokens([token('chest', 'Chest', { type: TokenType.OBJECT })]);
     useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('chest', 'Chest', 'npc')] });
@@ -367,7 +367,7 @@ describe("a creature's name with a stat block", () => {
     useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('g', 'Goblin', 'npc')] });
   });
 
-  it('opens its stat block card for the GM, its rolls staying on a right-click', () => {
+  it('opens its stat block card for the DM, its rolls staying on a right-click', () => {
     seat.role = 'GM';
     render(<InitiativeTracker />);
 

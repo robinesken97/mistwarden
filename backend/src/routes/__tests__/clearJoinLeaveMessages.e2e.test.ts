@@ -70,13 +70,13 @@ describe('DELETE /api/campaigns/:campaignId/messages/join-leave', () => {
         {
           campaignId,
           type: 'SYSTEM',
-          content: 'Test GM has joined the campaign.',
+          content: 'Test DM has joined the campaign.',
           metadata: { userId: gmId, action: 'user.joined' },
         },
         {
           campaignId,
           type: 'SYSTEM',
-          content: 'Test GM has left the campaign.',
+          content: 'Test DM has left the campaign.',
           metadata: { userId: gmId, action: 'user.left' },
         },
         {

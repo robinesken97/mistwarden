@@ -74,7 +74,7 @@ const fetchTrack = (agent: ReturnType<typeof request.agent>, id: string) => agen
 beforeAll(async () => {
   const stamp = Date.now();
   const [d, p, s] = await Promise.all([
-    createTestUser({ email: `atmo-dm-${stamp}@test.mistwarden.local`, displayName: 'Atmo GM' }),
+    createTestUser({ email: `atmo-dm-${stamp}@test.mistwarden.local`, displayName: 'Atmo DM' }),
     createTestUser({ email: `atmo-player-${stamp}@test.mistwarden.local`, displayName: 'Atmo Player' }),
     createTestUser({ email: `atmo-stranger-${stamp}@test.mistwarden.local`, displayName: 'Atmo Stranger' }),
   ]);
@@ -103,8 +103,8 @@ afterAll(async () => {
 
 beforeEach(() => playing(null));
 
-describe('a track from the GM\'s personal library', () => {
-  it('is the GM\'s alone while nothing is playing', async () => {
+describe('a track from the DM\'s personal library', () => {
+  it('is the DM\'s alone while nothing is playing', async () => {
     expect((await fetchTrack(gm, trackId)).status).toBe(200);
     expect((await fetchTrack(player, trackId)).status).toBe(404);
   });
@@ -114,7 +114,7 @@ describe('a track from the GM\'s personal library', () => {
     expect((await fetchTrack(stranger, trackId)).status).toBe(404);
   });
 
-  describe('once the GM sets it as the campaign\'s atmosphere', () => {
+  describe('once the DM sets it as the campaign\'s atmosphere', () => {
     beforeEach(() => playing(trackId));
 
     it('every member can fetch it', async () => {
@@ -131,7 +131,7 @@ describe('a track from the GM\'s personal library', () => {
       expect(res.headers['content-range']).toBe('bytes 0-9/74');
     });
 
-    it('a different personal track of the GM\'s stays private', async () => {
+    it('a different personal track of the DM\'s stays private', async () => {
       const other = await personalTrack('wind');
       expect((await fetchTrack(player, other)).status).toBe(404);
     });
@@ -184,7 +184,7 @@ describe('a track from the GM\'s personal library', () => {
     });
   });
 
-  it('is private again once the GM stops it', async () => {
+  it('is private again once the DM stops it', async () => {
     await playing(trackId);
     expect((await fetchTrack(player, trackId)).status).toBe(200);
     await playing(null);

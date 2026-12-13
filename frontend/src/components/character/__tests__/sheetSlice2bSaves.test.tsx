@@ -157,7 +157,7 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
     expect(held.srv.data().concentration).toEqual({ ...fly, pendingSaves: [] });
     expect(live(held.hook).concentrationCheck?.result?.passed).toBe(true);
   });
-  it('auto leaves the roll to the owner: a GM who can roll for the character rolls nothing, the prompt shows', async () => {
+  it('auto leaves the roll to the owner: a DM who can roll for the character rolls nothing, the prompt shows', async () => {
     const { hook, srv, rollTotal } = setup({ data: owing({ dc: 10, damage: 14 }), notOwner: true, campaign: { automation: { concentration: 'auto' } } });
     await flush();
     expect(rollTotal).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ describe('a concentration save owed at a joined table', () => {
     act(() => handlers.get('concentration.result')!({ characterId: 'c1', spell: 'Fly', dc: 12, damage: 25, total: 15, passed: true, ended: false } as never));
     expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 12, damage: 25, spell: 'Fly' });
   });
-  it('auto asks the server once on the owner\'s page, and never on the GM\'s', async () => {
+  it('auto asks the server once on the owner\'s page, and never on the DM\'s', async () => {
     const owner = table({ mode: 'auto' });
     await flush();
     owner.hook.rerender();

@@ -533,14 +533,14 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
   const closed = !isGM && !current.playersMayQueue;
 
   if (req.action === 'players') {
-    if (!isGM) return refuse('Only the GM can open the queue to players');
+    if (!isGM) return refuse('Only the DM can open the queue to players');
     if (typeof req.value !== 'boolean') return refuse('value must be true or false');
     const value = req.value;
     return outcome(changeNowPlaying(io, campaignId, async (cur) => (cur.playersMayQueue === value ? null : { ...cur, playersMayQueue: value }), QUEUE_ATTEMPTS));
   }
 
   if (req.action === 'move') {
-    if (!isGM) return refuse('Only the GM can reorder the queue');
+    if (!isGM) return refuse('Only the DM can reorder the queue');
     const { itemId, toIndex } = req;
     if (typeof itemId !== 'string' || !Number.isInteger(toIndex)) return refuse('itemId and toIndex are required');
     return outcome(changeNowPlaying(io, campaignId, async (cur) => {
@@ -554,7 +554,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
   }
 
   if (req.action === 'remove') {
-    if (closed) return refuse('The GM has not opened the queue to players');
+    if (closed) return refuse('The DM has not opened the queue to players');
     const { itemId } = req;
     if (typeof itemId !== 'string') return refuse('itemId is required');
     const item = current.queue.find((i) => i.id === itemId);
@@ -575,7 +575,7 @@ export async function changeQueue(io: Server, campaignId: string, userId: string
   }
 
   if (req.action !== 'add') return refuse('Unknown queue action');
-  if (closed) return refuse('The GM has not opened the queue to players');
+  if (closed) return refuse('The DM has not opened the queue to players');
   if (req.at !== undefined && req.at !== 'next' && req.at !== 'end') return refuse("at must be 'next' or 'end'");
   let item: QueueItem;
   if (req.videoId !== undefined) {
@@ -644,7 +644,7 @@ export async function controlNowPlaying(io: Server, campaignId: string, userId: 
       data: { shuffle: value as boolean },
     });
     // Left playing by a GM handover: another GM's own, theirs to change.
-    if (count === 0) return { ok: false, message: 'This playlist is another GM\'s own; only they can turn its shuffle on or off' };
+    if (count === 0) return { ok: false, message: 'This playlist is another DM\'s own; only they can turn its shuffle on or off' };
     const here = await outcome(reorderPlaylist(io, campaignId, playing.playlistId, userId));
     await playlistChanged(io, playing.playlistId, userId, campaignId);
     return here;
@@ -734,7 +734,7 @@ export async function activateMood(io: Server, campaignId: string, userId: strin
   // A user's own playlist plays only for them (a GM since handed over, or a second GM from an older version).
   const notTheirs = !playlist && !!mood.playlistId
     && !!(await prisma.atmospherePlaylist.findFirst({ where: { id: mood.playlistId, ownerUserId: { not: null } }, select: { id: true } }));
-  const notice = notTheirs ? `${mood.name} is in force without its music: its playlist is another GM's own.` : undefined;
+  const notice = notTheirs ? `${mood.name} is in force without its music: its playlist is another DM's own.` : undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
     const loaded = await load(campaignId);
     if (!loaded) return { ok: false, message: 'Campaign not found' };

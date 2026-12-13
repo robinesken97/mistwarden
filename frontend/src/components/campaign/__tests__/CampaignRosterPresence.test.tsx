@@ -53,11 +53,10 @@ it('shows who is in session from the store, and follows it', async () => {
 });
 
 // The role is named by its short form, as everywhere else on the page.
-it("heads the GM's group GM", async () => {
+it("heads the DM's group DM", async () => {
   getCampaignCharacters.mockResolvedValue({ roster: [member('dm', 'Dana'), member('p1', 'Ash')] });
   render(<CampaignRoster />);
 
-  expect(await screen.findByRole('heading', { name: 'GM' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Dungeon Master' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: LEGACY_GM })).toBeNull();
-  expect(document.body.textContent).not.toMatch(/dungeon\s+master/i);
 });

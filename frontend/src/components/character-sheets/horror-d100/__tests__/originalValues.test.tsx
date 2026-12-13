@@ -90,7 +90,7 @@ describe('on the read-only sheet', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Story' }));
   };
 
-  it('is shown where the page says the reader is the owner or the GM', () => {
+  it('is shown where the page says the reader is the owner or the DM', () => {
     openStory({ converted: record }, true);
     expect(figure('Luck')).toBe('Luck35');
   });

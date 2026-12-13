@@ -79,7 +79,7 @@ describe('pinning a scene', () => {
     await prisma.map.deleteMany({ where: { campaignId } });
   });
 
-  it('is the GM\'s: a player is refused and never sent a pin', async () => {
+  it('is the DM\'s: a player is refused and never sent a pin', async () => {
     const scene = await newMap('Harbor');
     expect((await player.put(`${mapsUrl()}/${scene.id}`).send({ pinned: true })).status).toBe(403);
     expect((await prisma.map.findUniqueOrThrow({ where: { id: scene.id } })).pinnedAt).toBeNull();
@@ -126,7 +126,7 @@ describe('pinning a scene', () => {
     expect((await pin(scenes[answers.findIndex((a) => a.status === 409)].id, true)).status).toBe(200);
   });
 
-  it('lists the GM each scene\'s pin time, and copies start unpinned', async () => {
+  it('lists the DM each scene\'s pin time, and copies start unpinned', async () => {
     const scene = await newMap('Lighthouse');
     await pin(scene.id, true);
     const listed = (await gm.get(mapsUrl())).body.maps as Array<{ id: string; pinnedAt: string | null }>;
@@ -145,7 +145,7 @@ describe('a pin on the live connection', () => {
     await prisma.map.deleteMany({ where: { campaignId } });
   });
 
-  it('reaches every GM page, and no player\'s', async () => {
+  it('reaches every DM page, and no player\'s', async () => {
     const scene = await newMap('Quarry');
     const gmSocket = await joined(gmId);
     const playerSocket = await joined(playerId);

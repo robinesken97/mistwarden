@@ -143,7 +143,7 @@ export default function SessionHistory() {
 
           {!error && past.length === 0 && !loading && (
             <p className="text-xs text-warm-gray">
-              No finished sessions yet. When the GM ends a session, whatever they write
+              No finished sessions yet. When the DM ends a session, whatever they write
               about it appears here.
             </p>
           )}

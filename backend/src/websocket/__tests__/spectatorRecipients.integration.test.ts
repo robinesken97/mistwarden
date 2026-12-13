@@ -100,7 +100,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('a hidden creature the GM moves', () => {
+describe('a hidden creature the DM moves', () => {
   it.each([[false, 'an unlit'], [true, 'a lit']])('reaches no spectator, drag or drop, on %s map', async (lit) => {
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: lit as boolean } });
     const quiet = Promise.all([

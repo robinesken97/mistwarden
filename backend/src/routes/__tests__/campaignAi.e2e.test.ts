@@ -43,7 +43,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
 
   const stamp = Date.now();
-  const gmUser = await createTestUser({ email: `ai-gm-${stamp}@test.mistwarden.local`, displayName: 'Secret GM Name' });
+  const gmUser = await createTestUser({ email: `ai-gm-${stamp}@test.mistwarden.local`, displayName: 'Secret DM Name' });
   const playerUser = await createTestUser({ email: `ai-player-${stamp}@test.mistwarden.local`, displayName: 'Secret Player Name' });
   ids.push(gmUser.id, playerUser.id);
   campaignId = (await createTestCampaign(gmUser.id, { name: `Mistvale ${stamp}` })).id;
@@ -95,7 +95,7 @@ describe('writing help through Anthropic', () => {
     });
   });
 
-  it('answers the GM with the text, sending only the request and the campaign', async () => {
+  it('answers the DM with the text, sending only the request and the campaign', async () => {
     expect((await request(app).get('/api/config')).body.ai).toEqual({ enabled: true });
     const res = await write(gm, { kind: 'npc', prompt: 'A tired nobleman' });
     expect(res.status).toBe(200);
@@ -106,13 +106,13 @@ describe('writing help through Anthropic', () => {
     expect(seen[0].body).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', messages: [{ role: 'user', content: 'A tired nobleman' }] });
     const sent = JSON.stringify(seen[0].body);
     expect(sent).toContain('Mistvale');
-    expect(sent).not.toMatch(/Secret (GM|Player) Name/);
+    expect(sent).not.toMatch(/Secret (DM|Player) Name/);
     expect(JSON.stringify(res.body)).not.toContain(KEY);
   });
 
   // Mistwarden, 2026-11-28: the answer is a preview. Nothing is kept until
   // the GM saves the text, edited or not, as a note of their own.
-  it('keeps nothing, and the text the GM saves becomes their private note', async () => {
+  it('keeps nothing, and the text the DM saves becomes their private note', async () => {
     const notes = () => prisma.personalNote.count({ where: { campaignId } });
     const before = await notes();
     const res = await write(gm, { kind: 'npc', prompt: 'A tired nobleman' });

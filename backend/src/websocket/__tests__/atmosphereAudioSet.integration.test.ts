@@ -107,7 +107,7 @@ describe('atmosphere.audio.set', () => {
     gmClient.disconnect();
   });
 
-  it('accepts a track from the GM\'s own library', async () => {
+  it('accepts a track from the DM\'s own library', async () => {
     const updated = waitForEvent<{ assetId: string }>(gmClient, 'atmosphere.audio.updated');
     gmClient.emit('atmosphere.audio.set', { assetId: gmTrackId });
     expect((await updated).assetId).toBe(gmTrackId);
@@ -140,7 +140,7 @@ describe('atmosphere.audio.set', () => {
     expect((await refused).message).toMatch(/not found/i);
   });
 
-  it('lets the GM stop the audio', async () => {
+  it('lets the DM stop the audio', async () => {
     await prisma.campaign.update({
       where: { id: campaignId },
       data: { vibeSettings: { atmosphereAudio: { assetId: gmTrackId, volume: 0.5, loop: true } } },

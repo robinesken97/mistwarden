@@ -27,10 +27,10 @@ const agents: Record<string, ReturnType<typeof request.agent>> = {};
 
 beforeAll(async () => {
   const [gm, player, guest, otherGm] = await Promise.all([
-    createTestUser({ displayName: 'Dara the GM' }),
+    createTestUser({ displayName: 'Dara the DM' }),
     createTestUser({ displayName: 'Pip the Player' }),
     createTestUser({ displayName: 'Gwen the Guest' }),
-    createTestUser({ displayName: 'Otto the Other GM' }),
+    createTestUser({ displayName: 'Otto the Other DM' }),
   ]);
   [gmId, playerId, guestId, otherGmId] = [gm.id, player.id, guest.id, otherGm.id];
   campaignId = (await createTestCampaign(gmId, { name: 'Withdrawn' })).id;
@@ -94,7 +94,7 @@ it.each([
   expect(await prisma.campaignInvitation.findUnique({ where: { id: invitationId } })).not.toBeNull();
 });
 
-it('answers another campaign\'s GM as if the invitation did not exist', async () => {
+it('answers another campaign\'s DM as if the invitation did not exist', async () => {
   const res = await withdraw('otherGm', otherCampaignId);
   expect(res.status).toBe(404);
   expect(await prisma.campaignInvitation.findUnique({ where: { id: invitationId } })).not.toBeNull();

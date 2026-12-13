@@ -266,7 +266,7 @@ describe('a change that alters what players can see', () => {
 
   // A map the table is not on is the GM's until they switch to it, its
   // settings included; a player is sent them with the map when it is shown.
-  it('a change to a map the table is not on tells the GM and no player', async () => {
+  it('a change to a map the table is not on tells the DM and no player', async () => {
     const current = await createLitMap();
     const other = await createLitMap(false);
     const client = await server.connectAndAuth(await server.loginAs(playerId), campaignId);

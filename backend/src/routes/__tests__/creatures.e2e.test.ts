@@ -172,7 +172,7 @@ describe('Creature template routes', () => {
       expect(fifthEdition.body.message).toBe('statBlock.abilities.str: Too big: expected number to be <=30');
     });
 
-    it('refuses a player who is not the GM', async () => {
+    it('refuses a player who is not the DM', async () => {
       const res = await playerAgent
         .post(`/api/campaigns/${campaignId}/creatures`)
         .send({ name: 'Player Made', statBlock: commonerStatBlock });
@@ -233,7 +233,7 @@ describe('Creature template routes', () => {
       expect(res.status).toBe(400);
     });
 
-    it('refuses a player who is not the GM', async () => {
+    it('refuses a player who is not the DM', async () => {
       const res = await playerAgent
         .put(`/api/campaigns/${campaignId}/creatures/${creatureId}`)
         .send({ name: 'Hijacked' });

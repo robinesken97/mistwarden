@@ -311,7 +311,7 @@ describe('XP by campaign', () => {
     render(<FifthEditionCharacterView character={sheet()} advancement="milestone" />);
     expect(screen.queryByText(/XP 1,200/)).toBeNull();
   });
-  it('xp shows "XP n / next", and the GM can award', async () => {
+  it('xp shows "XP n / next", and the DM can award', async () => {
     const awardXp = vi.fn();
     render(<FifthEditionCharacterView character={sheet()} advancement="xp" live={live({ awardXp })} />);
     expect(screen.getByText('XP 1,200 / 2,700')).toBeInTheDocument();

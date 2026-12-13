@@ -22,6 +22,6 @@ describe('what the effects list says', () => {
   it('names the source only where it differs from the effect, and says a proposal waits', () => {
     expect(effectMeta(view({ remainingRounds: 3 }))).toBe('3 rounds left');
     expect(effectMeta(view({ remainingRounds: 3 }, { name: 'Aid of the Cleric', source: { kind: 'spell', name: 'Unknown' } }))).toBe('3 rounds left · Unknown');
-    expect(effectMeta(view({ pending: true, remainingRounds: 3 }))).toBe('Waiting for the GM');
+    expect(effectMeta(view({ pending: true, remainingRounds: 3 }))).toBe('Waiting for the DM');
   });
 });

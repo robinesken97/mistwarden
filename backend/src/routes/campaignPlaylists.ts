@@ -158,7 +158,7 @@ router.post('/:campaignId/youtube/lookup', campaignMember, gmActionLimiter, asyn
   try {
     if (!youtubeEnabled()) return res.status(404).json({ error: 'Not Found', message: 'YouTube is switched off on this server' });
     if (req.campaignMembership?.role !== 'GM' && !(await readTableMusic(req.params.campaignId))?.playersMayQueue) {
-      return res.status(403).json({ error: 'Forbidden', message: 'The GM has not opened the queue to players' });
+      return res.status(403).json({ error: 'Forbidden', message: 'The DM has not opened the queue to players' });
     }
     const videoId = parseVideoId((req.body as { url?: unknown } | undefined)?.url);
     if (!videoId) {

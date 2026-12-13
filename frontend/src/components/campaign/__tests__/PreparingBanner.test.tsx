@@ -230,7 +230,7 @@ describe('what the banner says beyond the two buttons', () => {
     expect(region()).toHaveTextContent('Atmosphere, the time of day and the session controls');
   });
 
-  it('tells the GM why preparing ended when it ended from elsewhere', () => {
+  it('tells the DM why preparing ended when it ended from elsewhere', () => {
     h.preparing = false;
     h.ended = { mapName: 'Crypt', reason: 'deleted' };
     render(<PreparingBanner />);

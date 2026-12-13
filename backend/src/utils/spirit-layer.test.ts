@@ -246,7 +246,7 @@ describe('filterTokensByLighting', () => {
       expect(out.tokens.some((t: { id: string }) => t.id === 'behind')).toBe(false);
     });
 
-    it('still shows everything to the GM', () => {
+    it('still shows everything to the DM', () => {
       const player = makeToken('player', 2, 5, 'user1', 0);
       const behindWall = makeToken('behind', 7, 5);
 
@@ -357,7 +357,7 @@ describe('filterTokensByRole', () => {
   const hp = { current: 7, max: 7, temp: 0 };
   const npc = { ...makeToken('npc', 3, 3, null, 12), hp, showHpBar: false, notes: 'secret ambusher', statBlock: { ac: 13 } };
   const shown = { ...makeToken('shown', 4, 4, null, 6), hp, showHpBar: true };
-  const mine = { ...makeToken('mine', 5, 5, 'user1', 6), hp, showHpBar: false, notes: 'the GM wrote this' };
+  const mine = { ...makeToken('mine', 5, 5, 'user1', 6), hp, showHpBar: false, notes: 'the DM wrote this' };
   const tokens = [npc, shown, mine];
   const byId = (list: { id: string }[], id: string) => list.find((t) => t.id === id) as Record<string, unknown> | undefined;
 
@@ -431,7 +431,7 @@ describe('filterTokensByRole', () => {
     expect(sent?.showHpBar).toBe(false);
   });
 
-  it('gives the GM the tokens exactly as stored', () => {
+  it('gives the DM the tokens exactly as stored', () => {
     expect(filterTokensByRole(tokens, 'GM', false, 'dm')).toBe(tokens);
   });
 
@@ -474,7 +474,7 @@ describe('filterTokensByRole', () => {
       expect(sent?.conditions).toEqual(['prone']);
     });
 
-    it('reaches the GM as stored', () => {
+    it('reaches the DM as stored', () => {
       expect(filterTokensByRole([veiled], 'GM', false, 'dm')[0]).toBe(veiled);
     });
 
@@ -532,7 +532,7 @@ describe('filterMapData on a whole map', () => {
   // GM's notes and stat block never go to a player, and sight, the template
   // link and, while the bar is off, hit points only to the token's controller.
   const fighterSent = { ...base, id: 'fighter', name: 'Fighter', position: { x: 2, y: 5 }, layer: 'token', controlledBy: 'player-a', type: 'player', hp: { current: 20, max: 20, temp: 0 }, showHpBar: false, sightRadius: 12 };
-  const fighter = { ...fighterSent, notes: 'Owes the GM a favour' };
+  const fighter = { ...fighterSent, notes: 'Owes the DM a favour' };
   const goblinSent = { ...base, id: 'goblin', name: 'Goblin', position: { x: 4, y: 5 }, layer: 'token', controlledBy: null, type: 'npc', showHpBar: false };
   const goblin = { ...goblinSent, hp: { current: 7, max: 7, temp: 0 }, notes: 'Carries the key', statBlock: { ac: 15 }, creatureTemplateId: 'template-goblin', sightRadius: 12 };
   const assassin = { ...base, id: 'assassin', name: 'Assassin', position: { x: 3, y: 5 }, layer: 'token', controlledBy: null, visible: false };
@@ -601,7 +601,7 @@ describe('filterMapData on a whole map', () => {
     pinnedAt: null,
   };
 
-  it('sends the GM the stored map, without its annotations', () => {
+  it('sends the DM the stored map, without its annotations', () => {
     expect(filterMapData(row, 'GM', true, 'dm-user', row.globalIllumination)).toStrictEqual({ ...row, annotations: [] });
   });
 

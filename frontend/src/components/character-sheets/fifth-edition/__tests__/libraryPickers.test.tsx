@@ -166,7 +166,7 @@ describe('a linked row whose library row changed', () => {
     });
   });
 
-  it('is noticed when the GM changed the item since the list was last read: the editor reads it again as it opens', async () => {
+  it('is noticed when the DM changed the item since the list was last read: the editor reads it again as it opens', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(['campaign-items', 'c1'], [item({ updatedAt: old })]);
     open({ inventory: [{ name: 'Staff', quantity: 1, libraryItemId: 'staff', libraryAppliedId: 'staff', librarySyncedAt: old }] }, client);

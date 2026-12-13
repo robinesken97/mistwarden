@@ -1177,7 +1177,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── GM Notes ── */}
         <section>
           <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            GM Notes <span className="font-normal normal-case">(not shown to players)</span>
+            DM Notes <span className="font-normal normal-case">(not shown to players)</span>
           </h3>
           <textarea
             value={notes}
@@ -1230,7 +1230,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             onChange={(e) => handleControllerChange(e.target.value === 'none' ? null : e.target.value)}
             className="input-field w-full text-sm"
           >
-            <option value="none">Nobody (GM controls)</option>
+            <option value="none">Nobody (DM controls)</option>
             {/* A controller who is no longer a player is shown, so the
                 box says who the token names, and cannot be picked again. */}
             {controller.kind === 'not a player' && controlledBy && (

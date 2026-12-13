@@ -27,7 +27,7 @@ import { CampaignRole, PlatformRole } from '@/types';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage } from '@/utils/errors';
 import api from '@/services/api';
-import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { gameSystemName } from '@/constants/game-systems';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
@@ -357,7 +357,7 @@ export default function DashboardPage() {
                     Read Without Leaving the Table
                   </p>
                   <p className="text-xs text-warm-gray">
-                    Upload a PDF, text or Markdown file and read it here or in any campaign a GM shares it with
+                    Upload a PDF, text or Markdown file and read it here or in any campaign a DM shares it with
                   </p>
                 </div>
               </div>
@@ -438,7 +438,7 @@ export default function DashboardPage() {
                     )}
                     <div className="flex items-center justify-between text-xs text-warm-gray">
                       <span>
-                        {invitation.campaign?.gm && `${CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}: ${invitation.campaign.gm.displayName}`}
+                        {invitation.campaign?.gm && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${invitation.campaign.gm.displayName}`}
                       </span>
                       <button className="text-brand-ink hover:underline font-medium">
                         View Invitation →
@@ -520,7 +520,7 @@ export default function DashboardPage() {
                     No campaigns yet
                   </h3>
                   <p className="text-warm-gray mb-6">
-                    Create your first campaign to begin your adventure. As its game master (GM), you'll be able
+                    Create your first campaign to begin your adventure. As its Dungeon Master (DM), you'll be able
                     to invite players, create maps, and manage game sessions.
                   </p>
                   <Button
@@ -559,7 +559,7 @@ export default function DashboardPage() {
                   Your Playlists
                 </h2>
                 <p className="text-sm text-warm-gray">
-                  Yours, in every campaign you run as GM
+                  Yours, in every campaign you run as DM
                 </p>
               </div>
             </div>
@@ -580,7 +580,7 @@ export default function DashboardPage() {
                   <p className="text-3xl font-semibold tabular-nums text-ink">
                     {campaigns.filter(c => getUserRole(c) === CampaignRole.GM).length}
                   </p>
-                  <p className="text-sm text-warm-gray mt-1">Campaigns as GM</p>
+                  <p className="text-sm text-warm-gray mt-1">Campaigns as DM</p>
                 </div>
                 <div className="text-center p-4 rounded-lg bg-moss-green/5">
                   <p className="text-3xl font-semibold tabular-nums text-ink">

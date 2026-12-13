@@ -40,7 +40,7 @@ const character = {
 const membership = { userId: 'dm', campaignId: 'camp-1', role: 'GM', characterIds: [] } as unknown as CampaignMembership;
 
 describe("CharacterSheetViewerModal and the owner's name", () => {
-  it("names the player to the GM from the character's owner", async () => {
+  it("names the player to the DM from the character's owner", async () => {
     render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
     expect(await screen.findByText('Player: Wenna')).toBeTruthy();
     expect(screen.queryByText(/Unknown Player/)).toBeNull();

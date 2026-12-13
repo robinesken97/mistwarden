@@ -99,7 +99,7 @@ describe('the tracker from the keyboard', () => {
     expect(within(screen.getByRole('dialog', { name: 'Add Combatant' })).getByRole('button', { name: 'Orc NPC' })).toBeInTheDocument();
   });
 
-  it('lets the GM edit a value from a button that says what it holds', () => {
+  it('lets the DM edit a value from a button that says what it holds', () => {
     seat.role = 'GM';
     threeReady();
     render(<InitiativeTracker />);
@@ -165,7 +165,7 @@ describe('the tracker from the keyboard', () => {
   // checked: the buttons sit over the row's picture, take no room, and show
   // while a button in the row has the keyboard's focus. A click with a mouse
   // gives a button no visible focus, so it brings no arrows.
-  describe("the GM's Up and Down buttons with a mouse and a keyboard", () => {
+  describe("the DM's Up and Down buttons with a mouse and a keyboard", () => {
     // The grip is draggable too: the row is the draggable around it.
     const rowOf = (name: string) => screen.getByRole('button', { name: `Move ${name}` }).parentElement?.closest('[draggable]') as HTMLElement;
 
@@ -227,7 +227,7 @@ describe('the tracker from the keyboard', () => {
   // token": a screen reader moving through the order heard the same two
   // buttons on every row.
   describe("a combatant's die and bin", () => {
-    it("name the combatant for the GM", () => {
+    it("name the combatant for the DM", () => {
       seat.role = 'GM';
       threeReady();
       render(<InitiativeTracker />);

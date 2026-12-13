@@ -319,7 +319,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
       </dl>
       {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
       {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
-      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the GM' : 'Description available to an administrator'}</p>}
+      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
     </div>
   );

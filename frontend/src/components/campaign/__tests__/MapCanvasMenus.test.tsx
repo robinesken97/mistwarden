@@ -365,8 +365,8 @@ beforeEach(() => {
   });
 });
 
-describe("the GM's token menu", () => {
-  it('on a creature: the turns, its Roll..., then every GM item', () => {
+describe("the DM's token menu", () => {
+  it('on a creature: the turns, its Roll..., then every DM item', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
@@ -393,7 +393,7 @@ describe("the GM's token menu", () => {
     expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...GM_ROTATE, ...GM_ITEMS]);
   });
 
-  it("on a character that has left the campaign: no sheet, and the GM's own Roll... only for a creature", () => {
+  it("on a character that has left the campaign: no sheet, and the DM's own Roll... only for a creature", () => {
     render(<MapCanvas />);
     show(hero('char-gone', 'alice'), goblin({ characterId: 'char-gone' }));
 
@@ -483,7 +483,7 @@ describe('the token menu in Player Preview', () => {
     slot.remove();
   });
 
-  it("is the GM's, on a token the preview draws and on a hidden one", () => {
+  it("is the DM's, on a token the preview draws and on a hidden one", () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'), goblin({ visible: false, position: { x: 3, y: 10 } }));
     fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
@@ -718,7 +718,7 @@ describe('what each item does', () => {
     expect(h.api.updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 1, height: 1 }, position: { x: 0, y: 19 } });
   });
 
-  it("the corner handle on the GM's selected token resizes it; a player has none", () => {
+  it("the corner handle on the DM's selected token resizes it; a player has none", () => {
     render(<MapCanvas />);
     show(goblin());
     act(() => { useGameStore.getState().selectToken('tok-goblin'); });
@@ -916,7 +916,7 @@ describe('the door menu', () => {
   const rightClickDoor = () => fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
   const sentDoors = () => sentOf('wall:update').map((p) => (p as { segment: WallSegment }).segment.type);
 
-  it("shows the GM a closed door's state, Open Door and Lock Door, at the point", () => {
+  it("shows the DM a closed door's state, Open Door and Lock Door, at the point", () => {
     renderWithDoor('door-closed');
     rightClickDoor();
 
@@ -928,7 +928,7 @@ describe('the door menu', () => {
   it.each([
     ['door-open', ['# 🚪 Open Door', 'Close Door (brand)', 'Lock Door (danger)']],
     ['door-locked', ['# 🔒 Locked Door', 'Unlock Door (brand)']],
-  ] as const)("shows the GM a door that is %s its state and what it may become", (type, expected) => {
+  ] as const)("shows the DM a door that is %s its state and what it may become", (type, expected) => {
     renderWithDoor(type);
     rightClickDoor();
 
@@ -961,7 +961,7 @@ describe('the door menu', () => {
     ['door-closed', 'Lock Door', 'door-locked'],
     ['door-open', 'Lock Door', 'door-locked'],
     ['door-locked', 'Unlock Door', 'door-closed'],
-  ] as const)("on a door that is %s, the GM's %s sends the change and closes the menu", (type, label, sent) => {
+  ] as const)("on a door that is %s, the DM's %s sends the change and closes the menu", (type, label, sent) => {
     renderWithDoor(type);
     rightClickDoor();
     fireEvent.click(screen.getByText(label));
@@ -1234,7 +1234,7 @@ describe('Temporary HP...', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Grant' })); });
   }
 
-  it("gives a creature the GM grants them to its token's hit points", async () => {
+  it("gives a creature the DM grants them to its token's hit points", async () => {
     h.set({ gameSystem: 'FIFTH_EDITION' });
     render(<MapCanvas />);
     show(goblin({ hp: { current: 7, max: 7, temp: 0 } }));

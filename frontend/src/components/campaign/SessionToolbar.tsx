@@ -64,7 +64,7 @@ export default function SessionToolbar({
   spiritLayerEnabled = false,
 }: SessionToolbarProps) {
   return (
-    <div className="flex items-center gap-1" role="toolbar" aria-label="GM tools">
+    <div className="flex items-center gap-1" role="toolbar" aria-label="DM tools">
       {TOOL_GROUPS.map((group, groupIndex) => (
         <div key={groupIndex} className="flex items-center gap-1">
           {groupIndex > 0 && <div className="h-6 w-px bg-moss-green/20 mx-1" aria-hidden="true" />}

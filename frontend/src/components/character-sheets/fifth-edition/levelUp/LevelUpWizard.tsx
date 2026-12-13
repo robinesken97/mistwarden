@@ -362,7 +362,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       : 'Choose the class that gains the level.',
     hp: <><span className="max-sm:hidden">Roll your hit die or take the average; Constitution is added either way.</span><span className="sm:hidden">Roll or take the average; Constitution is added.</span></>,
     features: `What level ${classLevel} brings. The texts go onto the sheet as shown here.`,
-    asi: <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your GM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>,
+    asi: <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your DM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>,
     spells: 'Spell slots at the new level, and the spells you add.',
     summary: classRow && classes.length === 1 && current
       ? `${name} becomes a level ${nextLevel} ${classRow.name}.`
@@ -660,7 +660,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
                 { key: 'new', dot: prereqMet(prereq) ? 'bg-success' : 'bg-danger', children: <>{selected.name}: {prereqText(prereq)}</> },
                 ...ownPrereqs.map((p, i) => ({ key: `own-${i}`, dot: prereqMet(p) ? 'bg-success' : 'bg-danger', children: <>{classes[i]?.name}: {prereqText(p)}</> })),
               ]} />
-              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">SRD 5.1 asks for these; the GM decides.</p>
+              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">SRD 5.1 asks for these; the DM decides.</p>
             </div>
           )}
           {preview.subclassDue && (
@@ -766,7 +766,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
   // Origin by colour, never a source pill: the class's and subclass's features blue, a feat (the player's own) amber.
   const cards = [
     ...preview.features.map((name) => ({ key: `c-${name}`, name, border: 'border-info-ink/60', text: featureDescription(cls, name) })),
-    ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, border: 'border-info-ink/60', text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your GM may allow a feat instead.', next: true }] : []),
+    ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, border: 'border-info-ink/60', text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your DM may allow a feat instead.', next: true }] : []),
     ...subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, border: 'border-info-ink/60', text: featureDescription(sub!, f.name) })),
     ...(feat ? [{ key: 'feat', name: feat.name, border: 'border-warning-ink/60', text: feat.description }] : []),
   ];

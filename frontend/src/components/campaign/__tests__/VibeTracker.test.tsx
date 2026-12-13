@@ -44,7 +44,7 @@ describe('VibeTracker while the tracker is off', () => {
     mockState.currentVibe = null;
   });
 
-  it('offers no period buttons and tells the GM how to turn it on', () => {
+  it('offers no period buttons and tells the DM how to turn it on', () => {
     render(<VibeTracker />);
     expect(screen.queryByTitle('Set time of day to Day')).toBeNull();
     expect(screen.getByText(/Time of Day is off/i)).toBeTruthy();

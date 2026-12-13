@@ -47,7 +47,7 @@ const characterOf: Record<string, string> = {};
 const HERO = 'hero';        // the first player's character, theirs to move
 const FRIEND = 'friend';    // the second player's character, theirs to move
 const GOBLIN = 'goblin';    // a creature, bound to no character
-const HIDDEN = 'hidden';    // a character the GM keeps hidden
+const HIDDEN = 'hidden';    // a character the DM keeps hidden
 const VEILED = 'veiled';    // a character shown obscured, the second player's to move
 const SPIRIT = 'spirit';    // a character on the spirit plane
 /** On a map the GM is preparing: */
@@ -133,7 +133,7 @@ async function charactersSeenBy(client: Client): Promise<Record<string, string |
 }
 
 describe("each combatant's character in initiative.state", () => {
-  it('is named to the GM for every combatant, on any map, hidden, obscured or on the spirit plane', async () => {
+  it('is named to the DM for every combatant, on any map, hidden, obscured or on the spirit plane', async () => {
     const gm = await server.connectAndAuth(cookies.gm, campaignId);
     try {
       await addAll(gm);
@@ -200,7 +200,7 @@ describe("each combatant's character in initiative.state", () => {
     }
   });
 
-  it('follows the token: a character the GM unbinds is no longer named, to the GM or to a player', async () => {
+  it('follows the token: a character the DM unbinds is no longer named, to the DM or to a player', async () => {
     const gm = await server.connectAndAuth(cookies.gm, campaignId);
     const p1 = await server.connectAndAuth(cookies.p1, campaignId);
     try {
@@ -218,7 +218,7 @@ describe("each combatant's character in initiative.state", () => {
     }
   });
 
-  it("is kept on the GM's entry for a combatant whose token is gone, as the rest of that entry is", async () => {
+  it("is kept on the DM's entry for a combatant whose token is gone, as the rest of that entry is", async () => {
     const gm = await server.connectAndAuth(cookies.gm, campaignId);
     try {
       await addAll(gm);
@@ -296,7 +296,7 @@ describe('on a lit map', () => {
     expect(await seenOnLitMap('spec')).toEqual({ [SEER]: null, [NEAR]: null, [FAR]: null });
   });
 
-  it('names every character to the GM', async () => {
+  it('names every character to the DM', async () => {
     expect(await seenOnLitMap('gm')).toEqual({ [SEER]: litCharacter[SEER], [NEAR]: litCharacter[NEAR], [FAR]: litCharacter[FAR] });
   });
 });

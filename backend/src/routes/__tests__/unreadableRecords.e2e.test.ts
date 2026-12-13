@@ -127,7 +127,7 @@ const routes: Array<[string, () => string, Call]> = [
   ['GET a token picture', () => other.tokenAsset, (id) => caller.get(`/api/assets/tokens/${id}`)],
   ['move an asset', () => other.personalAsset, (id) => caller.patch(`/api/assets/${id}/scope`).send({ scope: 'USER' })],
   ['move an asset into a campaign', () => theirs, (id) => caller.patch(`/api/assets/${ownAsset}/scope`).send({ scope: 'CAMPAIGN', campaignId: id })],
-  ['hand over a campaign\'s GM seat', () => theirs, (id) => caller.put(`/api/campaigns/${id}/gm`).send({ userId: other.member })],
+  ['hand over a campaign\'s DM seat', () => theirs, (id) => caller.put(`/api/campaigns/${id}/gm`).send({ userId: other.member })],
   ['accept an invitation', () => other.invitation, (id) => caller.post(`/api/invitations/${id}/accept`).send({ characterIds: [] })],
   ['decline an invitation', () => other.invitation, (id) => caller.post(`/api/invitations/${id}/decline`)],
 ];
@@ -154,8 +154,8 @@ describe('a record the caller may read but not change', () => {
     ['validating a fellow player\'s character', () => caller.get(`/api/characters/${readable.character}/validate`)],
     ['deleting a fellow player\'s character', () => caller.delete(`/api/characters/${readable.character}`)],
     ['copying a fellow player\'s character', () => caller.post(`/api/characters/${readable.character}/copy`)],
-    ['deleting the GM\'s campaign asset', () => caller.delete(`/api/assets/${readable.asset}`)],
-    ['handing over the GM seat as a player', () => caller.put(`/api/campaigns/${readable.campaign}/gm`).send({ userId: other.member })],
+    ['deleting the DM\'s campaign asset', () => caller.delete(`/api/assets/${readable.asset}`)],
+    ['handing over the DM seat as a player', () => caller.put(`/api/campaigns/${readable.campaign}/gm`).send({ userId: other.member })],
     ['editing an SRD creature', () => caller.put(`/api/campaigns/${mine}/creatures/${readable.srdCreature}`).send({ name: 'Mine now' })],
     ['deleting an SRD creature', () => caller.delete(`/api/campaigns/${mine}/creatures/${readable.srdCreature}`)],
   ];

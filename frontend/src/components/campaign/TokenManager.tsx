@@ -650,7 +650,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               {/* GM Notes */}
               <div className="mb-u12">
                 <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  GM Notes <span className="font-normal">(not shown to players)</span>
+                  DM Notes <span className="font-normal">(not shown to players)</span>
                 </label>
                 <textarea
                   value={tokenNotes}
@@ -685,7 +685,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               {/* GM Notes */}
               <div className="mb-u12">
                 <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  GM Notes <span className="font-normal">(not shown to players)</span>
+                  DM Notes <span className="font-normal">(not shown to players)</span>
                 </label>
                 <textarea
                   value={tokenNotes}
@@ -775,7 +775,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 onChange={(e) => setAssignTo(e.target.value)}
                 className="text-sm"
               >
-                <option value="none">Nobody (GM controls)</option>
+                <option value="none">Nobody (DM controls)</option>
                 {players.map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.user?.displayName ?? m.userId}

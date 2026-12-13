@@ -93,7 +93,7 @@ describe('campaign.gm.transferred', () => {
     expect(seen[0].previousGmId).toBe('user-old-dm');
   });
 
-  it('carries the whole payload through, including a null previous GM', async () => {
+  it('carries the whole payload through, including a null previous DM', async () => {
     await connect(client);
 
     const seen: GmTransferredBroadcast[] = [];

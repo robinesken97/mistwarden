@@ -117,7 +117,7 @@ async function mapNaming(id: string, name: string, current = false) {
   return map;
 }
 
-describe("the campaign's GM", () => {
+describe("the campaign's DM", () => {
   it('writes a new painting over the drawn picture, under the same id, and is told the address to use', async () => {
     const id = await upload(DRAWN_MAP_TAG);
     const before = await onDisk(id);
@@ -194,7 +194,7 @@ describe('everyone who reads the picture', () => {
   });
 });
 
-describe('anyone but the GM', () => {
+describe('anyone but the DM', () => {
   it.each<[Who, number]>([
     ['player', 403],
     ['admin', 403],

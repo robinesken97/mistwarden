@@ -113,7 +113,7 @@ describe('POST /api/campaigns/:campaignId/invite', () => {
     expect(invitation?.status).toBe('PENDING');
   });
 
-  it('sends the email when the GM asks for it', async () => {
+  it('sends the email when the DM asks for it', async () => {
     withSmtp(true);
 
     const res = await gmAgent
@@ -174,7 +174,7 @@ describe('POST /api/campaigns/:campaignId/invite', () => {
  * campaign of their own. So one GM may have the instance send at most 20 of
  * them an hour; invitations without an email are not counted.
  */
-describe('emailed invitations per GM', () => {
+describe('emailed invitations per DM', () => {
   const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   let gmId: string;
   let campaignId: string;

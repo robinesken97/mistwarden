@@ -296,7 +296,7 @@ describe('the drawings on the map', () => {
     expect(indexOf(overlay, 'lineTo', 123, 77)).toBeGreaterThan(fog);
   });
 
-  it('draws one for the GM alone on the GM’s screen, and not in Preview Player View', async () => {
+  it('draws one for the DM alone on the DM’s screen, and not in Preview Player View', async () => {
     h.set({ currentMap: mapWith({ fogEnabled: true }), memberships: [{ userId: 'p1', role: 'PLAYER', user: { displayName: 'Mara' } }] });
     await open();
     fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ audience: 'GM', points: [[11, 13], [123, 77]] }), drawing({ points: [[11, 13], [321, 45]] })] });
@@ -317,7 +317,7 @@ describe('the drawings on the map', () => {
 
   // The server sends a player none; a page that holds one, from before a
   // demotion, draws none either.
-  it('draws none for the GM alone on a player’s screen', async () => {
+  it('draws none for the DM alone on a player’s screen', async () => {
     h.set({ userRole: 'PLAYER' });
     await open();
 
@@ -524,7 +524,7 @@ function stroke(from: { clientX: number; clientY: number }, ...to: Array<{ clien
 }
 
 describe('the Draw button', () => {
-  it('is in the rail for the GM, right after Ping, sized for a finger', () => {
+  it('is in the rail for the DM, right after Ping, sized for a finger', () => {
     render(<MapCanvas />);
 
     const button = drawButton()!;
@@ -593,7 +593,7 @@ describe('the Draw button', () => {
 
   // One tool takes a press at a time: the ruler and the template would take
   // the clicks before the pen, and the pen the GM tools'.
-  it('puts the ruler, the area template and a GM tool away, and is put away by them', () => {
+  it('puts the ruler, the area template and a DM tool away, and is put away by them', () => {
     render(<MapCanvas />);
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
     fireEvent.click(drawButton()!);
@@ -604,7 +604,7 @@ describe('the Draw button', () => {
 
     fireEvent.click(drawButton()!);
     expect(screen.queryByRole('region', { name: 'Spell area' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'GM tools' }));
+    fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
     gmMode('Walls', 'Draw');
     expect(screen.queryByRole('region', { name: 'Drawing tools' })).not.toBeInTheDocument();
   });
@@ -913,8 +913,8 @@ describe('each kind of drawing', () => {
   });
 });
 
-describe('a drawing for the GM alone', () => {
-  it('is what the GM draws with Who sees it on Only me', () => {
+describe('a drawing for the DM alone', () => {
+  it('is what the DM draws with Who sees it on Only me', () => {
     render(<MapCanvas />);
     draw('Line');
     choose('Who sees it', 'Only me');
@@ -1160,7 +1160,7 @@ describe('the eraser', () => {
     expect(screen.getByText('You can erase only your own drawings')).toBeInTheDocument();
   });
 
-  it('erases anyone’s for the GM, the topmost where two cross', () => {
+  it('erases anyone’s for the DM, the topmost where two cross', () => {
     render(<MapCanvas />);
     fire('drawings:state', {
       mapId: 'map-a',
@@ -1175,7 +1175,7 @@ describe('the eraser', () => {
   });
 
   // Player Preview shows what a player is sent: the eraser finds only that.
-  it('passes over a drawing for the GM alone in Preview Player View', async () => {
+  it('passes over a drawing for the DM alone in Preview Player View', async () => {
     h.set({ currentMap: mapWith({ fogEnabled: true }), memberships: [{ userId: 'p1', role: 'PLAYER', user: { displayName: 'Mara' } }] });
     render(<MapCanvas />);
     fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ id: 'secret', audience: 'GM', points: [[100, 100], [300, 100]] })] });
@@ -1297,7 +1297,7 @@ describe('Clear mine and Clear drawings', () => {
     expect(screen.queryByRole('button', { name: 'Clear drawings' })).not.toBeInTheDocument();
   });
 
-  it('lets the GM clear one player’s drawings, by name, and nobody else’s', () => {
+  it('lets the DM clear one player’s drawings, by name, and nobody else’s', () => {
     h.set({ memberships: [{ userId: 'p1', role: 'PLAYER', user: { displayName: 'Mara' } }, { userId: 'p2', role: 'PLAYER', user: { displayName: 'Tom' } }] });
     render(<MapCanvas />);
     fire('drawings:state', {
@@ -1322,7 +1322,7 @@ describe('Clear mine and Clear drawings', () => {
     expect(screen.getByRole('button', { name: 'Clear the drawings of someone who has left (1)' })).toBeInTheDocument();
   });
 
-  it('asks the GM before clearing every drawing on the map', () => {
+  it('asks the DM before clearing every drawing on the map', () => {
     render(<MapCanvas />);
     fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ id: 'a' })] });
     draw('Pen');

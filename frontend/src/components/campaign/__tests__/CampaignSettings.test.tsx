@@ -375,7 +375,7 @@ describe("Members' role badges", () => {
       if (!found) throw new Error(`no row for ${name}`);
       return found;
     };
-    expect(within(row('Tolver')).getByText('GM')).toBeTruthy();
+    expect(within(row('Tolver')).getByText('Dungeon Master')).toBeTruthy();
     expect(within(row('Pia')).getByText('Player')).toBeTruthy();
     expect(within(row('Sam')).getByText('Spectator')).toBeTruthy();
   });

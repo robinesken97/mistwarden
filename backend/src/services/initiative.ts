@@ -418,7 +418,7 @@ export async function rollInitiative(
   const existingIndex = state.combatants.findIndex((c) => c.tokenId === tokenId);
 
   if (actor.role !== 'GM') {
-    const refusal = playerGate ? playerGate(token, existingIndex, state) : 'Only the GM can roll initiative for any token';
+    const refusal = playerGate ? playerGate(token, existingIndex, state) : 'Only the DM can roll initiative for any token';
     if (refusal) return refuse(403, refusal);
   }
 

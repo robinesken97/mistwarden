@@ -62,7 +62,7 @@ describe('SessionHistory', () => {
     expect(await screen.findByText('The party met the twisted tree.')).toBeInTheDocument();
   });
 
-  it('offers the GM an edit button', async () => {
+  it('offers the DM an edit button', async () => {
     render(<SessionHistory />);
     await waitFor(() => expect(editButton()).toBeInTheDocument());
   });

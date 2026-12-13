@@ -57,7 +57,7 @@ beforeEach(() => {
 });
 
 describe('the queue', () => {
-  it('shows a player the queue and the playlist it goes back to, with nothing to change while the GM has not opened it', () => {
+  it('shows a player the queue and the playlist it goes back to, with nothing to change while the DM has not opened it', () => {
     role = 'PLAYER';
     useAtmosphereStore.getState().setNowPlaying(state(), Date.now());
     render(<AtmospherePanel isOpen onClose={() => {}} />);
@@ -72,7 +72,7 @@ describe('the queue', () => {
     expect(screen.queryByText('Add to the queue')).toBeNull();
   });
 
-  it('lets a player take out only their own and add while the GM allows it', () => {
+  it('lets a player take out only their own and add while the DM allows it', () => {
     role = 'PLAYER';
     useAtmosphereStore.getState().setNowPlaying(state({ playersMayQueue: true }), Date.now());
     render(<AtmospherePanel isOpen onClose={() => {}} />);
@@ -82,7 +82,7 @@ describe('the queue', () => {
     expect(screen.getByRole('button', { name: 'Queue a track from your audio' })).toBeInTheDocument();
   });
 
-  it('lets the GM move an item by its grip, take any out and open the queue to players', () => {
+  it('lets the DM move an item by its grip, take any out and open the queue to players', () => {
     role = 'GM';
     useAtmosphereStore.getState().setNowPlaying(state(), Date.now());
     render(<AtmospherePanel isOpen onClose={() => {}} />);
@@ -94,7 +94,7 @@ describe('the queue', () => {
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'players', value: true });
   });
 
-  it('offers YouTube in the queue\'s sources only while the server has it on, for the GM and a player', () => {
+  it('offers YouTube in the queue\'s sources only while the server has it on, for the DM and a player', () => {
     for (const r of ['GM', 'PLAYER'] as const) {
       role = r;
       for (const on of [false, true]) {

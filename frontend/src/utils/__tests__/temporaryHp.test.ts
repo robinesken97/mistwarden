@@ -25,7 +25,7 @@ function token(extra: Partial<Token> = {}): Token {
 }
 
 describe('a character', () => {
-  it('is offered to its owner while a player, and to the GM, with what it has', () => {
+  it('is offered to its owner while a player, and to the DM, with what it has', () => {
     expect(characterTemporaryHp(character, hp(4), { userId: 'alice', role: CampaignRole.PLAYER }))
       .toEqual({ kind: 'character', characterId: 'char-1', current: 4, system: GameSystem.FIFTH_EDITION });
     expect(characterTemporaryHp(character, hp(4), { userId: 'dm', role: CampaignRole.GM })).not.toBeNull();
@@ -63,7 +63,7 @@ describe('a token', () => {
     expect(tokenTemporaryHp({ ...pc, characterId: 'char-gone' }, campaign, {}, { userId: 'dm', role: CampaignRole.GM })).toBeNull();
   });
 
-  it("of a creature grants the token's, to the GM alone, even when a player controls it", () => {
+  it("of a creature grants the token's, to the DM alone, even when a player controls it", () => {
     const wolf = token({ controlledBy: 'alice' });
     expect(tokenTemporaryHp(wolf, campaign, {}, { userId: 'dm', role: CampaignRole.GM }))
       .toEqual({ kind: 'token', tokenId: 'tok-1', hp: hp(3), system: GameSystem.FIFTH_EDITION });

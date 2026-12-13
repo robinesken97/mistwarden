@@ -122,7 +122,7 @@ it('sends the table the map without a deleted token', async () => {
   expect(names(await toPlayer)).toEqual(['orc']);
 });
 
-it('sends nothing for a map the GM has not switched to', async () => {
+it('sends nothing for a map the DM has not switched to', async () => {
   const nothingToPlayer = expectNoEvent(player, 'map.changed', 500);
   const nothingToGm = expectNoEvent(gm, 'map.changed', 500);
   expect((await gmRest.post(tokens(preparedId)).send({ name: 'Ambusher', position: { x: 2, y: 2 } })).status).toBe(201);
@@ -130,7 +130,7 @@ it('sends nothing for a map the GM has not switched to', async () => {
   await nothingToGm;
 });
 
-it('sends nothing for a token changed or deleted on a map the GM has not switched to', async () => {
+it('sends nothing for a token changed or deleted on a map the DM has not switched to', async () => {
   await prisma.map.update({ where: { id: preparedId }, data: { tokens: [token('lich'), token('ghoul')] } });
   const nothingToPlayer = expectNoEvent(player, 'map.changed', 800);
   const nothingToGm = expectNoEvent(gm, 'map.changed', 800);
@@ -140,7 +140,7 @@ it('sends nothing for a token changed or deleted on a map the GM has not switche
   await nothingToGm;
 });
 
-it('sends the table only the map a token left when it is moved onto a map the GM has not switched to', async () => {
+it('sends the table only the map a token left when it is moved onto a map the DM has not switched to', async () => {
   await prisma.map.update({ where: { id: shownId }, data: { tokens: [token('scout'), token('guard')] } });
   const seen: string[] = [];
   player.on('map.changed', (event: MapChanged) => seen.push(event.mapId));

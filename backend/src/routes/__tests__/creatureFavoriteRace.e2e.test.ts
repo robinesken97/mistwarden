@@ -26,7 +26,7 @@ let creatureId: string;
 let gm: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Favourite GM' });
+  const user = await createTestUser({ displayName: 'Favourite DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Favourites' })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });

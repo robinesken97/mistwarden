@@ -261,7 +261,7 @@ export default function AdminLibraryTab() {
       <div className="grid grid-cols-1 gap-4 min-[820px]:grid-cols-2 lg:gap-5">
         <section className={CARD} aria-labelledby="lib-texts">
           <h3 id="lib-texts" className={H3}>Who reads book texts</h3>
-          <p className={SUB}>Outside a campaign. In a campaign, its GM decides.</p>
+          <p className={SUB}>Outside a campaign. In a campaign, its DM decides.</p>
           <div className="mt-3">
             <div className={ROW44}>
               <span>Administrators</span>

@@ -49,7 +49,7 @@ describe('inspiration on the sheet', () => {
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
   });
 
-  it('lets the GM give and take one', () => {
+  it('lets the DM give and take one', () => {
     const onAdjust = vi.fn();
     render(<FifthEditionCharacterView character={withInspiration(true)} inspirationAsPoints onAdjustInspiration={onAdjust} />);
     expect(shown()).toBe('Inspiration 1');
@@ -59,7 +59,7 @@ describe('inspiration on the sheet', () => {
   });
 });
 
-describe('the GM\'s control in the header, as in the GM overview', () => {
+describe('the DM\'s control in the header, as in the DM overview', () => {
   it('without points: a pill that gives and takes one, never "No" beside minus and plus', () => {
     const onAdjust = vi.fn();
     const { unmount } = render(<FifthEditionCharacterView character={withInspiration(false)} onAdjustInspiration={onAdjust} />);

@@ -1950,7 +1950,7 @@ export interface SpiritLayerTokenToggledBroadcast {
   mapId: string;
   tokenId: string;
   visible: boolean;
-  token?: Token; // Present when visible=true or for GM; minimal data when hidden
+  token?: Token; // Present when visible=true or for DM; minimal data when hidden
   toggledBy: string;
   timestamp: string;
 }

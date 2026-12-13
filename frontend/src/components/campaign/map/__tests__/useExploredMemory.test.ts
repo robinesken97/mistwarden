@@ -28,7 +28,7 @@ describe('useExploredMemory', () => {
     expect([...hook.result.current.exploredCells!]).toEqual([3, 4]);
   });
 
-  it('keeps the memory of the player the GM switches the preview to', () => {
+  it('keeps the memory of the player the DM switches the preview to', () => {
     // The GM's own view explores as nobody; the listener is registered then.
     const s = fakeSocket();
     const hook = renderHook(({ who }) => useExploredMemory(s.source, 'map-1', true, who, 1), {
@@ -53,7 +53,7 @@ describe('useExploredMemory', () => {
   // a socket follows whoever its last request named. Closing the preview sent
   // nothing, so the GM went on being sent that player's memory on every
   // reveal. Ending it asks as nobody, which stops the following.
-  it('stops following the player when the GM closes the preview', () => {
+  it('stops following the player when the DM closes the preview', () => {
     const s = fakeSocket();
     const hook = renderHook(({ who }) => useExploredMemory(s.source, 'map-1', true, who, 1), {
       initialProps: { who: 'alice' as string | null },

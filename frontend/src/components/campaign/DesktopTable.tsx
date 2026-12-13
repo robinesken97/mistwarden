@@ -643,7 +643,7 @@ export default function DesktopTable({
         {layout === 'phone-landscape' && tabs}
 
         {/* What has room leaves ⋯ for the bar (points 28 and 11: the space before it is a spacer, nothing reserved):
-            from tablet width the GM's Atmosphere pill and Settings, and Shortcuts on the wide layout; from tablet width
+            from tablet width the DM's Atmosphere pill and Settings, and Shortcuts on the wide layout; from tablet width
             the bar's buttons are framed icons, 6 px apart (a phone's keep the header's spacing). */}
         <div className={phone ? 'contents' : 'mr-1 flex shrink-0 items-center gap-1.5'}>
         {isGM && !phone && (
@@ -713,7 +713,7 @@ export default function DesktopTable({
               {phone && libraryTiles}
               {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
               {isOwner && !isGM && (
-                <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the GM role" onSelect={() => onOpenTool('settings')} />
+                <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
               )}
               {isGM && (
                 <>

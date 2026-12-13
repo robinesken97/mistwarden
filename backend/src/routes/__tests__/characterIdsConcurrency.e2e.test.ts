@@ -37,7 +37,7 @@ let campaignB: string;
 let player: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  const [gm, p] = await Promise.all([createTestUser({ displayName: 'Lists GM' }), createTestUser({ displayName: 'Lists Player' })]);
+  const [gm, p] = await Promise.all([createTestUser({ displayName: 'Lists DM' }), createTestUser({ displayName: 'Lists Player' })]);
   playerId = p.id;
   campaignA = (await createTestCampaign(gm.id, { name: 'Lists A', gameSystem: null })).id;
   campaignB = (await createTestCampaign(gm.id, { name: 'Lists B', gameSystem: null })).id;

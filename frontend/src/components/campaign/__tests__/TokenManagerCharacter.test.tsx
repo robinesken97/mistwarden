@@ -93,7 +93,7 @@ it('names each character with its owner', async () => {
   expect(options).toEqual(['No character', 'Aldra (Pia)', 'The Mayor (Dee)']);
 });
 
-it('keeps a name already typed, and leaves a GM\'s character with nobody controlling it', async () => {
+it('keeps a name already typed, and leaves a DM\'s character with nobody controlling it', async () => {
   await choosePlayer();
   await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…'), 'Mayor Hollis');
   await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-mayor');

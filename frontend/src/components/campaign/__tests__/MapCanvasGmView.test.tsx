@@ -302,7 +302,7 @@ describe('Markers', () => {
 describe('Lighting preview', () => {
   const terrain = () => document.querySelectorAll('canvas')[0];
 
-  it('is off by default: the GM sees the fog tint and no darkness', async () => {
+  it('is off by default: the DM sees the fog tint and no darkness', async () => {
     h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
     await shown(token('tok-a', 'A', 5, 5));
     expect(drawDynamicLighting).not.toHaveBeenCalled();
@@ -450,7 +450,7 @@ describe('the View menu\'s switches', () => {
     expect(dot()).toBeNull();
   });
 
-  it('Fog tint off takes the tint from the GM\'s fog, and marks the eye', async () => {
+  it('Fog tint off takes the tint from the DM\'s fog, and marks the eye', async () => {
     h.set({ currentMap: mapWith({ ...MARKED, fogEnabled: true }) });
     await shown(token('tok-a', 'A', 5, 5));
     expect(vi.mocked(drawFog).mock.calls.some(([, s]) => s.isGM)).toBe(true);

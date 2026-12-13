@@ -338,7 +338,7 @@ describe('walls & doors', () => {
     const player = await server.connectAndAuth(player1Cookie, campaignId);
     const denial = waitForEvent<{ message: string }>(player, 'error');
     player.emit('wall:add', { mapId, segment: { id: randomUUID(), x1: 1, y1: 1, x2: 2, y2: 2, type: 'wall' } });
-    expect((await denial).message).toBe('Only GMs can add wall segments');
+    expect((await denial).message).toBe('Only DMs can add wall segments');
     player.disconnect();
   });
 
@@ -371,7 +371,7 @@ describe('walls & doors', () => {
     player.disconnect();
   });
 
-  it("a player's toggle keeps the door where the GM drew it", async () => {
+  it("a player's toggle keeps the door where the DM drew it", async () => {
     // The whole segment the client sent used to be stored, so a player could
     // move or stretch any unlocked door by toggling it with new coordinates.
     const player = await server.connectAndAuth(player1Cookie, campaignId);
@@ -417,7 +417,7 @@ describe('walls & doors', () => {
 // ── 4. Fog of war ────────────────────────────────────────────────────────────
 
 describe('fog of war', () => {
-  it('GM fog reveal: GM gets full state, player gets revealed cells, state persists', async () => {
+  it('GM fog reveal: DM gets full state, player gets revealed cells, state persists', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(player1Cookie, campaignId);
 
@@ -465,7 +465,7 @@ describe('fog of war', () => {
     const player = await server.connectAndAuth(player1Cookie, campaignId);
     const denial = waitForEvent<{ message: string }>(player, 'error');
     player.emit('fog:operation', { mapId, operation: { op: 'reveal_all' } });
-    expect((await denial).message).toBe('Only GMs can modify fog of war');
+    expect((await denial).message).toBe('Only DMs can modify fog of war');
     player.disconnect();
   });
 });
@@ -511,7 +511,7 @@ describe('lights', () => {
     const player = await server.connectAndAuth(player1Cookie, campaignId);
     const denial = waitForEvent<{ message: string }>(player, 'error');
     player.emit('light:add', { mapId, light: validLight() });
-    expect((await denial).message).toBe('Only GMs can add light sources');
+    expect((await denial).message).toBe('Only DMs can add light sources');
     player.disconnect();
   });
 });
@@ -523,7 +523,7 @@ describe('initiative', () => {
     const player = await server.connectAndAuth(player1Cookie, campaignId);
     const denial = waitForEvent<{ message: string }>(player, 'error');
     player.emit('initiative.add', { tokenId: PLAYER_TOKEN_ID, mapId });
-    expect((await denial).message).toBe('Only the GM can modify initiative');
+    expect((await denial).message).toBe('Only the DM can modify initiative');
     player.disconnect();
   });
 
@@ -588,7 +588,7 @@ describe('initiative', () => {
   // own token, and only once the GM has put it in the order. Everything else —
   // who is in the fight, the order, whose turn it is — stays with the GM.
   describe('a player rolling their own initiative', () => {
-    it('is allowed once the GM has added their token', async () => {
+    it('is allowed once the DM has added their token', async () => {
       const gm = await server.connectAndAuth(gmCookie, campaignId);
       const player = await server.connectAndAuth(player1Cookie, campaignId);
 
@@ -620,7 +620,7 @@ describe('initiative', () => {
       player.disconnect();
     });
 
-    it('is refused before the GM has added their token', async () => {
+    it('is refused before the DM has added their token', async () => {
       const player = await server.connectAndAuth(player1Cookie, campaignId);
       const denial = waitForEvent<{ message: string }>(player, 'error');
       player.emit('initiative.roll', { tokenId: PLAYER_TOKEN_ID, mapId, expression: '1d20' });
@@ -732,7 +732,7 @@ describe('initiative', () => {
       player.disconnect();
     });
 
-    it('still lets the GM roll for any token, including one not yet in the order', async () => {
+    it('still lets the DM roll for any token, including one not yet in the order', async () => {
       const gm = await server.connectAndAuth(gmCookie, campaignId);
 
       const rolled = waitForEvent<InitiativeState>(gm, 'initiative.state');
@@ -909,7 +909,7 @@ describe('initiative', () => {
 
     // The GM keeps the fallback: they can type any initiative value in by hand
     // anyway, so there is nothing to gain by restricting them.
-    it('still honours the GM\'s own expression on the fallback path', async () => {
+    it('still honours the DM\'s own expression on the fallback path', async () => {
       const gm = await server.connectAndAuth(gmCookie, campaignId);
 
       const logged = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
@@ -1023,7 +1023,7 @@ describe('chat', () => {
     player.disconnect();
   });
 
-  it('marks a player\'s message PLAYER even when the payload claims GM', async () => {
+  it('marks a player\'s message PLAYER even when the payload claims DM', async () => {
     const player = await server.connectAndAuth(player1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
 
@@ -1039,7 +1039,7 @@ describe('chat', () => {
     gm.disconnect();
   });
 
-  it('gives the GM\'s message the type GM, and PLAYER when the GM asks for it', async () => {
+  it('gives the DM\'s message the type DM, and PLAYER when the DM asks for it', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(player1Cookie, campaignId);
 
@@ -1311,7 +1311,7 @@ describe('hit dice', () => {
     other.disconnect();
   });
 
-  it('lets the GM spend for a player, to cover an absent one', async () => {
+  it('lets the DM spend for a player, to cover an absent one', async () => {
     const characterId = await giveHitDice(3);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
 

@@ -27,7 +27,7 @@ vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => 
 
 const character = {
   id: 'char-1', userId: 'npc-owner', name: 'Lich', gameSystem: 'FIFTH_EDITION', data: {}, campaignId: 'camp-1',
-  updatedAt: '2026-01-01T00:00:00.000Z', user: { id: 'npc-owner', displayName: 'The GM', avatarUrl: null },
+  updatedAt: '2026-01-01T00:00:00.000Z', user: { id: 'npc-owner', displayName: 'The DM', avatarUrl: null },
 } as unknown as Character;
 const membership = { userId: 'dm', campaignId: 'camp-1', role: 'GM', characterIds: [] } as unknown as CampaignMembership;
 
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 describe('rolls from a character sheet', () => {
-  it('go to the GM alone when the sheet asks for secret rolls', async () => {
+  it('go to the DM alone when the sheet asks for secret rolls', async () => {
     render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} secretRolls onClose={() => {}} />);
     await act(async () => { fireEvent.click(screen.getByText('Perception')); });
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+3', secret: true }));

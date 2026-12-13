@@ -24,7 +24,7 @@ vi.mock('@/components/CreateCampaignModal', () => ({ default: () => null }));
 
 import DashboardPage from '../DashboardPage';
 
-it('names the game master in full where a newcomer first reads of the role', () => {
+it('names the Dungeon Master in full where a newcomer first reads of the role', () => {
   render(<DashboardPage />);
-  expect(screen.getByText(/As its game master \(GM\), you'll be able to invite players/)).toBeTruthy();
+  expect(screen.getByText(/As its Dungeon Master \(DM\), you'll be able to invite players/)).toBeTruthy();
 });

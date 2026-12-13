@@ -39,12 +39,11 @@ it.each([
 });
 
 // The first place a new GM reads the role's name says what it is.
-it('tells its creator they become the game master (GM)', () => {
+it('tells its creator they become the Dungeon Master (DM)', () => {
   open();
   expect(screen.getByText(/You will be automatically assigned/)).toHaveTextContent(
-    'You will be automatically assigned as the game master (GM) for this campaign.'
+    'You will be automatically assigned as the Dungeon Master (DM) for this campaign.'
   );
-  expect(document.body.textContent).not.toMatch(/dungeon\s+master/i);
 });
 
 describe('the ruleset picker', () => {

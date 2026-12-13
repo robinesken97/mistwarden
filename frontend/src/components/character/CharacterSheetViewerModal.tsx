@@ -330,7 +330,7 @@ export default function CharacterSheetViewerModal({
           <>
         {/* The 5E sheet names itself in its own header, so its dialog has no
             title bar: the title is for a screen reader alone, the close button
-            sits in a slim strip above the sheet, with the GM's banner or Roll
+            sits in a slim strip above the sheet, with the DM's banner or Roll
             mode beside it when there is one. Escape and the button close it. */}
         <div className="sr-only">
           <h2 id="character-sheet-viewer-title">{character.name}</h2>
@@ -345,7 +345,7 @@ export default function CharacterSheetViewerModal({
               <div className="flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
                 <Shield className="w-4 h-4 text-brand-ink" />
                 <p className="text-sm text-brand-ink">
-                  You are viewing <strong>{ownerName}'s</strong> character as GM
+                  You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
             )}
@@ -397,7 +397,7 @@ export default function CharacterSheetViewerModal({
               <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
                 <Shield className="w-4 h-4 text-brand-ink" />
                 <p className="text-sm text-brand-ink">
-                  You are viewing <strong>{ownerName}'s</strong> character as GM
+                  You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
             )}

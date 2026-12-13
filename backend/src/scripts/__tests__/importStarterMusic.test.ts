@@ -43,7 +43,7 @@ const fakeDownload: Download = async (source, dest) => {
 };
 
 beforeAll(async () => {
-  gmId = (await createTestUser({ displayName: 'Starter GM' })).id;
+  gmId = (await createTestUser({ displayName: 'Starter DM' })).id;
   campaignId = (await createTestCampaign(gmId)).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM' } });
 });
@@ -189,7 +189,7 @@ describe('importStarterMusic', () => {
     expect((await starterAssets()).map((a) => a.name)).not.toContain('Too Long');
   });
 
-  it('keeps a playlist the GM picked for a mood, and links the others', async () => {
+  it('keeps a playlist the DM picked for a mood, and links the others', async () => {
     const own = (await createTestCampaign(gmId)).id;
     await seedStarterMoods(prisma, own);
     const mine = await prisma.atmospherePlaylist.create({ data: { campaignId: own, name: 'My crypt songs' } });

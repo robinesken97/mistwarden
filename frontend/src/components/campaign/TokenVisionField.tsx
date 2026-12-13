@@ -50,7 +50,7 @@ export function useSheetDarkvisionFeet(characterId: string | null | undefined): 
     Promise.resolve()
       .then(() => api.getCharacter(characterId))
       .then(({ character }) => { if (live) setSheet({ id: characterId, feet: sheetDarkvisionFeet(character) }); })
-      .catch(() => { /* no hint: the GM sets the sight by hand */ });
+      .catch(() => { /* no hint: the DM sets the sight by hand */ });
     return () => { live = false; };
   }, [characterId]);
   return characterId && sheet?.id === characterId ? sheet.feet : undefined;

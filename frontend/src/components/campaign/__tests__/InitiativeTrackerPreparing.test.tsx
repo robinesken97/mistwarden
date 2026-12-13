@@ -84,7 +84,7 @@ describe('Add Combatant\'s list', () => {
 });
 
 describe("a combatant's rolls", () => {
-  it('are for the GM alone when it stands on a map the table is not on', async () => {
+  it('are for the DM alone when it stands on a map the table is not on', async () => {
     useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('lich', 'map-prepared')] });
     render(<InitiativeTracker />);
     await rollFromRow('Lich');

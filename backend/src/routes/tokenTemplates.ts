@@ -305,7 +305,7 @@ router.post('/:id/copy-to/:targetCampaignId', campaignGM, async (req: Authentica
     if (!targetMembership || targetMembership.role !== 'GM') {
       return res.status(403).json({
         error: 'Forbidden',
-        message: 'You must be a GM in the target campaign to copy templates there',
+        message: 'You must be a DM in the target campaign to copy templates there',
       });
     }
 

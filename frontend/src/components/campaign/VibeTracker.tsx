@@ -145,7 +145,7 @@ export default function VibeTracker() {
         {/* Player-only hint when no vibe is set */}
         {userRole !== 'GM' && !currentVibe && (
           <p className="text-xs text-warm-gray text-center italic">
-            Waiting for the GM to set the scene...
+            Waiting for the DM to set the scene...
           </p>
         )}
       </div>

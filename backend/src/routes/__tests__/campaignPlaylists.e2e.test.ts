@@ -111,7 +111,7 @@ describe('the playlist routes', () => {
     expect((await gm.get(`/api/campaigns/${campaignId}/playlists`)).body.playlists).toEqual([]);
   });
 
-  it('are the GM\'s alone', async () => {
+  it('are the DM\'s alone', async () => {
     expect((await player.get(`/api/campaigns/${campaignId}/playlists`)).status).toBe(403);
     expect((await player.post(`/api/campaigns/${campaignId}/playlists`).send({ name: 'Mine', tracks: [] })).status).toBe(403);
     const id = (await create({ name: 'Crypt', tracks: [{ assetId: t.a }] })).body.playlist.id;
@@ -119,7 +119,7 @@ describe('the playlist routes', () => {
     expect((await player.delete(`/api/campaigns/${campaignId}/playlists/${id}`)).status).toBe(403);
   });
 
-  it('refuse a track of another campaign, or one the GM may not read', async () => {
+  it('refuse a track of another campaign, or one the DM may not read', async () => {
     for (const assetId of [t.foreign, t.strangers]) {
       const res = await create({ name: 'Nope', tracks: [{ assetId: t.a }, { assetId }] });
       expect(res.status).toBe(400);

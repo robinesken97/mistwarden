@@ -59,7 +59,7 @@ describe('YouTubeSync', () => {
     expect(player.calls).toEqual(['cue Ab3_-xYz012 20']);
   });
 
-  it('only changes the volume when the GM does, never seeking or reloading the frame', () => {
+  it('only changes the volume when the DM does, never seeking or reloading the frame', () => {
     const player = fakePlayer();
     const sync = new YouTubeSync(player, opts());
     sync.update(video(), 0);

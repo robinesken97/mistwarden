@@ -30,7 +30,7 @@ import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
 import { DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 import { useOnlineUserIds } from '@/stores/gameStore';
 import { whisperTargets, readSlashWhisper, isSlashWhisper, slashWhisperRefusal, byLabel } from '@/utils/chatWhisper';
-import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
@@ -805,7 +805,7 @@ export default function ChatPanel() {
       {recipientGone && recipient && <option value={recipient.id}>{recipient.name} (no longer in the campaign)</option>}
       {/* The GM in a group the app names, which nothing a member writes can copy. */}
       {gmTarget && (
-        <optgroup label={onlineUserIds.has(gmTarget.userId) ? CAMPAIGN_ROLE_LABEL[CampaignRole.GM] : `${CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}, not in session`}>
+        <optgroup label={onlineUserIds.has(gmTarget.userId) ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}, not in session`}>
           <option value={gmTarget.userId}>{gmTarget.label}</option>
         </optgroup>
       )}
@@ -904,7 +904,7 @@ export default function ChatPanel() {
     <div className="h-full flex flex-col">
       {/* Chat Header. In the compact layout's sheet, whose heading names the
           chat, the panel's heading is read out only, and the count and the
-          GM's eraser go at the top of the log beside Load More, where they
+          DM's eraser go at the top of the log beside Load More, where they
           scroll away with the history. */}
       {compact || wideHeader ? (
         <>
@@ -1028,7 +1028,7 @@ export default function ChatPanel() {
               {/* The shield the log shows beside a GM's message, for the campaign's GM by user id. */}
               {goesTo.id === gmUserId && <Shield className="w-3 h-3 shrink-0 text-warning-ink" aria-hidden="true" />}
               <span>{goesTo.gone ? `${goesTo.name} is no longer in the campaign.` : `Only you and ${goesTo.name} can see this.`}</span>
-              {goesTo.id === gmUserId && <span className="sr-only">{goesTo.name} is the GM.</span>}
+              {goesTo.id === gmUserId && <span className="sr-only">{goesTo.name} is the DM.</span>}
             </p>
           )}
           {boxRefusal ? (

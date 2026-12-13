@@ -216,7 +216,7 @@ describe('deathSave.roll', () => {
     expect(await stored()).toMatchObject({ hp: { current: 0 }, deathSaves: { successes: 0, failures: 0 } });
   });
 
-  it('suggest: proposes the outcome, and deathSave.accept applies it once, for the owner or the GM only', async () => {
+  it('suggest: proposes the outcome, and deathSave.accept applies it once, for the owner or the DM only', async () => {
     await setMode('suggest');
     const [owner, other] = [await connect('owner'), await connect('other')];
     const result = waitForEvent<{ proposalId?: string; proposed: Saves; applied: boolean }>(other, 'deathSave.result');
@@ -261,7 +261,7 @@ describe('deathSave.roll', () => {
     expect((await emptied).proposals).toEqual([]);
   });
 
-  it('suggest: a sheet\'s own change at 0 is proposed through deathSave.propose, for the owner or the GM', async () => {
+  it('suggest: a sheet\'s own change at 0 is proposed through deathSave.propose, for the owner or the DM', async () => {
     await setMode('suggest');
     const [owner, other] = [await connect('owner'), await connect('other')];
     const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
@@ -350,7 +350,7 @@ describe('deathSave.roll', () => {
     expect((await refused).message).toMatch(/no longer open/);
   });
 
-  it('lets the GM roll for the character', async () => {
+  it('lets the DM roll for the character', async () => {
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
     gm.emit('deathSave.roll', { characterId, result: 12 });
@@ -391,7 +391,7 @@ describe('deathSave.prompt', () => {
     setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [entry('goblin'), entry(tokenId)] });
   };
 
-  it('reaches the owner and the GM when the downed character\'s turn begins, and no other player', async () => {
+  it('reaches the owner and the DM when the downed character\'s turn begins, and no other player', async () => {
     await startOn('seen');
     const [gm, owner, other] = [await connect('gm'), await connect('owner'), await connect('other')];
     const toOwner = waitForEvent<{ characterId: string; tokenId: string; round: number }>(owner, 'deathSave.prompt');

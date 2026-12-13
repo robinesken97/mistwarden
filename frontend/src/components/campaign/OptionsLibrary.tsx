@@ -303,7 +303,7 @@ const optionSourceOf = (e: OptionEntry): RowSource => optionSource(e.from);
 
 /** An option's description and its features' texts; null texts are an imported book's, which this reader may not read. */
 function OptionText({ description, featureTexts, omit }: { description: string | null; featureTexts: Record<string, string> | null; omit?: Set<string> }) {
-  if (description === null) return <p className="italic text-stone-gray">Description available to the GM</p>;
+  if (description === null) return <p className="italic text-stone-gray">Description available to the DM</p>;
   const features = Object.entries(featureTexts ?? {}).filter(([name, text]) => text.trim() !== '' && !omit?.has(name));
   if (!description.trim() && features.length === 0) return <p className="italic text-stone-gray">No description.</p>;
   return (
@@ -368,7 +368,7 @@ function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: Spe
 /** A subrace's own texts: its intro under its name, then each of its traits; the book it is from decides whether this reader may read them. */
 function SubraceText({ r }: { r: Subrace }) {
   const { row, sub } = r;
-  if (row.description === null) return <p className="italic text-stone-gray">Description available to the GM</p>;
+  if (row.description === null) return <p className="italic text-stone-gray">Description available to the DM</p>;
   const parts = [sub.name, ...(sub.traits ?? []).filter((t) => t !== sub.name)]
     .map((key) => [traitUnder(sub.name, key), row.featureTexts?.[key]?.trim() ?? ''] as const)
     .filter(([, text]) => text !== '');

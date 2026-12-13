@@ -202,7 +202,7 @@ beforeEach(() => {
 
 // ── The GM's fog box ────────────────────────────────────────────────────────
 
-describe("the GM's fog box on the largest map", () => {
+describe("the DM's fog box on the largest map", () => {
   /** Open the map with its fog all hidden, and take up a fog box. */
   function shown(mode: 'Reveal' | 'Hide') {
     render(<MapCanvas />);

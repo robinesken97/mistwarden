@@ -98,7 +98,7 @@ it('imports a campaign whose moods were all deleted with none, and one that neve
   expect((await prisma.campaign.findUniqueOrThrow({ where: { id: fromFresh } })).moodsSeeded).toBe(false);
 });
 
-describe('a mood playing the GM\'s own playlist', () => {
+describe('a mood playing the DM\'s own playlist', () => {
   it('is archived without the link, and the archive leaves the playlist out', async () => {
     const archived = await archivedCampaign(await exportTo(sourceId));
     expect(archived.playlists.map((p) => p.name)).toEqual(['Crypt']);
@@ -106,7 +106,7 @@ describe('a mood playing the GM\'s own playlist', () => {
     expect(JSON.stringify(archived)).not.toContain(ownPlaylistId);
   });
 
-  it('imports with no playlist, and the GM\'s own playlist stays theirs alone, not copied', async () => {
+  it('imports with no playlist, and the DM\'s own playlist stays theirs alone, not copied', async () => {
     const imported = await exportAndImport(sourceId);
     expect((await prisma.atmosphereMood.findFirstOrThrow({ where: { campaignId: imported, name: 'Own' } })).playlistId).toBeNull();
     expect(await prisma.atmospherePlaylist.count({ where: { name: 'Mine everywhere' } })).toBe(1);

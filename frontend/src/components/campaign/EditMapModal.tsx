@@ -580,7 +580,7 @@ export default function EditMapModal({
                       <p id="snap-tokens-note-edit" className="text-xs text-stone-gray mt-1">
                         {gridType !== 'square'
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the GM can still place one freely by holding Alt.'}
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'}
                       </p>
                     </div>
                     {notice && (

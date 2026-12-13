@@ -141,7 +141,7 @@ it("sends a spectator made a player again their token, naming them its controlle
 // need what a role change gives them: the roster regrouped, and the map as
 // each new role sees it. The new GM's page held a player's map, with no
 // hidden creatures and no notes; the old GM's held the GM's.
-it('re-sends the map to both sides of a GM handover, and regroups the roster', async () => {
+it('re-sends the map to both sides of a DM handover, and regroups the roster', async () => {
   const mapId = await litMapWith([mapToken('theirs', playerId), mapToken('lurker', null, { visible: false, notes: 'ambush' })]);
   try {
     const incoming = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
@@ -174,7 +174,7 @@ it('re-sends the map to both sides of a GM handover, and regroups the roster', a
 // A drawing the GM keeps for themselves goes to whoever holds the seat. After
 // a handover the new GM's page held none of them and the old GM's kept them
 // all, until a reload; each is now sent the map's drawings as it may see them.
-it('sends both sides of a GM handover the drawings as each new role sees them', async () => {
+it('sends both sides of a DM handover the drawings as each new role sees them', async () => {
   const mapId = await litMapWith([]);
   await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: gmId, campaignId } }, data: { role: 'GM' } });
   await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { role: 'PLAYER' } });
