@@ -97,6 +97,9 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
+  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional() })
+    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' }),
+  z.object({ kind: z.literal('absorb') }).strict(),
   // A feature's attack (effects/attacks.ts FeatureAttack): its die's sides may follow a class table, so both are formulas.
   z.object({
     kind: z.literal('attack'),
@@ -113,6 +116,7 @@ export const modifierSchema = z.discriminatedUnion('kind', [
 const hookAction = z.union([
   z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(),
   z.object({ damage: diceFormula, type: damageType }).strict(),
+  z.object({ tempHp: z.union([formulaSchema, diceFormula]) }).strict(),
   z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
   z.object({ prompt: shortText.min(1) }).strict(),
 ]);

@@ -52,6 +52,9 @@ describe('effect schemas', () => {
     ['a rider without dice or bonus', { kind: 'rider', rider: {} }],
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
     ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
+    ['temporary hit points of nothing', { kind: 'tempHp' }],
+    ['temporary hit points with a fraction', { kind: 'tempHp', amount: 2.5 }],
+    ['an absorb that names something', { kind: 'absorb', damage: ['fire'] }],
     ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
   ])('refuses a modifier: %s', (_name, modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(false);
@@ -66,6 +69,29 @@ describe('effect schemas', () => {
     ['a class factor past its limit', { class: 'monk', times: 1e9 }],
   ])('refuses a hostile formula: %s', (_name, formula) => {
     expect(formulaSchema.safeParse(formula).success).toBe(false);
+  });
+
+  it.each([
+    ['temporary hit points as dice and an amount', { kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
+    ['temporary hit points from a formula', { kind: 'tempHp', amount: { sum: [{ totalLevel: true }, { ability: 'cha' }] } }],
+    ['a buffer pool marker', { kind: 'absorb' }],
+  ])('takes a modifier: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it('takes a turn hook that gives temporary hit points, and refuses one that gives none', () => {
+    const effect = (hooks: unknown) => ({ name: 'Heroism', source: { kind: 'spell', name: 'Heroism' }, modifiers: [], hooks });
+    expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: { ability: 'cha' } } }])).success).toBe(true);
+    expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: { count: 1, sides: 4 } } }])).success).toBe(true);
+    expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: 'lots' } }])).success).toBe(false);
+  });
+
+  it('keeps a buffer pool feature on a sheet: the pool and its absorb marker', () => {
+    const entry = {
+      name: 'Arcane Ward', description: '', pool: { max: { class: 'wizard', times: 2 }, used: 0, recharge: 'long' },
+      effects: [{ name: 'Arcane Ward', source: { kind: 'feature', name: 'Arcane Ward' }, modifiers: [{ kind: 'absorb' }] }],
+    };
+    expect(fifthEditionFeatureEntrySchema.parse(entry)).toEqual(entry);
   });
 
   it('caps effects per feature, modifiers per effect and per active effect', () => {

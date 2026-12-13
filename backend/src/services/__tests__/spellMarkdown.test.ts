@@ -27,6 +27,22 @@ const spellOf = (markdown: string) => {
   return row;
 };
 
+describe('a spell\'s class lists', () => {
+  const withClasses = (line: string) => LEVELLED.replace('**Duration:** Instantaneous', `**Duration:** Instantaneous  \n${line}`);
+
+  it('reads the Classes field: names split by commas and "and", in the order written', () => {
+    const { spell, warnings } = spellOf(withClasses('**Classes:** Bard, Cleric and wizard.'));
+    expect(spell.classes).toEqual(['Bard', 'Cleric', 'Wizard']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('is no loss where there is none: the field is optional and a missing one warns of nothing', () => {
+    const { spell, warnings } = spellOf(LEVELLED);
+    expect(spell.classes).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+});
+
 describe('readSpellMarkdown', () => {
   it('reads a levelled spell: fields, description with its higher-levels paragraph, area and look', () => {
     const { spell, warnings } = spellOf(LEVELLED);

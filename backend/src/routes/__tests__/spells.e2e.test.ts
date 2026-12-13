@@ -37,7 +37,7 @@ async function join(userId: string, campaignId: string, role: 'PLAYER' | 'SPECTA
 }
 
 /** One page of Open5e's v1 spells, each named for this run. */
-const page = (spells: Array<{ name: string; desc: string; range?: string }>) =>
+const page = (spells: Array<{ name: string; desc: string; range?: string; dnd_class?: string }>) =>
   new Response(JSON.stringify({
     count: spells.length,
     next: null,
@@ -45,11 +45,12 @@ const page = (spells: Array<{ name: string; desc: string; range?: string }>) =>
       name: `${s.name} ${run}`, desc: s.desc, higher_level: '', range: s.range ?? '150 feet', components: 'V, S, M',
       material: 'A tiny ball of bat guano and sulfur.', ritual: 'no', can_be_cast_as_ritual: false, duration: 'Instantaneous',
       concentration: 'no', requires_concentration: false, casting_time: '1 action', level_int: 3, school: 'Evocation',
+      ...(s.dnd_class !== undefined && { dnd_class: s.dnd_class }),
     })),
   }), { status: 200 });
 
 const SRD_PAGE = () => page([
-  { name: 'Fireball', desc: 'Each creature in a 20-foot-radius sphere centered on that point must make a dexterity saving throw. A target takes 8d6 fire damage on a failed save.' },
+  { name: 'Fireball', dnd_class: 'Wizard, Ritual Caster, Sorcerer', desc: 'Each creature in a 20-foot-radius sphere centered on that point must make a dexterity saving throw. A target takes 8d6 fire damage on a failed save.' },
   { name: 'Cone of Cold', range: 'Self', desc: 'Each creature in a 60-foot cone must make a constitution saving throw. A creature takes 8d8 cold damage on a failed save.' },
   { name: 'Magic Missile', desc: 'A dart deals 1d4 + 1 force damage to its target.' },
 ]);
@@ -101,8 +102,10 @@ describe('POST /api/spells/seed', () => {
       level: 3, school: 'Evocation', area: { shape: 'sphere', sizeFt: 20 }, element: 'fire', campaignId: null, createdById: null,
       components: 'V, S, M (A tiny ball of bat guano and sulfur)',
     });
+    // The class lists, the SRD's classes only: "Ritual Caster" is no class.
+    expect(fireball.classes).toEqual(['Sorcerer', 'Wizard']);
     expect(await prisma.spellTemplate.findFirstOrThrow({ where: { ...mine, name: `Cone of Cold ${run}` } }))
-      .toMatchObject({ area: { shape: 'cone', sizeFt: 60 }, element: 'cold' });
+      .toMatchObject({ area: { shape: 'cone', sizeFt: 60 }, element: 'cold', classes: [] });
     // No area, so no look either.
     expect(await prisma.spellTemplate.findFirstOrThrow({ where: { ...mine, name: `Magic Missile ${run}` } }))
       .toMatchObject({ area: null, element: 'none' });
@@ -150,6 +153,18 @@ describe('the instance\'s own spells, /api/spells', () => {
     expect(changed.body).toMatchObject({ area: null, element: 'none', level: 2 });
     expect((await admin.agent.delete(`/api/spells/${made.body.id}`)).status).toBe(200);
     expect(await prisma.spellTemplate.findUnique({ where: { id: made.body.id } })).toBeNull();
+  });
+
+  it('keep the class lists they are given, once each, and show them in the list', async () => {
+    const made = await admin.agent.post('/api/spells').send({ name: `Frost Hymn ${run}`, level: 1, classes: ['Bard', 'bard', ' Cleric '] });
+    expect(made.status).toBe(201);
+    expect(made.body.classes).toEqual(['Bard', 'Cleric']);
+    expect((await admin.agent.post('/api/spells').send({ name: `Too Many ${run}`, level: 1, classes: Array.from({ length: 21 }, (_v, i) => `Class ${i}`) })).status).toBe(400);
+    expect((await admin.agent.post('/api/spells').send({ name: `Not Text ${run}`, level: 1, classes: [3] })).status).toBe(400);
+    const listed = await gm.agent.get(`/api/campaigns/${campaignId}/spells`);
+    expect(listed.body.spells.find((s: { name: string }) => s.name === `Frost Hymn ${run}`)).toMatchObject({ classes: ['Bard', 'Cleric'] });
+    expect((await admin.agent.put(`/api/spells/${made.body.id}`).send({ classes: [] })).body.classes).toEqual([]);
+    await admin.agent.delete(`/api/spells/${made.body.id}`);
   });
 
   it('never reach an SRD spell or a campaign\'s', async () => {

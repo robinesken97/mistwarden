@@ -14,6 +14,7 @@ import logger from '../../utils/logger';
 import { EffectApplySchema, EffectIdSchema, TimePassSchema } from '../../validators/effects';
 import { acceptEffect, applyEffect, endEffect, sendEffectsState, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
+import { grantEffectTempHp } from '../../services/effectTempHp';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
@@ -34,6 +35,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
       const outcome = await applyEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
+      await grantEffectTempHp(io, socket.campaignId, outcome.applied);
       ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending });
     } catch (error) {
       logger.error('effect.apply failed', { err: error });
@@ -77,6 +79,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!parsed.success) return refuse('id (string) is required');
       const outcome = await acceptEffect(io, member(), parsed.data.id);
       if (!outcome.ok) return refuse(outcome.error);
+      await grantEffectTempHp(io, socket.campaignId, [parsed.data.id]);
       ack?.({ ok: true });
     } catch (error) {
       logger.error('effect.accept failed', { err: error });

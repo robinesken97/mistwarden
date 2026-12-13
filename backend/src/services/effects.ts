@@ -312,7 +312,7 @@ async function resolveTargets(member: EffectMember, targets: EffectApply['target
 }
 
 /** The campaign's `effects` automation mode; `suggest` where it never set one. */
-async function effectsMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
+export async function campaignEffectsMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   const mode = (campaign?.automation as { effects?: unknown } | null | undefined)?.effects;
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
@@ -362,7 +362,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   const clockTokenId = data.clockTokenId ?? casting?.tokenId ?? sourceTokenId ?? null;
   const rounds = data.effect.duration && 'rounds' in data.effect.duration ? data.effect.duration.rounds : null;
 
-  const mode = gm ? 'auto' : await effectsMode(member.campaignId);
+  const mode = gm ? 'auto' : await campaignEffectsMode(member.campaignId);
   const foreign = resolved.targets.filter((t) => !t.controlled);
   if (!gm && foreign.length > 0 && mode === 'manual') return refuse('This campaign keeps effects on other creatures by hand. Ask the GM.');
   const pendingFor = (t: Target) => !gm && !t.controlled && mode === 'suggest';

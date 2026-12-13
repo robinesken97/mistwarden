@@ -18,6 +18,8 @@ export const SPELL_LIMITS = {
   maxComponentsLength: 1000,
   /** The SRD's longest description is under 7,000 characters. */
   maxDescriptionLength: 20_000,
+  /** The most class lists one spell is on. */
+  maxClasses: 20,
 } as const;
 
 export const SpellAreaSchema = z
@@ -40,6 +42,13 @@ const short = (what: string, max: number = SPELL_LIMITS.maxShortLength) =>
     .max(max, { error: `A spell's ${what} is at most ${max} characters` })
     .transform((s) => (s === '' ? null : s)).nullable().optional();
 
+/** A class whose spell list has the spell: "Wizard". Listed once each, whatever the case. */
+const spellClasses = z.array(
+  z.string({ error: "A spell's classes are class names" }).trim().min(1, { error: "A spell's class name is not empty" }).max(40, { error: "A spell's class name is at most 40 characters" }),
+  { error: "A spell's classes are a list of class names" },
+).max(SPELL_LIMITS.maxClasses, { error: `A spell is on at most ${SPELL_LIMITS.maxClasses} class lists` })
+  .transform((names) => names.filter((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i));
+
 const spellFields = {
   gameSystem: GameSystemSchema.nullable().optional(),
   level: z.number({ error: "A spell's level is a whole number from 0 (a cantrip) to 9" }).int().min(0).max(9),
@@ -61,6 +70,8 @@ const spellFields = {
   saveAbility: z.enum(SAVE_ABILITIES, { error: `A spell's saving throw is one of ${SAVE_ABILITIES.join(', ')}` }).nullable().optional(),
   attackType: z.enum(ATTACK_TYPES, { error: "A spell's attack is melee or ranged" }).nullable().optional(),
   higherLevel: short('higher-level dice'),
+  // Mistwarden (2026-12-13): the class spell lists the spell is on (the SRD seed and a Markdown import's Classes field), for a picker's class filter.
+  classes: spellClasses.optional(),
 };
 
 const name = z.string({ error: 'A spell needs a name' }).trim()

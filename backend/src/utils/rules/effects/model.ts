@@ -85,13 +85,18 @@ export type Modifier =
   | { kind: 'rider'; rider: DamageRider }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
-  | { kind: 'attack'; attack: FeatureAttack };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack'];
+  | { kind: 'attack'; attack: FeatureAttack }
+  /** Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet (hitPoints.ts, services/effectTempHp.ts). */
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula }
+  /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
+  | { kind: 'absorb' };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'tempHp', 'absorb'];
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
   | { damage: DiceFormula; type: DamageType }
   | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
+  | { tempHp: Formula | DiceFormula }
   | { prompt: string };
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction }
 

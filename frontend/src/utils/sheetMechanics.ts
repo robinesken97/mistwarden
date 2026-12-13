@@ -18,6 +18,7 @@ import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaveChange } from '
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
+import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
@@ -158,13 +159,17 @@ const hpOf = (sheet: Sheet) => {
  * points first, healing stops at the maximum and never restores temporary
  * ones, and temporary hit points never add together (the higher is kept).
  * Same rules as the server's roster buttons (utils/rules/hitPoints.ts).
+ * With `buffers`, damage first meets the sheet's buffer pools (Arcane Ward,
+ * effects/buffers.ts), which the sheet then shows as spent.
  */
-export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number): Sheet {
+export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Enter a whole number of hit points, 1 or more.');
   const { hp, current, temp } = hpOf(sheet);
   if (kind === 'temp') return { ...sheet, hp: { ...hp, current, temporary: Math.max(temp, amount) } };
-  const next = applyHitPointChange({ current, max: hp.maximum, temp }, kind === 'damage' ? -amount : amount);
-  return { ...sheet, hp: { ...hp, current: next.current, temporary: next.temp } };
+  const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount) : null;
+  const delta = warded ? -warded.damage : kind === 'damage' ? -amount : amount;
+  const next = applyHitPointChange({ current, max: hp.maximum, temp }, delta);
+  return { ...(warded?.data ?? sheet), hp: { ...hp, current: next.current, temporary: next.temp } };
 }
 
 /** The sheet with a new hit point maximum (1 or more); the current hit points never stay above it. */
@@ -195,10 +200,13 @@ export function changeHitPointsWithDeathSaves(
   automation: unknown,
   critical = false,
 ): { sheet: Sheet; deathSave: DeathSaveChange | null } {
-  const changed = changeHitPoints(sheet, kind, amount);
+  // `manual` effects (the Table preset) leave a buffer pool to the player's hand.
+  const buffers = (automation as { effects?: unknown } | null | undefined)?.effects !== 'manual';
+  const changed = changeHitPoints(sheet, kind, amount, buffers);
   if (kind === 'temp') return { sheet: changed, deathSave: null };
   const before = hpOf(sheet);
-  const damageThrough = kind === 'damage' ? amount - (before.temp - hpOf(changed).temp) : 0;
+  const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount).absorbed : 0;
+  const damageThrough = kind === 'damage' ? amount - warded - (before.temp - hpOf(changed).temp) : 0;
   const deathSave = deathSavesAfterHitPoints(
     { before: before.current, after: hpOf(changed).current, damageThrough }, sheet.deathSaves, deathSavesMode(automation), critical,
   );
