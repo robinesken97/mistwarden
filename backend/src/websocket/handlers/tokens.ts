@@ -19,6 +19,7 @@ import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterCha
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
+import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
 import { cellOnMap } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
@@ -654,7 +655,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // Its mount and riders move with it, the group kept on the map as one.
         const { tokens: next, moved } = moveCoupled(tokens, tokenId, { x: dropX, y: dropY }, fresh);
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
-        return { written: moved[0], moved, stored: { ...fresh, tokens: next } };
+        return { written: moved[0], moved, before: tokens, stored: { ...fresh, tokens: next } };
       });
       if ('refused' in dropped) {
         // TODO(play): a drop refused here for its bounds (the GM shrank the map during the drag) is put back
@@ -664,7 +665,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if ('putBack' in dropped) await putBack();
         return;
       }
-      const { written, moved, stored } = dropped;
+      const { written, moved, before, stored } = dropped;
       const updatedTokens = stored.tokens;
       const currentMapId = stored.campaign.currentMapId;
       const movedIds = new Set(moved.map((t) => t.id));
@@ -756,6 +757,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             'token.moved', t, mapId, currentMapId, { tokenId: t.id, mapId, x: t.position.x, y: t.position.y }, true
           );
         }
+      }
+
+      // Stored and told; a mount's riders move with it, each its own move.
+      for (const { token: t, from } of changedPositions(before, moved)) {
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: 'move' });
       }
 
       logger.debug('token.move.end', { tokenId, x: written.position.x, y: written.position.y, userId: socket.userId });
