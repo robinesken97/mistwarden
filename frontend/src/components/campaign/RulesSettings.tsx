@@ -25,7 +25,7 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import type { AbilityMethod } from '@/types';
+import { GameSystem, type AbilityMethod } from '@/types';
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
@@ -120,6 +120,8 @@ export default function RulesSettings() {
 
   if (!campaign) return null;
 
+  // Ruleset, rule parameters and content policy are D&D 5E's; another system shows none of them and keeps what is stored.
+  const is5e = campaign.gameSystem === GameSystem.FIFTH_EDITION;
   const edition: LibraryEdition = shown.edition ?? campaign.edition ?? '2014';
   const sources = sourcesQuery.data?.sources ?? [];
   const has2024 = sources.some((s) => s.edition === '2024');
@@ -172,31 +174,33 @@ export default function RulesSettings() {
   return (
     <>
       <div className="grid gap-4 xl:grid-cols-2 xl:gap-5">
-        <SettingsCard
-          title="Ruleset"
-          noteId="rules-ruleset-note"
-          note="Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first."
-        >
-          <div className={BLOCK_ROW}>
-            <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
-            {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-1.5 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
-          </div>
-          <SettingsSegRow label="Inspiration effect">
-            <ChoiceSegments
-              label="Inspiration effect"
-              hideLabel
-              value={inspirationEffect}
-              onChange={(v) => void save({ inspirationEffect: v }, 'Could not change the rules', 'Rules saved')}
-              options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
-              className={SEG}
-            />
-          </SettingsSegRow>
-          <SettingsRow label="Inspiration as points">
-            <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
-          </SettingsRow>
-        </SettingsCard>
+        {is5e && (
+          <SettingsCard
+            title="Ruleset"
+            noteId="rules-ruleset-note"
+            note="Which edition the builder, sheets and Library follow. A ruleset sets the rule parameters below too. Change any of them and it reads Custom. Switching asks first."
+          >
+            <div className={BLOCK_ROW}>
+              <RulesetSegments value={ruleset} onPick={pickRuleset} customLocked disabled2024={editionDisabled('2024')} className={TRACK} describedBy="rules-ruleset-note" />
+              {editionDisabled('2024') && <p id="rules-2024-hint" className="mt-1.5 text-[13px] text-warning-ink">2024 rules arrive with the 2024 build</p>}
+            </div>
+            <SettingsSegRow label="Inspiration effect">
+              <ChoiceSegments
+                label="Inspiration effect"
+                hideLabel
+                value={inspirationEffect}
+                onChange={(v) => void save({ inspirationEffect: v }, 'Could not change the rules', 'Rules saved')}
+                options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
+                className={SEG}
+              />
+            </SettingsSegRow>
+            <SettingsRow label="Inspiration as points">
+              <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
+            </SettingsRow>
+          </SettingsCard>
+        )}
 
-        <SettingsCard title="At the table" note="What players may do and see in this campaign.">
+        <SettingsCard title="At the table" note="What players may do and see in this campaign." className={cn(!is5e && 'xl:col-span-2')}>
           <SettingsRow label="Players may draw">
             <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
               v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
@@ -211,9 +215,11 @@ export default function RulesSettings() {
           </SettingsRow>
         </SettingsCard>
 
-        <SettingsCard title="Rule parameters" note="Where the two editions differ. Stored for the sheet. The table does not apply them yet." className="xl:col-span-2">
-          <RuleParameterRows columns rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
-        </SettingsCard>
+        {is5e && (
+          <SettingsCard title="Rule parameters" note="Where the two editions differ. Stored for the sheet. The table does not apply them yet." className="xl:col-span-2">
+            <RuleParameterRows columns rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
+          </SettingsCard>
+        )}
 
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open." className="xl:col-span-2">
           <div role="group" aria-label="Ability scores" className={SEG_ROW_XL}>
@@ -255,9 +261,11 @@ export default function RulesSettings() {
           note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
           className="xl:col-span-2"
         >
-          <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
-            <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
-          </SettingsSegRow>
+          {is5e && (
+            <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
+              <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
+            </SettingsSegRow>
+          )}
           {sourcesQuery.isError && <p className={cn(BLOCK_ROW, 'text-sm text-danger-ink')}>{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
           {sourcesQuery.isPending && <p className={cn(BLOCK_ROW, 'text-sm text-ink-muted')}>Loading the books</p>}
           {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}

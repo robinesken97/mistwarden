@@ -30,7 +30,7 @@ const source = (tag: string, name: string | null, more: Partial<CampaignLibraryS
 });
 const SRD = source('srd', 'SRD 5.1', { builtIn: true });
 
-const campaign = (more: Partial<Campaign> = {}) => ({ id: 'c1', name: 'The Keep', memberships: [], ...more }) as unknown as Campaign;
+const campaign = (more: Partial<Campaign> = {}) => ({ id: 'c1', name: 'The Keep', memberships: [], gameSystem: 'FIFTH_EDITION', ...more }) as unknown as Campaign;
 
 function show(sources: CampaignLibrarySource[], more: Partial<Campaign> = {}) {
   current = campaign(more);
@@ -123,6 +123,20 @@ describe('the content policy', () => {
     expect(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 + 2014' })).toBeChecked();
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { contentPolicy: '2024-strict' }));
+  });
+});
+
+describe('another game system', () => {
+  it('shows no ruleset, rule parameters or content policy, and no empty card, but keeps the rest', async () => {
+    show([SRD], { gameSystem: null });
+    await screen.findByText('SRD 5.1');
+    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
+    expect(screen.queryByText('Ruleset')).toBeNull();
+    expect(screen.queryByText('Rule parameters')).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Content policy' })).toBeNull();
+    expect(screen.getAllByText('At the table').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Books in this campaign').length).toBeGreaterThan(0);
+    expect(updateCampaign).not.toHaveBeenCalled();
   });
 });
 

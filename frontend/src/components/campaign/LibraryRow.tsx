@@ -85,7 +85,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
  */
 export function StaticLibraryRow({ symbol, name, line, pill, slot1, slot2, className, ...li }: StaticLibraryRowProps) {
   return (
-    <li className={cn('border-t border-ink/12', className)} {...li}>
+    <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
       <div className="library-row library-row-static">
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
@@ -101,7 +101,7 @@ export function StaticLibraryRow({ symbol, name, line, pill, slot1, slot2, class
 /** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred on their cap height. */
 export function RowPill({ on, children }: { on?: boolean; children: ReactNode }) {
   return (
-    <span className={cn('library-row-source library-row-pill grid h-7 place-items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
+    <span className={cn('library-row-source library-row-pill grid h-7 items-center text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
       <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
     </span>
   );
