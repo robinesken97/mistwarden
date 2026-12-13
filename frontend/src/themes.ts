@@ -87,7 +87,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       ink: '236 235 232',
       inkSecondary: '194 192 182',
       inkMuted: '172 170 162',
-      paper: '58 58 55',
+      // Panels drawn on paper are cards: the surface, not the fill.
+      paper: '48 48 46',
       danger: '200 70 60',
       spirit: '160 130 230',
     },
