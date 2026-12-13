@@ -13,7 +13,7 @@ import { PRESET_THEMES } from '@/themes';
 import { COLOR_PRESETS } from './colorPresets';
 
 /** A box: 4 px accent border, 15 px corners, the accent's tint behind it; 12 px in on a phone, 20 from sm up. */
-export const SHEET_BOX = 'rounded-[15px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) px-3 pt-3 pb-3.5 sm:px-5 sm:pt-3.5 sm:pb-4';
+export const SHEET_BOX = 'rounded-[14px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) px-3 pt-3 pb-3 sm:px-5 sm:pt-4 sm:pb-4';
 /** A box's heading, in the heading font and the accent, underlined. */
 export const SHEET_BOX_HEADING =
   'mb-2.5 flex items-baseline justify-between gap-2 border-b-2 border-(--sheet-accent) pb-1 font-heading text-lg leading-tight font-semibold text-(--sheet-accent)';
@@ -22,7 +22,7 @@ export const SHEET_BOX_TITLE = 'font-heading text-lg leading-tight font-semibold
 /** A bold label before its value. */
 export const SHEET_LABEL = 'font-bold text-(--sheet-accent)';
 /** The rounded bar between parts of a box. */
-export const SHEET_BAR = 'my-2.5 h-[3px] rounded-[5px] border-0 bg-(--sheet-accent)';
+export const SHEET_BAR = 'my-2.5 h-[3px] rounded-md border-0 bg-(--sheet-accent)';
 /** The one space between boxes. */
 export const SHEET_GAP = 'gap-4';
 
@@ -74,12 +74,12 @@ export const SECTION_HEADING = 'mb-2 flex flex-wrap gap-y-1 font-body items-base
 /** What a heading says on its right, in plain text: "1 / 3 attuned · 38 / 120 lb". */
 export const SECTION_NOTE = 'text-[13px] font-normal tracking-normal text-ink-secondary normal-case';
 /** A sheet button: 34 px with a mouse, 44 px and 16 px text on a touch screen. */
-export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-[9px] border border-ink/20 bg-ink/[.03] px-3 text-[0.875rem] font-medium text-ink transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 pointer-coarse:text-base disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-[10px] border border-ink/20 bg-ink/[.03] px-3 text-[0.875rem] font-medium text-ink transition-colors hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 pointer-coarse:text-base disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /**
  * A number tile: at least 96 px, as tall as the others in its row, its label,
  * value and note pinned to the top so the labels of a row share one line.
  */
-export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3.5 pb-2.5 text-center';
+export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3 pb-2.5 text-center';
 /** One line, whatever the tile's width: tracked tighter where tiles are narrow. */
 export const TILE_LABEL = 'text-[0.75rem] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.04em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
 /** Lining figures, so every tile's number sits on one baseline (the heading face's old-style figures did not). */
@@ -124,7 +124,7 @@ export const EX = '[text-box:trim-both_ex_alphabetic]';
 export const EX_LIFTED = `${EX} not-supports-[text-box:trim-both_ex_alphabetic]:relative not-supports-[text-box:trim-both_ex_alphabetic]:-top-0.5`;
 
 /** A number field on the sheet: 16 px text, so iOS does not zoom into it, 36 px high with a mouse and 44 px on a touch screen. */
-export const SHEET_FIELD = 'h-9 w-24 rounded-[9px] border border-ink/20 bg-surface-light px-3 text-base text-ink tabular-nums pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
+export const SHEET_FIELD = 'h-9 w-24 rounded-[10px] border border-ink/20 bg-surface-light px-3 text-base text-ink tabular-nums pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** A toggle pill: on has the accent border and tint, off a grey border and muted text. */
 export const SHEET_PILL = 'inline-flex min-h-8.5 items-center justify-center rounded-full border px-3 text-[0.875rem] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 export const SHEET_PILL_ON = 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink';

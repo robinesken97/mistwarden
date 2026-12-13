@@ -540,7 +540,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderDeathSaves = () => data.deathSaves && (
     <div className="@container">
       {/* The mockup's ribbon: 44 px high with a mouse and on a tablet, pips 6 px apart. A phone puts the label on a line of its own and the two counts side by side under it, 60 px high as in the phone mockup. */}
-      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-4 rounded-xl bg-ink/5 px-3.5 py-3 @min-[34rem]:flex @min-[34rem]:justify-center @min-[34rem]:py-0">
+      <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-4 rounded-xl bg-ink/5 px-3 py-3 @min-[34rem]:flex @min-[34rem]:justify-center @min-[34rem]:py-0">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
           <span key={label} className="flex items-center gap-1.5 text-[0.875rem]">
@@ -591,7 +591,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );
-            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[9px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
+            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
               save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
             const saveContent = worked && (
               <>
@@ -657,7 +657,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
-    const COLUMN = 'flex min-w-0 flex-col gap-4.5';
+    const COLUMN = 'flex min-w-0 flex-col gap-4';
 
     return (
       <div className="grid gap-7 @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
@@ -793,7 +793,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const shownTab: TabId = tabs.some((tab) => tab.id === activeTab) ? activeTab : 'overview';
 
   return (
-    <div data-sheet-root className="grid gap-4.5 lining-nums" style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
+    <div data-sheet-root className="grid gap-4 lining-nums" style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
       {renderHeader()}
       {notesOpen && <div className="@container">{renderNotes()}</div>}
       {renderTiles()}

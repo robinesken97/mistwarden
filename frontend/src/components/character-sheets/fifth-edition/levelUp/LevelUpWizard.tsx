@@ -123,7 +123,7 @@ const TILE = 'rounded-[0.625rem] bg-surface-light p-u8 text-center';
 const TILE_LABEL = 'flex items-center justify-center gap-1 whitespace-nowrap text-[0.6875rem] leading-[0.875rem] text-ink-muted';
 const TILE_VALUE = 'mt-0.5 whitespace-nowrap text-sm leading-5 font-bold text-ink';
 const SECTION = 'border-t-2 border-brand/50 pt-u8';
-const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-[0.6875rem] text-[0.8125rem]';
+const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[0.8125rem]';
 const CLASS_PILL = 'border-info-ink/60 bg-info-ink/15 text-info-ink';
 const BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-ink/12 px-u16 text-sm text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
 const ACCENT_BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-brand px-u16 text-sm text-brand-ink';
@@ -167,7 +167,7 @@ function Stat({ label, icon: Icon, before, value, note, dim = false, className }
   // Three-digit pairs ("100 → 112") would overflow a phone tile at full size.
   const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
   return (
-    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-[0.875rem] text-center sm:px-u16', dim && 'opacity-55', className)}>
+    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-3 text-center sm:px-u16', dim && 'opacity-55', className)}>
       <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate text-[0.6875rem] sm:text-xs max-sm:tracking-normal">{label}</span></div>
       <div className={cn('whitespace-nowrap font-heading font-bold leading-none text-ink', long ? 'text-[1.625rem]' : 'text-[2.0625rem]')}>
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
@@ -694,7 +694,7 @@ function HpChoice({ on, name, description, value, control, onClick }: {
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-[0.875rem] text-center sm:p-u16')}
+      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-3 text-center sm:p-u16')}
     >
       <span className="font-heading text-base font-bold leading-6 sm:text-[1.1875rem]">{name}</span>
       <span className="-mt-u8 text-[0.875rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
@@ -849,7 +849,7 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
             aria-label={label}
             aria-checked={mode === value}
             onClick={() => onMode(value)}
-            className={cn('h-10 truncate rounded-[0.5625rem] px-u4 text-sm', mode === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:text-ink')}
+            className={cn('h-10 truncate rounded-[10px] px-u4 text-sm', mode === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:text-ink')}
           >
             <span className="max-sm:hidden">{label}</span><span className="sm:hidden">{short}</span>
           </button>

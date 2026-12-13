@@ -23,7 +23,7 @@ const TILE_SEG = '[&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [
 export function AutomationPresetControl({ values, onPick }: { values: AutomationValues; onPick: (next: AutomationValues) => void }) {
   const preset = deriveAutomationPreset(values);
   return (
-    <div className="mt-3.5">
+    <div className="mt-3">
       <div className={SUB_LINE}>Preset</div>
       <ChoiceSegments
         label="Preset"

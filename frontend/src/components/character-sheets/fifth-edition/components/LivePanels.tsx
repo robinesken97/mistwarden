@@ -51,7 +51,7 @@ export function HitPointPanel({ max, current, live, onClose }: { max: number; /*
   };
   return (
     <div role="group" aria-label="Change hit points" data-hp-panel
-      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-left"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-left"
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="hp-amount" className={cn(TILE_LABEL, CAP, 'mr-1')}>Amount</label>
@@ -91,7 +91,7 @@ export function StatPanel({ label, stat, statKey, live, onClose }: { label: stri
   if (!computed) return null;
   return (
     <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel
-      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-left"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-left"
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
       <p className="min-w-0 flex-1 basis-60 text-[0.875rem] text-ink wrap-break-word">
         {stat.mode === 'manual' && <><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}<br /></>}
@@ -162,7 +162,7 @@ export function ConcentrationHint({ check, live, holding }: {
 }) {
   const { result } = check;
   return (
-    <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">
+    <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
         <b className="font-semibold">{check.damage} damage</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
@@ -184,7 +184,7 @@ export function ConcentrationHint({ check, live, holding }: {
 /** A healing item's roll waiting to be added to the hit points: "Heal 8" adds it (never above the maximum), Dismiss leaves it. */
 export function HealHint({ heal, live }: { heal: PendingHeal; live: SheetLive }) {
   return (
-    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg">
+    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60"><b className="font-semibold">{heal.item}</b> rolled <b className="font-semibold tabular-nums">{heal.amount}</b>.</p>
       <span className="inline-grid grid-flow-col gap-2">
         <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.applyHeal}><span className={CAP}>Heal {heal.amount}</span></button>
@@ -211,7 +211,7 @@ export function DeathSaveHint({ name, deathSave }: { name: string; deathSave: De
   const main = 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold';
   return (
     <div className="@container">
-      <div role="status" data-death-save-hint className="grid items-center gap-3 rounded-xl border border-danger/40 bg-surface-light px-3.5 py-3 text-sm text-ink shadow-lg pointer-coarse:text-base @min-[40rem]:grid-cols-[1fr_auto]">
+      <div role="status" data-death-save-hint className="grid items-center gap-3 rounded-xl border border-danger/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg pointer-coarse:text-base @min-[40rem]:grid-cols-[1fr_auto]">
         <p className="min-w-0">
           {due && <><b className="font-semibold">{name}</b> is at 0 hit points. Roll a death save.</>}
           {due && pending && ' '}

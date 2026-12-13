@@ -124,7 +124,7 @@ const AttackEntry: React.FC<{ attack: Omit<Attack, 'mode'>; fromItem: boolean; d
         </div>
       )}
       {derived && open && (
-        <div data-attack-source className="mt-1.5 rounded-xl border border-ink/15 px-3.5 py-2.5 text-[13px] leading-[1.45] text-ink-secondary lining-nums tabular-nums">
+        <div data-attack-source className="mt-1.5 rounded-xl border border-ink/15 px-3 py-2.5 text-[13px] leading-[1.45] text-ink-secondary lining-nums tabular-nums">
           {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
           {onMakeManual && (
             <button type="button" className={cn(SHEET_CHIP, 'mt-2')} onClick={() => { setOpen(false); onMakeManual(derived); }}

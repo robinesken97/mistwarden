@@ -171,7 +171,7 @@ export default function PreparingBanner() {
         className={cn(
           'flex flex-wrap items-center text-sm text-ink border-b border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-surface))]',
           // 8 + a row of 44 (+ 8 + the buttons' 44 on a phone upright) + 8, its 1 px border inside.
-          'gap-x-2 px-4 pt-2 pb-[7px]', phone && !short ? 'gap-y-2' : 'gap-y-1',
+          'gap-x-2 px-4 pt-2 pb-2', phone && !short ? 'gap-y-2' : 'gap-y-1',
         )}
       >
         {/* Wraps rather than cuts the names off: two lines of 20 px fit the row of 44. */}

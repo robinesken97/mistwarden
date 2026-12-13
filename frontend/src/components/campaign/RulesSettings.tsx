@@ -34,7 +34,7 @@ const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 
-const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:px-5 xl:px-[22px] xl:py-5';
+const CARD = 'rounded-[14px] border border-ink/10 bg-surface p-4 md:px-5 xl:px-5 xl:py-5';
 const CARD_TITLE = 'flex items-center gap-2.5 font-body text-[19px] font-semibold text-ink';
 const CARD_SUB = 'mt-1 text-sm text-ink-muted';
 const SUB_LINE = 'text-[13px] text-ink-muted';
@@ -70,7 +70,7 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
   const name = shownName(source);
   const ring = source.builtIn ? RING.builtIn : source.edition === '2024' ? RING.next : RING.imported;
   return (
-    <div className="grid min-h-[60px] grid-cols-[40px_minmax(0,1fr)_1px_80px] items-center gap-x-3.5 border-t border-ink/10 py-2">
+    <div className="grid min-h-[60px] grid-cols-[40px_minmax(0,1fr)_1px_80px] items-center gap-x-3 border-t border-ink/10 py-2">
       <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
         <Book className="size-5" aria-hidden="true" />
       </span>

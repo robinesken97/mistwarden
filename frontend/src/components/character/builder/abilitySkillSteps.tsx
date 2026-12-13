@@ -130,7 +130,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
           <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
           <div className="flex min-h-11 flex-wrap items-center gap-1.5">
             {!state.customOrigin && numbers.abilityBonuses.map((b, i) => (
@@ -164,7 +164,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           </div>
           <p className="flex min-h-11 items-center text-[13px] leading-[1.35] text-ink-muted">“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.</p>
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
           <div className={CARD_TITLE}>Extras</div>
           {state.abilityExtras.map((e, i) => (
             <div key={i} className="flex min-h-11 items-center gap-2 text-[13px]">
@@ -206,7 +206,7 @@ function GrantOfferRow({ offer, onPick }: { offer: GrantOffer; onPick: (names: s
             const on = offer.chosen.includes(name);
             return (
               <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
-                className={cn('inline-flex h-11 items-center rounded-full border-2 px-3.5 text-base focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-ink' : 'border-ink/12 text-ink-muted hover:border-ink/25')}>
+                className={cn('inline-flex h-11 items-center rounded-full border-2 px-3 text-base focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-ink' : 'border-ink/12 text-ink-muted hover:border-ink/25')}>
                 {name}
               </button>
             );
@@ -284,12 +284,12 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
           {LEGEND.map(([origin, label]) => <span key={label} className="flex items-center gap-1.5"><Dot origin={origin} />{label}</span>)}
         </div>
         {offers.length > 0 && (
-          <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+          <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
             <div className={CARD_TITLE}>Given by features</div>
             {offers.map((o) => <GrantOfferRow key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
           </div>
         )}
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Extras</div>
           <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
             {state.extras.map((e, i) => (
@@ -321,7 +321,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
       </section>
 
       <aside className="flex flex-col gap-3 lg:w-[296px] lg:shrink-0">
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Languages</div>
           <div className="flex flex-wrap gap-1.5">
             {fixedLanguages.map(([l, origin]) => <span key={`${origin}-${l}`} className={cn('inline-flex h-[30px] items-center rounded-full border px-2.5 text-[13px] text-ink', ORIGIN_TINT[origin])}>{l}</span>)}
@@ -337,7 +337,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
             </label>
           ))}
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Tools &amp; weapons</div>
           {tools.length ? <DotList items={tools} /> : <p className="text-[13px] text-ink-muted">None yet</p>}
         </div>

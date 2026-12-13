@@ -146,7 +146,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         <p className="-mt-2 text-sm text-ink-muted">Markdown files from the book. Creatures, spells, items and options are found in them.</p>
         <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
           Files
-          <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3.5 text-ink focus-within:ring-2 focus-within:ring-brand">
+          <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-ink focus-within:ring-2 focus-within:ring-brand">
             <span className="truncate">{files.length === 0 ? 'No files chosen' : files.length === 1 ? files[0].name : `${files.length} files chosen`}</span>
             <span className="shrink-0 text-brand-ink">Choose</span>
             <input
@@ -191,7 +191,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
           />
         </div>
         {check && (
-          <div role="status" className="rounded-ui border border-ink/10 bg-canvas px-3.5 py-3 text-sm text-ink">
+          <div role="status" className="rounded-ui border border-ink/10 bg-canvas px-3 py-3 text-sm text-ink">
             {brings.length === 0 ? (
               <p>Nothing in these files can be imported.</p>
             ) : (

@@ -73,7 +73,7 @@ const CoinEditor: React.FC<{ coin: (typeof COINS)[number]; amount: number; live:
   };
   return (
     <div role="group" aria-label={`Change ${coin.name} coins`} data-coin-editor
-      className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3"
+      className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <span className="mr-1 text-sm font-semibold text-ink capitalize">{coin.name}</span>
       <button type="button" className={STEP} aria-label={`One ${coin.name} coin less`} onClick={() => step(-1)}><Minus className="size-4" aria-hidden="true" /></button>
@@ -119,7 +119,7 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
 /** An item's charges by hand, one at a time as the slot gems are: spend one, or get one back (a mistaken Use undone). Each tap is saved. */
 const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number; used: number; recharge: FeatureUses['recharge'] }; live: SheetLive; onClose: () => void }> = ({ name, index, uses, live, onClose }) => (
   <div role="group" aria-label={`Change charges of ${name}`} data-charges-editor
-    className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-1.5"
+    className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-1.5"
     onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <span className="mr-1 text-sm font-semibold text-ink">Charges</span>
     {/* The same pips and tag as a feature's uses; a tap spends it or gives it back, each saved. */}
@@ -242,7 +242,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
       </div>
       {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
       {open && (
-        <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-sm text-ink">
+        <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-sm text-ink">
           {unproficient && (
             <div data-proficiency-warning className="text-warning-ink">
               <p className="font-semibold">Not proficient. Fine if your DM allows it.</p>

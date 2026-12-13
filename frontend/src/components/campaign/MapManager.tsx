@@ -253,7 +253,7 @@ function PinnedTile({ map, active, showing, onShow, onUnpin }: PinnedTileProps) 
             title="Unpin"
             className="group inline-flex size-[34px] pointer-coarse:size-11 items-start justify-end rounded-bl-xl p-1.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           >
-            <span className="inline-flex size-[22px] items-center justify-center rounded-[7px] bg-black/55 text-white group-hover:bg-black/75">
+            <span className="inline-flex size-[22px] items-center justify-center rounded-md bg-black/55 text-white group-hover:bg-black/75">
               <Pin className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
             </span>
           </button>
@@ -848,7 +848,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   /** As the Library's Tokens · Creatures · Spells · Items · Options tiles (LibraryTabs), the line 14 px under them. */
   const sceneTabs = (
     <div className="pb-1.5">
-    <div className="border-b border-moss-green/10 pb-3.5">
+    <div className="border-b border-moss-green/10 pb-3">
       <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-4 grid grid-cols-2 gap-2">
         {tabs.map((t) => {
           const on = t.id === tab;
@@ -863,7 +863,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               tabIndex={on ? 0 : -1}
               onClick={() => setTab(t.id)}
               className={cn(
-                'flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] whitespace-nowrap rounded-[14px] border text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                'flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] border text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                 on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
               )}
             >

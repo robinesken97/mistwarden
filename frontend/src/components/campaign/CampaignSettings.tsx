@@ -399,7 +399,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
   return (
     <>
       <div className="min-h-page bg-canvas text-ink">
-        <header className={cn('flex h-14 items-center gap-3 border-b border-ink/10 xl:h-16 xl:gap-3.5', pagePad)}>
+        <header className={cn('flex h-14 items-center gap-3 border-b border-ink/10 xl:h-16 xl:gap-4', pagePad)}>
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-brand/18 font-bold text-brand-ink">M</span>
           <span className="min-w-0 truncate font-heading text-lg font-semibold xl:shrink-0 xl:text-xl">{campaign.name}</span>
           <span className="hidden text-[1rem] text-ink-muted xl:inline">Campaign settings</span>

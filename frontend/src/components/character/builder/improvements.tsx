@@ -135,7 +135,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
   };
 
   return (
-    <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
+    <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
       <div className={CARD_TITLE}>Improvements and feats{state.cls ? ` · ${state.cls.name} ${state.cls.level}` : ''}</div>
       {levels.length === 0 && (
         <p className="text-[13px] text-ink-muted">

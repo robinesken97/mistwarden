@@ -218,7 +218,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
               <span className="sr-only">: </span>
               <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">{pills}</span>
             </div>
-            <button type="button" onClick={() => void create()} disabled={saving} className={cn(FRAME_BUTTON, 'justify-self-end px-3.5 text-sm lg:px-4')}>
+            <button type="button" onClick={() => void create()} disabled={saving} className={cn(FRAME_BUTTON, 'justify-self-end px-3 text-sm lg:px-4')}>
               <span className="lg:hidden">Save draft</span><span className="max-lg:hidden">Save as draft</span>
             </button>
           </div>
@@ -269,7 +269,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         </main>
 
         {/* Footer: a phone and portrait three equal buttons; from 1024 px Back | Step N of 8 | Skip, Next. */}
-        <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-ink/12 pb-3.5 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
+        <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-ink/12 pb-3 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0 || saving} className={cn(FRAME_BUTTON, 'px-4 max-lg:h-12')}>
             <ArrowLeft className="size-4 max-lg:hidden" aria-hidden="true" />
             <span className="sm:hidden">‹ Back</span><span className="max-sm:hidden lg:hidden">‹ {prev?.label ?? 'Back'}</span><span className="max-lg:hidden">{prev?.label ?? 'Back'}</span>

@@ -34,7 +34,7 @@ function AddEffect({ live, onClose }: { live: SheetLive; onClose: () => void }) 
   };
   return (
     <div role="group" aria-label="Add an effect" data-effect-form
-      className="mt-2 grid gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3"
+      className="mt-2 grid gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <input aria-label="Effect name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus placeholder="Mage Armor"
         onKeyDown={(e) => { if (e.key === 'Enter') add(); }} className={cn(SHEET_FIELD, 'w-full')} />

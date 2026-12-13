@@ -153,7 +153,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 )}
                 style={{ backgroundImage: tileBackground(mood.hue) }}
               >
-                {on && !editing && <span className="absolute left-2 top-2 rounded-full bg-brand px-[7px] py-0.5 text-[11px] font-bold leading-4 text-brand-text">Active</span>}
+                {on && !editing && <span className="absolute left-2 top-2 rounded-full bg-brand px-1.5 py-0.5 text-[11px] font-bold leading-4 text-brand-text">Active</span>}
                 <span className="absolute right-2.5 top-2.5 flex gap-1 opacity-85" aria-hidden="true">
                   {editing ? <Palette className="size-3.5" /> : (
                     <>
