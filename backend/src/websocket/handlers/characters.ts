@@ -331,21 +331,23 @@ async function defendHit(
 
 /**
  * `character.hp.updated`. What a typed hit met (`defense`: resistance, immunity,
- * vulnerability, "11 becomes 5") goes to the GM, to the character's owner, and
- * to everyone only where the campaign's `playersSeeDefenses` is on (off by
- * default); every other socket is sent the hit points alone. A character with
- * no player owner (an NPC's sheet) is thus the GM's to read.
+ * vulnerability, "11 becomes 5") goes to every member when the character has a
+ * player owner (a PC: players see each other's), else to the GM alone, and to
+ * everyone only where the campaign's `playersSeeDefenses` is on (off by
+ * default); every other socket is sent the hit points alone. A sheet with no
+ * player owner (an NPC or creature) is thus the GM's to read.
  */
 async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, payload: { characterId: string; hp: unknown; [key: string]: unknown }, defense: HitDefense | null | undefined): Promise<void> {
   if (!defense) {
     io.to(campaignId).emit('character.hp.updated', payload);
     return;
   }
-  const open = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
+  const isPc = ownerId !== null && (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: ownerId }, select: { role: true } }))?.role === 'PLAYER';
+  const open = isPc || (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
   const withDefense = { ...payload, defense };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
-    const { role, userId } = s as unknown as AuthenticatedFields;
-    s.emit('character.hp.updated', open || role === 'GM' || (ownerId !== null && userId === ownerId) ? withDefense : payload);
+    const { role } = s as unknown as AuthenticatedFields;
+    s.emit('character.hp.updated', open || role === 'GM' ? withDefense : payload);
   }
 }
 

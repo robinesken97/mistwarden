@@ -220,7 +220,7 @@ export default function RulesSettings() {
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
               v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
           </SettingsRow>
-          <SettingsRow label="Players see creature defenses" hint="resistances and immunities">
+          <SettingsRow label="Players see creature defenses" hint="creature resistances and immunities">
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses',
               v ? 'Players see creature defenses now' : 'Only you see creature defenses now')} />
           </SettingsRow>

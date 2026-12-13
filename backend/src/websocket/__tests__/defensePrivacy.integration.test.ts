@@ -1,9 +1,10 @@
 // Added for Mistwarden on 2026-12-13.
 /**
  * Damage defenses (resistance, immunity, vulnerability, "11 becomes 5") are the
- * GM's to read. `character.hp.updated` carries them to the GM, to the owner of
- * the character that was hit, and to the rest of the table only where the
- * campaign's `playersSeeDefenses` is on; everyone else gets the hit points alone.
+ * GM's to read, except on a player's character, whose defenses every member
+ * sees. `character.hp.updated` carries them for any other sheet (an NPC or
+ * creature) to the GM, and to the table only where the campaign's
+ * `playersSeeDefenses` is on; everyone else gets the hit points alone.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -86,15 +87,12 @@ describe('who is sent a defense', () => {
     }
   });
 
-  it('a player\'s own character: the owner and the GM are told, another player is not', async () => {
+  it('a player\'s character: the GM, the owner and another player are all told', async () => {
     const seen = await hitAndCollect(ownCharId, socketHit(ownCharId));
-    expect(seen.gm?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
-    expect(seen.owner?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
-    expect(seen.other?.hp.current).toBe(16);
-    expect(seen.other).not.toHaveProperty('defense');
+    for (const event of [seen.gm, seen.owner, seen.other]) expect(event?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
   });
 
-  it('with the setting on, every member is told', async () => {
+  it('with the setting on, every member is told of an NPC too', async () => {
     await setting(true);
     const seen = await hitAndCollect(npcCharId, socketHit(npcCharId));
     for (const event of [seen.gm, seen.owner, seen.other]) expect(event?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
