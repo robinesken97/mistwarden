@@ -23,7 +23,7 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, grantOffersForBuild, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
@@ -108,6 +108,11 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   // A subclass that casts where its class does not (a third caster) makes the spell step a caster's.
   const spellProg = detail ? withSubclassCasting(detail, detail.subclasses.find((s) => s.name === state.cls?.subclass)).progression : prog;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
+
+  // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
+  const grantOffers = useMemo(() => grantOffersForBuild(state, {
+    species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
+  }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data]);
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
@@ -254,7 +259,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                       speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
                       className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} />
                   )}
-                  {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
+                  {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} offers={grantOffers} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}
                   {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
                   {step.id === 'details' && <DetailsStep state={state} set={set} picture={picture} onPicture={setPictureFile} summary={summary} />}

@@ -9,7 +9,7 @@
 
 import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
-import { FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
+import { FEATURE_KINDS, GRANT_WHATS } from '../utils/rules/effects/srdFeatures';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema } from './effects';
@@ -32,6 +32,16 @@ export const featureMappingSchema = z.object({
     pick: z.object({ count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional() }).strict().optional(),
     cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
   }).strict().optional(),
+  grants: z.array(z.object({
+    what: z.enum(GRANT_WHATS),
+    give: z.array(z.string().trim().min(1).max(100)).min(1).max(12).optional(),
+    pick: z.object({
+      count: z.number().int().min(1).max(6),
+      from: z.array(z.string().trim().min(1).max(100)).min(1).max(30).optional(),
+      fromClassList: z.literal(true).optional(),
+    }).strict().optional(),
+    level: z.literal('expertise').optional(),
+  }).strict().refine((g) => !!g.give !== !!g.pick, { message: 'A grant gives or lets the player pick' })).min(1).max(6).optional(),
   level: z.number().int().min(1).max(20).optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 

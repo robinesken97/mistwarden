@@ -61,7 +61,7 @@ describe('groupFeatures', () => {
   });
 
   it('puts a feature with no origin, a bare name or a copied text, in Other, and nothing in none', () => {
-    expect(names(groupFeatures(sheet(), [{ name: 'Darkvision', description: 'You see in the dark.' }, { name: 'Keen Senses' }]))).toEqual([['Other', 'Other', undefined, ['Darkvision', 'Keen Senses']]]);
+    expect(names(groupFeatures(sheet(), [{ name: 'Darkvision', description: 'You see in the dark.' }, { name: 'Stonecunning' }]))).toEqual([['Other', 'Other', undefined, ['Darkvision', 'Stonecunning']]]);
     expect(groupFeatures(sheet(), [])).toEqual([]);
   });
 
