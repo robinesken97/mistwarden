@@ -12,7 +12,7 @@ import { FileArchive } from 'lucide-react';
 import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import { useAuth } from '@/contexts/AuthContext';
-import { Button, Modal } from '@/components/ui';
+import { Button, Modal, Select } from '@/components/ui';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { apiErrorMessage } from '@/utils/errors';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
@@ -202,15 +202,15 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
                 ))}
               </div>
               {scope === AssetScope.CAMPAIGN && (
-                <select
+                <Select
                   aria-label="Campaign"
                   value={campaignId}
                   onChange={(e) => setCampaignId(e.target.value)}
-                  className="input-field mt-2"
+                  className="mt-2"
                 >
                   <option value="">Choose a campaign</option>
                   {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                </Select>
               )}
             </fieldset>
 

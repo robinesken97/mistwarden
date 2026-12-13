@@ -87,6 +87,7 @@ import {
 } from '@/constants/sheetLimits';
 import { COLOR_PRESETS } from './colorPresets';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
+import { Select } from '@/components/ui/Input';
 
 /**
  * The sheet as this editor holds it.
@@ -923,19 +924,19 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
   };
 
   const renderProficiencySelector = (path: string, currentRank: ProficiencyRank, label: string, disabled = false) => (
-    <select
+    <Select
       aria-label={label}
       value={currentRank}
       disabled={disabled}
       onChange={(e) => updateField(path, e.target.value as ProficiencyRank)}
-      className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
+      className="w-auto text-sm"
     >
       {PROFICIENCY_RANKS.map((rank) => (
         <option key={rank} value={rank}>
           {rank.charAt(0).toUpperCase() + rank.slice(1)}
         </option>
       ))}
-    </select>
+    </Select>
   );
 
   const renderHeader = () => {
@@ -1239,13 +1240,13 @@ aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
               <label className="text-sm text-ink-secondary sm:w-32">Key Attribute:</label>
-              <select aria-label="Key Attribute" value={formData.classDC?.keyAttribute ?? ''} onChange={(e) => chooseClassKeyAttribute(e.target.value)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <Select aria-label="Key Attribute" value={formData.classDC?.keyAttribute ?? ''} onChange={(e) => chooseClassKeyAttribute(e.target.value)} className="min-w-0 flex-1 text-sm">
                 {/* Offered only while nothing is chosen; a key attribute once chosen can be changed but not cleared. */}
                 {!formData.classDC && <option value="" disabled>Choose one</option>}
                 {FANTASY_D20_ATTRIBUTE_NAMES.map((attr) => (
                   <option key={attr} value={attr}>{attr.charAt(0).toUpperCase() + attr.slice(1)}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             {renderProficiencySelector('classDC.proficiencyRank', formData.classDC?.proficiencyRank as ProficiencyRank || 'untrained', 'Proficiency in Class DC', !formData.classDC)}
             <div className="text-center pt-2 border-t border-ink/20">
@@ -1261,10 +1262,10 @@ aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
               <label className="text-sm text-ink-secondary sm:w-24">Uses:</label>
-              <select aria-label="Initiative uses" value={formData.initiative?.usedStat || 'perception'} onChange={(e) => updateField('initiative.usedStat', e.target.value)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <Select aria-label="Initiative uses" value={formData.initiative?.usedStat || 'perception'} onChange={(e) => updateField('initiative.usedStat', e.target.value)} className="min-w-0 flex-1 text-sm">
                 <option value="perception">Perception</option>
                 <option value="stealth">Stealth</option>
-              </select>
+              </Select>
             </div>
             <div className="text-center pt-2 border-t border-ink/20">
               <div className="text-xs text-ink-secondary mb-1">Initiative Bonus</div>
@@ -1409,10 +1410,10 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <select aria-label={`Type of strike ${index + 1}`} value={strike.type} onChange={(e) => updateField(`strikes.${index}.type`, e.target.value)} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                <Select aria-label={`Type of strike ${index + 1}`} value={strike.type} onChange={(e) => updateField(`strikes.${index}.type`, e.target.value)} className="w-auto text-sm">
                   <option value="melee">Melee</option>
                   <option value="ranged">Ranged</option>
-                </select>
+                </Select>
                 {renderProficiencySelector(`strikes.${index}.proficiencyRank`, strike.proficiencyRank as ProficiencyRank, `Proficiency for strike ${index + 1}`)}
                 <div>
                   <NumberField
@@ -1464,41 +1465,41 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div>
               <label className="text-sm font-semibold text-ink-secondary mb-1 block">Tradition</label>
-              <select aria-label="Tradition" value={formData.spellcasting!.tradition} onChange={(e) => updateField('spellcasting.tradition', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <Select aria-label="Tradition" value={formData.spellcasting!.tradition} onChange={(e) => updateField('spellcasting.tradition', e.target.value)} className="w-full">
                 {['arcane', 'divine', 'primal', 'occult'].map((t) => (
                   <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div>
               <label className="text-sm font-semibold text-ink-secondary mb-1 block">Type</label>
-              <select aria-label="Type" value={formData.spellcasting!.type} onChange={(e) => updateField('spellcasting.type', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <Select aria-label="Type" value={formData.spellcasting!.type} onChange={(e) => updateField('spellcasting.type', e.target.value)} className="w-full">
                 <option value="prepared">Prepared</option>
                 <option value="spontaneous">Spontaneous</option>
-              </select>
+              </Select>
             </div>
             <div>
               <label className="text-sm font-semibold text-ink-secondary mb-1 block">Key Attribute</label>
-              <select aria-label="Spellcasting Key Attribute" value={formData.spellcasting!.keyAttribute} onChange={(e) => updateField('spellcasting.keyAttribute', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <Select aria-label="Spellcasting Key Attribute" value={formData.spellcasting!.keyAttribute} onChange={(e) => updateField('spellcasting.keyAttribute', e.target.value)} className="w-full">
                 {['intelligence', 'wisdom', 'charisma'].map((attr) => (
                   <option key={attr} value={attr}>{attr.charAt(0).toUpperCase() + attr.slice(1)}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             {/* One rank for spell attack rolls and spell DCs, as a class
                 gives it in the rules. */}
             <div>
               <label htmlFor="fantasy-d20-spellcasting-rank" className="text-sm font-semibold text-ink-secondary mb-1 block">Spellcasting proficiency</label>
-              <select
+              <Select
                 id="fantasy-d20-spellcasting-rank"
                 value={formData.spellcasting!.spellAttackBonus?.proficiencyRank || 'untrained'}
                 onChange={(e) => updateField('spellcasting.spellAttackBonus.proficiencyRank', e.target.value as ProficiencyRank)}
-                className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
+                className="w-full"
               >
                 {PROFICIENCY_RANKS.map((rank) => (
                   <option key={rank} value={rank}>{rank.charAt(0).toUpperCase() + rank.slice(1)}</option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         </div>
@@ -1602,11 +1603,11 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
                   </button>
                 </div>
                 <div className="flex items-center space-x-2">
-                  <select aria-label={`Rank of spell ${index + 1}`} value={spell.rank} onChange={(e) => updateField(`spellcasting.spells.${index}.rank`, parseInt(e.target.value))} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                  <Select aria-label={`Rank of spell ${index + 1}`} value={spell.rank} onChange={(e) => updateField(`spellcasting.spells.${index}.rank`, parseInt(e.target.value))} className="w-auto text-sm">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => (
                       <option key={r} value={r}>Rank {r}</option>
                     ))}
-                  </select>
+                  </Select>
                   {formData.spellcasting!.type === 'prepared' && (
                     <CheckChip checked={spell.prepared || false} onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)}>
                       Prepared
@@ -1723,11 +1724,11 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
             {(formData.spellcasting!.rituals || []).map((ritual, index) => (
               <div key={index} className="flex items-center justify-between bg-paper border border-ink/10 rounded-lg p-2">
                 <input type="text" aria-label={`Name of ritual ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={ritual.name} onChange={(e) => updateField(`spellcasting.rituals.${index}.name`, e.target.value)} placeholder="Ritual Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <select aria-label={`Rank of ritual ${index + 1}`} value={ritual.rank} onChange={(e) => updateField(`spellcasting.rituals.${index}.rank`, parseInt(e.target.value))} className="ml-2 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                <Select aria-label={`Rank of ritual ${index + 1}`} value={ritual.rank} onChange={(e) => updateField(`spellcasting.rituals.${index}.rank`, parseInt(e.target.value))} className="w-auto ml-2 text-sm">
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => (
                     <option key={r} value={r}>Rank {r}</option>
                   ))}
-                </select>
+                </Select>
                 <button onClick={() => { const newRituals = formData.spellcasting!.rituals!.filter((_, i) => i !== index); updateField('spellcasting.rituals', newRituals); }} aria-label={`Remove ${ritual.name || 'ritual'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                   <Trash2 className="w-4 h-4" />
                 </button>

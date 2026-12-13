@@ -107,7 +107,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               <div className="self-center rounded-full border border-brand/45 bg-brand/12 px-2.5 text-[13px] font-bold leading-[22px] text-brand-ink">{signed(abilityModifier(totals[a]))}</div>
               <div className="mt-1">
                 {state.method === 'standard' || state.method === 'roll' ? (
-                  <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className="h-11 rounded-[10px] text-center text-base font-semibold">
+                  <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className="h-11! rounded-[10px] text-center! text-base font-semibold">
                     {[...new Set([...set6, state.base[a]])].sort((x, y) => y - x).map((v) => <option key={v} value={v}>{v}</option>)}
                   </Select>
                 ) : (

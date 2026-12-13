@@ -28,6 +28,7 @@ import {
   isFantasyD20Implausible,
   setFantasyD20Bonus,
 } from './fantasyD20StatBlock';
+import { Select } from '@/components/ui/Input';
 
 interface FantasyD20ProficiencyEditorProps {
   statBlock: NpcStatBlock;
@@ -129,7 +130,7 @@ export default function FantasyD20ProficiencyEditor({
         )}
 
         <div className="mt-1 flex items-center gap-1">
-          <select
+          <Select
             aria-label="Add a trained skill"
             value={newSkill}
             onChange={(e) => {
@@ -137,7 +138,7 @@ export default function FantasyD20ProficiencyEditor({
               setNewSkill('');
               if (chosen) onChange(setFantasyD20Bonus(statBlock, 'skills', chosen, 0));
             }}
-            className="input-field flex-1 text-xs"
+            className="flex-1 text-xs"
           >
             <option value="">Add a trained skill…</option>
             {availableSkills.map((skill) => (
@@ -145,7 +146,7 @@ export default function FantasyD20ProficiencyEditor({
                 {skill}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </section>
 

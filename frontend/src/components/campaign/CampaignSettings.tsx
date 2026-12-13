@@ -562,16 +562,14 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                               const role = roleChoice(e.target.value);
                               if (role) void handleChangeRole(membership, role);
                             }}
-                            // The closed picker shows the short form (the span over it); its list reads the full words.
-                            className="library-row-pill h-11 w-full rounded-full text-sm text-transparent aria-disabled:opacity-60 [&_option]:text-ink"
+                            // The closed picker shows the short form; its menu reads the full words.
+                            display={ROLE_SHORT[pendingRole ?? membership.role]}
+                            className="library-row-pill w-full rounded-full border border-ink-muted/30 text-center! text-sm aria-disabled:opacity-60"
                           >
                             {ROLE_CHOICES.map((role) => (
                               <option key={role} value={role}>{ROLE_FULL[role]}</option>
                             ))}
                           </Select>
-                          <span aria-hidden="true" className="library-row-role-label pointer-events-none">
-                            <span className="text-sm pointer-coarse:text-base text-ink">{ROLE_SHORT[pendingRole ?? membership.role]}</span>
-                          </span>
                         </div>
                       ) : (
                         <RowPill role on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>

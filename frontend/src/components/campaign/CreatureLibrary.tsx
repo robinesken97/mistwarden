@@ -67,6 +67,7 @@ import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { Select } from '@/components/ui/Input';
 
 // ============================================
 // Constants
@@ -1176,20 +1177,20 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             <label className="text-xs text-stone-gray block mb-0.5" htmlFor="creature-cr">CR</label>
             {/* A select, not free text: CR determines the proficiency bonus, so a
                 typo would silently change every derived save and skill. */}
-            <select
+            <Select
               id="creature-cr"
               value={cr}
               onChange={(e) => {
                 setCr(e.target.value);
                 changeNumbers({ challengeRating: e.target.value || undefined });
               }}
-              className="input-field w-full text-xs"
+              className="w-full text-xs"
             >
               <option value="">—</option>
               {CR_OPTIONS.map((option) => (
                 <option key={option} value={option}>{option}</option>
               ))}
-            </select>
+            </Select>
           </div>
         ) : null}
         <div>

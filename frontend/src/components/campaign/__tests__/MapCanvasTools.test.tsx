@@ -19,6 +19,7 @@ import { Profiler } from 'react';
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import { TokenType, type CampaignMap, type Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
+import { chooseOption } from '@/test/select';
 import { mouse } from '@/test/pointer';
 import { recordingContext } from '@/test/recordingCanvas';
 
@@ -386,7 +387,7 @@ describe('the wall draw tool', () => {
   it('turns a door drawn along a wall into a section of that wall', () => {
     render(<MapCanvas />);
     gmMode('Walls', 'Draw');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Draw type' }), { target: { value: 'door-closed' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));

@@ -372,7 +372,8 @@ describe('the menus on a touch screen', () => {
 
     const items = menuButtons();
     expect(items.map((b) => b.textContent)).toContain('Map B');
-    for (const item of items) expect(classesOf(item)).toContain('pointer-coarse:min-h-11');
+    // A Select row (a combobox button) is 44 px by its own rule, `pointer-coarse:h-11`.
+    for (const item of items) expect(classesOf(item)).toContain(item.getAttribute('role') === 'combobox' ? 'pointer-coarse:h-11' : 'pointer-coarse:min-h-11');
   });
 
   // At 44 pixels an item, the GM's menu for a player's token runs to about

@@ -21,6 +21,7 @@ import { labelFontSize } from './map/drawingGeometry';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { StackHandle } from './GmToolPanelContainer';
+import { Select } from '@/components/ui/Input';
 
 /** Each tool's name, as its button is called, its key and its icon. */
 export const TOOLS: Record<PaintTool, { label: string; key: string; icon: typeof Paintbrush }> = {
@@ -213,14 +214,14 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {TEXTURED_TOOLS.has(settings.tool) && (
         <label className="flex items-center justify-between gap-2 text-xs">
           <span className="text-stone-400">Texture</span>
-          <select
+          <Select
             value={settings.texture ?? ''}
             onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })}
-            className="touch-target flex-1 rounded border border-stone-600/50 bg-stone-700/60 px-1.5 py-1 text-stone-200"
+            className="touch-target flex-1"
           >
             <option value="">None</option>
             {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       {settings.tool === 'stamp' && (

@@ -20,6 +20,7 @@ import { SCORE_BOX_CLASS } from './scoreBox';
 import { changeAbilitiesOrRating } from './statBlockProficiency';
 import { readAttributeModifiers, setAttributeModifier } from './fantasyD20StatBlock';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from '@/constants/statBlockLimits';
+import { Select } from '@/components/ui/Input';
 
 interface StatBlockEditorProps {
   statBlock: NpcStatBlock;
@@ -158,17 +159,17 @@ export default function StatBlockEditor({
                 <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-cr">CR</label>
                 {/* A select, not free text: CR drives the proficiency bonus, so a
                     typo would silently change every derived save and skill. */}
-                <select
+                <Select
                   id="statblock-cr"
                   value={statBlock.challengeRating || ''}
                   onChange={(e) => updateChallengeRating(e.target.value)}
-                  className="input-field w-full text-xs"
+                  className="w-full text-xs"
                 >
                   <option value="">—</option>
                   {CHALLENGE_RATINGS.map((cr) => (
                     <option key={cr} value={cr}>{cr}</option>
                   ))}
-                </select>
+                </Select>
               </div>
             ) : null}
             <div>

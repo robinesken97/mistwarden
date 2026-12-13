@@ -193,7 +193,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
               <Input value={state.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} placeholder="Your character's name" className="h-11 rounded-[10px] text-base" />
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Alignment
-              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="h-11 rounded-[10px]">
+              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="h-11! rounded-[10px]">
                 <option value="">Not set</option>
                 {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>

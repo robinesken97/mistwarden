@@ -48,6 +48,7 @@ import type {
   HorrorD100SheetSkills,
   HorrorD100SheetSpecialty,
 } from '@/types/game-systems/horrorD100Sheet';
+import { Select } from '@/components/ui/Input';
 
 interface SkillsListProps {
   /** The skills block from character data; a sheet read as stored may lack some of it. */
@@ -333,18 +334,18 @@ const AddToCategory: React.FC<{
   return (
     <div className="px-2 pt-2">
       <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-        <select
+        <Select
           value={choice.value}
           onChange={(e) => setChosen(e.target.value)}
           aria-label={`${category} skill to add`}
-          className="min-w-0 max-w-full text-xs bg-paper border border-ink/20 rounded-sm px-1 py-1 pointer-coarse:min-h-11 focus:outline-hidden focus:ring-2 focus:ring-brand"
+          className="min-w-0 max-w-full text-xs pointer-coarse:min-h-11"
         >
           {lists.map((list) => {
             const mine = choices.filter((found) => found.list === list);
             const options = mine.map((found) => <option key={found.value} value={found.value}>{found.text}</option>);
             return list.options ? <optgroup key={list.key} label={list.label}>{options}</optgroup> : options;
           })}
-        </select>
+        </Select>
         <button
           type="button"
           disabled={full}

@@ -34,6 +34,7 @@ import { PAINT_STAMPS, STAMP_SIZE } from './map/paint/paintStamps';
 import { PAINT_TEXTURES } from './map/paint/paintTextures';
 import { labelFontSize } from './map/drawingGeometry';
 import { HINTS, nameOf, nextTurn, SELECTION_BUTTONS, squaresLabel, TEXTURED_TOOLS, textureOf, turnLabel, WIDTHLESS_TOOLS, SLOTS, STYLES, TOOLS, type PaintControlsProps, type Slot } from './PaintControls';
+import { Select } from '@/components/ui/Input';
 
 /** A slider a finger can take. */
 const SLIDER = 'h-11 w-full accent-brand';
@@ -268,10 +269,10 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
       {TEXTURED_TOOLS.has(tool) && (
         <label className={CHIP}>
           Texture
-          <select value={settings.texture ?? ''} onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })} className="min-h-9 rounded-ui border border-ink/15 bg-paper px-2 text-sm text-ink">
+          <Select value={settings.texture ?? ''} onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })} className="w-auto min-h-9 text-sm">
             <option value="">None</option>
             {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
-          </select>
+          </Select>
         </label>
       )}
 

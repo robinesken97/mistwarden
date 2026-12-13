@@ -179,6 +179,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvas from '../MapCanvas';
 import { gmMode } from '@/test/railCards';
+import { chooseOption } from '@/test/select';
 import { useGameStore } from '@/stores/gameStore';
 import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
 import { MAP_LIMITS, TOO_MANY_WALLS_MESSAGE } from '@/constants/mapLimits';
@@ -630,7 +631,7 @@ describe('the brush under the pointer', () => {
     expect(erasing.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(true);
 
     fireEvent.click(panel().getByRole('button', { name: 'Brush' }));
-    fireEvent.change(panel().getByRole('combobox', { name: 'Texture' }), { target: { value: 'grass' } });
+    chooseOption(panel().getByRole('combobox', { name: 'Texture' }), 'grass');
     mouse.move(input(), { clientX: 140, clientY: 260 });
     await nextFrame();
     expect(take(input()).some((c) => c.method === 'createPattern')).toBe(true);
@@ -1575,7 +1576,7 @@ describe('textures', () => {
   const callsOfPicture = (method: string) => callsOn(pictureCanvas()).filter((c) => c.method === method);
   const panel = () => within(screen.getByRole('region', { name: 'Mapmaker' }));
   const choose = (tool: string) => fireEvent.click(panel().getByRole('button', { name: tool }));
-  const texture = (name: string) => fireEvent.change(panel().getByRole('combobox', { name: 'Texture' }), { target: { value: name } });
+  const texture = (name: string) => chooseOption(panel().getByRole('combobox', { name: 'Texture' }), name);
   /** The texture's tile: a canvas a square of the grid across. */
   const tile = () => [...recorded.keys()].find((c) => c.width === 50 && c.height === 50);
 

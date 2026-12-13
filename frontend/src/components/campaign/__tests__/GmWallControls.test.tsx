@@ -7,6 +7,7 @@ import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import GmWallControls, { type GmWallControlsProps } from '../GmWallControls';
 import { choose, radio } from '@/test/railCards';
+import { chooseOption } from '@/test/select';
 
 function renderTab(over: Partial<GmWallControlsProps> = {}) {
   const props: GmWallControlsProps = {
@@ -58,7 +59,7 @@ it('offers the draw type only while a drawing mode is armed', () => {
 
 it('sets the draw type from its select', () => {
   const props = renderTab({ wallMode: 'wall-brush' });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Draw type' }), { target: { value: 'door-closed' } });
+  chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
   expect(props.onWallTypeChange).toHaveBeenCalledWith('door-closed');
 });
 

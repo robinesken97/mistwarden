@@ -14,6 +14,7 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
+import { chooseOption, optionLabels } from '@/test/select';
 import type { Token } from '@/types';
 import { TokenType } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -78,7 +79,7 @@ const sent = () => api.addToken.mock.calls[0][2];
 
 it('links a Player token to the character picked, named after it and controlled by its owner', async () => {
   await choosePlayer();
-  await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-aldra');
+  chooseOption(screen.getByLabelText('Character'), 'char-aldra');
   expect(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…')).toHaveValue('Aldra');
   expect(screen.getByLabelText('Controlled by')).toHaveValue('pia');
 
@@ -89,14 +90,14 @@ it('links a Player token to the character picked, named after it and controlled 
 
 it('names each character with its owner', async () => {
   await choosePlayer();
-  const options = Array.from((screen.getByLabelText('Character') as HTMLSelectElement).options).map((o) => o.text);
+  const options = optionLabels(screen.getByLabelText('Character'));
   expect(options).toEqual(['No character', 'Aldra (Pia)', 'The Mayor (Dee)']);
 });
 
 it('keeps a name already typed, and leaves a DM\'s character with nobody controlling it', async () => {
   await choosePlayer();
   await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…'), 'Mayor Hollis');
-  await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-mayor');
+  chooseOption(screen.getByLabelText('Character'), 'char-mayor');
   await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
 
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());
@@ -105,7 +106,7 @@ it('keeps a name already typed, and leaves a DM\'s character with nobody control
 
 it('sends no character for an NPC token', async () => {
   await choosePlayer();
-  await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-aldra');
+  chooseOption(screen.getByLabelText('Character'), 'char-aldra');
   await userEvent.click(screen.getByRole('button', { name: 'NPC' }));
   await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
 
@@ -123,7 +124,7 @@ it('says so when the campaign has no characters', async () => {
 it('takes the sight from a 5E sheet\'s darkvision, in the map\'s squares', async () => {
   api.getCharacter.mockResolvedValue({ character: { ...aldra, gameSystem: 'FIFTH_EDITION', data: { darkvisionFeet: 60 } } });
   await choosePlayer();
-  await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-aldra');
+  chooseOption(screen.getByLabelText('Character'), 'char-aldra');
   await waitFor(() => expect(screen.getByLabelText('Darkvision in grid squares')).toHaveValue(12));
 
   await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
@@ -138,8 +139,8 @@ it('drops the last character\'s darkvision when the next has none', async () => 
       : { ...npcOfGms, gameSystem: 'FIFTH_EDITION', data: {} },
   }));
   await choosePlayer();
-  await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-aldra');
+  chooseOption(screen.getByLabelText('Character'), 'char-aldra');
   await waitFor(() => expect(screen.getByLabelText('Darkvision in grid squares')).toHaveValue(12));
-  await userEvent.selectOptions(screen.getByLabelText('Character'), 'char-mayor');
+  chooseOption(screen.getByLabelText('Character'), 'char-mayor');
   expect(screen.getByLabelText('Darkvision in grid squares')).toHaveValue(0);
 });

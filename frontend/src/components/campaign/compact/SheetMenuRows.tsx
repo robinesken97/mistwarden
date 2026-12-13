@@ -12,6 +12,7 @@
 import { ChevronRight } from 'lucide-react';
 import { commandLook, type MenuAction, type MenuCommand, type MenuItem, type MenuSubmenu, type SubmenuChoice } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
+import { Select } from '@/components/ui/Input';
 
 export interface SheetMenuRowsProps {
   items: MenuItem[];
@@ -61,9 +62,9 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
             return (
               <label key={item.id} className="block px-4 py-3">
                 <span className="mb-1 block text-xs font-medium text-ink-muted">{item.label}</span>
-                <select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="input-field w-full text-base">
+                <Select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="w-full text-base">
                   {item.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
+                </Select>
               </label>
             );
           case 'command': {

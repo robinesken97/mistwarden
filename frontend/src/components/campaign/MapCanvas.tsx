@@ -5501,7 +5501,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <Caption>Element</Caption>
           <div className="relative shrink-0">
             <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full" style={{ background: AREA_ELEMENT_STYLES[areaElement].stroke }} />
-            <Select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="pl-9 text-sm pointer-coarse:text-base">
+            <Select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="pl-9! text-sm pointer-coarse:text-base">
               {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
             </Select>
           </div>

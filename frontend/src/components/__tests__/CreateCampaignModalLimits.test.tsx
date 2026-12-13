@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 
 const createCampaign = vi.hoisted(() => vi.fn());
@@ -54,7 +55,7 @@ describe('the ruleset picker', () => {
     return createCampaign.mock.calls[0][0];
   };
   const picker = () => screen.getByRole('radiogroup', { name: 'Ruleset' });
-  const gameSystem = (value: string) => fireEvent.change(screen.getByLabelText('Game System'), { target: { value } });
+  const gameSystem = (value: string) => chooseOption(screen.getByLabelText('Game System'), value);
   const openFifth = () => { open(); gameSystem('FIFTH_EDITION'); };
 
   it('starts at 2014 and sends its edition, parameters and content policy', async () => {
