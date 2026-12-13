@@ -52,7 +52,7 @@ type SettingsTabId = 'campaign' | 'rules';
 
 /** A role's short form on a pill, and its full words in menus, dialogs, toasts and tooltips; the stored roles are still GM, PLAYER and SPECTATOR. */
 const ROLE_SHORT: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'PC', [CampaignRole.SPECTATOR]: 'SP' };
-const ROLE_FULL: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'Player Character', [CampaignRole.SPECTATOR]: 'Spectator' };
+const ROLE_FULL: Record<CampaignRole, string> = { [CampaignRole.GM]: 'DM', [CampaignRole.PLAYER]: 'Player', [CampaignRole.SPECTATOR]: 'Spectator' };
 /** What the Role picker beside a member offers, in its order. */
 const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const satisfies readonly AssignableCampaignRole[];
 
@@ -61,9 +61,9 @@ const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_C
 
 const MAX_COOLDOWN = 300;
 /** An icon slot's button: 44 px, no outline. */
-const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-transparent!';
+const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-0!';
 /** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot. */
-const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 /** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {
@@ -611,7 +611,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                         name={invitation.user.displayName}
                         line={formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}
                         title={invitation.expiresAt ? `Until ${new Date(invitation.expiresAt).toLocaleDateString()}` : undefined}
-                        pill={<RowPill>Invited</RowPill>}
+                        pill={<RowPill pending>Invited</RowPill>}
                         action={
                           <IconButton
                             icon={X}
@@ -660,7 +660,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                       variant="secondary"
                       onClick={() => setShowDeleteConfirm(true)}
                       disabled={!deleteNameMatches || deletingCampaign}
-                      className="h-12 w-full border-danger/60! text-danger-ink! hover:bg-danger/10! hover:text-danger-ink!"
+                      className="h-12 w-full border-[rgb(var(--rgb-danger)/0.6)]! text-danger-ink! hover:bg-danger/10! hover:text-danger-ink!"
                     >
                       <Trash2 className="mr-2 inline-block size-4" aria-hidden="true" />
                       <span className={CAP}>{deletingCampaign ? 'Deleting' : 'Delete campaign'}</span>

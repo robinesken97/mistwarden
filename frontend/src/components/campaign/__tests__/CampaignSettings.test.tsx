@@ -229,11 +229,11 @@ describe('the Campaign settings page', () => {
     } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     pick('Pia', 'Remove');
-    const confirm = await screen.findByRole('dialog', { name: 'Remove Player Character' });
+    const confirm = await screen.findByRole('dialog', { name: 'Remove Player' });
 
     fireEvent.keyDown(confirm, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove Player Character' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove Player' })).toBeNull());
     expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
   });
 });
@@ -420,9 +420,9 @@ describe("Remove's question and its toast", () => {
     current = members();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
 
-    await remove('Pia', 'Remove Player Character');
+    await remove('Pia', 'Remove Player');
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Player Character removed from campaign', 'success'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Player removed from campaign', 'success'));
   });
 });
 
@@ -449,14 +449,14 @@ describe('the Role picker under Members', () => {
     expectTypeOf<Parameters<typeof realApi.changeCampaignMemberRole>[2]>().toEqualTypeOf<CampaignRole.PLAYER | CampaignRole.SPECTATOR>();
   });
 
-  it('offers Player Character and Spectator beside every member but the GM, the owner included', () => {
+  it('offers Player and Spectator beside every member but the GM, the owner included', () => {
     current = table();
     openMembers();
 
     expect(picker('Pia').value).toBe(CampaignRole.PLAYER);
     expect(picker('Sam').value).toBe(CampaignRole.SPECTATOR);
     expect(picker('Olwen').value).toBe(CampaignRole.PLAYER);
-    expect(within(picker('Pia')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Player Character', 'Spectator']);
+    expect(within(picker('Pia')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Player', 'Spectator']);
     expect(screen.queryByRole('combobox', { name: 'Role of Tolver' })).toBeNull();
   });
 
@@ -544,7 +544,7 @@ describe('the Role picker under Members', () => {
     invitationsApi.removeCampaignMember.mockImplementation(() => new Promise(() => undefined));
     openMembers();
     pick('Pia', 'Remove');
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove Player Character' })).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove Player' })).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(invitationsApi.removeCampaignMember).toHaveBeenCalled());
 
     const pia = picker('Pia');
@@ -566,7 +566,7 @@ describe('the Role picker under Members', () => {
         current = { ...current, memberships: current.memberships?.filter((m) => m.userId !== userId) };
       });
     }
-    async function removeMember(name: string, title = 'Remove Player Character') {
+    async function removeMember(name: string, title = 'Remove Player') {
       pick(name, 'Remove');
       fireEvent.click(within(await screen.findByRole('dialog', { name: title })).getByRole('button', { name: 'Remove' }));
       await waitFor(() => expect(showToast).toHaveBeenCalled());

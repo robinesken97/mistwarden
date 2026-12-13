@@ -97,9 +97,9 @@ export function StaticLibraryRow({ symbol, name, line, pill, action, className, 
 }
 
 /** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
-export function RowPill({ on, full, role, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; /** A role's short form: drawn in the size of the role picker's words. */ role?: boolean; children: ReactNode }) {
+export function RowPill({ on, pending, full, role, children }: { on?: boolean; /** A state still to be settled (an invitation): the warning tint. */ pending?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; /** A role's short form: drawn in the size of the role picker's words. */ role?: boolean; children: ReactNode }) {
   return (
-    <span title={full} className={cn('library-row-source library-row-pill grid h-7 items-center', role ? 'library-row-pill-role text-sm pointer-coarse:text-base' : 'text-xs font-medium', on && 'border-brand/55! bg-brand/15 text-ink!')}>
+    <span title={full} className={cn('library-row-source library-row-pill grid h-7 items-center', role ? 'library-row-pill-role text-sm pointer-coarse:text-base' : 'text-xs font-medium', on && 'library-row-pill-on', pending && 'library-row-pill-pending')}>
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>
