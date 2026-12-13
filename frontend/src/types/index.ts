@@ -623,6 +623,10 @@ export interface Campaign {
   trackEncumbrance?: boolean;
   /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
   playersReadImportedTexts?: boolean;
+  /** Players may ask the server's AI for a backstory or a session summary. Absent, off. */
+  playersMayUseAi?: boolean;
+  /** Drafts a player gets per UTC day. */
+  aiDraftsPerDay?: number;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
@@ -1427,6 +1431,10 @@ export interface UpdateCampaignRequest {
   useCreatureSize?: boolean;
   trackEncumbrance?: boolean;
   playersReadImportedTexts?: boolean;
+  /** Players may ask the server's AI for a backstory or a session summary. Absent, off. */
+  playersMayUseAi?: boolean;
+  /** Drafts a player gets per UTC day. */
+  aiDraftsPerDay?: number;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;

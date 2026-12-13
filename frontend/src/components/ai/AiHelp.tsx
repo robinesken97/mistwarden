@@ -1,0 +1,188 @@
+// Added for Mistwarden on 2026-12-13.
+// ============================================
+// A player's AI writing help: the parts both uses share (a backstory in the
+// character builder, a summary of a session note). A soft trigger button, and
+// a panel under it: what is used (chips), the inputs, "Write draft", the
+// drafts left today and what is sent. The draft lands editable, with Use,
+// Try again and Discard; nothing is kept unless the player uses it. Built in
+// the flat settings look: tinted panel without a frame, a switch for On/Off,
+// the filled segmented track, soft buttons.
+// ============================================
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Check, Clock, Info, Loader2, RefreshCw, Sparkles, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import api from '@/services/api';
+import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
+import { Textarea } from '@/components/ui/Input';
+import { CAP, EX } from '@/components/ui/SettingsBlocks';
+import { Tag } from '@/components/ui/SettingsBlocks';
+import type { AiDraftResult, AiHelpStatus } from '@/types/aiHelp';
+
+/** The help's state for a campaign: null while it loads, `failed` when this member cannot use it at all (a spectator, an old server). */
+export function useAiHelpStatus(campaignId: string | null | undefined) {
+  const [status, setStatus] = useState<AiHelpStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!campaignId) return;
+    let live = true;
+    setStatus(null);
+    setFailed(false);
+    api.getAiHelpStatus(campaignId).then((s) => { if (live) setStatus(s); }, () => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [campaignId]);
+  const afterDraft = useCallback((left: number, limit: number) => setStatus((s) => (s ? { ...s, left, limit, used: limit - left } : s)), []);
+  return { status, failed, afterDraft };
+}
+
+const BUTTON = 'inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] px-4 text-base transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
+/** The strong action of a panel. */
+export const AI_PRIMARY = cn(BUTTON, 'w-full bg-brand font-semibold text-brand-text hover:bg-brand/90');
+/** A quiet action: soft filled, no border. */
+export const AI_SOFT = cn(BUTTON, 'bg-ink/10 font-medium text-ink hover:bg-ink/15');
+
+export function AiButton({ kind, icon: Icon, busy, children, className, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind: 'primary' | 'soft'; icon?: LucideIcon; busy?: boolean }) {
+  return (
+    <button type="button" {...rest} disabled={rest.disabled || busy} className={cn(kind === 'primary' ? AI_PRIMARY : AI_SOFT, className)}>
+      {busy ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+      <span className={CAP}>{children}</span>
+    </button>
+  );
+}
+
+/** What is used from the character: a small tinted pill with an icon and the words. */
+export function Chip({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-ink/10 px-2.5 text-sm text-ink-secondary">
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className={cn('truncate', EX)}>{children}</span>
+    </span>
+  );
+}
+
+function Notice({ icon: Icon, title, children, tone }: { icon: LucideIcon; title: string; children?: ReactNode; tone?: 'danger' }) {
+  return (
+    <div role={tone === 'danger' ? 'alert' : 'status'} className="flex items-start gap-3 rounded-[10px] bg-ink/5 p-3">
+      <Icon className={cn('mt-0.5 size-5 shrink-0', tone === 'danger' ? 'text-danger-ink' : 'text-ink-muted')} aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-base font-semibold leading-5 text-ink">{title}</p>
+        {children && <p className="mt-1 text-sm leading-5 text-ink-muted">{children}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Why a trigger is locked, or null: the server has no AI, or the DM has not turned it on. */
+export function unavailableReason(status: AiHelpStatus | null): { title: string; line: string } | null {
+  if (!status) return null;
+  if (!status.serverEnabled) return { title: 'AI help is off on this server', line: 'Your DM can turn it on in the campaign settings.' };
+  if (!status.allowed) return { title: 'AI help is off in this campaign', line: 'Your DM can turn it on in the campaign settings.' };
+  return null;
+}
+
+/**
+ * The trigger: a soft "Write with AI" button. Locked while the status loads
+ * and when the help is off, with the reason as a notice under it.
+ */
+export function AiTrigger({ label, status, open, onToggle, describedBy }: { label: string; status: AiHelpStatus | null; open: boolean; onToggle: () => void; describedBy?: string }) {
+  const off = unavailableReason(status);
+  return (
+    <AiButton kind="soft" icon={Sparkles} onClick={onToggle} disabled={!status || off !== null} aria-expanded={open} aria-describedby={off ? describedBy : undefined}>
+      {label}
+    </AiButton>
+  );
+}
+
+export function AiOffNotice({ status, id }: { status: AiHelpStatus | null; id: string }) {
+  const off = unavailableReason(status);
+  return off ? <div id={id} className="mt-3"><Notice icon={Info} title={off.title}>{off.line}</Notice></div> : null;
+}
+
+interface PanelProps {
+  title: string;
+  status: AiHelpStatus;
+  /** What is used from the character or the session, above the inputs. */
+  used?: ReactNode;
+  /** The inputs; dimmed and locked while it writes. */
+  children?: ReactNode;
+  writeLabel: string;
+  canWrite?: boolean;
+  write: () => Promise<AiDraftResult>;
+  onDrafted: (left: number, limit: number) => void;
+  useLabel: string;
+  /** What Use does, under the buttons. */
+  useHint: string;
+  onUse: (text: string) => void;
+  onClose: () => void;
+  /** Exactly what is sent to the provider. */
+  privacy: ReactNode;
+}
+
+/** The panel: inputs, then Write; while writing, dimmed; then the editable draft with Use, Try again and Discard. */
+export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, privacy }: PanelProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const limitReached = status.left <= 0;
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await write();
+      setDraft(result.text);
+      onDrafted(result.left, result.limit);
+    } catch (err) {
+      setError(apiErrorMessage(err) ?? 'The AI provider did not answer.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const quota = <p className="text-sm leading-5 text-ink-muted">{status.left} of {status.limit} left today{error ? '. A failed try is not counted.' : ''}</p>;
+
+  if (draft !== null) {
+    return (
+      <section aria-label={title} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
+        <div className="flex min-h-6 items-center justify-between gap-3">
+          <h4 className="text-base font-semibold leading-6 text-ink">{title}</h4>
+          <Tag>Draft by AI</Tag>
+        </div>
+        <Textarea
+          aria-label="Draft"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={7}
+          className="min-h-[9rem] w-full bg-canvas! text-base leading-6 ring-1 ring-brand/60"
+        />
+        <AiButton kind="primary" icon={Check} onClick={() => onUse(draft)} disabled={!draft.trim()}>{useLabel}</AiButton>
+        <div className="grid grid-cols-2 gap-3">
+          <AiButton kind="soft" icon={RefreshCw} onClick={() => { setDraft(null); setError(null); void run(); }} disabled={limitReached || busy}>Try again</AiButton>
+          <AiButton kind="soft" icon={X} onClick={onClose}>Discard</AiButton>
+        </div>
+        <p className="text-sm leading-5 text-ink-muted">{useHint}</p>
+        {quota}
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <h4 className="flex items-center gap-2 text-base font-semibold leading-6 text-ink"><Sparkles className="size-4 text-brand-ink" aria-hidden="true" />{title}</h4>
+        <button type="button" onClick={onClose} aria-label="Close" className="-my-2.5 -mr-2.5 grid size-11 place-items-center rounded-[10px] text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><X className="size-5" aria-hidden="true" /></button>
+      </div>
+      <fieldset disabled={busy} className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', busy && 'opacity-60')}>
+        {used}
+        {children}
+      </fieldset>
+      {error && <Notice icon={TriangleAlert} tone="danger" title={error}>Nothing was changed. Try again in a minute.</Notice>}
+      {limitReached && !error && <Notice icon={Clock} title="Daily limit reached">You used {status.used} of {status.limit} drafts today. Try again tomorrow.</Notice>}
+      <AiButton kind="primary" icon={error ? RefreshCw : Sparkles} busy={busy} disabled={limitReached || !canWrite} onClick={() => void run()}>{busy ? 'Writing' : error ? 'Try again' : writeLabel}</AiButton>
+      {busy && <p className="text-sm leading-5 text-ink-muted">This can take up to a minute. Nothing is changed meanwhile.</p>}
+      {quota}
+      <p className="text-sm leading-5 text-ink-muted">Your DM can see this draft.</p>
+      <p className="text-sm leading-5 text-ink-muted"><b className="font-semibold text-ink-secondary">Sent to the AI provider:</b> {privacy}</p>
+    </section>
+  );
+}

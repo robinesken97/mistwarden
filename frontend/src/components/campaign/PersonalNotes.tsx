@@ -56,6 +56,8 @@ import { IconButton, Input, StatusPill, Textarea } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { useOpenNote } from './AiWriteCard';
+import AiDraftsList from '@/components/ai/AiDraftsList';
+import SessionSummaryHelp from '@/components/ai/SessionSummaryHelp';
 import ScenesMenu from './ScenesMenu';
 import MoveToFolderDialog from './MoveToFolderDialog';
 import type { MenuItem } from '@/components/ui/menu';
@@ -140,6 +142,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const inOnly = only !== undefined;
   const onlyEdit = only?.edit === true;
   const [kind, setKind] = useState<NoteKind>(() => storedKind(campaignId));
+  /** The DM's list of what the AI wrote for players, in place of a tab's notes. */
+  const [showDrafts, setShowDrafts] = useState(false);
   useEffect(() => { setKind(storedKind(campaignId)); }, [campaignId]);
 
   const [notes, setNotes] = useState<PersonalNoteSummary[]>([]);
@@ -770,6 +774,20 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
         </div>
       )}
 
+      {!readOnly && !loading && selectedId && campaignId && openSummary?.kind === 'session' && (
+        <SessionSummaryHelp
+          key={selectedId}
+          campaignId={campaignId}
+          noteId={selectedId}
+          beforeWrite={async () => {
+            if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
+            const draft = draftRef.current;
+            if (draft && isUnsaved(draft, savedRef.current)) await save(draft);
+          }}
+          onAdd={(text) => setContent((prev) => `${prev.trimEnd()}${prev.trim() ? '\n\n' : ''}## AI summary\n\n${text.trim()}\n`)}
+        />
+      )}
+
       {!readOnly && (
         <div className="flex items-center justify-between text-xs text-warm-gray">
           <span aria-live="polite">
@@ -810,8 +828,20 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       )}
 
       <div className="h-full flex flex-col gap-u8">
-        {!selectedId && !only && <ChoiceSegments label="Kind of note" hideLabel value={kind} options={KINDS} onChange={chooseKind} />}
-        {selectedId || only ? noteView : listView}
+        {!selectedId && !only && (
+          <ChoiceSegments
+            label="Kind of note"
+            hideLabel
+            value={showDrafts ? 'drafts' : kind}
+            options={isGm && campaign?.playersMayUseAi ? [...KINDS, ['drafts', 'Drafts'] as const] : KINDS}
+            onChange={(next) => {
+              if (next === 'drafts') { setShowDrafts(true); return; }
+              setShowDrafts(false);
+              chooseKind(next);
+            }}
+          />
+        )}
+        {showDrafts && !selectedId && !only && campaignId ? <AiDraftsList campaignId={campaignId} /> : selectedId || only ? noteView : listView}
       </div>
     </>
   );
