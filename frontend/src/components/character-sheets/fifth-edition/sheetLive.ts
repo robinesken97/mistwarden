@@ -7,7 +7,7 @@
  */
 import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 import type { HandEffectUntil, SlotAutomation, SlotPool } from '@/utils/sheetMechanics';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import type { DamageType, DerivedAttack } from '@/utils/rules/effects';
 
 export interface CastRequest {
   name: string;
@@ -53,7 +53,8 @@ export interface DeathSaveLive {
 
 export interface SheetLive {
   /** `critical`: damage from a critical hit, two death save failures at 0 hit points. */
-  hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean) => void;
+  /** `against`: what the hit is of (its type), so the character's resistances act on it; without it the damage is as typed. */
+  hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean, against?: { type: DamageType; magical?: boolean }) => void;
   setMaxHitPoints: (maximum: number) => void;
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
