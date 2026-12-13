@@ -830,7 +830,12 @@ class SocketClient {
     this.socket?.emit('effect.accept', { id });
   }
 
-  /** The GM lets time pass: minutes, or a rest. */
+  /** The GM marks an effect DM only, or shows it to the table again. */
+  emitEffectHide(id: string, hidden: boolean) {
+    this.socket?.emit('effect.hide', { id, hidden });
+  }
+
+    /** The GM lets time pass: minutes, or a rest. */
   emitTimePass(request: TimePassRequest) {
     this.socket?.emit('time.pass', request);
   }
