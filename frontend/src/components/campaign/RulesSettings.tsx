@@ -156,7 +156,7 @@ export default function RulesSettings() {
     Number(b.builtIn) - Number(a.builtIn) || sortName(shownName(a)).localeCompare(sortName(shownName(b)));
   const books2014 = sources.filter((s) => s.edition === '2014').sort(byName);
   const books2024 = sources.filter((s) => s.edition === '2024').sort(byName);
-  const allowedNote = (list: CampaignLibrarySource[]) => `${list.length} · ${list.filter((s) => s.allowed).length} allowed`;
+  const allowedNote = (list: CampaignLibrarySource[]) => `${list.filter((s) => s.allowed).length} of ${list.length} allowed`;
   const onSource = (tag: string, allowed: boolean) => toggleSource.mutate({ tag, allowed });
 
   const ruleset = derivePreset(edition, rules);
