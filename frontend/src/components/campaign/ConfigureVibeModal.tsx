@@ -439,13 +439,9 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
 
           {/* Add Period */}
           {periods.length < 20 && (
-            <button
-              onClick={handleAddPeriod}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-dashed border-moss-green/30 text-brand-ink hover:border-moss-green/60 hover:bg-moss-green/5 transition-colors mb-6"
-            >
-              <Plus className="w-4 h-4" />
+            <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full mb-6">
               Add Period
-            </button>
+            </Button>
           )}
         </div>
       </Modal>
