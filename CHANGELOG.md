@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (die button on the roll menu)
+- The roll menu of a sheet's d20 test (check, save, skill, attack, initiative) now opens with the roll block from the approved mock: the die the formula rolls as a 44 px square button (accent outline icon, d4 to d20 drawn, a d100 as the percentile d10, an odd size as the plain cube) left of the formula in big bold type ("1d20 +7"), the breakdown of the bonus as a grey line under it. Pressing the die rolls it as Normal, as the Normal item below does. The die is picked from the formula: any d20 wins, otherwise the first die term. One shared `DieButton` (`components/ui`) and `utils/rollFormula.ts` for the other roll entries to use; the sheet's compact chips and rows are unchanged.
+
 ### Changed (role names: DM and Dungeon Master)
 - Robin chose this wording on 13.12.: the role that runs a campaign is shown as "DM" in short places (badges, pills, chips) and "Dungeon Master" in sentences and headings, in the app, in the server's messages and refusals, in the invitation email and in the user guides. The player role's badge reads "PC" and the spectator's "SP", each with its full name as title and label ("Player Character", "Spectator"). The stored values (`GM`, `PLAYER`, `SPECTATOR`), the API, the routes and the MCP tool names are unchanged.
 - The Members tab and the invitation rows of the campaign settings page keep their old wording for now; a later change moves them.

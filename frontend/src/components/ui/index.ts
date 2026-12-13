@@ -7,6 +7,7 @@ export { Input, Textarea, Select, type InputProps, type SelectProps } from './In
 export { default as Field, type FieldProps, type FieldControlProps } from './Field';
 export { default as CheckChip, type CheckChipProps, type CheckChipTone } from './CheckChip';
 export { default as Tooltip, type TooltipProps } from './Tooltip';
+export { DieButton } from './DieButton';
 export { default as IconButton, type IconButtonProps, type IconButtonTone } from './IconButton';
 export { PanelHeader, SectionHeader, type PanelHeaderProps, type SectionHeaderProps } from './PanelHeader';
 export { default as ListRow, type ListRowProps } from './ListRow';

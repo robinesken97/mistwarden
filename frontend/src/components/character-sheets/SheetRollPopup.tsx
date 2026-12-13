@@ -23,6 +23,8 @@ import { Dices } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { applyRollMode, getModeLabels, ROLL_MODES } from '@/utils/rollModes';
+import { DieButton } from '@/components/ui/DieButton';
+import { formatFormula } from '@/utils/rollFormula';
 
 export interface RollPoint { clientX: number; clientY: number }
 
@@ -123,11 +125,22 @@ export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem,
         <div aria-hidden="true" className="px-3 py-2 bg-accent text-accent-text text-xs font-semibold truncate">
           {purpose}
         </div>
-        {breakdown && (
-          <div id={breakdownId} className="px-3 py-1.5 border-b border-ink/10 text-sm text-ink tabular-nums whitespace-pre-line">
-            {breakdown}
+        {/* The roll block (approved mock, 2026-12-13): the die that rolls it, as Normal, left of the formula, how the bonus is made up under it. Its button is a menu item that rolls what the Normal item below does. */}
+        <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-x-3 px-3 pb-1 pt-3">
+          <DieButton
+            expression={expression}
+            role="menuitem"
+            onClick={() => {
+              const roll = applyRollMode(expression, purpose, 'normal', gameSystem);
+              onRoll(roll.expression, roll.purpose);
+              onClose();
+            }}
+          />
+          <div>
+            <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">{formatFormula(expression)}</div>
+            {breakdown && <div id={breakdownId} className="mt-1.5 text-[13px] leading-[18px] text-ink-secondary lining-nums tabular-nums whitespace-pre-line">{breakdown}</div>}
           </div>
-        )}
+        </div>
         {[...ROLL_MODES, ...(onInspiredAdvantage ? ['inspired' as const] : [])].map((mode) => {
           const roll = applyRollMode(expression, purpose, mode === 'inspired' ? 'advantage' : mode, gameSystem);
           return (
