@@ -623,6 +623,8 @@ export interface Campaign {
   trackEncumbrance?: boolean;
   /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
   playersReadImportedTexts?: boolean;
+  /** Players are told a creature's damage defenses (resistance, "11 becomes 5"); off, only the GM and a character's owner are. */
+  playersSeeDefenses?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
@@ -1427,6 +1429,7 @@ export interface UpdateCampaignRequest {
   useCreatureSize?: boolean;
   trackEncumbrance?: boolean;
   playersReadImportedTexts?: boolean;
+  playersSeeDefenses?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;
