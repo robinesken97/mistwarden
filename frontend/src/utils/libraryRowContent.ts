@@ -58,11 +58,14 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
   return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
 }
 
-/** A source filter's entry per import among `sources`: the source as stored ("custom:tome") and its pill's tag (TOME), by tag. */
-export function importedSourceOptions(sources: Iterable<string>): Array<{ value: string; label: string }> {
+/**
+ * A source filter's entry per import among `sources`: the source as stored ("custom:tome") and the book's title an
+ * administrator gave (`titles`, by source), else its pill's tag (TOME); by label.
+ */
+export function importedSourceOptions(sources: Iterable<string>, titles?: ReadonlyMap<string, string | null>): Array<{ value: string; label: string }> {
   return [...new Set(sources)]
     .filter((source) => source.startsWith(IMPORTED))
-    .map((value) => ({ value, label: tagOf(value) }))
+    .map((value) => ({ value, label: titles?.get(value) || tagOf(value) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 

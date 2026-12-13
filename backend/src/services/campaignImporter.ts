@@ -882,6 +882,7 @@ export async function importCampaign(
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
               trackEncumbrance: campaignSettings.trackEncumbrance ?? true,
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
+              playersSeeDefenses: campaignSettings.playersSeeDefenses ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
               inspirationEffect: campaignSettings.inspirationEffect ?? 'reroll',

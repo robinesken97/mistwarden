@@ -194,6 +194,7 @@ export const UpdateCampaignSchema = z.object({
   useCreatureSize: z.boolean({ error: 'useCreatureSize must be true or false' }).optional(),
   trackEncumbrance: z.boolean({ error: 'trackEncumbrance must be true or false' }).optional(),
   playersReadImportedTexts: z.boolean({ error: 'playersReadImportedTexts must be true or false' }).optional(),
+  playersSeeDefenses: z.boolean({ error: 'playersSeeDefenses must be true or false' }).optional(),
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),
   inspirationEffect: z.enum(INSPIRATION_EFFECTS, { error: 'inspirationEffect must be advantage, reroll or both' }).optional(),

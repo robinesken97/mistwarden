@@ -78,7 +78,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
                 on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
-              {text}
+              <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
             </button>
           );
         })}
