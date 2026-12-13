@@ -50,7 +50,7 @@ describe('Export Campaign', () => {
     downloadCampaignExport.mockResolvedValue('saved');
     render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Include audio' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
     fireEvent.click(exportButton());
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Campaign exported successfully', 'success'));

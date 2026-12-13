@@ -101,17 +101,17 @@ describe('the rule parameters', () => {
     show([SRD]);
     expect(within(screen.getByRole('region', { name: 'Rule parameters' })).getAllByText('With the rules build')).toHaveLength(6);
     expect(within(row('Exhaustion')).getByRole('radio', { name: 'Levels' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Bloodied marker' })).not.toBeChecked();
     fireEvent.click(within(row('Grapple')).getByRole('radio', { name: 'Save' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: {
       exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2024-save', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
     } }));
   });
 
-  it('turns a parameter on with a pill', async () => {
+  it('turns a parameter on with a switch', async () => {
     show([SRD], { rules: { bloodied: true } });
-    expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Heroic inspiration' }));
+    expect(screen.getByRole('switch', { name: 'Bloodied marker' })).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Heroic inspiration' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: expect.objectContaining({ bloodied: true, heroicInspiration: true }) }));
   });
 });
@@ -143,7 +143,7 @@ describe('another game system', () => {
 });
 
 describe('the ability score methods', () => {
-  const pill = (name: string) => within(screen.getByRole('group', { name: 'Ability scores' })).getByRole('checkbox', { name });
+  const pill = (name: string) => within(screen.getByRole('group', { name: 'Ability scores' })).getByRole('switch', { name });
 
   it('saves the whole list, in its order', async () => {
     show([SRD], { abilityMethods: ['standard', 'manual'] });
@@ -193,10 +193,10 @@ describe('the automation', () => {
     expect(within(group('Rolls')).getByRole('radio', { name: 'In app' })).toBeChecked();
     expect(within(group('Reactions')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
     // Spell slots are read by the sheet, reactions by nothing yet.
-    expect(group('Spell slots on cast').closest('.relative')).not.toHaveTextContent('Coming');
-    expect(group('Reactions').closest('.relative')).toHaveTextContent('Coming');
+    expect(group('Spell slots on cast').parentElement!.parentElement).not.toHaveTextContent('Coming');
+    expect(group('Reactions').parentElement!.parentElement).toHaveTextContent('Coming');
     // Effects on others is read by the server's effect store.
-    expect(group('Effects on others').closest('.relative')).not.toHaveTextContent('Coming');
+    expect(group('Effects on others').parentElement!.parentElement).not.toHaveTextContent('Coming');
   });
 
   it('saves every setting of a preset at once, and reads the preset back from the values', async () => {
@@ -239,18 +239,18 @@ describe('the automation', () => {
 });
 
 describe('the books', () => {
-  const books = (title: string) => within(screen.getByRole('group', { name: title })).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'));
+  const books = (title: string) => within(screen.getByRole('group', { name: title })).getAllByRole('switch').map((c) => c.getAttribute('aria-label'));
 
   it('lists the built-in book first, then by name without a leading "The"', async () => {
     show([source('custom:zed', 'Zed Atlas'), source('custom:the', 'The Middle Book'), SRD, source('custom:abc', null)]);
     await screen.findByText('SRD 5.1');
     expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow ABC', 'Allow The Middle Book', 'Allow Zed Atlas']);
-    expect(screen.getByText('4 · 4 allowed')).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 allowed')).toBeInTheDocument();
   });
 
   it('turns a book off at once, and back on with a toast when the server refuses', async () => {
     show([SRD, source('custom:abc', 'Abc Book')]);
-    const abc = await screen.findByRole('checkbox', { name: 'Allow Abc Book' });
+    const abc = await screen.findByRole('switch', { name: 'Allow Abc Book' });
     // What the server lists once the book is off.
     api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [SRD, source('custom:abc', 'Abc Book', { allowed: false })] });
     fireEvent.click(abc);
@@ -258,15 +258,15 @@ describe('the books', () => {
     await waitFor(() => expect(api.setCampaignSource).toHaveBeenCalledWith('c1', 'custom:abc', false));
 
     api.setCampaignSource.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'No such book' } } }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow Abc Book' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Allow Abc Book' })).not.toBeChecked());
+    fireEvent.click(screen.getByRole('switch', { name: 'Allow Abc Book' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('No such book', 'error'));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Allow Abc Book' })).not.toBeChecked());
   });
 
   it('shows 2024 books under 2014 only, but not to allow', async () => {
     show([SRD, source('custom:new', 'New Book', { edition: '2024', allowed: false })]);
-    expect(await screen.findByRole('checkbox', { name: 'Allow New Book' })).toBeDisabled();
+    expect(await screen.findByRole('switch', { name: 'Allow New Book' })).toBeDisabled();
     expect(screen.getByText('Not with 2014 only')).toBeInTheDocument();
   });
 });

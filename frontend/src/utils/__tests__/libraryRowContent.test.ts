@@ -52,11 +52,12 @@ describe("a Library row's line 2", () => {
     const base = { subtype: null, armorClass: null, damage: null };
     expect(itemMeta({ ...base, kind: 'armor', subtype: 'Heavy armor', armorClass: '16' })).toEqual(['Armor', 'Heavy', 'AC 16']);
     expect(itemMeta({ ...base, kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex (max 2)' })).toEqual(['Armor', 'Medium', 'AC 14']);
-    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Martial', damage: '1d8 slashing' })).toEqual(['Weapon', 'Martial', '1d8 slashing']);
+    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Martial', damage: '1d8 slashing' })).toEqual(['Martial']);
+    expect(itemMeta({ ...base, kind: 'weapon' })).toEqual(['Weapon']);
     expect(itemMeta({ ...base, kind: 'wondrous' })).toEqual(['Wondrous item']);
     expect(itemMeta({ ...base, kind: 'gear', subtype: 'Gear' })).toEqual(['Gear']);
-    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword that deals slashing damage)' })).toEqual(['Weapon', 'Sword']);
-    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword)' })).toEqual(['Weapon', 'Sword']);
+    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword that deals slashing damage)' })).toEqual(['Sword']);
+    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword)' })).toEqual(['Sword']);
   });
 
   it("names an item's source in full", () => {
@@ -140,6 +141,9 @@ describe("a Library tab's source filter", () => {
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
+    expect(importedSourceOptions(['custom:tome', 'custom:ledger'], new Map([['custom:tome', 'Tome of Tests'], ['custom:ledger', null]]))).toEqual([
+      { value: 'custom:ledger', label: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests' },
+    ]);
   });
 
   it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {

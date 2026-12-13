@@ -240,7 +240,7 @@ describe('the Campaign settings page', () => {
 
 /** The Rules tab, where the table's switches are now: each an On/Off pill named for its setting. */
 const openRules = () => fireEvent.click(screen.getByRole('button', { name: 'Rules' }));
-const pill = (name: string) => screen.getByRole('checkbox', { name });
+const pill = (name: string) => screen.getByRole('switch', { name });
 
 // Players may draw on the map unless the GM turns it off here; it takes
 // effect at once, for a table in play.
@@ -329,6 +329,18 @@ describe('Players read book texts', () => {
     expect(pill('Players read book texts')).not.toBeChecked();
     fireEvent.click(pill('Players read book texts'));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersReadImportedTexts: true }));
+  });
+});
+
+// Whether players are told a creature's damage defenses: Off unless the GM turns it on (the server filters, this is only the switch).
+describe('Players see creature defenses', () => {
+  it('is Off for a campaign that never set it, and is saved as soon as it is turned on', async () => {
+    current = campaign();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    openRules();
+    expect(pill('Players see creature defenses')).not.toBeChecked();
+    fireEvent.click(pill('Players see creature defenses'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersSeeDefenses: true }));
   });
 });
 
@@ -659,7 +671,7 @@ describe('the tabs by role', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Campaign' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the GM$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 });
 

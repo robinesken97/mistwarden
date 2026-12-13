@@ -58,11 +58,14 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
   return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
 }
 
-/** A source filter's entry per import among `sources`: the source as stored ("custom:tome") and its pill's tag (TOME), by tag. */
-export function importedSourceOptions(sources: Iterable<string>): Array<{ value: string; label: string }> {
+/**
+ * A source filter's entry per import among `sources`: the source as stored ("custom:tome") and the book's title an
+ * administrator gave (`titles`, by source), else its pill's tag (TOME); by label.
+ */
+export function importedSourceOptions(sources: Iterable<string>, titles?: ReadonlyMap<string, string | null>): Array<{ value: string; label: string }> {
   return [...new Set(sources)]
     .filter((source) => source.startsWith(IMPORTED))
-    .map((value) => ({ value, label: tagOf(value) }))
+    .map((value) => ({ value, label: titles?.get(value) || tagOf(value) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -141,14 +144,15 @@ function subtypeWord(subtype: string): string {
 }
 
 /**
- * An item row's meta line as whole parts: the kind first, then what is worth a glance ("Armor", "Heavy", "AC 16"; "Weapon", "Martial", "1d8 slashing").
+ * An item row's meta line as whole parts: the kind first, then what is worth a glance ("Armor", "Heavy", "AC 16"; a weapon only its subtype, "Martial Ranged").
  * The subtype loses what the kind says ("armor", "weapons", "(any sword)" becomes "Sword"); the AC is its number, so "14 + Dex" stays in the open row.
  */
 export function itemMeta(i: Pick<ItemSummary, 'kind' | 'subtype' | 'armorClass' | 'damage'>): string[] {
   const kind = itemKindWord(i.kind);
   const subtype = subtypeWord(i.subtype ?? '');
   const ac = /^[+-]?\d+/.exec((i.armorClass ?? '').trim())?.[0];
-  const parts = [kind, subtype, ac ? `AC ${ac}` : '', (i.damage ?? '').trim()].filter(Boolean);
+  // A weapon's subtype says it is one ("Martial Ranged", "Sword"); its damage differs between like weapons, so it waits in the open row (Robin 13.12.).
+  const parts = (i.kind === 'weapon' && subtype ? [subtype] : [kind, subtype, ac ? `AC ${ac}` : '']).filter(Boolean);
   return parts.filter((part, n) => parts.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === n);
 }
 

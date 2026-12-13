@@ -1468,7 +1468,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.role.changed` | The campaign | `campaigns.ts` |
 | `campaign.settings.updated` | The campaign | `campaigns.ts` |
-| `character.hp.updated` | The campaign | `characters.ts` |
+| `character.hp.updated` | Members the handler picks; the campaign | `characters.ts` |
 | `character.updated` | Members the handler picks; the campaign | `utils.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | The campaign | `utils.ts` |
