@@ -51,6 +51,10 @@ interface Row {
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
+/** Mixed-case words beside an icon: their lowercase body centred on it (Alignment rules). */
+const EX = '[text-box:trim-both_ex_alphabetic]';
+/** The trim for words beside an icon: the x-height band for mixed case, the cap band for capitals and numbers. */
+const besideIcon = (words: string) => (/\p{Ll}/u.test(words) ? EX : CAP);
 
 /** The props that belong to the hidden native select; the rest go on the button. */
 const NATIVE_KEYS = ['value', 'defaultValue', 'onChange', 'onInput', 'name', 'required', 'form', 'autoComplete', 'multiple', 'size'] as const;
@@ -320,8 +324,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           close();
         }}
       >
-        {/* Clipped across only: the cap trim leaves descenders outside the box. */}
-        <span className={cn('min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap', CAP)}>{display ?? chosen.label}</span>
+        {/* Clipped across only: the trim leaves ascenders and descenders outside the box. */}
+        <span className={cn('min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap', besideIcon(typeof display === 'string' ? display : chosen.label))}>{display ?? chosen.label}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       </button>
       <select
@@ -376,10 +380,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
                       row.disabled && 'cursor-not-allowed opacity-50'
                     )}
                   >
-                    <span className={cn('min-w-0', CAP)}>{row.label}</span>
-                    {/* Beside mixed-case words the check's ink centres on their x-height band ((cap - ex) / 2 below the
-                        cap centre; its ink sits 1/48 of its box above the box's centre), beside capitals and numbers on the cap band. */}
-                    {selected && <Check aria-hidden="true" className={cn('size-4 shrink-0 text-brand-ink', /\p{Ll}/u.test(row.label) && 'translate-y-[calc((1cap-1ex)/2+0.02rem)]')} />}
+                    {/* The row's words on their cap band; beside the check, as words beside an icon. */}
+                    <span className={cn('min-w-0', selected ? besideIcon(row.label) : CAP)}>{row.label}</span>
+                    {selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}
                   </div>
                 </div>
               );
