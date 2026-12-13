@@ -1,0 +1,284 @@
+// Added for Mistwarden on 2026-12-14 (C-p07).
+/**
+ * The turn economy over the socket (services/turnEconomy.ts, services/reactions.ts):
+ *
+ * - the economy is cleared at the combatant's own turn start;
+ * - Dodge sets Dodging until the next turn start, Disengage stops the
+ *   opportunity attack card, Dash sets `dashed`; the automation decides
+ *   whether the action is marked;
+ * - Grapple as a contest: the winner's target gets Grappled from the
+ *   grappler, a tie keeps it free, and moving out of reach ends it;
+ * - the opportunity attack card on leaving reach, answered or let pass.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { afterTokenMoved } from '../../services/tokenMoved';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { clearContests, type Contest } from '../../services/turnEconomy';
+import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
+
+jest.setTimeout(15000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let playerId: string;
+let campaignId: string;
+let mapId: string;
+let charId: string;
+let gm: ClientSocket;
+let player: ClientSocket;
+
+type Answer = { ok: boolean; error?: string; economy?: TurnEconomy; contest?: Contest };
+const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => ({
+  tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: null,
+});
+const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+/** The order: Brann (the player's), then the cultist. */
+const order = (): CombatState => ({ active: false, round: 0, currentTokenId: null, combatants: [combatant('brann', 'player'), combatant('cultist', 'npc')] });
+const start = async () => { gm.emit('initiative.start'); await sleep(250); };
+const next = async () => { gm.emit('initiative.next'); await sleep(250); };
+const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
+  id, name: id === 'brann' ? 'Brann' : 'Cult Fanatic', imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', ...extra,
+});
+/** Brann at x 1, the cultist next to him at x 2. */
+const placeTokens = () => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+  tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId }), tok('cultist', 2),
+]) } });
+/** Move a token as token.move.end does: stored, then the hook. */
+async function move(tokenId: string, x: number): Promise<void> {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  const tokens = readTokens(map.tokens);
+  const t = tokens.find((k) => k.id === tokenId)!;
+  const from = { ...t.position };
+  t.position = { x, y: 1 };
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+  await afterTokenMoved({ campaignId, mapId, tokenId, from, to: t.position, kind: 'move' });
+}
+const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
+const effects = () => prisma.activeEffect.findMany({ where: { campaignId } });
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'p'].map((name) =>
+    prisma.user.create({ data: { email: `econ-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Econ ${name}` } })));
+  [gmId, playerId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Econ ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  charId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [charId] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await automation({});
+  await placeTokens();
+  clearOffers();
+  clearContests();
+  clearState(campaignId);
+  setState(campaignId, order());
+});
+
+afterAll(async () => {
+  gm?.disconnect();
+  player?.disconnect();
+  await server?.close();
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
+});
+
+describe('the turn economy', () => {
+  it('is cleared at the combatant\'s own turn start, and sent with the order', async () => {
+    await start();
+    const sent = waitForEvent<CombatState>(player, 'initiative.state');
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
+    expect((await sent).combatants.find((c) => c.tokenId === 'brann')?.economy).toMatchObject({ action: true, dashed: true });
+    expect((await call(gm, 'economy.set', { tokenId: 'brann', patch: { reaction: true, movementFt: 30 } })).economy)
+      .toEqual({ action: true, bonus: false, reaction: true, movementFt: 30, dashed: true });
+    await next(); // the cultist: Brann's is kept
+    expect(economy('brann')).toMatchObject({ action: true, reaction: true });
+    await next(); // Brann, round 2
+    expect(economy('brann')).toEqual({ action: false, bonus: false, reaction: false, movementFt: 0 });
+  });
+
+  it('refuses a second action, a player acting for another token, and a token not in the fight', async () => {
+    await start();
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'help' })).ok).toBe(true);
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'search' })).toEqual({ ok: false, error: 'The action is used this turn' });
+    // Cunning Action: Disengage as a bonus action.
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'disengage', slot: 'bonus' })).economy).toMatchObject({ bonus: true, disengaged: true });
+    expect((await call(player, 'economy.use', { tokenId: 'cultist', action: 'dodge' })).error).toBe('You can only act for your own token');
+    expect((await call(gm, 'economy.use', { tokenId: 'nobody', action: 'dodge' })).error).toBe('Only a creature in the fight has a turn to spend');
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'ready' })).error).toMatch(/trigger/);
+  });
+
+  it('marks the action in auto, in suggest unless told not to, and never by hand', async () => {
+    await start();
+    await automation({ standardActions: 'suggest' });
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash', spend: false })).economy).toMatchObject({ action: false, dashed: true });
+    await automation({ standardActions: 'manual' });
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'disengage' })).economy).toMatchObject({ action: false, disengaged: true });
+    await automation({ standardActions: 'auto' });
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'search', spend: false })).economy).toMatchObject({ action: true });
+  });
+
+  it('sets Dodging on Dodge until the creature\'s next turn starts', async () => {
+    await start();
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dodge' })).ok).toBe(true);
+    const [row] = await effects();
+    // Brann's token is his character's: the effect is on the character.
+    expect(row).toMatchObject({ targetCharacterId: charId, clockTokenId: 'brann', remainingRounds: 1, appliedById: playerId });
+    expect((row.effect as { name: string }).name).toBe('Dodging');
+    await next(); // the cultist's turn: still dodging
+    expect(await effects()).toHaveLength(1);
+    await next(); // Brann's next turn
+    expect(await effects()).toHaveLength(0);
+  });
+});
+
+describe('opportunity attacks', () => {
+  it('offer the foe a card when a creature leaves its reach; using it spends the reaction', async () => {
+    await start();
+    const offered = waitForEvent<ReactionOffer>(gm, 'reaction.offer');
+    await move('brann', 4);
+    const offer = await offered;
+    expect(offer).toMatchObject({ kind: 'opportunityAttack', reactorTokenId: 'cultist', triggerTokenId: 'brann', text: 'Brann leaves your reach.', mode: 'suggest', expiresAt: null });
+    const resolved = waitForEvent(gm, 'reaction.resolved');
+    // Not the player's creature to answer for.
+    expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).ok).toBe(false);
+    expect((await call(gm, 'reaction.resolve', { id: offer.id, choice: 'use' })).ok).toBe(true);
+    expect(await resolved).toEqual({ id: offer.id, choice: 'use', by: 'dm' });
+    expect(economy('cultist')?.reaction).toBe(true);
+    // Spent: the next time Brann leaves its reach, nothing is offered.
+    await move('brann', 3);
+    const none = expectNoEvent(gm, 'reaction.offer');
+    await move('brann', 6);
+    await none;
+  });
+
+  it('offer nothing after Disengage, nor by hand, nor for a move that stays in reach', async () => {
+    await start();
+    const none = expectNoEvent(gm, 'reaction.offer', 600);
+    await move('brann', 1); // stays next to it
+    await automation({ opportunityAttacks: 'manual' });
+    await move('brann', 5);
+    await automation({});
+    await move('brann', 1);
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'disengage' })).ok).toBe(true);
+    await move('brann', 5);
+    await none;
+  });
+
+  it('go to the reacting token\'s player, and wait for the DM after a reload', async () => {
+    // The player's Brann reacts as the cultist runs off.
+    await start();
+    const offered = waitForEvent<ReactionOffer>(player, 'reaction.offer');
+    await move('cultist', 5);
+    const offer = await offered;
+    expect(offer.reactorTokenId).toBe('brann');
+    const again = waitForEvent<ReactionOffer>(player, 'reaction.offer');
+    player.emit('reactions.request_state');
+    expect((await again).id).toBe(offer.id);
+    expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'skip' })).ok).toBe(true);
+    expect(economy('brann')?.reaction).toBe(false);
+  });
+});
+
+describe('Ready', () => {
+  it('stores the trigger, and the DM firing it offers the reaction card', async () => {
+    await start();
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'ready', trigger: 'When the door opens, attack' })).economy)
+      .toMatchObject({ action: true, readied: { trigger: 'When the door opens, attack' } });
+    expect((await call(player, 'ready.fire', { tokenId: 'brann' })).ok).toBe(false);
+    const offered = waitForEvent<ReactionOffer>(player, 'reaction.offer');
+    expect((await call(gm, 'ready.fire', { tokenId: 'brann' })).ok).toBe(true);
+    const offer = await offered;
+    expect(offer).toMatchObject({ kind: 'ready', text: 'When the door opens, attack' });
+    expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).ok).toBe(true);
+    expect(economy('brann')).toMatchObject({ reaction: true });
+    expect(economy('brann')?.readied).toBeUndefined();
+  });
+});
+
+describe('Grapple', () => {
+  /** Brann grapples the cultist; each side rolls a fixed total. */
+  async function grapple(attacker: number, target: number): Promise<Contest> {
+    const started = await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' });
+    expect(started.ok).toBe(true);
+    const id = started.contest!.id;
+    expect((await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: `1d1+${attacker - 1}` })).ok).toBe(true);
+    // Not the player's side to roll.
+    expect((await call(player, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: '1d20' })).ok).toBe(false);
+    const done = await call(gm, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: `1d1+${target - 1}` });
+    expect(done.ok).toBe(true);
+    return done.contest!;
+  }
+
+  it('grapples the target on a higher total: Grappled from Brann, and the action is spent', async () => {
+    await automation({ effects: 'auto' });
+    await start();
+    const result = waitForEvent<Contest>(player, 'contest.state', 3000);
+    const contest = await grapple(17, 9);
+    expect(contest.result).toEqual({ winner: 'attacker', effect: 'applied', text: 'Brann grapples Cult Fanatic.' });
+    expect((await result).id).toBe(contest.id);
+    const [row] = await effects();
+    expect(row).toMatchObject({ targetTokenId: 'cultist', sourceCharacterId: charId, setConditions: ['grappled'] });
+    expect(economy('brann')?.action).toBe(true);
+    const cultist = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'cultist');
+    expect(cultist?.conditions).toContain('Grappled');
+  });
+
+  it('holds Grappled for the DM where effects on others are suggested', async () => {
+    const contest = await grapple(17, 9);
+    expect(contest.result).toMatchObject({ winner: 'attacker', effect: 'pending' });
+    expect(await effects()).toMatchObject([{ pending: true }]);
+  });
+
+  it('keeps the target free on a tie', async () => {
+    const contest = await grapple(12, 12);
+    expect(contest.result).toMatchObject({ winner: 'target', effect: null });
+    expect(await effects()).toHaveLength(0);
+  });
+
+  it('ends when the grappled creature is moved out of the grappler\'s reach', async () => {
+    await automation({ effects: 'auto' });
+    await grapple(17, 9);
+    expect(await effects()).toHaveLength(1);
+    await move('cultist', 2); // still next to Brann
+    expect(await effects()).toHaveLength(1);
+    await move('cultist', 6);
+    expect(await effects()).toHaveLength(0);
+  });
+
+  it('is refused under the 2024 rules', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { grapple: '2024-save' } } });
+    try {
+      expect((await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).error).toMatch(/2024/);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+  });
+});

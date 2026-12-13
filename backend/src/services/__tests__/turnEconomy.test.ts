@@ -1,0 +1,130 @@
+// Added for Mistwarden on 2026-12-14 (C-p07).
+/**
+ * The turn economy's rules without a socket: the reset at turn start, the
+ * automation modes, the contest's winner, reach and who may react, and the
+ * time to react running out.
+ */
+
+import type { Server } from 'socket.io';
+import { contestWinner, modeOf, spendsSlot } from '../turnEconomy';
+import { canReact, clearOffers, offerReaction, reachFt, reachesLeft, reactionTimeoutMs, sideOf, withinReach } from '../reactions';
+import { clearState, freshEconomy, getState, projectCombatState, setState, startTurn, withoutCombatants, type CombatState, type CombatantEntry } from '../../websocket/initiativeState';
+import { EconomyUseSchema } from '../../validators/economy';
+import { AutomationSchema } from '../../validators/campaigns';
+import type { Token } from '../../websocket/shared';
+
+const entry = (tokenId: string): CombatantEntry => ({
+  tokenId, mapId: 'm', name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null,
+  economy: { action: true, bonus: true, reaction: true, movementFt: 25, dashed: true, disengaged: true, readied: { trigger: 'x' } },
+});
+const token = (id: string, x: number, extra: Partial<Token> = {}): Token => ({
+  id, name: id, imageUrl: '', position: { x, y: 0 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0,
+  conditions: [], metadata: {}, type: 'npc', disposition: 'hostile', ...extra,
+});
+
+describe('the economy at turn start', () => {
+  it('clears the acting combatant\'s economy and no one else\'s', () => {
+    const state: CombatState = { active: true, round: 1, currentTokenId: 'b', combatants: [entry('a'), entry('b')] };
+    startTurn(state);
+    expect(state.combatants[1].economy).toEqual(freshEconomy());
+    expect(state.combatants[0].economy).toMatchObject({ action: true, reaction: true });
+  });
+
+  it('clears it when the acting combatant leaves and the turn passes on', () => {
+    const state: CombatState = { active: true, round: 1, currentTokenId: 'a', combatants: [entry('a'), entry('b')] };
+    const next = withoutCombatants(state, (c) => c.tokenId === 'a')!;
+    expect(next.currentTokenId).toBe('b');
+    expect(next.combatants[0].economy).toEqual(freshEconomy());
+  });
+
+  it('is sent fresh for a stored fight from before it existed', () => {
+    const old: CombatState = { active: true, round: 1, currentTokenId: 'a', combatants: [{ ...entry('a'), economy: undefined }] };
+    expect(projectCombatState(old, new Map(), true).combatants[0].economy).toEqual(freshEconomy());
+  });
+});
+
+describe('the standard actions automation', () => {
+  it('is suggest where never set, and marks the slot in auto, in suggest unless told not to, never by hand', () => {
+    expect(modeOf({}, 'standardActions')).toBe('suggest');
+    expect(modeOf({ standardActions: 'auto' }, 'standardActions')).toBe('auto');
+    expect([spendsSlot('auto', false), spendsSlot('suggest', undefined), spendsSlot('suggest', false), spendsSlot('manual', true)]).toEqual([true, true, false, false]);
+  });
+
+  it('and the time to react are stored settings', () => {
+    expect(AutomationSchema.safeParse({ standardActions: 'manual', reactionTimeout: '60s' }).success).toBe(true);
+    expect(AutomationSchema.safeParse({ reactionTimeout: '10s' }).success).toBe(false);
+    expect([reactionTimeoutMs({}), reactionTimeoutMs({ reactionTimeout: 'none' }), reactionTimeoutMs({ reactionTimeout: '30s' }), reactionTimeoutMs({ reactionTimeout: '60s' })])
+      .toEqual([null, null, 30_000, 60_000]);
+  });
+
+  it('asks Ready for its trigger', () => {
+    expect(EconomyUseSchema.safeParse({ tokenId: 't', action: 'ready' }).success).toBe(false);
+    expect(EconomyUseSchema.safeParse({ tokenId: 't', action: 'ready', trigger: 'When it opens' }).success).toBe(true);
+    expect(EconomyUseSchema.safeParse({ tokenId: 't', action: 'grapple' }).success).toBe(false);
+  });
+});
+
+describe('a contest', () => {
+  it('goes to the attacker only on a higher total', () => {
+    expect([contestWinner(17, 9), contestWinner(12, 12), contestWinner(5, 6)]).toEqual(['attacker', 'target', 'target']);
+  });
+});
+
+describe('reach', () => {
+  it('is 5 feet to a creature next to it, diagonals included, and a stat block\'s longest reach', () => {
+    expect(withinReach(token('a', 0), token('b', 1, { position: { x: 1, y: 1 } }), 5, 5)).toBe(true);
+    expect(withinReach(token('a', 0), token('b', 2), 5, 5)).toBe(false);
+    expect(withinReach(token('a', 0), token('b', 2), 10, 5)).toBe(true);
+    // A Large creature (2 squares) next to the one beside it.
+    expect(withinReach(token('ogre', 0, { size: { width: 2, height: 2 } }), token('b', 2), 5, 5)).toBe(true);
+    expect(reachFt(token('a', 0))).toBe(5);
+    expect(reachFt(token('a', 0, { statBlock: { actions: [{ desc: 'Melee Weapon Attack: +5 to hit, reach 10 ft., one target.' }] } }))).toBe(10);
+  });
+
+  it('left offers a foe that can react, on the other side, the move out of its reach', () => {
+    const hero = token('hero', 4, { type: 'player', disposition: null });
+    const foes = [
+      token('near', 2),
+      token('far', 0, { statBlock: { actions: 'reach 10 ft.' } }),
+      token('down', 2, { hp: { current: 0, max: 7, temp: 0 } }),
+      token('stunned', 2, { conditions: ['Stunned'] }),
+      token('friend', 2, { disposition: 'friendly' }),
+      token('neutral', 2, { disposition: 'neutral' }),
+    ];
+    // From x 3 (next to x 2, 15 ft from x 0) to x 4.
+    expect(reachesLeft(hero, { x: 3, y: 0 }, foes, 5).map((t) => t.id)).toEqual(['near']);
+    // From x 1 (inside every reach) to x 4: the reach-10 foe too.
+    expect(reachesLeft(hero, { x: 1, y: 0 }, foes, 5).map((t) => t.id)).toEqual(['near', 'far']);
+    expect(sideOf(token('x', 0, { disposition: 'neutral' }))).toBeNull();
+    expect(canReact(token('x', 0, { conditions: ['incapacitated'] }))).toBe(false);
+  });
+});
+
+describe('the time to react', () => {
+  const campaignId = 'campaign-timeout';
+  afterEach(() => {
+    jest.useRealTimers();
+    clearOffers();
+    clearState(campaignId);
+  });
+
+  it('counts the card as Skip when it runs out, and leaves the reaction unspent', async () => {
+    // The order first, on real timers: its write to the database is not the clock under test.
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'a', combatants: [{ ...entry('a'), economy: freshEconomy() }] });
+    jest.useFakeTimers();
+    const sent: Array<[string, unknown]> = [];
+    const gmSocket = { campaignId, role: 'GM', userId: 'gm', emit: (event: string, data: unknown) => { sent.push([event, data]); } };
+    const io = { in: () => ({ fetchSockets: async () => [gmSocket] }) } as unknown as Server;
+    const offer = await offerReaction(io, campaignId, null, {
+      kind: 'opportunityAttack', reactorTokenId: 'a', mapId: 'm', reactorName: 'a', triggerTokenId: 'b', triggerName: 'b', text: 'b leaves your reach.', mode: 'auto',
+    }, 30_000);
+    expect(offer?.expiresAt).toBe(Date.now() + 30_000);
+    // The same card again (a drag back and forth) is not offered twice.
+    expect(await offerReaction(io, campaignId, null, { ...offer!, mode: 'auto' }, 30_000)).toBeNull();
+    await jest.advanceTimersByTimeAsync(29_999);
+    expect(sent.map(([event]) => event)).toEqual(['reaction.offer']);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(sent[1]).toEqual(['reaction.resolved', { id: offer!.id, choice: 'skip', by: 'timeout' }]);
+    expect(getState(campaignId).combatants[0].economy?.reaction).toBe(false);
+  });
+});
