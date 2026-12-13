@@ -20,13 +20,14 @@ const innateAt = (sheet: Sheet, key: string): InnateSpell => {
 };
 
 function withInnate(sheet: Sheet, key: string, change: { used?: number; spell?: string | null }): Sheet {
-  const row = { ...sheet.spellcasting?.innate?.[key] };
+  const rows = sheet.spellcasting?.innate ?? [];
+  const row = { ...rows.find((r) => r.key === key), key };
   if ('used' in change) { if (change.used) row.used = change.used; else delete row.used; }
   if ('spell' in change) { if (change.spell) row.spell = change.spell; else delete row.spell; }
-  const innate = { ...sheet.spellcasting?.innate };
-  if (row.used || row.spell) innate[key] = row; else delete innate[key];
+  const others = rows.filter((r) => r.key !== key);
+  const innate = row.used || row.spell ? [...others, row] : others;
   const spellcasting: NonNullable<Sheet['spellcasting']> = { ...sheet.spellcasting, innate };
-  if (Object.keys(innate).length === 0) delete spellcasting.innate;
+  if (innate.length === 0) delete spellcasting.innate;
   return { ...sheet, spellcasting };
 }
 

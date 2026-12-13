@@ -10,7 +10,7 @@ const tiefling = (level: number, over: Record<string, unknown> = {}): FifthEditi
   level, race: 'Tiefling', class: 'Fighter', classes: [{ name: 'Fighter', level }], stats: stats(16),
   featuresAndTraits: [{ name: 'Infernal Legacy' }], spellcasting: { ability: 'Intelligence' }, ...over,
 } as unknown as FifthEditionCharacterData);
-const wizard = (level: number, innate?: Record<string, unknown>): FifthEditionCharacterData => ({
+const wizard = (level: number, innate?: unknown[]): FifthEditionCharacterData => ({
   level, class: 'Wizard', classes: [{ name: 'Wizard', level }], stats: stats(8, 18), spellcasting: { ability: 'Intelligence', ...(innate && { innate }) },
 } as unknown as FifthEditionCharacterData);
 
@@ -37,7 +37,7 @@ describe('innate spells: Infernal Legacy (Tiefling)', () => {
     const sheet = tiefling(5);
     const key = innateSpells(sheet)[1].key;
     const spent = spendInnate(sheet, key);
-    expect(spent.spellcasting?.innate).toEqual({ [key]: { used: 1 } });
+    expect(spent.spellcasting?.innate).toEqual([{ key, used: 1 }]);
     expect(innateSpells(spent)[1].uses?.used).toBe(1);
     expect(() => spendInnate(spent, key)).toThrow(/no use left until a long rest/);
     expect(spendInnate(sheet, innateSpells(sheet)[0].key)).toBe(sheet);
@@ -46,7 +46,7 @@ describe('innate spells: Infernal Legacy (Tiefling)', () => {
   it('sets the uses by hand within the count, and drops the stored row at none', () => {
     const sheet = tiefling(5);
     const key = innateSpells(sheet)[2].key;
-    expect(setInnateUsed(sheet, key, 9).spellcasting?.innate).toEqual({ [key]: { used: 1 } });
+    expect(setInnateUsed(sheet, key, 9).spellcasting?.innate).toEqual([{ key, used: 1 }]);
     expect(setInnateUsed(setInnateUsed(sheet, key, 1), key, 0).spellcasting).toEqual({ ability: 'Intelligence' });
     expect(() => setInnateUsed(sheet, innateSpells(sheet)[0].key, 1)).toThrow(/no uses/);
   });
@@ -91,7 +91,7 @@ describe('innate spells: Spell Mastery and Signature Spell (Wizard)', () => {
     expect(() => spendInnate(cast, a.key)).toThrow(/no use left until a short rest/);
     expect(restInnate(cast, 'short').restored).toEqual(['Fireball (1)']);
     expect(innateSpells(takeRest(cast, 'short').sheet).find((s) => s.key === a.key)?.uses?.used).toBe(0);
-    expect(setInnatePick(picked, a.key, null).spellcasting?.innate?.[a.key]).toBeUndefined();
+    expect(setInnatePick(picked, a.key, null).spellcasting?.innate?.find((r) => r.key === a.key)).toBeUndefined();
   });
   it('refuses a pick on a spell the feature names', () => {
     const sheet = tiefling(5);

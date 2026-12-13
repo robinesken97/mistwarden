@@ -5,7 +5,7 @@
  * table, a listed feature's own effects or an instance mapping's copy.
  *
  * What the sheet stores is only what the player changes (`spellcasting.innate`,
- * by `${feature}|${spell or pick id}` lower case): the uses spent, and the
+ * as rows keyed `${feature}|${spell or pick id}` lower case): the uses spent, and the
  * spell picked for a `pick` (Signature Spell). Which spells there are, from
  * which level, and how many uses, is read from the mapping every time.
  */
@@ -39,10 +39,10 @@ const rec = (value: unknown): Record<string, unknown> => (value && typeof value 
 
 /** The stored uses and picks, read defensively. */
 export function innateState(sheet: unknown): Record<string, InnateState> {
-  const raw = rec(rec(rec(sheet).spellcasting).innate);
-  return Object.fromEntries(Object.entries(raw).map(([key, value]) => {
-    const { used, spell } = rec(value);
-    return [key, { ...(typeof used === 'number' && Number.isFinite(used) && used > 0 && { used: Math.floor(used) }), ...(typeof spell === 'string' && spell.trim() && { spell: spell.trim() }) }];
+  const raw = rec(rec(sheet).spellcasting).innate;
+  return Object.fromEntries((Array.isArray(raw) ? raw : []).flatMap((row) => {
+    const { key, used, spell } = rec(row);
+    return typeof key === 'string' ? [[key, { ...(typeof used === 'number' && Number.isFinite(used) && used > 0 && { used: Math.floor(used) }), ...(typeof spell === 'string' && spell.trim() && { spell: spell.trim() }) }]] : [];
   }));
 }
 

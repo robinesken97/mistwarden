@@ -9,7 +9,7 @@ import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import type { SheetLive } from '../sheetLive';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
-const tiefling = (level: number, innate?: Record<string, { used: number }>, spells: unknown[] = []) => ({
+const tiefling = (level: number, innate?: Array<{ key: string; used: number }>, spells: unknown[] = []) => ({
   level, proficiencyBonus: 3, race: 'Tiefling', class: 'Fighter', classes: [{ name: 'Fighter', level }],
   stats: { strength: stat(16), dexterity: stat(14), constitution: stat(14), intelligence: stat(10), wisdom: stat(10), charisma: stat(16) },
   featuresAndTraits: [{ name: 'Infernal Legacy' }],
@@ -44,7 +44,7 @@ describe('an innate spell row', () => {
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Thaumaturgy', spend: false, innate: expect.anything() }));
   });
   it('cannot cast once its use is spent, and says so', () => {
-    show(tiefling(5, { 'infernal legacy|hellish rebuke': { used: 1 } }));
+    show(tiefling(5, [{ key: 'infernal legacy|hellish rebuke', used: 1 }]));
     const button = screen.getByRole('button', { name: 'Cast Hellish Rebuke' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('title', 'No use left');

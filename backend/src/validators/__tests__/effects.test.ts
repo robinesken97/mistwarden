@@ -120,9 +120,9 @@ describe('effect schemas', () => {
 
   it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
     const sheet = (innate: unknown) => ({ ...blank, spellcasting: { ...blank.spellcasting, innate } });
-    const good = { 'infernal legacy|hellish rebuke': { used: 1 }, 'signature spell|a': { used: 0, spell: 'Fireball' } };
+    const good = [{ key: 'infernal legacy|hellish rebuke', used: 1 }, { key: 'signature spell|a', used: 0, spell: 'Fireball' }];
     expect(fifthEditionCharacterDataSchema.parse(sheet(good)).spellcasting?.innate).toEqual(good);
-    expect(fifthEditionCharacterDataSchema.safeParse(sheet({ x: { used: -1 } })).success).toBe(false);
+    expect(fifthEditionCharacterDataSchema.safeParse(sheet([{ key: 'x', used: -1 }])).success).toBe(false);
   });
 
   it('takes a turn hook that gives temporary hit points, and refuses one that gives none', () => {

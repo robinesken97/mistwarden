@@ -310,8 +310,8 @@ export interface FifthEditionSpellcasting {
   pactSlots?: FifthEditionPactSlots;
   /** Slots of 1st to 5th level made from sorcery points, by level: counted in `slots` and taken away again by a long rest (Mistwarden, 2026-12-12). */
   createdSlots?: Partial<Record<'1' | '2' | '3' | '4' | '5', number>>;
-  /** What the player changes of the spells a feature gives without a slot, by `feature|spell` lower case: the uses spent, and the spell picked (rules/effects/innate.ts; Mistwarden, 2026-12-13). */
-  innate?: Record<string, { used?: number; spell?: string }>;
+  /** What the player changes of the spells a feature gives without a slot, as rows keyed `feature|spell` lower case: the uses spent, and the spell picked (rules/effects/innate.ts; Mistwarden, 2026-12-13). */
+  innate?: Array<{ key: string; used?: number; spell?: string }>;
   spells?: FifthEditionSpell[];
 }
 
