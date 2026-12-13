@@ -31,7 +31,7 @@ export function AutomationPresetControl({ values, onPick }: { values: Automation
         label="Preset"
         hideLabel
         value={preset}
-        onChange={(p) => { if (p !== 'custom') onPick(AUTOMATION_PRESETS[p]); }}
+        onChange={(p) => { if (p !== 'custom') onPick({ ...values, ...AUTOMATION_PRESETS[p] }); }}
         options={AUTOMATION_PRESET_OPTIONS}
         disabledValues={preset === 'custom' ? [] : ['custom']}
         className={cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG)}

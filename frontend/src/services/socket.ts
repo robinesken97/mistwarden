@@ -5,6 +5,10 @@ import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import type { EffectHookEvent, EffectsStateEvent, TimePassRequest } from '@/types/effects';
 import type {
+  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
+  ReactionOffer, ReactionResolved, ReadyFireAck,
+} from '@/types/economy';
+import type {
   CampaignMap,
   TokenMoveStartEvent,
   TokenMoveEvent,
@@ -925,6 +929,57 @@ class SocketClient {
 
   onInitiativeState(callback: EventCallback<CombatState>) {
     this.addListener('initiative.state', callback);
+  }
+
+  // ============================================
+  // Turn economy, contests and reactions (types/economy.ts)
+  // ============================================
+
+  /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
+  useStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
+    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Change a token's economy by hand (a chip tapped back). */
+  setEconomy(data: EconomySetRequest): Promise<EconomyAck> {
+    return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
+  startContest(data: ContestStartRequest): Promise<ContestAck> {
+    return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** One side's check, rolled on the server and logged as any roll. */
+  rollContest(data: ContestRollRequest): Promise<ContestAck> {
+    return this.askFor<ContestAck>('contest.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+  }
+
+  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. */
+  resolveReaction(id: string, choice: 'use' | 'skip'): Promise<DoneAck> {
+    return this.askFor<DoneAck>('reaction.resolve', { id, choice }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The DM says a token's readied trigger happened: its player gets the reaction card. */
+  fireReady(tokenId: string): Promise<ReadyFireAck> {
+    return this.askFor<ReadyFireAck>('ready.fire', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Ask again for the open cards and contests after a (re)join: they come as `reaction.offer` and `contest.state`. */
+  emitReactionsRequestState() {
+    this.socket?.emit('reactions.request_state');
+  }
+
+  onContestState(callback: EventCallback<Contest>) {
+    this.addListener('contest.state', callback);
+  }
+
+  onReactionOffer(callback: EventCallback<ReactionOffer>) {
+    this.addListener('reaction.offer', callback);
+  }
+
+  onReactionResolved(callback: EventCallback<ReactionResolved>) {
+    this.addListener('reaction.resolved', callback);
   }
 
   // ============================================

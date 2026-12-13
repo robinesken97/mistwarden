@@ -30,6 +30,41 @@ export interface CombatantEntry {
   characterId: string | null;
   /** Set only on a projected copy, never stored: the token is down and `hp` was kept back (tokenSentTo). */
   down?: boolean;
+  /** What the combatant has spent this turn (TurnEconomy). Always on a sent copy; read a stored one through economyOf. */
+  economy?: TurnEconomy;
+}
+
+/**
+ * What a combatant has spent since its turn began (Mistwarden, C-p07). The
+ * contract C-p08 builds on: `action`, `bonus` and `reaction` are true once
+ * spent, `movementFt` is the feet moved this turn (C-p08 counts it; the
+ * budget is the speed, doubled while `dashed`). All are cleared at the
+ * combatant's own turn start (startTurn).
+ */
+export interface TurnEconomy {
+  action: boolean;
+  bonus: boolean;
+  reaction: boolean;
+  movementFt: number;
+  /** Dash taken: the movement budget is doubled for the rest of the turn. */
+  dashed?: boolean;
+  /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
+  disengaged?: boolean;
+  /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
+  readied?: { trigger: string };
+}
+
+/** Nothing spent. */
+export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
+
+/** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
+export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
+
+/** The acting combatant's turn begins: its economy is cleared. Changes `state` in place, and returns it. */
+export function startTurn(state: CombatState): CombatState {
+  const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  if (acting) acting.economy = freshEconomy();
+  return state;
 }
 
 export interface CombatState {
@@ -368,6 +403,7 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
       currentTokenId = kept[0].tokenId;
       if (state.active) round += 1;
     }
+    return startTurn({ ...state, combatants: kept, currentTokenId, round });
   }
   return { ...state, combatants: kept, currentTokenId, round };
 }
@@ -421,7 +457,7 @@ export function projectCombatState(
   for (const entry of state.combatants) {
     const token = tokens.get(entry.tokenId);
     if (!token) {
-      if (isGM) combatants.push({ ...entry });
+      if (isGM) combatants.push({ ...entry, economy: economyOf(entry) });
       continue;
     }
     combatants.push({
@@ -432,6 +468,7 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
+      economy: economyOf(entry),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
     });

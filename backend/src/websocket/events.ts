@@ -31,6 +31,8 @@ import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
+import { registerEconomyHandlers } from './handlers/economy';
+import { registerReactionHooks } from '../services/reactions';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -47,6 +49,9 @@ import { registerEffectHandlers } from './handlers/effects';
  * @param io - Socket.io server instance
  */
 export function registerEventHandlers(io: Server): void {
+  // Opportunity attacks and grapple ends follow token moves (services/reactions.ts); hooked once per process.
+  registerReactionHooks();
+
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });
 
@@ -341,6 +346,7 @@ export function registerEventHandlers(io: Server): void {
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
+    registerEconomyHandlers(io, socket);
 
     // ============================================
     // DISCONNECT EVENT
