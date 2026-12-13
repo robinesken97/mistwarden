@@ -140,6 +140,9 @@ describe("a Library tab's source filter", () => {
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
+    expect(importedSourceOptions(['custom:tome', 'custom:ledger'], new Map([['custom:tome', 'Tome of Tests'], ['custom:ledger', null]]))).toEqual([
+      { value: 'custom:ledger', label: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests' },
+    ]);
   });
 
   it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
