@@ -85,7 +85,17 @@ export interface FeatureMapping extends FeatureBlocks {
   grants?: ProfGrant[];
   /** For a class feature: the class level it comes at. Absent: whenever the sheet has the class. */
   level?: number;
+  /**
+   * Spells the feature keeps always prepared (domain and oath spells), by the
+   * level of the feature's class at which each group comes. The level-up adds
+   * a group's spells as rows marked `alwaysPrepared`, which the prepared
+   * maximum does not count (rules/fifthEdition.ts countsAsPrepared).
+   */
+  alwaysSpells?: AlwaysSpells[];
 }
+
+/** One group of always-prepared spells: the class level it comes at, and the spells by name. */
+export interface AlwaysSpells { level: number; spells: string[] }
 
 const IOUN_SCORES = { agility: 'dex', fortitude: 'con', insight: 'wis', intellect: 'int', leadership: 'cha', strength: 'str' } as const;
 const titled = (s: string) => s[0].toUpperCase() + s.slice(1);

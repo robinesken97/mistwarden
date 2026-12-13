@@ -37,8 +37,9 @@ import { HORROR_D100_CONDITION_LABELS } from '../validators/game-systems/horrorD
 import { characterInCampaign } from './characterCampaign';
 import { withMapsLocked } from './mapTokens';
 import { readJsonObject, readTokens, toJson } from './prisma-json';
+import { collectModifiers, strongestSense } from './rules/effects/evaluate';
 import { readEffects, type Effect } from './rules/effects/model';
-import { strongestSense } from './rules/effects/evaluate';
+import { srdSpellEffect } from './rules/effects/srdSpells';
 import { TokenSightRadiusSchema } from '../validators/tokens';
 
 /**
@@ -134,6 +135,94 @@ export function sheetWithConditions(gameSystem: string | null, data: unknown, kn
   return sheet;
 }
 
+// ── Condition immunity (Mistwarden, 2026-12-13) ──
+
+/** An effect on the creature, and whether the GM hid it (its name is never told to a player). */
+export interface HeldEffect { effect: Effect; hidden?: boolean }
+
+/** Where a creature's condition immunities are read: its 5E sheet, its stat block, the table's effects on it. */
+export interface ImmunityInput {
+  sheet?: unknown;
+  statBlock?: unknown;
+  applied?: readonly HeldEffect[];
+}
+
+/** One condition the creature cannot have, and what makes it so. `secret`: a hidden effect is among them. */
+export interface ImmuneCondition { condition: string; sources: string[]; secret: boolean }
+
+/** "Exhaustion" in a stat block is the token's Exhausted. */
+const immunityKey = (name: string): string => {
+  const key = keyOf(name).replace(/\.$/, '');
+  return key === 'exhaustion' ? EXHAUSTED : key;
+};
+
+/** The conditions a stat block's "Condition Immunities" line names ("charmed, exhaustion, poisoned"); text it cannot read is left out. */
+export function statBlockConditionImmunities(statBlock: unknown): string[] {
+  const text = (readJsonObject(statBlock as Prisma.JsonValue) ?? {}).conditionImmunities;
+  if (typeof text !== 'string') return [];
+  const known = new Set(FIFTH_EDITION_CONDITIONS.map(keyOf));
+  return [...new Set(text.split(/[,;]|\band\b/i).map(immunityKey).filter((key) => known.has(key)))];
+}
+
+/**
+ * Of `conditions`, those the creature is immune to: a `conditionImmunity`
+ * modifier of its sheet (features, items in use, active effects, a hand
+ * effect added by an SRD spell's name such as Mind Blank), of the table's
+ * effects on it, or its stat block's Condition Immunities. SRD 5.1.
+ */
+export function immuneConditions(conditions: readonly string[], input: ImmunityInput): ImmuneCondition[] {
+  const by = new Map<string, { sources: Set<string>; secret: boolean }>();
+  const add = (condition: string, source: string, secret: boolean) => {
+    const key = immunityKey(condition);
+    const entry = by.get(key) ?? { sources: new Set<string>(), secret: false };
+    entry.sources.add(source);
+    entry.secret ||= secret;
+    by.set(key, entry);
+  };
+  const hiddenNames = new Set((input.applied ?? []).filter((a) => a.hidden).map((a) => a.effect.name));
+  const mods = collectModifiers({ sheet: input.sheet, applied: (input.applied ?? []).map((a) => a.effect) });
+  for (const { effectName, modifier } of mods) {
+    if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, hiddenNames.has(effectName));
+  }
+  // A hand effect added by name with no modifiers of its own: the SRD spell's immunities (as its damage defenses are read).
+  const hand = readJsonObject(input.sheet as Prisma.JsonValue)?.activeEffects;
+  for (const raw of Array.isArray(hand) ? hand : []) {
+    const entry = readJsonObject(raw as Prisma.JsonValue);
+    if (!entry || typeof entry.name !== 'string' || (Array.isArray(entry.modifiers) && entry.modifiers.length > 0)) continue;
+    for (const m of srdSpellEffect(entry.name.trim().toLowerCase())?.modifiers ?? []) {
+      if (m.kind === 'conditionImmunity') for (const c of m.conditions) add(c, entry.name, false);
+    }
+  }
+  for (const c of statBlockConditionImmunities(input.statBlock)) add(c, 'Stat block', false);
+  const out: ImmuneCondition[] = [];
+  for (const condition of conditions) {
+    const entry = by.get(immunityKey(condition));
+    if (entry) out.push({ condition, sources: [...entry.sources], secret: entry.secret });
+  }
+  return out;
+}
+
+/**
+ * Why these conditions are refused, or null when none is: "Immune to
+ * Charmed (Mind Blank)". With `reveal` false (a player, who may not know
+ * a hidden effect or a stat block) only that the creature cannot have it.
+ */
+export function immunityRefusal(immune: readonly ImmuneCondition[], reveal: boolean): string | null {
+  if (immune.length === 0) return null;
+  const label = (c: string) => FIFTH_EDITION_CONDITIONS.find((name) => keyOf(name) === immunityKey(c)) ?? c;
+  const told = immune.map((i) => (reveal || (!i.secret && !i.sources.includes('Stat block')) ? `${label(i.condition)} (${i.sources.join(', ')})` : label(i.condition)));
+  return `Immune to ${told.join(', ')}: the condition was not set`;
+}
+
+/** The table's effects in force on a character, as `immuneConditions` reads them. */
+export async function heldEffectsOn(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, target: { characterId: string } | { tokenId: string }): Promise<HeldEffect[]> {
+  const rows = await tx.activeEffect.findMany({
+    where: { campaignId, pending: false, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
+    select: { effect: true, hidden: true },
+  });
+  return rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden })));
+}
+
 /** What a coupled token needs of its character. */
 export type CoupledCharacter = Pick<Character, 'id' | 'userId' | 'campaignId' | 'gameSystem'>;
 
@@ -161,8 +250,8 @@ export async function conditionsThroughSheet(
   tx: Prisma.TransactionClient,
   character: CoupledCharacter,
   requested: readonly string[],
-  options: { merge?: boolean; maySetSheet: boolean }
-): Promise<{ conditions: string[]; written: Character | null } | { refused: true }> {
+  options: { merge?: boolean; maySetSheet: boolean; isGm?: boolean }
+): Promise<{ conditions: string[]; written: Character | null } | { refused: true; reason?: string }> {
   await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
   const fresh = await tx.character.findUniqueOrThrow({ where: { id: character.id }, select: { data: true } });
   // A Horror d100 sheet still in the shape before 1.7.0 is converted, and stored converted.
@@ -172,6 +261,13 @@ export async function conditionsThroughSheet(
   const wanted = options.merge ? [...new Set([...before, ...known])] : known;
   if (sameConditions(before, wanted)) return { conditions: [...before, ...others], written: null };
   if (!options.maySetSheet) return { refused: true };
+  // A condition the creature is immune to is refused, with the reason (Mind Blank: charmed). Only one it does not have yet.
+  const added = wanted.filter((c) => !before.includes(c));
+  if (added.length > 0 && character.gameSystem === 'FIFTH_EDITION' && character.campaignId) {
+    const applied = await heldEffectsOn(tx, character.campaignId, { characterId: character.id });
+    const reason = immunityRefusal(immuneConditions(added, { sheet, applied }), options.isGm === true);
+    if (reason) return { refused: true, reason };
+  }
   const data = sheetWithConditions(character.gameSystem, sheet, wanted);
   const written = await tx.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
   return { conditions: [...sheetConditions(character.gameSystem, data), ...others], written };

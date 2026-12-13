@@ -25,6 +25,7 @@ import Modal from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -258,6 +259,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ? Object.fromEntries(placed) : undefined;
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappings = useFeatureMappingsQuery().data;
+  // The campaign's spells, for the always-prepared spells a feature gives (Domain Spells): their level, ritual and concentration. The level-up works without them.
+  const spellLibrary = useCampaignSpellsQuery(campaignId ?? null, !!campaignId).data;
   const choices: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
@@ -270,6 +273,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     subclasses: subclassRows,
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
+    ...(spellLibrary?.length ? { spellLibrary } : {}),
     ...(Object.keys(grantPicks).length ? { grantPicks } : {}),
   } : null;
 
@@ -289,6 +293,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     if (!choices) return [];
     try { return learnOffers(sheet, choices).filter((o) => o.pick); } catch { return []; }
   })();
+  // A pick from a class's list (Bonus Cantrip: druid) narrows the picker to that list, with the levelled class's own beside it for the spells the class itself learns.
+  const pickLists = [...new Set(picks.flatMap((o) => (o.pick?.list ? [o.pick.list.trim().toLowerCase()] : [])))];
+  const spellLists = pickLists.length && castCls ? [...new Set([...pickLists, ...(castCls.progression.casterKind !== 'none' ? [castCls.name.trim().toLowerCase()] : [])])] : undefined;
   const caster = !!castCls && (castCls.progression.casterKind !== 'none' || slotChips(sheet).length > 0 || picks.length > 0);
   // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
   const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
@@ -489,6 +496,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               campaignId={campaignId}
               maxLevel={spellLevelLimit}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
+              classLists={spellLists}
               onClose={() => setPicking(false)}
               onPick={(s) => {
                 if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;
@@ -901,10 +909,10 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
   );
 }
 
-/** "Bonus Cantrip: add 1 cantrip, from the Druid list (the library does not filter by class yet)". */
+/** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
 function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
   const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list (the library does not filter by class yet)` : ''}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
 }
 
 function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel, offers }: {
