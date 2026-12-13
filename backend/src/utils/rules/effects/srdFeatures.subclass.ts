@@ -52,6 +52,10 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   "subclass:circle of the land:nature's ward": {
     effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
   },
+  // Survivor (Champion, 18th level): 5 + Constitution modifier at the start of each of your turns, "if you have no more than half of your hit points left", not at 0.
+  'subclass:champion:survivor': {
+    effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
+  },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
   // Wholeness of Body (Way of the Open Hand, 6th level): one use until a long rest; it heals three times the monk level, which the player rolls into hit points by hand.
@@ -59,5 +63,9 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Supreme Sneak (Thief, 9th level): advantage on a Stealth check if you move no more than half your speed.
   'subclass:thief:supreme sneak': {
     effects: [{ name: 'Supreme Sneak', source: { kind: 'feature', name: 'Supreme Sneak' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'adv', when: ['movedHalfSpeed'] }] }],
+  },
+  // Thief's Reflexes (Thief, 17th level): two turns in the first round, "your second turn at your initiative minus 10", not while surprised. Said where the combat starts.
+  "subclass:thief:thief's reflexes": {
+    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised' } }] }],
   },
 };

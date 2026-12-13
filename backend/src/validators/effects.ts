@@ -123,6 +123,16 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       z.object({ do: z.literal('hitDie'), minCon: whole(1, 4) }).strict(),
     ]),
   }),
+  // A feature's turn hook (effects/turn.ts): hit points at the turn start, points back at initiative, the rage's end, a line at the combat's start.
+  z.object({
+    kind: z.literal('turn'),
+    hook: z.discriminatedUnion('do', [
+      z.object({ at: z.literal('turnStart'), do: z.literal('heal'), amount: formulaSchema, atMostHalf: z.literal(true) }).strict(),
+      z.object({ at: z.literal('initiative'), do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
+      z.object({ at: z.literal('turnEnd'), do: z.literal('rage'), persistent: z.literal(true).optional() }).strict(),
+      z.object({ at: z.literal('combatStart'), do: z.literal('prompt'), text: shortText.min(1) }).strict(),
+    ]),
+  }),
   z.object({ kind: z.literal('offhandAbility') }),
 ]) as unknown as z.ZodType<Modifier>;
 
