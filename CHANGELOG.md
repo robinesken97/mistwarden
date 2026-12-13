@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (always-prepared feature spells; class-list filter in the level-up picker)
+- `FeatureMapping.alwaysSpells` (`{ level, spells }[]`, by the feature's class level): the SRD table has Life Domain's Domain Spells and Oath of Devotion's Oath Spells. The level-up adds every group up to the class's new level as spell rows marked `alwaysPrepared` (the class's, not counted toward the prepared maximum), skipping a spell the sheet already has; undo takes them away with the level. A spell's level, ritual and concentration come from the campaign's spell library where it has the name, otherwise the level is the highest the class's own table gives at the group's level. Instance mappings accept the block (validated: 1 to 20 groups, levels 1 to 20, 1 to 10 names).
+- The level-up's spell library picker offers only the spells on the list a feature's pick names (Bonus Cantrip: druid), beside the levelled class's own list, through `spellOnClassList`.
+
 ### Changed (Library › Items: filter bar, meta line, price slot)
 - Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
 

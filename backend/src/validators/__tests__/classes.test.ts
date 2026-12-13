@@ -23,6 +23,17 @@ describe('a mapping that lets a character learn spells', () => {
   });
 });
 
+describe('a mapping that keeps spells always prepared', () => {
+  it('takes groups by class level, and refuses an empty group, a level out of range or another key', () => {
+    const alwaysSpells = [{ level: 1, spells: ['Bless', 'Cure Wounds'] }, { level: 3, spells: ['Spiritual Weapon'] }];
+    expect(featureMappingSchema.parse({ alwaysSpells })).toEqual({ alwaysSpells });
+    expect(featureMappingSchema.safeParse({ alwaysSpells: [{ level: 1, spells: [] }] }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ alwaysSpells: [{ level: 21, spells: ['Bless'] }] }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ alwaysSpells: [{ level: 1, spells: ['Bless'], prepared: true }] }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ alwaysSpells: [] }).success).toBe(false);
+  });
+});
+
 describe('a mapping that gives proficiencies', () => {
   it('takes fixed grants and picks, and refuses one that does neither or both', () => {
     const grants = [{ what: 'weapon', give: ['Battleaxe'] }, { what: 'skill', level: 'expertise', pick: { count: 2 } }, { what: 'tool', pick: { count: 1, from: ["Smith's tools"] } }];
