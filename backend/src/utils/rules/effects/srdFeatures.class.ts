@@ -53,6 +53,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
     grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] } },
   },
+  // Font of Inspiration, from 5th level: every spent use of Bardic Inspiration back in a short rest too (its count stays a long-rest one before that).
+  'class:bard:font of inspiration': {
+    level: 5,
+    effects: [{ name: 'Font of Inspiration', source: { kind: 'feature', name: 'Font of Inspiration' }, modifiers: [{ kind: 'rest', hook: { do: 'regain', pool: 'Bardic Inspiration', amount: 99 } }] }],
+  },
   // Jack of All Trades, from 2nd level: half the proficiency bonus, rounded down, on any ability check without it (skills, plain checks, initiative).
   'class:bard:jack of all trades': {
     level: 2,
@@ -106,8 +111,16 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: { class: 'monk', steps: [{ level: 2, value: 10 }, { level: 6, value: 15 }, { level: 10, value: 20 }, { level: 14, value: 25 }, { level: 18, value: 30 }] }, when: ['noBodyArmor', 'noShield'] }],
     }],
   },
+  // Cleansing Touch, from 14th level: a number of times equal to the Charisma modifier, at least once.
+  'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
+  // Divine Sense: 1 + the Charisma modifier times.
+  'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
+  // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
+  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
   'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
+  'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
   'class:rogue:elusive': {
     level: 18,
