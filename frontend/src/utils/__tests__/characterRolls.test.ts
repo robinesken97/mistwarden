@@ -13,6 +13,8 @@
 import { describe, it, expect } from 'vitest';
 
 import { getCharacterRolls } from '../characterRolls';
+import { sheetDerivedAttacks } from '../sheetAttacks';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { CharacterData } from '@/types';
 
 const labels = (options: { label: string }[]) => options.map((o) => o.label);
@@ -228,6 +230,29 @@ describe('5E', () => {
     expect(str).toBeDefined();
     expect(str!.expression).toBe('1d20+3');
     expect(str!.supportsAdvantage).toBe(true);
+  });
+});
+
+describe('5E worked-out attacks', () => {
+  const sheet = {
+    level: 5, proficiencyBonus: 3,
+    stats: { strength: { score: 16, modifier: 3 }, dexterity: { score: 14, modifier: 2 }, constitution: { score: 10, modifier: 0 }, intelligence: { score: 10, modifier: 0 }, wisdom: { score: 10, modifier: 0 }, charisma: { score: 10, modifier: 0 } },
+    inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }],
+    attacks: [{ name: 'Dagger', attackBonus: 9, damageRoll: '1d4+7' }, { name: 'Fist', attackBonus: 1, damageRoll: '1' }],
+  } as unknown as CharacterData;
+
+  it('lists the stored rows, then the worked-out ones a stored row does not replace, in the Actions list order', () => {
+    const derived = sheetDerivedAttacks(sheet as unknown as FifthEditionCharacterData);
+    expect(derived.map((d) => d.name)).toEqual(['Shortsword', 'Dagger (Off-hand)']);
+    const labels = getCharacterRolls('FIFTH_EDITION', sheet, derived).combat.map((o) => o.label);
+    expect(labels).toEqual([
+      'Dagger (Attack +9)', 'Dagger (Damage 1d4+7)', 'Fist (Attack +1)', 'Fist (Damage 1)',
+      'Shortsword (Attack +6)', 'Shortsword (Damage 1d6+3)', 'Dagger (Off-hand) (Attack +6)', 'Dagger (Off-hand) (Damage 1d4)',
+    ]);
+  });
+
+  it('without them it lists the stored rows alone, as before', () => {
+    expect(getCharacterRolls('FIFTH_EDITION', sheet).combat.map((o) => o.label)).toEqual(['Dagger (Attack +9)', 'Dagger (Damage 1d4+7)', 'Fist (Attack +1)', 'Fist (Damage 1)']);
   });
 });
 

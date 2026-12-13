@@ -31,6 +31,8 @@ import { collectSheetFeatures } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { inspirationCount } from '@/utils/inspiration';
+import { listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import type { DerivedAttack } from '@/utils/rules/effects';
 
 const ABILITIES = [
   ['STR', 'strength'],
@@ -47,14 +49,15 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
   return <span aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}>{expert ? '◉' : on ? '●' : '○'}</span>;
 }
 
-export function PrintSheet({ character }: { character: Character }) {
+/** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. */
+export function PrintSheet({ character, derived }: { character: Character; derived?: DerivedAttack[] }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
   const features = collectSheetFeatures(data);
   const customSkills = readCustomSkills(data);
   const passive = passiveScore(fifthEditionSkillBonus(data, 'perception') + (data.passivePerceptionBonus ?? 0));
-  const attacks = data.attacks ?? [];
+  const attacks = listedAttacks(data, derived ?? sheetDerivedAttacks(data));
   const inventory = (data.inventory ?? []).filter((item) => item && item.name);
   const currency = data.currency;
   const caster = hasSpellcasting(data);

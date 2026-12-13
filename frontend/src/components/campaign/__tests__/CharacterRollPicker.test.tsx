@@ -169,6 +169,25 @@ describe('a 5E character\'s conditions (conditionsOnRolls on auto, outside a cam
   });
 });
 
+describe('a 5E character\'s worked-out attacks', () => {
+  const brann: Character = {
+    ...maren, gameSystem: 'FIFTH_EDITION' as GameSystem, name: 'Brann', campaignId: null,
+    data: {
+      characterName: 'Brann', level: 5, proficiencyBonus: 3,
+      stats: { strength: { score: 16, modifier: 3 }, dexterity: { score: 10, modifier: 0 } },
+      inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }],
+    } as unknown as CharacterData,
+  };
+
+  it('offers the equipped weapons, the second light one also as its off-hand attack', () => {
+    const onRoll = vi.fn();
+    render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    expect(screen.getByRole('button', { name: /^Shortsword \(Attack \+6\)/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage', 'Brann');
+  });
+});
+
 describe('what only the table knows, one tap each, and automatic failures', () => {
   const wrenWith = (conditions: string[], automation?: unknown) => {
     const onRoll = vi.fn();

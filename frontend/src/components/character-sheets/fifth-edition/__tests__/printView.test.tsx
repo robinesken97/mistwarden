@@ -151,6 +151,24 @@ describe('the print view', () => {
     expect(api.getCampaignSpell.mock.calls.every((c) => c[0] === 'c1')).toBe(true);
   });
 
+  it('prints the worked-out attacks after the stored ones, with the numbers the sheet shows', async () => {
+    const hero = fifthEditionCharacter({
+      characterName: 'Brann',
+      stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: a === 'strength' ? 16 : 10 }])),
+      attacks: [{ name: 'Fist', attackBonus: 5, damageRoll: '1d1+3', damageType: 'bludgeoning' }],
+      inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }],
+    });
+    renderPage('?show=sheet', { ...hero, campaignId: null });
+    expect(await screen.findByText('Brann')).toBeInTheDocument();
+    const rows = screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling!.querySelectorAll('tbody tr');
+    expect([...rows].map((row) => [...row.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
+      ['Fist', '+5', '1d1+3 bludgeoning', '—'],
+      ['Shortsword' + 'finesse, light', '+5', '1d6+3 piercing', '5 ft'],
+      ['Dagger' + 'finesse, light, thrown (20/60)', '+5', '1d4+3 piercing', '5 ft'],
+      ['Dagger (Off-hand)' + 'finesse, light, thrown (20/60), bonus action', '+5', '1d4 piercing', '5 ft'],
+    ]);
+  });
+
   it('prints a character outside any campaign from the sheet alone', async () => {
     renderPage('?show=spells&layout=list', { ...wizard(), campaignId: null });
     expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
