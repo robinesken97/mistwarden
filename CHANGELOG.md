@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (sheet tiles, headers and the initiative list)
+- Spellcasting: Concentrating and Arcane Recovery (Natural Recovery) are one tile per row at every width, the text (label, value, note) at the top left and the End or Recover button in a fixed slot at the right, centred on the text block. Spell Save DC and Spell Attack stay two-up. Before, all tiles shared one row from 40 rem and the buttons squeezed the text on a phone.
+- Sheet headings (Spellcasting, Inventory, Features, Actions, Proficiencies and the spell level heads) keep 8 px of air above and below their hairline. The Features groups and the first spell row of a level follow, so the same holds under them. The level heads no longer have a fixed 40 px height.
+- Initiative list: the small gold dot before the token symbol of the active combatant is gone. The active turn shows in the gold card and ring, and the banner above.
+
 ### Added (innate spells with their own uses: SRD 5.1)
 - A feature gives a spell without a slot through the `spell` modifier (effects/innate.ts, now read): `level` it is cast at, `minLevel` of the character, its own `uses` and recharge (none: at will), its own casting `ability`, or a `pick` the player makes. What the sheet stores is only the uses spent and the pick (`spellcasting.innate`, by feature and spell); the rest is read from the mapping every time.
 - SRD rows: Infernal Legacy (Tiefling: Thaumaturgy at will, Hellish Rebuke as a 2nd-level spell from level 3 and Darkness from level 5, each once until a long rest, Charisma), Spell Mastery (Wizard 18: a chosen 1st-level and 2nd-level spell at will) and Signature Spell (Wizard 20: two chosen 3rd-level spells, each once until a short rest).

@@ -676,7 +676,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} />
           <section>
-            <h3 className={cn(SECTION_HEADING, 'items-center')}>
+            {/* mb-0: the first group's 24 px header row already carries the air above its text. */}
+            <h3 className={cn(SECTION_HEADING, 'mb-0! items-center')}>
               <span>Features &amp; Traits</span>
               {/* The section's one action sits in its header, at the right: a round pen, 44 px (the mock). It is named for the section, so it is no second "Edit" beside the header's. */}
               {onEdit && (
@@ -697,7 +698,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <span>Proficiencies &amp; Senses</span>
               {/* The section's one action sits in its header, at the right, as a small chip. */}
               {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'my-[-0.25rem] min-h-7 shrink-0 text-xs tracking-normal normal-case', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
+                <button type="button" className={cn(SHEET_CHIP, 'min-h-7 shrink-0 text-xs tracking-normal normal-case', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
                   <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
                 </button>
               )}
