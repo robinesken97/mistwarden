@@ -577,7 +577,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                           </span>
                         </div>
                       ) : (
-                        <RowPill on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
+                        <RowPill role on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
                       )}
                       // One ⋯ menu: Make GM (anyone who is not the GM yet, a viewer included, to the GM or the owner) and Remove (not yourself, the GM or the owner).
                       action={menuItems(membership).length > 0 ? (
