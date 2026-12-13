@@ -20,7 +20,7 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { baseCandidates, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { baseCandidates, modifiedStat, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
 import type { ContextTag } from './effects/model';
 import { magicNameBonus } from './effects/attacks';
@@ -445,17 +445,23 @@ export function spellcastingAbilityModifier(data: unknown): number {
   const entry = stats?.[key] as Record<string, unknown> | undefined;
   if (!entry) return 0;
   return typeof entry.score === 'number'
-    ? abilityModifier(entry.score)
+    ? abilityModifier(sheetAbilityScore(data, key, entry.score))
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
-/** The proficiency bonus a sheet records, falling back to the level-1 value. */
+/** An ability's score as the sheet reads it: the stored one with the bonuses of items in use (an Ioun Stone). `name` is the stats key ("dexterity"). */
+export function sheetAbilityScore(data: unknown, name: string, stored: number): number {
+  const i = FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName);
+  return i < 0 ? stored : modifiedStat(data, `score.${ABILITY_KEYS[i]}`, stored);
+}
+
+/** The proficiency bonus a sheet records, falling back to the level-1 value, with the bonuses of items in use (an Ioun Stone of Mastery). */
 export function sheetProficiencyBonus(data: unknown): number {
   const sheet = data as Record<string, unknown> | null | undefined;
   const stored = sheet?.proficiencyBonus;
-  if (typeof stored === 'number' && Number.isFinite(stored)) return stored;
   const level = sheet?.level;
-  return proficiencyBonusForLevel(typeof level === 'number' ? level : 1);
+  const base = typeof stored === 'number' && Number.isFinite(stored) ? stored : proficiencyBonusForLevel(typeof level === 'number' ? level : 1);
+  return modifiedStat(data, 'proficiencyBonus', base);
 }
 
 /** A manual adjustment off the sheet, 0 when absent or unusable. */
@@ -891,7 +897,7 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
   // Score first: a stored modifier that has fallen out of step with the score
   // would otherwise quietly skew every check made with it.
   return typeof entry.score === 'number'
-    ? abilityModifier(entry.score)
+    ? abilityModifier(sheetAbilityScore(data, ability, entry.score))
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
@@ -1356,7 +1362,8 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
 export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
-  const strength = recOf(recOf(recOf(data).stats).strength).score;
+  const storedStrength = recOf(recOf(recOf(data).stats).strength).score;
+  const strength = typeof storedStrength === 'number' ? sheetAbilityScore(data, 'strength', storedStrength) : storedStrength;
   const body = bestWorn(wornArmor(data), 'body');
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
