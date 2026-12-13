@@ -134,6 +134,10 @@ export const modifierSchema = z.discriminatedUnion('kind', [
     ]),
   }),
   z.object({ kind: z.literal('offhandAbility') }),
+  // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
+  z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
+  z.object({ kind: z.literal('attackCount'), count: formulaSchema }).strict(),
+  z.object({ kind: z.literal('magicStrikes') }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({
     kind: z.literal('spellMod'),

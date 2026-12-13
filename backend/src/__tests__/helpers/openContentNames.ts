@@ -227,6 +227,18 @@ export const SRD_TOKEN_EFFECTS: ReadonlyMap<string, string> = new Map<string, st
  */
 export const SRD_FEATURE_MAPPINGS: ReadonlyMap<string, string> = new Map<string, string>([
   ['class:*:channel divinity', `${SRD}, Classes: Cleric (Channel Divinity); Paladin (Channel Divinity)`],
+  ['class:*:archery', `${SRD}, Classes: Fighter (Fighting Style); Ranger (Fighting Style)`],
+  ['class:*:defense', `${SRD}, Classes: Fighter (Fighting Style); Paladin (Fighting Style); Ranger (Fighting Style)`],
+  ['class:*:dueling', `${SRD}, Classes: Fighter (Fighting Style); Paladin (Fighting Style); Ranger (Fighting Style)`],
+  ['class:barbarian:extra attack', `${SRD}, Classes: Barbarian (Extra Attack)`],
+  ['class:fighter:extra attack', `${SRD}, Classes: Fighter (Extra Attack)`],
+  ['class:monk:extra attack', `${SRD}, Classes: Monk (Extra Attack)`],
+  ['class:monk:ki-empowered strikes', `${SRD}, Classes: Monk (Ki-Empowered Strikes)`],
+  ['class:paladin:divine health', `${SRD}, Classes: Paladin (Divine Health)`],
+  ['class:paladin:extra attack', `${SRD}, Classes: Paladin (Extra Attack)`],
+  ['class:ranger:extra attack', `${SRD}, Classes: Ranger (Extra Attack)`],
+  ['subclass:champion:improved critical', `${SRD}, Classes: Fighter (Martial Archetype: Champion, Improved Critical)`],
+  ['subclass:champion:superior critical', `${SRD}, Classes: Fighter (Martial Archetype: Champion, Superior Critical)`],
   ['class:*:great weapon fighting', `${SRD}, Classes: Fighter (Fighting Style); Paladin (Fighting Style)`],
   ['class:*:two-weapon fighting', `${SRD}, Classes: Fighter (Fighting Style); Ranger (Fighting Style)`],
   ['class:barbarian:danger sense', `${SRD}, Classes: Barbarian (Danger Sense)`],
