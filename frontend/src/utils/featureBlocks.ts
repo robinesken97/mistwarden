@@ -16,7 +16,9 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { DiceRollEvent } from '@/types';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '@/utils/featureEntries';
 import {
+  extraD20Expression,
   grantDieSides,
+  grantedDieFits,
   poolMaximum,
   poolRemaining,
   readFeaturePool,
@@ -33,6 +35,9 @@ import {
   type RiderDamage,
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
+import { dieChoices, dieChoiceText } from '@/utils/rules/effects/dice';
+import { FORETOLD_D20 } from '@/utils/foretold';
+import { rollKindLabel } from '@/utils/rollKinds';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 
 type Sheet = FifthEditionCharacterData;
@@ -132,6 +137,61 @@ export function rerollNotes(sheet: Sheet, kind: RerollRollKind, weapon = false):
   return collectSheetFeatures(sheet).flatMap((f) =>
     f.reroll?.type === 'reroll' && f.reroll.on.includes(kind) && (kind !== 'damage' || !f.reroll.weaponOnly || weapon) ? [f.name] : []
   );
+}
+
+// --- What the roll menu offers to spend on a roll ----------------------------
+
+/** The roll kind a dice action or a granted die is matched on, read off a roll's purpose ("Athletics Check"): an initiative roll is a check; none for any other kind. */
+export function dieRollKind(purpose: string): RerollRollKind | null {
+  if (/^initiative(\s|\(|$)/i.test(purpose.trim())) return 'check';
+  const { kind } = rollKindLabel({ purpose });
+  const mapped = kind === 'initiative' ? 'check' : kind;
+  return mapped === 'attack' || mapped === 'check' || mapped === 'save' || mapped === 'damage' ? mapped : null;
+}
+
+/** What a roll-menu row spends, as the host's roll needs it. */
+export type DieUse =
+  | { type: 'die'; index: number; name: string; do: 'add' | 'reduce' | 'set20'; sides?: number }
+  | { type: 'granted'; die: GrantedDie & { index: number } }
+  | { type: 'extraD20'; index: number; name: string };
+
+/** A row the roll menu lists under its modes: what it does to the roll, and what it spends. */
+export interface DieRow {
+  key: string;
+  label: string;
+  use: DieUse;
+}
+
+const left = (n: number | undefined) => (n === undefined ? '' : `, ${n} left`);
+
+/**
+ * The rows the roll menu lists for a roll of `kind` whose Normal expression is
+ * `expression`, in this order: the sheet's own dice actions that can be used
+ * now (a die to add, or a d20 that counts as 20 on a plain d20 test), the dice
+ * granted to the sheet that fit the roll, and the extra d20 of a feature with a
+ * use left. A die another creature's roll gets (`whose: 'other'`) is no row.
+ */
+export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: string): DieRow[] {
+  if (!kind) return [];
+  const plainD20 = FORETOLD_D20.test(expression.trim());
+  const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
+    if (c.problem || (c.action.do === 'set20' && !plainD20)) return [];
+    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
+    return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
+  });
+  const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({
+    key: `granted-${d.index}`, label: `Add d${d.die} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d },
+  }));
+  const extra = extraD20Expression(expression) !== null && kind !== 'damage'
+    ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))
+    : [];
+  return [...actions, ...granted, ...extra];
+}
+
+/** What the sheet's own dice actions say for a roll of `kind`, for a note where the table spends nothing by itself ("Dark One's Own Luck: Add d10 to the roll (1 left)"). */
+export function dieHints(sheet: Sheet, kind: RerollRollKind | null): string[] {
+  if (!kind) return [];
+  return dieChoices(sheet, kind, 'own').flatMap((c) => (c.problem ? [] : [`${c.name}: ${dieChoiceText(c)}${c.left === undefined ? '' : ` (${c.left} left)`}`]));
 }
 
 // --- Damage riders ---------------------------------------------------------

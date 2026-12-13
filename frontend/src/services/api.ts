@@ -1121,8 +1121,17 @@ class ApiClient {
   }
 
   /** Spends one die granted to a 5E character (`grantedDice[index]`, still that die), taken off its sheet by the server. */
-  async spendGrantedDie(id: string, index: number, die: { die: number; from: string; featureName: string }): Promise<{ character: Character }> {
-    const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, ...die });
+  async spendGrantedDie(id: string, index: number, die: { die: number; from: string; featureName: string }, kind?: string): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, ...die, ...(kind && { kind }) });
+    return response.data;
+  }
+
+  /**
+   * Pays for a feature's dice action ('die') or for an extra d20 ('extraD20') of a 5E character, for a roll of `kind`; the server reads
+   * the action off the sheet. `die` says what a dice action rolls (add and reduce roll `sides`, set20 none).
+   */
+  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string): Promise<{ character: Character; die?: { do: 'add' | 'reduce' | 'set20'; sides?: number } }> {
+    const response = await this.client.post(`/api/characters/${id}/feature-dice/spend`, { use, featureIndex, featureName, kind });
     return response.data;
   }
 

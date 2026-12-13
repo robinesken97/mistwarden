@@ -26,6 +26,14 @@
  * off the sheet; `extraD20` spends a use of a feature to roll one more d20
  * with the roll's modifiers. Whatever a roll spends is spent in the
  * transaction that stores it.
+ *
+ * `dieAction` (Mistwarden, 2026-12-13) is a feature's dice action
+ * (rules/fifthEdition.ts DieAction), a roll of its own beside the roll it is
+ * for: the server reads the die off the feature and pays its cost (pool
+ * points or a use, utils/featureSpend.ts), then rolls that die alone ("add"
+ * and "reduce", the log names what it is added to or taken from, and the
+ * `kind` says which roll that is), or rolls the d20 test with its d20 counted
+ * as 20 ("set20", a plain d20 test as for a foretold d20).
  */
 
 import type { Character, Prisma } from '@prisma/client';
@@ -41,7 +49,7 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName } from '../utils/tokenDisplayName';
 import { canReadMap } from './permissions';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
-import { featuresOf, spendRefusal, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
@@ -117,7 +125,7 @@ export async function rollForMember(
   if (!parsed.success) {
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
-  const { tokenId, mapId, foretold, grantedDie, extraD20 } = parsed.data;
+  const { tokenId, mapId, foretold, grantedDie, extraD20, dieAction } = parsed.data;
   const kind = parsed.data.kind ?? null;
   const rerollsBy = parsed.data.characterId ?? null;
 
@@ -130,6 +138,21 @@ export async function rollForMember(
     expression = extra;
   }
   if (grantedDie) expression = withGrantedDie(expression, grantedDie.die);
+  // A dice action is a roll of its own: none of the others come with it. What it rolls is read off the feature, never taken from the client.
+  let action: { do: 'add' | 'reduce' | 'set20'; sides: number | undefined; name: string } | undefined;
+  if (dieAction) {
+    if (foretold || extraD20 || grantedDie) return { ok: false, status: 400, error: 'A dice action is a roll of its own' };
+    const refused = await spendRefusal(roller, dieAction.characterId, 'feature uses');
+    if (refused) return refused;
+    const found = await dieActionOf(dieAction.characterId, dieAction.featureIndex, dieAction.featureName, kind);
+    if (!found.ok) return found;
+    action = { do: found.action.do, sides: found.sides, name: dieAction.featureName };
+    if (action.do === 'set20') {
+      if (!FORETOLD_D20.test(expression.trim())) return { ok: false, status: 400, error: 'A d20 that counts as 20 is for a plain d20 test, not one with advantage or disadvantage' };
+    } else {
+      expression = `1d${action.sides}`;
+    }
+  }
 
   // Validate expression syntax (without rolling)
   try {
@@ -155,6 +178,7 @@ export async function rollForMember(
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
     ...(extraD20 ? [`Extra d20: ${extraD20.featureName}`] : []),
     ...(grantedDie ? [`+d${grantedDie.die} ${grantedDie.featureName} from ${grantedDie.from}`] : []),
+    ...(action ? [action.do === 'set20' ? `The d20 counts as 20: ${action.name}` : `${action.do === 'add' ? '+' : '-'}d${action.sides} ${action.name}`] : []),
   ];
   const label = redact(parsed.data.label);
   // A hidden token's roll would tell the table something hidden acts: secret
@@ -182,8 +206,11 @@ export async function rollForMember(
     if (refused) return refused;
   }
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
-  const rerolls = rerollsBy ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(foretold && r.sides === 20)) : [];
-  const rollResult = rollDice(expression, foretold ? firstDieIs(foretold.value) : random, rerolls.length ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
+  // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
+  const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
+  const dieAlone = action !== undefined && action.do !== 'set20';
+  const rerolls = rerollsBy && !dieAlone ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
+  const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   if (rerolled.length) spentText.push(rerollLogText(rerolled));
   const purpose = redact(spentText.length ? `${parsed.data.purpose ?? 'Roll'}${spentText.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);
@@ -209,7 +236,8 @@ export async function rollForMember(
   type Spend = (tx: Prisma.TransactionClient) => Promise<{ ok: true; character: Character } | { ok: false; status: 400 | 404; error: string }>;
   const spends: Spend[] = [
     ...(foretold ? [(tx: Prisma.TransactionClient) => removeForetold(tx, foretold.characterId, foretold.value)] : []),
-    ...(grantedDie ? [(tx: Prisma.TransactionClient) => takeGrantedDie(tx, grantedDie.characterId, grantedDie.index, grantedDie)] : []),
+    ...(grantedDie ? [(tx: Prisma.TransactionClient) => takeGrantedDie(tx, grantedDie.characterId, grantedDie.index, grantedDie, kind)] : []),
+    ...(dieAction && action ? [(tx: Prisma.TransactionClient) => takeDieCost(tx, dieAction.characterId, dieAction.featureIndex, dieAction.featureName, { do: action.do, sides: action.sides })] : []),
     ...(extraD20 ? [(tx: Prisma.TransactionClient) => takeExtraD20Use(tx, extraD20.characterId, extraD20.featureIndex, extraD20.featureName, kind)] : []),
   ];
   // The newest copy of each character a spend changed, to refresh the sheets open on it.

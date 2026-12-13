@@ -75,6 +75,18 @@ export const DiceRollSchema = z.object(
         { error: 'extraD20 must be { characterId, featureIndex, featureName }' }
       )
       .nullish(),
+    // A feature's dice action (rules/fifthEdition.ts DieAction): the server reads the die off the feature, pays its cost and
+    // rolls it. The roll's own `kind` says what it is added to, subtracted from or the d20 of.
+    dieAction: z
+      .object(
+        {
+          characterId: z.string({ error: 'dieAction.characterId must be text' }).min(1).max(100),
+          featureIndex: z.number({ error: 'dieAction.featureIndex must be a number' }).int().min(0).max(1000),
+          featureName: z.string({ error: 'dieAction.featureName must be text' }).min(1).max(1000),
+        },
+        { error: 'dieAction must be { characterId, featureIndex, featureName }' }
+      )
+      .nullish(),
   },
   { error: 'Dice expression required' }
 );

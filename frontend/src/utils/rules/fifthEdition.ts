@@ -2015,6 +2015,8 @@ export interface GrantedDie {
   die: number;
   from: string;
   featureName: string;
+  /** The rolls it may be added to (Guidance: checks); absent: any d20 test or damage roll. */
+  on?: RerollRollKind[];
 }
 
 /** A grant as stored, or undefined: a typed die must be one of GRANT_DIE_SIDES. */
@@ -2041,12 +2043,16 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
     const r = recOf(raw);
     const from = grantText(r.from);
     const featureName = grantText(r.featureName);
-    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName }] : [];
+    const on = readRollKinds(r.on);
+    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName, ...(on && { on }) }] : [];
   });
 }
 
 /** The same granted die: size, giver and feature. */
 export const sameGrantedDie = (a: GrantedDie, b: GrantedDie): boolean => a.die === b.die && a.from === b.from && a.featureName === b.featureName;
+
+/** Whether the granted die may be added to a roll of `kind` (null: a roll of no kind): any roll where it names none. */
+export const grantedDieFits = (die: Pick<GrantedDie, 'on'>, kind: string | null | undefined): boolean => !die.on || die.on.includes(kind as RerollRollKind);
 
 /**
  * The sheet's granted dice with `die` added. Where it already holds one by
@@ -2075,6 +2081,12 @@ export const withGrantedDie = (expression: string, die: number): string => `${ex
 /** What a reroll rule may apply to: the d20 of an attack, a check or a save, or the dice of a damage roll. */
 export type RerollRollKind = 'attack' | 'check' | 'save' | 'damage';
 export const REROLL_ROLL_KINDS: readonly RerollRollKind[] = ['attack', 'check', 'save', 'damage'];
+
+/** The roll kinds in a stored list, each once, or undefined where there are none. */
+export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
+  const kinds = Array.isArray(raw) ? [...new Set(raw.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
+  return kinds.length ? kinds : undefined;
+}
 
 /**
  * A rule on a feature about rolling dice again.
@@ -2146,6 +2158,63 @@ export function extraD20Expression(expression: string): string | null {
   const m = /^(\d*)d20(k[hl]1)?(?=$|[+-])/i.exec(expression.trim());
   if (!m) return null;
   return `1d20${expression.trim().slice(m[0].length)}`;
+}
+
+// --- Dice actions ----------------------------------------------------------
+
+/** The longest hint a dice action keeps. */
+export const DIE_NOTE_MAX = 200;
+
+/**
+ * What a feature does with a die, or a d20, after a roll is seen (Mistwarden, 2026-12-13).
+ *
+ * - `add`: roll `die` and add it to a roll of one of `on` (Dark One's Own Luck: a d10 to a check or a save).
+ * - `reduce`: roll `die` and subtract it from a roll (Cutting Words).
+ * - `set20`: the d20 of a check or a save counts as 20 (Stroke of Luck).
+ *
+ * `whose` says whose roll it is: your own, in the roll menu, or another
+ * creature's, rolled on its own (the log names what it is taken from). It
+ * costs what the feature counts: its pool (`amount` points, 1 where not
+ * given), else one of its uses; where `from` names another feature, one use
+ * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
+ * counts neither costs nothing. `note` is a hint for what the dice cannot do
+ * (a miss that becomes a hit).
+ */
+export interface DieAction {
+  do: 'add' | 'reduce' | 'set20';
+  on: RerollRollKind[];
+  die?: number | LevelFormula;
+  whose: 'own' | 'other';
+  from?: string;
+  amount?: number;
+  note?: string;
+}
+
+/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20. */
+export function readDieAction(raw: unknown): DieAction | undefined {
+  const r = recOf(raw);
+  if (r.do !== 'add' && r.do !== 'reduce' && r.do !== 'set20') return undefined;
+  const on = readRollKinds(r.on);
+  const whose = r.whose === 'other' ? 'other' : 'own';
+  if (!on) return undefined;
+  let die: number | LevelFormula | undefined;
+  if (r.do === 'set20') {
+    if (whose !== 'own' || on.some((k) => k !== 'check' && k !== 'save') || r.die !== undefined) return undefined;
+  } else {
+    die = typeof r.die === 'number' ? (GRANT_DIE_SIDES.includes(r.die) ? r.die : undefined) : readLevelFormula(r.die);
+    if (die === undefined) return undefined;
+  }
+  const from = typeof r.from === 'string' && r.from.trim() && r.from.length <= GRANTED_DIE_TEXT_MAX ? r.from.trim() : undefined;
+  const amount = wholeIn(r.amount, 1, FEATURE_POOL_MAX) ? r.amount : undefined;
+  const note = typeof r.note === 'string' && r.note.trim() && r.note.length <= DIE_NOTE_MAX ? r.note.trim() : undefined;
+  return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }), ...(note && { note }) };
+}
+
+/** The die an action rolls on this sheet, or undefined for none (`set20`, or a formula below the level it starts at). */
+export function dieActionSides(action: DieAction, sheet: unknown): number | undefined {
+  if (action.die === undefined) return undefined;
+  const sides = numberOrFormula(action.die, sheet);
+  return GRANT_DIE_SIDES.includes(sides) ? sides : undefined;
 }
 
 // --- Damage riders ---------------------------------------------------------
@@ -2277,6 +2346,7 @@ export interface FeatureBlocks {
   grant?: FeatureGrant;
   reroll?: RerollRule;
   rider?: DamageRider;
+  die?: DieAction;
 }
 
 /**
@@ -2287,6 +2357,6 @@ export interface FeatureBlocks {
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
   const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
-  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }) };
+  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

@@ -16,8 +16,10 @@ import { sheetLongTextSchema } from './sheetText';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
 import {
   CREATURE_TYPES,
+  DIE_NOTE_MAX,
   FEATURE_POOL_MAX,
   GRANT_DIE_SIDES,
+  GRANTED_DIE_TEXT_MAX,
   LEVEL_FORMULA_MAX_LEVEL,
   REROLL_ROLL_KINDS,
   RIDER_DICE_MAX,
@@ -99,6 +101,25 @@ export const rerollRuleSchema = z
   })
   .refine((r) => (r.type === 'reroll' ? r.atMost !== undefined : !r.on.includes('damage')), { message: 'A reroll needs atMost; an extra d20 is for attacks, checks and saves' });
 
+/**
+ * A feature's dice action (rules/fifthEdition.ts DieAction): a die added to or taken off a roll, or a d20 that counts as 20.
+ * A die for add and reduce, an own check or save for set20.
+ */
+export const dieActionSchema = z
+  .object({
+    do: z.enum(['add', 'reduce', 'set20']),
+    on: rollKinds,
+    die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]).optional(),
+    whose: z.enum(['own', 'other']),
+    from: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX).optional(),
+    amount: whole(1, FEATURE_POOL_MAX).optional(),
+    note: z.string().trim().min(1).max(DIE_NOTE_MAX).optional(),
+  })
+  .strict()
+  .refine((a) => (a.do === 'set20' ? a.die === undefined && a.whose === 'own' && a.on.every((k) => k === 'check' || k === 'save') : a.die !== undefined), {
+    message: 'An add or reduce rolls a die; set20 is for your own checks and saves and rolls none',
+  });
+
 /** Damage a feature adds to a damage roll: dice, a flat bonus, or both. */
 export const damageRiderSchema = z
   .object({
@@ -126,6 +147,7 @@ export const fifthEditionFeatureEntrySchema = z.union([
     grant: featureGrantSchema.optional(),
     reroll: rerollRuleSchema.optional(),
     rider: damageRiderSchema.optional(),
+    die: dieActionSchema.optional(),
     // The effect core (Mistwarden, 2026-12-12): what the feature does to numbers and rolls, where it came from, and which blocks were edited by hand.
     ...featureEffectFields,
   }),

@@ -4,10 +4,10 @@ import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
-import { takeGrantedDie } from '../utils/featureSpend';
+import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { GRANT_DIE_SIDES } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -1229,10 +1229,11 @@ router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedReque
 });
 
 /**
- * POST /api/characters/:id/granted-dice/spend  { index, die, from, featureName }
+ * POST /api/characters/:id/granted-dice/spend  { index, die, from, featureName, kind? }
  * Spends one die granted to the character (rules/fifthEdition.ts GrantedDie) outside a table roll: by a sheet with no table,
  * which rolls the die itself. Takes `grantedDice[index]` off the sheet under the row's lock when it is still that die;
- * refuses one the sheet does not hold there (utils/featureSpend.ts).
+ * refuses one the sheet does not hold there, or one that names the rolls it fits (Guidance: checks) when `kind` is not one
+ * (utils/featureSpend.ts).
  * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
  */
 router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedRequest, res: Response) => {
@@ -1260,7 +1261,7 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
     if (character.gameSystem !== 'FIFTH_EDITION') {
       return res.status(400).json({ error: 'Validation Error', message: 'Granted dice are for 5E characters only' });
     }
-    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, req.params.id, index, { die, from, featureName }));
+    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, req.params.id, index, { die, from, featureName }, typeof body.kind === 'string' ? body.kind : null));
     if (!taken.ok) return res.status(taken.status).json({ error: taken.status === 404 ? 'Not Found' : 'Validation Error', message: taken.error });
     const updated = taken.character;
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
@@ -1270,6 +1271,58 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
   } catch (error) {
     logger.error('Error spending a granted die', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die' });
+  }
+});
+
+/**
+ * POST /api/characters/:id/feature-dice/spend  { use: 'die' | 'extraD20', featureIndex, featureName, kind }
+ * Pays for a feature's dice action ('die', rules/fifthEdition.ts DieAction) or a use that rolls an extra d20 ('extraD20')
+ * outside a table roll: by a sheet with no table, which rolls the die itself. Answers the character and, for 'die', what
+ * the action rolls (`{ do, sides }`). `kind` is the roll it is for (attack, check, save or damage).
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const { use, featureIndex, featureName, kind } = (req.body ?? {}) as Record<string, unknown>;
+    if (
+      (use !== 'die' && use !== 'extraD20') || typeof featureIndex !== 'number' || !Number.isInteger(featureIndex) || featureIndex < 0 || featureIndex > 1000
+      || typeof featureName !== 'string' || !featureName || featureName.length > 1000 || typeof kind !== 'string' || !(REROLL_ROLL_KINDS as readonly string[]).includes(kind)
+    ) {
+      return res.status(400).json({ error: 'Validation Error', message: `use ('die' or 'extraD20'), featureIndex (a whole number), featureName (text) and kind (${REROLL_ROLL_KINDS.join(', ')}) are required` });
+    }
+    const character = await prisma.character.findUnique({ where: { id: req.params.id }, select: { userId: true, campaignId: true, gameSystem: true } });
+    const membership = character?.campaignId
+      ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } } })
+      : null;
+    const mine = character?.userId === userId;
+    const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
+    // Anyone else is answered as if it were not there.
+    if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') {
+      return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    }
+    if (character.gameSystem !== 'FIFTH_EDITION') {
+      return res.status(400).json({ error: 'Validation Error', message: 'Feature uses are for 5E characters only' });
+    }
+    let rolls: { do: string; sides: number | undefined } | undefined;
+    let taken;
+    if (use === 'die') {
+      const found = await dieActionOf(req.params.id, featureIndex, featureName, kind);
+      if (!found.ok) return res.status(found.status).json({ error: found.status === 404 ? 'Not Found' : 'Validation Error', message: found.error });
+      rolls = { do: found.action.do, sides: found.sides };
+      taken = await prisma.$transaction((tx) => takeDieCost(tx, req.params.id, featureIndex, featureName, { do: found.action.do, sides: found.sides }));
+    } else {
+      taken = await prisma.$transaction((tx) => takeExtraD20Use(tx, req.params.id, featureIndex, featureName, kind));
+    }
+    if (!taken.ok) return res.status(taken.status).json({ error: taken.status === 404 ? 'Not Found' : 'Validation Error', message: taken.error });
+    const updated = taken.character;
+    if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
+      await emitCharacterUpdated(updated.campaignId, updated, { characterId: updated.id, userId, tokensChanged: false });
+    }
+    return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId), ...(rolls && { die: rolls }) });
+  } catch (error) {
+    logger.error('Error spending a feature die', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the feature die' });
   }
 });
 

@@ -68,6 +68,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     }],
   },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
+  // Indomitable: a failed saving throw rolled again, and the new roll stands (an extra d20 for a save, the player picks which to use).
+  'class:fighter:indomitable': {
+    uses: { max: { class: 'fighter', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, recharge: 'long' },
+    reroll: { type: 'extraD20', on: ['save'] },
+  },
   'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
   // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
   'class:monk:martial arts': {
@@ -114,6 +119,12 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Slippery Mind', source: { kind: 'feature', name: 'Slippery Mind' }, modifiers: [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }] }],
   },
   'class:rogue:sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
+  // Stroke of Luck, 20th level: a failed ability check counts the d20 as 20 (turning a missed attack into a hit is the table's to say).
+  'class:rogue:stroke of luck': {
+    level: 20,
+    uses: { max: 1, recharge: 'short' },
+    die: { do: 'set20', on: ['check'], whose: 'own', note: 'Or turn a miss into a hit.' },
+  },
   'class:sorcerer:font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   'class:sorcerer:sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   // Sorcerous Restoration: 4 sorcery points back in a short rest, from 20th level.

@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { foretoldFromRoll } from '@/utils/foretold';
+import { tableDieRoll } from '@/utils/dieRolls';
 import { useToast } from '@/contexts/ToastContext';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
@@ -214,6 +215,13 @@ export default function CharacterSheetViewerModal({
     rollForetold: canRoll && socket
       ? (value, expression, purpose) => tableRoll(
         { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}), foretold: { characterId: character.id, value } },
+        (id) => rollFeedback.made(id, purpose || expression),
+      )
+      : undefined,
+    // A feature's die, a granted die or an extra d20 on a roll of this sheet: the server pays and rolls it.
+    rollWithDie: canRoll && socket
+      ? (use, expression, purpose) => tableRoll(
+        { ...tableDieRoll(character.id, use, expression, purpose), characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
         (id) => rollFeedback.made(id, purpose || expression),
       )
       : undefined,

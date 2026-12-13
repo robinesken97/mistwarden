@@ -21,6 +21,8 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { mayDisplayRoll } from '@/utils/secretRolls';
 import { foretoldFromRoll, withForetoldD20 } from '@/utils/foretold';
+import { offTableDieRoll, tableDieRoll } from '@/utils/dieRolls';
+import type { DieUse } from '@/utils/featureBlocks';
 import { errorSummary } from '@/utils/errors';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import type { DiceRolledEvent } from '@/types';
@@ -82,6 +84,8 @@ export interface PlayRolls {
   rollTotal: (expression: string, purpose: string) => Promise<number | null>;
   /** A d20 test with foretold d20 `value` as its d20, the value spent by the server: in the roll at a table, by its own request before the page rolls here (a value the sheet does not hold is refused and nothing is rolled); true when made. */
   rollForetold: (value: number, expression: string, purpose: string) => Promise<boolean>;
+  /** A roll-menu row that spends a feature (utils/dieRolls.ts): at a table the server pays and rolls, elsewhere it pays first and the page rolls; true when made. */
+  rollWithDie: (use: DieUse, expression: string, purpose: string) => Promise<boolean>;
   /** Rolls `count` d20 for the character's owner and the GM alone (secret at a table); null when not rolled. */
   rollForetoldDice: (count: number) => Promise<number[] | null>;
   /** A line of the page's own, such as a cast. */
@@ -186,6 +190,18 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return rollHere(given, `${purpose} (Foretold ${value})`) !== null;
   };
 
+  const rollWithDie = async (use: DieUse, expression: string, purpose: string) => {
+    feedback.sent();
+    if (atTable) return tableRoll({ ...tableDieRoll(character.id, use, expression, purpose), characterName: character.name });
+    try {
+      const local = await offTableDieRoll(character.id, use, expression, purpose);
+      return rollHere(local.expression, local.purpose) !== null;
+    } catch (error) {
+      showToast(`Roll not made: ${errorSummary(error)}`, 'error');
+      return false;
+    }
+  };
+
   const rollForetoldDice = async (count: number) => {
     const expression = `${count}d20`;
     const rolled = atTable && socket
@@ -199,5 +215,5 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     setEntries((prev) => merged(prev, [{ key: `line-${timestamp}-${counter.current++}`, kind: 'line', text, timestamp, who }]));
   };
 
-  return { entries, roll, rollForResult: rollWithResult, rollTotal, rollForetold, rollForetoldDice, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
+  return { entries, roll, rollForResult: rollWithResult, rollTotal, rollForetold, rollWithDie, rollForetoldDice, addLine, clear: () => setEntries([]), atTable, onClickCapture: feedback.onClickCapture };
 }
