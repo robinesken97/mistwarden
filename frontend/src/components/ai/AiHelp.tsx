@@ -152,7 +152,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
           aria-label="Draft"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          rows={7}
+          rows={Math.min(16, Math.max(7, draft.split('\n').length + Math.ceil(draft.length / 70)))}
           className="min-h-[9rem] w-full bg-canvas! text-base leading-6 ring-1 ring-brand/60"
         />
         <AiButton kind="primary" icon={Check} onClick={() => onUse(draft)} disabled={!draft.trim()}>{useLabel}</AiButton>
