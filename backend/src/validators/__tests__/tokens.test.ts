@@ -1,4 +1,4 @@
-import { validateTokenShapes } from '../tokens';
+import { keptHiddenConditions, validateTokenShapes, withHiddenConditions } from '../tokens';
 
 /**
  * Every field a token carries is checked, not only the JSON-valued ones.
@@ -115,5 +115,26 @@ describe('validateTokenShapes', () => {
 
   it('checks only what the payload carries', () => {
     expect(ok({})).toEqual({ hp: undefined, statBlock: undefined, sightRadius: undefined });
+  });
+});
+
+describe('DM-only conditions (Mistwarden, 2026-12-13)', () => {
+  it('keeps only those the token carries, and none on a token bound to a character', () => {
+    expect(keptHiddenConditions(['Baned', 'Hasted'], ['Poisoned', 'baned '], null)).toEqual(['Baned']);
+    expect(keptHiddenConditions(['Baned'], ['Baned'], 'char-1')).toEqual([]);
+    expect(keptHiddenConditions(undefined, ['Baned'], null)).toEqual([]);
+  });
+
+  it('puts back the DM-only conditions a player\'s list could not hold', () => {
+    const current = { conditions: ['Poisoned', 'Baned'], hiddenConditions: ['Baned'] };
+    expect(withHiddenConditions(['Poisoned', 'Prone'], current)).toEqual(['Poisoned', 'Prone', 'Baned']);
+    expect(withHiddenConditions([], current)).toEqual(['Baned']);
+    expect(withHiddenConditions(['baned'], current)).toEqual(['baned']);
+  });
+
+  it('takes a height in whole feet, 0 or more', () => {
+    expect(validateTokenShapes({ elevation: 30 })).toMatchObject({ ok: true, value: { elevation: 30 } });
+    expect(validateTokenShapes({ elevation: -5 }).ok).toBe(false);
+    expect(validateTokenShapes({ elevation: 2.5 }).ok).toBe(false);
   });
 });

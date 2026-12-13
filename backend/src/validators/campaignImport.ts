@@ -15,7 +15,7 @@ import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, Rules
 import { EditionSchema } from './librarySources';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
 import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
@@ -153,6 +153,8 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the setting existed: off, the default.
   playersReadImportedTexts: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
+  playersSeeDefenses: z.boolean().optional().catch(undefined),
+  // Absent before the setting existed: off, the default.
   requireLevelUpApproval: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   inspirationAsPoints: z.boolean().optional().catch(undefined),
@@ -229,6 +231,11 @@ export const ImportTokenSchema = z.object({
   // as tokens did before it. `revealedTo` names users of the exporting
   // server, so it is stripped.
   visionEnabled: z.boolean().optional().default(true).catch(true),
+  // Mistwarden, 2026-12-13. The conditions only the GM sees stay theirs (an
+  // imported token is bound to no character); a height that is not one is
+  // left off.
+  hiddenConditions: ImportConditionsSchema.optional(),
+  elevation: TokenElevationSchema.optional().catch(undefined),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
