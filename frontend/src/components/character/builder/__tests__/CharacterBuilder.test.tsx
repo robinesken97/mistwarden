@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   listFeatureMappings: vi.fn().mockResolvedValue([]),
   listCampaignItems: vi.fn().mockResolvedValue({ items: [] }),
   listCampaignSpells: vi.fn().mockResolvedValue({ spells: [] }),
+  getAiHelpStatus: vi.fn().mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 }),
 }));
 vi.mock('@/services/api', () => ({ default: api }));
 // The library pickers are tested beside them.

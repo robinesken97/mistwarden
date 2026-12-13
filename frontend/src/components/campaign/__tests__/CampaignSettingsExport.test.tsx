@@ -22,6 +22,8 @@ vi.mock('@/contexts/CampaignContext', () => ({
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }) }));
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
+// The Players section asks whether the server has an AI (a react-query hook, which needs a provider).
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/services/api', () => ({ default: { downloadCampaignExport, listCampaignInvitations: vi.fn().mockResolvedValue({ invitations: [] }) } }));
 
 import CampaignSettings from '../CampaignSettings';
