@@ -5,15 +5,25 @@
  * where the trait is its own (Hill Dwarf); `*` where two species share a trait.
  */
 
+import type { DamageType } from './model';
 import type { FeatureMapping } from './srdFeatures';
 
 const advantageOnSaves = (name: string, ...when: Array<'vsMagic' | 'vsPoison' | 'vsFrightened' | 'vsCharmed'>): FeatureMapping => ({
   effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when }] }],
 });
+const resistance = (name: string, ...damage: DamageType[]): FeatureMapping => ({
+  effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'resist', damage, level: 'resistance' }] }],
+});
 
 export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
-  // Dwarven Resilience (Dwarf): advantage on saves against poison (the resistance is a defence, not here).
-  'species:dwarf:dwarven resilience': advantageOnSaves('Dwarven Resilience', 'vsPoison'),
+  // Dwarven Resilience (Dwarf): advantage on saves against poison, and resistance to poison damage.
+  'species:dwarf:dwarven resilience': {
+    effects: [{
+      name: 'Dwarven Resilience',
+      source: { kind: 'feature', name: 'Dwarven Resilience' },
+      modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }, { kind: 'resist', damage: ['poison'], level: 'resistance' }],
+    }],
+  },
   // Dwarven Toughness (Hill Dwarf): +1 hit point maximum per level, added as each level is taken.
   'species:hill dwarf:dwarven toughness': {
     effects: [{ name: 'Dwarven Toughness', source: { kind: 'feature', name: 'Dwarven Toughness' }, modifiers: [{ kind: 'bonus', target: 'hpMaxPerLevel', amount: 1 }] }],
@@ -28,6 +38,8 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
       modifiers: (['int', 'wis', 'cha'] as const).map((ability) => ({ kind: 'roll' as const, on: { kind: 'save' as const, ability }, mode: 'adv' as const, when: ['vsMagic' as const] })),
     }],
   },
+  // Hellish Resistance (Tiefling): resistance to fire damage.
+  'species:tiefling:hellish resistance': resistance('Hellish Resistance', 'fire'),
   // Brave (Halfling): advantage on saves against being frightened.
   'species:halfling:brave': advantageOnSaves('Brave', 'vsFrightened'),
 };

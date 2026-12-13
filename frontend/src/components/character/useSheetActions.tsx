@@ -44,7 +44,7 @@ import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTab
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode } from '@/utils/rules/hitPoints';
-import { useTokenConditions } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -155,6 +155,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const rules = campaign?.rules ?? character.campaign?.rules;
   // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
   const tokenConditions = useTokenConditions(character.id);
+  const tableEffects = useEffectsOfCharacter(character.id);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
@@ -372,11 +373,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   const live: SheetLive | undefined = canEdit ? {
-    hitPoints: (kind, amount, critical = false) => {
+    hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
-      const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical).deathSave;
-      void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical).sheet, 'The hit points could not be saved.').then((done) => {
+      // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts).
+      const against = hit && { ...hit, applied: tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) };
+      const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical, against).deathSave;
+      void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical, against).sheet, 'The hit points could not be saved.').then((done) => {
         if (done && proposal && !proposal.applied) {
           deathSaves.proposeLocal(proposal, () => void move((sheet) => ({ ...sheet, deathSaves: proposal.proposed }), 'The death saves could not be saved.'), manual);
         }

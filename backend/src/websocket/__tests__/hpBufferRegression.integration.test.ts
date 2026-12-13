@@ -25,6 +25,7 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { hasBuffer } from '../../utils/rules/effects/buffers';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(30000);
 
@@ -177,6 +178,131 @@ describe('a sheet without a buffer pool: turn hooks', () => {
   });
 });
 
+// RES (effects/res.ts): resistance, immunity and vulnerability act on a typed hit, inside the same transaction as the buffer pool and temporary hit points.
+type Defense = { type: string; level: string; applied: boolean; from: number; to: number; sources: string[] };
+type HpEvent = { hp: { current: number; temp: number }; defense?: Defense };
+
+/** One typed hit over the socket on a fresh copy of `start`, under a setting: the stored sheet and what was broadcast. */
+async function typedHit(start: Sheet, delta: number, mode: 'manual' | null, extra: Record<string, unknown> = { damageType: 'fire' }): Promise<{ sheet: Sheet; event: HpEvent }> {
+  await setMode(mode);
+  await put(start);
+  const updated = waitForEvent<HpEvent>(gm, 'character.hp.updated');
+  gm.emit('character.hp.update', { characterId: charId, delta, ...extra });
+  const event = await updated;
+  return { sheet: await storedData(), event };
+}
+const tiefling = (hp: Sheet['hp'], extra: Record<string, unknown> = {}) => plain(hp, { race: 'Tiefling', featuresAndTraits: [{ name: 'Hellish Resistance' }], ...extra });
+const ward = { name: 'Arcane Ward', pool: { max: 10, used: 0, recharge: 'long' }, effects: [{ name: 'Arcane Ward', source: { kind: 'feature', name: 'Arcane Ward' }, modifiers: [{ kind: 'absorb' }] }] };
+
+describe('resistance, immunity and vulnerability: character.hp.update', () => {
+  const hp = { current: 10, maximum: 20, temporary: 5 };
+
+  it('resistance halves the hit before temporary hit points (9 fire is 4)', async () => {
+    const { sheet, event } = await typedHit(tiefling(hp), -9, null);
+    expect(sheet.hp).toMatchObject({ current: 10, temporary: 1 });
+    expect(event.defense).toEqual({ type: 'fire', level: 'resistance', applied: true, from: 9, to: 4, sources: ['Hellish Resistance'] });
+  });
+
+  it('resistance halves the hit before a buffer pool (12 fire is 6, all taken by the ward)', async () => {
+    const { sheet } = await typedHit(tiefling(hp, { featuresAndTraits: [{ name: 'Hellish Resistance' }, ward] }), -12, null);
+    expect(sheet.hp).toMatchObject({ current: 10, temporary: 5 });
+    expect((sheet.featuresAndTraits as Array<{ pool?: { used: number } }>)[1].pool?.used).toBe(6);
+  });
+
+  it('immunity takes the whole hit: no hit points lost, no death save at 0, no concentration save', async () => {
+    const monk = plain({ current: 0, maximum: 20, temporary: 0 }, { classes: [{ name: 'Monk', level: 10 }], deathSaves: { successes: 0, failures: 1 }, ...concentrating });
+    const { sheet, event } = await typedHit(monk, -8, null, { damageType: 'poison', critical: true });
+    expect(sheet.hp.current).toBe(0);
+    expect(sheet.deathSaves).toEqual({ successes: 0, failures: 1 });
+    expect((sheet.concentration as { pendingSaves: unknown[] }).pendingSaves).toHaveLength(0);
+    expect(event.defense).toMatchObject({ level: 'immunity', from: 8, to: 0 });
+  });
+
+  it('vulnerability doubles the hit, resistance and vulnerability together halve and double it', async () => {
+    const curse = { id: 'c', name: 'Curse', modifiers: [{ kind: 'resist', damage: ['fire'], level: 'vulnerability' }] };
+    const vulnerable = await typedHit(plain(hp, { activeEffects: [curse] }), -4, null);
+    expect(vulnerable.sheet.hp).toMatchObject({ current: 7, temporary: 0 });
+    expect(vulnerable.event.defense).toMatchObject({ level: 'vulnerability', from: 4, to: 8 });
+    const both = await typedHit(tiefling(hp, { activeEffects: [curse] }), -7, null);
+    expect(both.sheet.hp).toMatchObject({ current: 9, temporary: 0 });
+    expect(both.event.defense).toMatchObject({ level: 'both', from: 7, to: 6 });
+  });
+
+  it('a hit with no type, or of a type the sheet does not resist, is as it was', async () => {
+    const start = tiefling(hp);
+    const untyped = await typedHit(start, -9, null, {});
+    expect(untyped.sheet.hp).toMatchObject({ current: 6, temporary: 0 });
+    expect(untyped.event.defense).toBeUndefined();
+    const cold = await typedHit(start, -9, null, { damageType: 'cold' });
+    expect(cold.sheet).toEqual(untyped.sheet);
+    expect(cold.event.defense).toBeUndefined();
+  });
+
+  it('a nonmagical resistance (Stoneskin) does not hold against a magical hit', async () => {
+    const skin = plain(hp, { activeEffects: [{ id: 's', name: 'Stoneskin' }] });
+    expect((await typedHit(skin, -8, null, { damageType: 'slashing' })).sheet.hp).toMatchObject({ current: 10, temporary: 1 });
+    expect((await typedHit(skin, -8, null, { damageType: 'slashing', magical: true })).sheet.hp).toMatchObject({ current: 7, temporary: 0 });
+  });
+
+  it('with the campaign\'s effects manual the damage goes in as sent, and the broadcast only says what the rules give', async () => {
+    const { sheet, event } = await typedHit(tiefling(hp), -9, 'manual');
+    expect(sheet.hp).toMatchObject({ current: 6, temporary: 0 });
+    expect(event.defense).toMatchObject({ level: 'resistance', applied: false, from: 9, to: 4 });
+  });
+
+  it('a damage type that is none of the 13, or a magical that is no boolean, is refused and nothing changes', async () => {
+    await setMode(null);
+    await put(plain(hp));
+    for (const extra of [{ damageType: 'plasma' }, { damageType: 'fire', magical: 'yes' }]) {
+      const refused = waitForEvent<{ message: string }>(gm, 'error');
+      gm.emit('character.hp.update', { characterId: charId, delta: -3, ...extra });
+      expect((await refused).message).toMatch(/damageType|magical/);
+    }
+    expect((await storedData()).hp).toEqual(hp);
+  });
+
+  it("an effect of the table's on the character counts (Protection from Energy, cold), and ends with it", async () => {
+    await setMode(null);
+    await put(plain(hp));
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const applied = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      gm.emit('effect.apply', { targets: [{ characterId: charId }], sourceCharacterId: charId, concentration: true, effect: srdSpellEffect('Protection from Energy (cold)') }, resolve);
+    });
+    expect(applied).toEqual({ ok: true, applied: expect.any(Array), pending: [] });
+    const warm = await typedHit(plain(hp), -9, null, { damageType: 'cold' });
+    expect(warm.event.defense).toMatchObject({ level: 'resistance', from: 9, to: 4, sources: ['Protection from Energy'] });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect((await typedHit(plain(hp), -9, null, { damageType: 'cold' })).event.defense).toBeUndefined();
+  });
+});
+
+describe('resistance, immunity and vulnerability: a hidden effect', () => {
+  it('still changes the damage, but the room is told nothing of it', async () => {
+    await setMode(null);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const effect = { name: 'Secret Ward', source: { kind: 'manual', name: 'Secret Ward' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, effect: toJson(effect), hidden: true } });
+    const { sheet, event } = await typedHit(plain({ current: 10, maximum: 20, temporary: 0 }), -8, null);
+    expect(sheet.hp.current).toBe(6);
+    expect(event.defense).toBeUndefined();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+});
+
+describe('resistance, immunity and vulnerability: a typed turn hook', () => {
+  it('a fire hook resisted by a Tiefling takes half; the notice says so', async () => {
+    const hook = { damage: { count: 1, sides: 4 }, type: 'fire' };
+    const start = () => tiefling({ current: 10, maximum: 20, temporary: 0 });
+    // A d4 is 1 to 4: resisted it is 0 to 2, so the loss is at most 2 where the plain sheet may lose 4.
+    for (let i = 0; i < 3; i++) {
+      const after = await viaHook(start(), hook, null);
+      expect(10 - after.hp.current).toBeLessThanOrEqual(2);
+    }
+    const manual = await viaHook(start(), { damage: { count: 1, sides: 4 }, type: 'fire' }, 'manual');
+    expect(10 - manual.hp.current).toBeGreaterThanOrEqual(1);
+  });
+});
+
 const fixturePath = process.env.SHEET_FIXTURE;
 (fixturePath ? describe : describe.skip)('a stored sheet from SHEET_FIXTURE', () => {
   const read = (): Sheet => {
@@ -194,6 +320,19 @@ const fixturePath = process.env.SHEET_FIXTURE;
       // Everything but hit points, death saves and concentration is untouched.
       const rest = ({ hp: _hp, deathSaves: _d, concentration: _c, ...others }: Sheet) => others;
       expect(rest(now)).toEqual(rest(sheet));
+    }
+  });
+
+  it('is changed by no damage type: a typed hit leaves exactly what the same untyped hit leaves', async () => {
+    // The server takes 50 hit point changes a second, and the cases before this one made many: let the window clear.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const sheet = read();
+    const damage = -Math.max(2, Math.floor(sheet.hp.current / 2));
+    const untyped = (await typedHit(sheet, damage, null, {})).sheet;
+    for (const type of ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']) {
+      const typed = await typedHit(sheet, damage, null, { damageType: type, magical: type === 'force' });
+      expect(typed.sheet).toEqual(untyped);
+      expect(typed.event.defense).toBeUndefined();
     }
   });
 });

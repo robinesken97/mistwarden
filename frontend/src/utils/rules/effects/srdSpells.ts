@@ -10,13 +10,36 @@
  * caller edits the effect it applies, as it does for any hand-made one.
  */
 
-import type { Effect } from './model';
+import type { DamageType, Effect } from './model';
+
+/** "Resistance to one damage type of your choice: acid, cold, fire, lightning, or thunder": one effect per choice, named "Protection from Energy (fire)". */
+const ENERGY_TYPES: readonly DamageType[] = ['acid', 'cold', 'fire', 'lightning', 'thunder'];
+const protectionFromEnergy = (type: DamageType): Effect => ({
+  name: `Protection from Energy (${type})`, source: { kind: 'spell', name: 'Protection from Energy' }, duration: { rounds: 600 }, concentration: true,
+  modifiers: [{ kind: 'resist', damage: [type], level: 'resistance' }],
+});
 
 const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
+  ...Object.fromEntries(ENERGY_TYPES.map((type) => [`protection from energy (${type})`, protectionFromEnergy(type)])),
   // "1d4 + 4 temporary hit points for the duration" (1 hour).
   'false life': {
     name: 'False Life', source: { kind: 'spell', name: 'False Life' }, duration: { rounds: 600 },
     modifiers: [{ kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
+  },
+  // "Immune to psychic damage ... and the charmed condition" for 24 hours.
+  'mind blank': {
+    name: 'Mind Blank', source: { kind: 'spell', name: 'Mind Blank' }, duration: { rounds: 14400 },
+    modifiers: [{ kind: 'resist', damage: ['psychic'], level: 'immunity' }, { kind: 'conditionImmunity', conditions: ['charmed'] }],
+  },
+  // "Resistance to poison damage" for 1 hour (its advantage on saves against being poisoned is the player's to tell).
+  'protection from poison': {
+    name: 'Protection from Poison', source: { kind: 'spell', name: 'Protection from Poison' }, duration: { rounds: 600 },
+    modifiers: [{ kind: 'resist', damage: ['poison'], level: 'resistance' }],
+  },
+  // "Resistance to nonmagical bludgeoning, piercing, and slashing damage", up to 1 hour, concentration.
+  stoneskin: {
+    name: 'Stoneskin', source: { kind: 'spell', name: 'Stoneskin' }, duration: { rounds: 600 }, concentration: true,
+    modifiers: [{ kind: 'resist', damage: ['bludgeoning', 'piercing', 'slashing'], level: 'resistance', nonmagical: true }],
   },
   // Immune to being frightened, and "temporary hit points equal to your spellcasting ability modifier at the start of each of its turns"
   // (Charisma on both of the spell's lists, Bard and Paladin). Up to 1 minute, concentration.

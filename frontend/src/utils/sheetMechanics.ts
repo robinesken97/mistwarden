@@ -19,6 +19,7 @@ import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
+import { defendedDamage, type DamageType, type DefenseResult, type Effect } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
@@ -173,6 +174,19 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
   return { ...(warded?.data ?? sheet), hp: { ...hp, current: next.current, temporary: next.temp } };
 }
 
+/**
+ * What a hit is of: its damage type, and whether it is magical (a Stoneskin
+ * does not hold against it). `applied` are the table's effects in force on
+ * the creature (the sheet only knows its own). Without a type the damage is
+ * as it is: nothing says what the creature resists.
+ */
+export interface DamageAgainst { type: DamageType | null | undefined; magical?: boolean; applied?: readonly Effect[] }
+
+/** `amount` of damage after the sheet's defenses against the hit (rules/effects/res.ts); the amount itself where the hit names no type. */
+export function damageAfterSheetDefenses(sheet: Sheet, amount: number, against: DamageAgainst | undefined): DefenseResult {
+  return defendedDamage(sheet, against?.applied, amount, against?.type, against?.magical);
+}
+
 /** The sheet with a new hit point maximum (1 or more); the current hit points never stay above it. */
 export function setMaxHitPoints(sheet: Sheet, maximum: number): Sheet {
   if (!Number.isInteger(maximum) || maximum < 1) throw new Error('The maximum is a whole number, 1 or more.');
@@ -200,18 +214,24 @@ export function changeHitPointsWithDeathSaves(
   amount: number,
   automation: unknown,
   critical = false,
-): { sheet: Sheet; deathSave: DeathSaveChange | null } {
-  // `manual` effects (the Table preset) leave a buffer pool to the player's hand.
+  against?: DamageAgainst,
+): { sheet: Sheet; deathSave: DeathSaveChange | null; defense: DefenseResult | null } {
+  // `manual` effects (the Table preset) leave a buffer pool to the player's hand, and the defenses too: they are only said.
   const buffers = (automation as { effects?: unknown } | null | undefined)?.effects !== 'manual';
-  const changed = changeHitPoints(sheet, kind, amount, buffers);
-  if (kind === 'temp') return { sheet: changed, deathSave: null };
+  const defense = kind === 'damage' && against?.type ? damageAfterSheetDefenses(sheet, amount, against) : null;
+  const said = defense?.level ? defense : null;
+  const dealt = said && buffers ? said.amount : amount;
+  // Damage the defenses took whole is no hit: no hit points lost, no death save, nothing for the buffer pools.
+  if (said && dealt < 1) return { sheet, deathSave: null, defense: said };
+  const changed = changeHitPoints(sheet, kind, dealt, buffers);
+  if (kind === 'temp') return { sheet: changed, deathSave: null, defense: null };
   const before = hpOf(sheet);
-  const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount).absorbed : 0;
-  const damageThrough = kind === 'damage' ? amount - warded - (before.temp - hpOf(changed).temp) : 0;
+  const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, dealt).absorbed : 0;
+  const damageThrough = kind === 'damage' ? dealt - warded - (before.temp - hpOf(changed).temp) : 0;
   const deathSave = deathSavesAfterHitPoints(
     { before: before.current, after: hpOf(changed).current, damageThrough }, sheet.deathSaves, deathSavesMode(automation), critical,
   );
-  return { sheet: deathSave?.applied ? { ...changed, deathSaves: deathSave.proposed } : changed, deathSave };
+  return { sheet: deathSave?.applied ? { ...changed, deathSaves: deathSave.proposed } : changed, deathSave, defense: said };
 }
 
 /** One slot of the level (or one pact slot) marked used (when `use`) or free again. A pool the sheet lacks, or already at its limit, stays. */
