@@ -153,6 +153,8 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the setting existed: off, the default.
   playersReadImportedTexts: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
+  playersSeeDefenses: z.boolean().optional().catch(undefined),
+  // Absent before the setting existed: off, the default.
   requireLevelUpApproval: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   inspirationAsPoints: z.boolean().optional().catch(undefined),
