@@ -1,4 +1,5 @@
 import type { FifthEditionHitDice } from '@/types/game-systems/fifthEdition';
+import type { DiceRollEvent, HitDiceSpendEvent } from '@/types';
 import { isValidDiceExpression } from './diceExpression';
 
 /**
@@ -93,4 +94,22 @@ export function spendRoll(expression: string, conModifier: number): string {
 /** Whether this entry can be spent: it describes a die, and one is left. */
 export function canSpendHitDie(hd: FifthEditionHitDice, conModifier: number): boolean {
   return hitDieExpression(hd, conModifier) !== null && (hd.remaining ?? 0) > 0;
+}
+
+/** The roll a spent hit die makes, as the sheet or the roll picker writes it: "d10+2", "Spend a Hit Die (Fighter)". */
+export interface HitDieRoll {
+  expression: string;
+  purpose: string;
+  /** The name the roll is filed under at the table (an obscured token's public name); the character's own where left out. */
+  characterName?: string;
+}
+
+/**
+ * The `character.hitdice.spend` that spends the die and has the server roll and heal it (Song of
+ * Rest included), filed as the table roll `filed` would be: the name shown, the token, secret.
+ * The sheet makes no roll of its own, so the die is rolled once.
+ */
+export function hitDieSpendAtTable(characterId: string, index: number, filed: Pick<DiceRollEvent, 'characterName' | 'tokenId' | 'mapId' | 'secret'> = {}): HitDiceSpendEvent {
+  const roll = Object.fromEntries(Object.entries(filed).filter(([, value]) => value !== undefined)) as HitDiceSpendEvent['roll'];
+  return { characterId, index, heal: true, ...(roll && Object.keys(roll).length > 0 && { roll }) };
 }

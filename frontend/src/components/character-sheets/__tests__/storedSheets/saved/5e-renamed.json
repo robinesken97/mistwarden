@@ -205,7 +205,11 @@
   "hp": {
     "maximum": 78,
     "current": 78,
-    "temporary": 79
+    "temporary": 79,
+    "temporaryFrom": {
+      "effectId": "effectId 9001",
+      "amount": 9002
+    }
   },
   "conditions": [
     "conditions 3083"
@@ -220,6 +224,7 @@
       "remaining": 85
     }
   ],
+  "songOfRestHeard": true,
   "deathSaves": {
     "successes": 2,
     "failures": 3

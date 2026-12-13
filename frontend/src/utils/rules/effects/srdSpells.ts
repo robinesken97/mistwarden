@@ -6,9 +6,10 @@
  * Only spells with a mechanic the effect model carries are listed.
  *
  * shortcut: no upcasting (False Life's +5 per slot level above 1st, Aid's +5
- * per slot level above 2nd), Heroism does not take its temporary hit points
- * back when it ends, and Aid's +5 to current hit points on the cast is the
- * caster's to heal by hand (only the maximum is read through).
+ * per slot level above 2nd), and Aid's +5 to current hit points on the cast
+ * is the caster's to heal by hand (only the maximum is read through). The
+ * temporary hit points an effect granted go when it ends, while they are
+ * still its own (tempHp.ts tempHpAfterEffectEnds, services/effects.ts).
  *
  * Left out, as the effect model has no kind for them: Bane (a die taken off
  * a roll), Barkskin (a floor on the Armor Class whatever the armor), Haste's
