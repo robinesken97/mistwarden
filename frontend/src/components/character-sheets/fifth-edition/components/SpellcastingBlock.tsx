@@ -284,7 +284,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
     <li className="border-t border-ink/8">
       <div className={cn('grid min-h-16 items-center gap-x-3 py-2 [--chev:2.75rem]',
         // The Cast slot: 96 px on a phone, 118 px from 40 rem, a short separator before it.
-        live ? 'grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_1px_7.375rem_var(--chev)]'
+        live ? 'grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_1px_7.375rem_var(--chev)]'
           : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]')}>
         <SymbolDisc {...spellSymbol(linked?.school ?? spell.school)} className="size-10" />
         <span className="min-w-0">

@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (touch text 16 px, level-up spell tiles)
-- On a touch screen the 5E sheet's Overview/Spells tabs, Cast buttons, spell filter chips, skill rows and the "prepared" button are 16 px (mouse sizes unchanged); a section heading wraps its note instead of squeezing it.
+- On a touch screen the 5E sheet's Overview/Spells tabs, Cast buttons, spell filter chips, skill rows and the "prepared" button are 16 px (mouse sizes unchanged); a section heading wraps its note instead of squeezing it. Inventory rows on touch: a narrower gap and a 92 px action slot leave the name room, so names such as "Quarterstaff" wrap at word boundaries only (they broke mid-word since the 16 px Equipped pill), and an item's "N / M charges" sits on its own line at 16 px.
 - Level-up spell step: the tile row fills the width (an odd last tile spans two columns on a phone, rows stretch from 640 px), tiles keep "Cantrips known" on one line at 360 px, and the footer separator has equal space above and below.
 
 ### Added (feature mappings on the instance, and the feature re-sync)

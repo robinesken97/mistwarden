@@ -95,7 +95,7 @@ export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
 export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
 export const PIP_ON = 'bg-(--sheet-accent)';
 /** A display pill on a list row (Attuned, Equipped, Action). */
-export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap';
+export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded-full border border-(--sheet-accent) bg-(--sheet-accent-bg) px-2.5 pointer-coarse:px-2 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap';
 /** The same pill when off: grey border, muted text, no fill. */
 export const ROW_PILL_OFF = 'inline-flex min-h-7 items-center justify-center rounded-full border border-ink/20 px-2.5 text-xs pointer-coarse:text-base font-medium text-ink-secondary whitespace-nowrap';
 /** A list row's short separator: 28 px, centred in its 1 px column. */
