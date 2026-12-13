@@ -1664,16 +1664,18 @@ export interface DiceRollEvent {
   characterId?: string;
   weapon?: boolean;
   /** A die granted to this character (its sheet's `grantedDice[index]`, as it reads) added to the roll and spent. */
-  grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string };
+  grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string; /** Roll the die alone, as a roll of its own, in place of adding it to this roll. */ alone?: true };
   /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
   extraD20?: { characterId: string; featureIndex: number; featureName: string };
+  /** A feature's dice action (a die added or taken off, or a d20 counted as 20): the server reads the die off the feature, pays for it and rolls it. `kind` is the roll it is for. */
+  dieAction?: { characterId: string; featureIndex: number; featureName: string };
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
 export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
 
 /** The server's answer to `character.die.grant`: the die added to the recipient's sheet, and a warning where a limit was passed. */
-export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string }; warning?: string } | { ok: false; error: string };
+export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string; on?: string[] }; warning?: string } | { ok: false; error: string };
 
 /** The server's answer to a request that returns nothing but whether it was done. */
 export type DoneAck = { ok: true } | { ok: false; error: string };

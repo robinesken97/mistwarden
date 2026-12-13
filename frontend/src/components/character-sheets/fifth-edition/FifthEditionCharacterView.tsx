@@ -56,6 +56,7 @@ import {
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
+import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter } from '@/stores/gameStore';
@@ -128,6 +129,8 @@ interface FifthEditionCharacterViewProps {
   onRest?: (kind: RestKind) => void;
   /** What the owner and the GM do with the d20s a foretelling feature rolled; without it they are shown to nobody who may not read them. */
   foretold?: SheetForetold;
+  /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
+  rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
   /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
   inspirationAsPoints?: boolean;
   /** What spending inspiration does; with advantage, the roll menu offers "Advantage (use Inspiration)" to whoever may Use it. */
@@ -191,7 +194,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, rollWithDie, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -237,7 +240,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   });
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods,
-  }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined);
+  }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
+  // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
+  rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
   // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name.
   const rollCheck = (expression: string, purpose: string) => {
@@ -247,7 +252,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   };
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
-  const withNotes = (text: string, on: RollSelector) => [text, ...(conditionsOnRollsMode(rollRules?.automation) === 'manual' ? [] : rollNotes(data, on, tableMods))].filter(Boolean).join('\n');
+  const withNotes = (text: string, on: RollSelector) => [
+    text,
+    ...(conditionsOnRollsMode(rollRules?.automation) === 'manual' ? [] : rollNotes(data, on, tableMods)),
+    // By hand, what a feature, a granted die or an extra d20 can add is a note, spent and written down at the table.
+    ...(conditionsOnRollsMode(rollRules?.automation) !== 'manual' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
+  ].filter(Boolean).join('\n');
 
   // A hit die is spent once its roll is made: a roll refused (too many rolls,
   // no connection) used to take the die anyway.

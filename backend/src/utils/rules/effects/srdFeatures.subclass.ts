@@ -7,6 +7,9 @@
 
 import type { FeatureMapping } from './srdFeatures';
 
+/** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
+const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
+
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {
@@ -15,6 +18,19 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       source: { kind: 'feature', name: 'Remarkable Athlete' },
       modifiers: [{ kind: 'proficiency', what: 'skill', key: 'str', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'dex', level: 'halfUp' }, { kind: 'proficiency', what: 'skill', key: 'con', level: 'halfUp' }],
     }],
+  },
+  // Cutting Words (College of Lore, 3rd level): a Bardic Inspiration die taken off another creature's attack roll, ability check or damage roll, for a use of Bardic Inspiration.
+  'subclass:college of lore:cutting words': {
+    die: { do: 'reduce', on: ['attack', 'check', 'damage'], die: BARDIC_DIE, whose: 'other', from: 'Bardic Inspiration' },
+  },
+  // Peerless Skill (College of Lore, 14th level): a Bardic Inspiration die added to your own ability check, for a use of Bardic Inspiration.
+  'subclass:college of lore:peerless skill': {
+    die: { do: 'add', on: ['check'], die: BARDIC_DIE, whose: 'own', from: 'Bardic Inspiration' },
+  },
+  // Dark One's Own Luck (The Fiend, 6th level): a d10 added to an ability check or a saving throw, once until a short or long rest. Under any subclass name, as the SRD's is "Fiend".
+  "subclass:*:dark one's own luck": {
+    uses: { max: 1, recharge: 'short' },
+    die: { do: 'add', on: ['check', 'save'], die: 10, whose: 'own' },
   },
   // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class "when you aren't wearing armor" (a shield adds as it does to any base).
   'subclass:draconic bloodline:draconic resilience': {

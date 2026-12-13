@@ -35,6 +35,8 @@ const set = (crit: boolean) => {
 export function noteRoll(roll: SeenRoll): void {
   const { kind } = rollKindLabel(roll);
   if (kind === 'attack') {
+    // A die rolled beside an attack (a feature's die added to it or taken off it) is no attack: the one before it still decides the crit.
+    if (roll.breakdown && !roll.breakdown.rolls.some((r) => r.type === 'dice' && r.sides === 20)) return;
     critBy = critText(kind, roll.breakdown)?.face === 20 ? roll.userId : null;
     set(false);
   } else if (kind === 'damage') {

@@ -25,6 +25,7 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
+import type { DieUse } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
 import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
@@ -66,6 +67,8 @@ export interface SheetActionsOptions {
    * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
    */
   rollForetold?: (value: number, expression: string, purpose: string) => Promise<boolean>;
+  /** Rolls a roll-menu row that spends a feature (utils/dieRolls.ts), the server paying for it; true when made. Omitted where the sheet cannot roll. */
+  rollWithDie?: (use: DieUse, expression: string, purpose: string) => Promise<boolean>;
   /** Rolls `count` d20 for the owner and the GM alone (a secret roll at a table) and gives them; null when not rolled. Omitted where the sheet cannot roll. */
   rollForetoldDice?: (count: number) => Promise<number[] | null>;
   /** This client is the character's owner's: the one that rolls a concentration save by itself in auto mode (a GM who can roll for the character leaves it to the owner). */
@@ -101,6 +104,8 @@ export interface SheetActionProps {
   rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; edition?: string };
   /** The d20s a foretelling feature rolled: used on a roll, spent on another's, rolled again, typed in. For the owner and the GM. */
   foretold?: SheetForetold;
+  /** Rolls a row of the roll menu that spends a feature; absent where the sheet cannot roll or the viewer may not spend. */
+  rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
 }
 
 export interface SheetActions {
@@ -123,7 +128,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -427,6 +432,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     live,
     advancement,
     rollRules: { automation, rules, tokenConditions, edition: campaign?.edition },
+    // What it spends is taken off the sheet by the server; the sheet is read again once the roll is made.
+    rollWithDie: canEdit && rollWithDie ? (use, expression, purpose) => {
+      setSheetProblem(null);
+      void rollWithDie(use, expression, purpose).then((made) => { if (made) reload(); }).catch(() => undefined);
+    } : undefined,
     foretold: canEdit && foretelling ? {
       use: rollForetold ? (value, expression, purpose) => void spendForetoldOnRoll(value, expression, purpose) : undefined,
       spend: (value) => void spendForetoldOnAnother(value),
