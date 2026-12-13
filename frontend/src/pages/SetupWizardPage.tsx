@@ -436,7 +436,7 @@ function Step1Welcome() {
         </p>
       </div>
 
-      <div className="glass-panel p-6 text-left space-y-4 bg-warm-amber/5">
+      <div className="text-left space-y-4">
         <h3 className="font-semibold text-brand-ink">What we'll set up:</h3>
         <ul className="space-y-2 text-sm text-stone-gray">
           <li className="flex items-start gap-2">
@@ -488,7 +488,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
 
       <div className="space-y-4">
         {/* Setup token */}
-        <div className="glass-panel p-4 bg-warm-amber/5">
+        <div>
           <label htmlFor="setupToken" className="block text-sm font-medium text-brand-ink mb-1">
             Setup token
           </label>
@@ -685,7 +685,7 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
 
       <div className="space-y-4">
         {/* Admin Account */}
-        <div className="glass-panel p-4 bg-moss-green/5">
+        <div>
           <h3 className="font-semibold text-brand-ink mb-3 flex items-center gap-2">
             <Shield className="w-5 h-5" />
             Administrator Account
@@ -711,7 +711,7 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
         </div>
 
         {/* System Configuration */}
-        <div className="glass-panel p-4 bg-warm-amber/5">
+        <div>
           <h3 className="font-semibold text-brand-ink mb-3 flex items-center gap-2">
             <Settings className="w-5 h-5" />
             System Configuration
@@ -735,7 +735,7 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
         </div>
 
         {/* Confirmation Message */}
-        <div className="glass-panel p-4 border-2 border-moss-green/30">
+        <div>
           <p className="text-sm text-stone-gray text-center">
             Click <span className="font-medium text-brand-ink">Complete Setup</span> to
             create your admin account and finish the installation. You will be
