@@ -40,8 +40,9 @@ export interface FilterField {
   onChange: (value: string) => void;
 }
 
+// A minimum, so a wrapped tag makes the bar taller; important, as the touch rule for buttons in index.css is unlayered.
 const SEGMENT =
-  'relative grid min-h-[3.25rem] min-w-0 grid-cols-[minmax(0,1fr)_0.875rem] content-center items-center gap-x-1 gap-y-2 rounded-lg px-2 pb-0.5 text-left ' +
+  'relative grid min-h-[3.25rem]! min-w-0 grid-cols-[minmax(0,1fr)_0.875rem] content-center items-center gap-x-1 gap-y-2 rounded-lg px-2 pb-0.5 text-left ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 const ROW =
   'relative grid min-h-11 w-full items-center gap-x-3 border-t py-1 border-ink/12 px-3 text-left text-base text-ink ' +
