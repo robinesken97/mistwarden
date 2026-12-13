@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (sheet tiles, headers and the initiative list)
+- Spellcasting: Concentrating and Arcane Recovery (Natural Recovery) are one tile per row at every width, the text (label, value, note) at the top left and the End or Recover button in a fixed slot at the right, centred on the text block. Spell Save DC and Spell Attack stay two-up. Before, all tiles shared one row from 40 rem and the buttons squeezed the text on a phone.
+- Sheet headings (Spellcasting, Inventory, Features, Actions, Proficiencies and the spell level heads) keep 8 px of air above and below their hairline. The Features groups and the first spell row of a level follow, so the same holds under them. The level heads no longer have a fixed 40 px height.
+- Initiative list: the small gold dot before the token symbol of the active combatant is gone. The active turn shows in the gold card and ring, and the banner above.
+
 ### Added (turn hooks of features: SRD 5.1)
 - A feature carries a turn hook as a `turn` modifier (effects/turn.ts, run by services/featureTurn.ts beside the effect rows' own hooks, after the turn has passed). Survivor (Champion): at the start of the character's turn it heals 5 + Constitution modifier while it has more than 0 and no more than half its hit points, through the normal hit point change. Superior Inspiration (Bard 20) and Perfect Self (Monk 20): when the character rolls initiative with no uses of Bardic Inspiration left, or no ki points left, one use or 4 ki points go back (never more than were spent). Persistent Rage (Barbarian 15) ends the hint that comes at the end of a raging character's turn: the rage ends unless the character attacked a hostile creature or took damage since its last turn. Thief's Reflexes says at the combat's start that the character takes a second turn at its initiative minus 10.
 - Results are posted as `effect.hook` notices to the GM and the character's owner, shaped as a turn hook of an effect's ('Survivor: heals 8'). The campaign's `effectClock` setting `manual` (the Table preset) only says what to do by hand; `suggest` and `auto` change the sheet. The same rule now holds for the heal and damage hooks of effect rows (they wrote regardless before). Temporary hit points keep following `effects`.
