@@ -60,7 +60,8 @@ import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBloc
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter } from '@/stores/gameStore';
-import { checkTerms, collectModifiers, rollNotes, type RollSelector } from '@/utils/rules/effects';
+import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
+import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -393,7 +394,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
     if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
     if (data.hp) {
-      const max = Math.max(0, data.hp.maximum);
+      // The maximum as the effects in force read it (Aid: +5); the stored one stays as typed.
+      const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods));
       const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
       tiles.push({
         key: 'hp',
@@ -402,7 +404,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <div data-tile-label className={TILE_LABEL}>Hit Points</div>
             <div data-tile-value className={TILE_VALUE} data-hit-points>
-              {data.hp.current}<span className="text-base text-ink-secondary"> / {data.hp.maximum}</span>
+              {data.hp.current}<span className="text-base text-ink-secondary"> / {max}</span>
               {data.hp.temporary > 0 && <span className="text-sm text-info-ink"> +{data.hp.temporary} temp</span>}
             </div>
             <div className="mt-1 h-1.25 w-4/5 rounded-full bg-ink/10" role="presentation">

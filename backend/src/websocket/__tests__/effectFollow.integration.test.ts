@@ -1,0 +1,128 @@
+// Added for Mistwarden on 2026-12-13.
+/**
+ * What follows the table's effects (services/effectFollow.ts), over the socket:
+ *
+ * - Aid (`hpMax` +5): healing stops at the stored maximum plus 5, the stored
+ *   maximum never changes, and ending the effect caps current hit points at
+ *   the stored maximum again.
+ * - Darkvision (`sense` 60 ft): the token bound to the character carries the
+ *   sight (`effectSightRadius`), its controller is sent it as `sightRadius`,
+ *   and it goes when the effect ends.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { clearState } from '../initiativeState';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+
+jest.setTimeout(20000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let p1Id: string;
+let campaignId: string;
+let mapId: string;
+let charA: string;
+let gm: ClientSocket;
+let p1: ClientSocket;
+const open: ClientSocket[] = [];
+
+type Answer = { ok: boolean; error?: string; applied?: string[] };
+type HpUpdate = { characterId: string; hp: { current: number; max: number; temp: number } };
+type MapChanged = { mapId: string; mapData: { tokens: Array<{ id: string; sightRadius?: number; effectSightRadius?: number }> } };
+const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const sheet = (current: number) => toJson({ characterName: 'Aria', hp: { current, maximum: 20, temporary: 0 } });
+const storedHp = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: charA } })).data as { hp: { current: number; maximum: number } }).hp;
+const tokA = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'tokA')!;
+const apply = async (name: string) => {
+  const answer = await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: srdSpellEffect(name) });
+  expect(answer).toMatchObject({ ok: true });
+  return answer.applied![0];
+};
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'p1'].map((name) =>
+    prisma.user.create({ data: { email: `follow-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Follow ${name}` } })));
+  [gmId, p1Id] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Follow ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  charA = (await prisma.character.create({ data: { userId: p1Id, campaignId, name: 'Aria', gameSystem: 'FIFTH_EDITION', data: sheet(10) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: p1Id, campaignId, role: 'PLAYER', characterIds: [charA] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    tokens: toJson([{
+      id: 'tokA', name: 'Aria', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+      conditions: [], metadata: {}, visible: true, controlledBy: p1Id, characterId: charA, type: 'player', sightRadius: 0,
+    }]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  p1 = await server.connectAndAuth(await server.loginAs(p1Id), campaignId);
+  open.push(gm, p1);
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.character.update({ where: { id: charA }, data: { data: sheet(10) } });
+  clearState(campaignId);
+});
+
+afterAll(async () => {
+  for (const socket of open) socket.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, p1Id] } } });
+});
+
+describe('Aid: the hit point maximum read through effects', () => {
+  it('heals up to stored + 5, keeps the stored maximum, and caps again when it ends', async () => {
+    const id = await apply('Aid');
+
+    const healed = waitForEvent<HpUpdate>(gm, 'character.hp.updated');
+    p1.emit('character.hp.update', { characterId: charA, delta: 30 });
+    expect((await healed).hp).toEqual({ current: 25, max: 25, temp: 0 });
+    expect(await storedHp()).toMatchObject({ current: 25, maximum: 20 });
+
+    const capped = waitForEvent<HpUpdate>(gm, 'character.hp.updated');
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    expect((await capped).hp).toEqual({ current: 20, max: 20, temp: 0 });
+    expect(await storedHp()).toMatchObject({ current: 20, maximum: 20 });
+  });
+
+  it('without it, healing stops at the stored maximum', async () => {
+    const healed = waitForEvent<HpUpdate>(gm, 'character.hp.updated');
+    p1.emit('character.hp.update', { characterId: charA, delta: 30 });
+    expect((await healed).hp).toEqual({ current: 20, max: 20, temp: 0 });
+  });
+});
+
+describe('Darkvision: sight from effects', () => {
+  it('gives the bound token 60 feet of sight while it lasts, and takes it away when it ends', async () => {
+    const sent = waitForEvent<MapChanged>(p1, 'map.changed');
+    const id = await apply('Darkvision');
+    expect((await tokA()).effectSightRadius).toBe(12);
+    expect((await tokA()).sightRadius).toBe(0);
+    const own = (await sent).mapData.tokens.find((t) => t.id === 'tokA')!;
+    expect(own.sightRadius).toBe(12);
+    expect('effectSightRadius' in own).toBe(false);
+
+    const resent = waitForEvent<MapChanged>(p1, 'map.changed');
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
+    expect((await resent).mapData.tokens.find((t) => t.id === 'tokA')!.sightRadius).toBe(0);
+  });
+});

@@ -30,16 +30,17 @@
  * free text the token editor does not list, so they are not coupled.
  */
 
-import type { Character, Prisma } from '@prisma/client';
+import type { Character, Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { HORROR_D100_CONDITION_LABELS } from '../validators/game-systems/horrorD100Sheet.schema';
 import { characterInCampaign } from './characterCampaign';
 import { withMapsLocked } from './mapTokens';
 import { readJsonObject, readTokens, toJson } from './prisma-json';
-import { collectModifiers } from './rules/effects/evaluate';
+import { collectModifiers, strongestSense } from './rules/effects/evaluate';
 import { readEffects, type Effect } from './rules/effects/model';
 import { srdSpellEffect } from './rules/effects/srdSpells';
+import { TokenSightRadiusSchema } from '../validators/tokens';
 
 /**
  * The fifteen 5E conditions, as the token editor lists them
@@ -340,4 +341,93 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
     await prisma.$transaction((tx) => conditionsThroughSheet(tx, character, carried, { merge: true, maySetSheet: true }));
   }
   return tokensFollowSheetConditions(characterId);
+}
+
+// ---------------------------------------------------------------------------
+// Sight from effects (Mistwarden, 2026-12-13)
+// ---------------------------------------------------------------------------
+//
+// A Darkvision spell on a creature gives its token sight in the dark while it
+// lasts. Like the sheet's darkvision, the token keeps a copy: its own field,
+// `effectSightRadius` (grid squares), never `sightRadius`, so the GM's number
+// and the sheet's stay as they are and ending the effect needs no undo. The
+// sight that counts is the farther of the two (visibilityRule.ts sightSquares),
+// both where the server decides what to send (spirit-layer.ts) and in the
+// `sightRadius` a controller is sent (tokenMask.ts). Written each time the
+// table's effects change (services/effectFollow.ts), from the rows in force on
+// the token and on the character it is bound to.
+
+/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. */
+export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined): number {
+  const feet = strongestSense(effects, 'darkvision');
+  if (feet <= 0) return 0;
+  return Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
+}
+
+/** The rows in force on creatures, as read for sight: what targets a token and what targets a character. */
+export interface EffectTargets {
+  byToken: ReadonlyMap<string, Effect[]>;
+  byCharacter: ReadonlyMap<string, Effect[]>;
+}
+
+/** Rows of the ActiveEffect table (in force) grouped by their target, each read through readEffects. */
+export function effectTargets(rows: ReadonlyArray<{ targetTokenId?: string | null; targetCharacterId?: string | null; effect: unknown }>): EffectTargets {
+  const byToken = new Map<string, Effect[]>();
+  const byCharacter = new Map<string, Effect[]>();
+  for (const row of rows) {
+    const effects = readEffects([row.effect]) ?? [];
+    if (effects.length === 0) continue;
+    if (row.targetTokenId) byToken.set(row.targetTokenId, [...(byToken.get(row.targetTokenId) ?? []), ...effects]);
+    if (row.targetCharacterId) byCharacter.set(row.targetCharacterId, [...(byCharacter.get(row.targetCharacterId) ?? []), ...effects]);
+  }
+  return { byToken, byCharacter };
+}
+
+/**
+ * The tokens with `effectSightRadius` as the effects on them give it: set
+ * where an effect gives sight, removed where none does. `changed` says
+ * whether any token differs from what it was.
+ */
+export function tokensWithEffectSight<T extends { id: string; characterId?: string | null; effectSightRadius?: number }>(
+  tokens: readonly T[],
+  targets: EffectTargets,
+  feetPerSquare: number | null | undefined
+): { tokens: T[]; changed: boolean } {
+  let changed = false;
+  const next = tokens.map((token) => {
+    if (!token || typeof token !== 'object') return token;
+    const effects = [...(targets.byToken.get(token.id) ?? []), ...(token.characterId ? targets.byCharacter.get(token.characterId) ?? [] : [])];
+    const sight = effectSightSquares(effects, feetPerSquare);
+    if ((token.effectSightRadius ?? 0) === sight) return token;
+    changed = true;
+    if (sight > 0) return { ...token, effectSightRadius: sight };
+    const { effectSightRadius: _dropped, ...rest } = token;
+    return rest as T;
+  });
+  return { tokens: next, changed };
+}
+
+/**
+ * Every token of the campaign's maps carries the sight its effects in force
+ * give, each map rewritten under its lock with the rows and tokens read
+ * afresh there. Answers the maps written, for the caller to send again.
+ */
+export async function tokensFollowEffectSight(campaignId: string): Promise<MapRow[]> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true, feetPerSquare: true } });
+  const readRows = (tx: Prisma.TransactionClient | typeof prisma) =>
+    tx.activeEffect.findMany({ where: { campaignId, pending: false }, select: { targetTokenId: true, targetCharacterId: true, effect: true } });
+  const first = effectTargets(await readRows(prisma));
+  const written: MapRow[] = [];
+  for (const map of maps) {
+    // Only a map whose tokens would change is locked and rewritten.
+    if (!tokensWithEffectSight(readTokens(map.tokens), first, map.feetPerSquare).changed) continue;
+    const row = await withMapsLocked([map.id], async (tx) => {
+      const fresh = await tx.map.findUnique({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true } });
+      if (!fresh) return null;
+      const next = tokensWithEffectSight(readTokens(fresh.tokens), effectTargets(await readRows(tx)), fresh.feetPerSquare);
+      return next.changed ? tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next.tokens) } }) : null;
+    });
+    if (row) written.push(row);
+  }
+  return written;
 }

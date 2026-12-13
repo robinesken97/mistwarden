@@ -40,6 +40,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { followEffects } from './effectFollow';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, setEffectConditions, type EndedRow } from './effectConditions';
 
@@ -237,6 +238,8 @@ async function ownersOf(campaignId: string, rows: readonly ActiveEffect[]): Prom
 export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[]): Promise<void> {
   const sendNumber = only ? (sends.get(campaignId) ?? 0) : (sends.get(campaignId) ?? 0) + 1;
   if (!only) sends.set(campaignId, sendNumber);
+  // Every change to the effects ends in a full send: hit points and sight follow them first (effectFollow.ts).
+  if (!only) await followEffects(io, campaignId);
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
   if (!only) await dropEndedEffectTempHp(io, campaignId);
