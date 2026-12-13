@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFCheckBox, PDFName, PDFTextField, StandardFonts } from 'pdf-lib';
 import { fillSheetForm, countMatchedFields, fittingSize } from '../fillSheetForm';
 import { BOX_CHARS, SPELL_ROWS, sheetFormValues, splitText } from '../sheetFormFields';
+import { sheetDerivedAttacks } from '../../sheetAttacks';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
@@ -135,6 +136,17 @@ describe('filling a sheet form', () => {
 
   it('puts attacks past the form’s three rows in the box below them', () => {
     expect(sheetFormValues(wizard()).text.AttacksSpellcasting).toBe('Sling +4, 1d4+2 bludgeoning, 30 ft');
+  });
+
+  it('lists the worked-out attacks after the stored ones, as the sheet does', () => {
+    const data = wizard({ attacks: [{ name: 'Fist', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] });
+    const derived = sheetDerivedAttacks(data);
+    expect(derived.map((d) => d.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)']);
+    const text = sheetFormValues(data, derived).text;
+    expect([text['Wpn Name'], text['Wpn Name 2'], text['Wpn Name 3']]).toEqual(['Fist', 'Shortsword', 'Dagger']);
+    expect(text['Wpn2 AtkBonus']).toBe(`+${derived[0].attackBonus}`);
+    expect(text.AttacksSpellcasting).toContain('Dagger (Off-hand)');
+    expect(sheetFormValues(data).text['Wpn Name 2']).toBeUndefined();
   });
 
   it('writes a character the standard font cannot draw a letter of', async () => {

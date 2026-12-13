@@ -71,7 +71,16 @@ export type When = Array<SheetTag | ContextTag>;
 export const PROFICIENCY_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
 export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] as const;
 
+/** What an effect does to hit points beyond the numbers a stat adds (services/effectTempHp.ts, effects/buffers.ts). */
+export type TempHitPointModifier =
+  /** Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet. */
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula }
+  /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
+  | { kind: 'absorb' };
+export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
+
 export type Modifier =
+  | TempHitPointModifier
   | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; when?: When }
   /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
   | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
@@ -86,11 +95,9 @@ export type Modifier =
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
   | { kind: 'attack'; attack: FeatureAttack }
-  /** Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet (hitPoints.ts, services/effectTempHp.ts). */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula }
-  /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
-  | { kind: 'absorb' };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'tempHp', 'absorb'];
+  /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
+  | { kind: 'offhandAbility' };
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility'];
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
@@ -139,6 +146,6 @@ export function readEffects(raw: unknown): Effect[] | undefined {
     isRecord(e) && typeof e.name === 'string' && e.name.trim() !== '' && isRecord(e.source)
     && (EFFECT_SOURCE_KINDS as readonly unknown[]).includes(e.source.kind) && typeof e.source.name === 'string'
     && Array.isArray(e.modifiers) && e.modifiers.length <= MODIFIERS_PER_EFFECT_MAX
-    && e.modifiers.every((m) => isRecord(m) && (MODIFIER_KINDS as readonly unknown[]).includes(m.kind)));
+    && e.modifiers.every((m) => isRecord(m) && ([...MODIFIER_KINDS, ...TEMP_HP_KINDS] as readonly unknown[]).includes(m.kind)));
   return effects.length ? (JSON.parse(JSON.stringify(effects)) as Effect[]) : undefined;
 }
