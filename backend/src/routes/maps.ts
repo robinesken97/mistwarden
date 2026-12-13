@@ -56,6 +56,7 @@ import { sendInitiativeState, resendInitiative } from '../websocket/handlers/ini
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
+import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
@@ -2436,12 +2437,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Conditions sent for a token coupled to its character's sheet are the
     // sheet's to keep (utils/sheetConditions.ts).
     const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null }>> => {
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
       const current = tokens[index];
+      const before = [...tokens];
 
       // Between squares only where the map and the mover's role allow it, judged here, from the map under the lock.
       if (requested && !isOnSnapStep(requested, shapes.value.size ?? current.size) && !mayPlaceFreely(membership.role, fresh)) {
@@ -2527,10 +2529,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next) } };
     });
     if (!('done' in written)) return sendRefusal(res, written);
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
@@ -2541,6 +2543,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await resendInitiative(campaignId);
     } else {
       await resendInitiativeFor(campaignId, tokenId);
+    }
+
+    // Stored and told; a mount's riders move with it, each its own move.
+    for (const { token: t, from } of moves) {
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: 'put' });
     }
 
     // Answered as the map fetch answers, never with the stored row: that row
