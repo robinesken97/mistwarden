@@ -211,10 +211,10 @@ describe('Size', () => {
     return item;
   };
 
-  it('offers the DM 1 × 1 to 4 × 4 at the token’s size, and resizes on a change', () => {
+  it('offers the DM 0.5 × 0.5 (Tiny) to 4 × 4 at the token’s size, and resizes on a change', () => {
     const ctx = context();
     const size = sizeOf(tokenMenuItems(token({ size: { width: 2, height: 2 } }), ctx));
-    expect(size.options.map((o) => o.label)).toEqual(['1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(size.options.map((o) => o.label)).toEqual(['0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
     expect(size.value).toBe('2');
     size.onChange('2');
     expect(ctx.actions.resize).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ describe('Size', () => {
 
   it('shows a size it does not offer as it is, first', () => {
     const size = sizeOf(tokenMenuItems(token({ size: { width: 5, height: 5 } }), context()));
-    expect(size.options.map((o) => o.label)).toEqual(['5 × 5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(size.options.map((o) => o.label)).toEqual(['5 × 5', '0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
     expect(size.value).toBe('5 × 5');
   });
 

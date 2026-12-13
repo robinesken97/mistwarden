@@ -27,13 +27,28 @@ describe('resizeUpdate', () => {
   });
 });
 
+describe('a token under a square', () => {
+  it('grows from Tiny to a whole square onto the whole-square grid, and from Small to Tiny onto the half squares', () => {
+    expect(resizeUpdate(at(4.5, 6, 0.5), 1, map)).toEqual({ size: { width: 1, height: 1 }, position: { x: 5, y: 6 } });
+    expect(resizeUpdate(at(4, 6), 0.5, map)).toEqual({ size: { width: 0.5, height: 0.5 }, position: { x: 4, y: 6.5 } });
+  });
+  it('keeps a free position on a map whose tokens do not snap', () => {
+    expect(resizeUpdate(at(4.5, 6, 0.5), 1, { ...map, snapTokens: false })).toEqual({ size: { width: 1, height: 1 }, position: { x: 4.5, y: 5.5 } });
+  });
+  it('goes in halves under a square, so a tap on a Tiny token\'s handle does not grow it', () => {
+    expect(snappedSize(0.5, 3, 0, 50)).toBe(0.5);
+    expect(snappedSize(1, -30, 0, 50)).toBe(0.5);
+    expect(snappedSize(0.5, 30, 0, 50)).toBe(1);
+  });
+});
+
 describe('snappedSize', () => {
-  it('snaps to whole squares along the axis the handle moved furthest, 1 to 4', () => {
+  it('snaps to whole squares along the axis the handle moved furthest, down to a half square (Tiny) and up to 4', () => {
     expect(snappedSize(1, 30, 10, 50)).toBe(2);
     expect(snappedSize(1, 10, 120, 50)).toBe(3);
     expect(snappedSize(2, -20, -60, 50)).toBe(1);
     expect(snappedSize(3, 400, 0, 50)).toBe(4);
-    expect(snappedSize(1, -400, 0, 50)).toBe(1);
+    expect(snappedSize(1, -400, 0, 50)).toBe(0.5);
     expect(snappedSize(2, 10, 0, 50)).toBe(2);
   });
 });

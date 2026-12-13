@@ -44,7 +44,7 @@ describe("a Library row's line 2", () => {
   });
 
   it('gives an item its kind and price, and an empty cell without a cost', () => {
-    expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1,500 gp'] });
+    expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1500 gp'] });
     expect(itemLine({ kind: 'wondrous', costCp: null })).toEqual({ value: 'Wondrous', facts: [''] });
   });
 
@@ -140,6 +140,9 @@ describe("a Library tab's source filter", () => {
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
+    expect(importedSourceOptions(['custom:tome', 'custom:ledger'], new Map([['custom:tome', 'Tome of Tests'], ['custom:ledger', null]]))).toEqual([
+      { value: 'custom:ledger', label: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests' },
+    ]);
   });
 
   it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
