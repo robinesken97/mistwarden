@@ -8,6 +8,7 @@
 // roll log in this browser.
 // ============================================
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -158,6 +159,10 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     canEdit,
     isGm,
     hitDiceBySave: true,
+    // At the table the server rolls the die and heals, Song of Rest included; off it the page rolls and saves (hitDiceBySave).
+    spendHitDie: canRoll && rolls.atTable && joined && socket
+      ? (index) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: character.name }))
+      : undefined,
     rollTotal: canRoll ? rolls.rollTotal : undefined,
     rollForetold: canRoll ? rolls.rollForetold : undefined,
     rollWithDie: canRoll ? rolls.rollWithDie : undefined,

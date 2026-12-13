@@ -17,13 +17,13 @@ import type {
 import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
-import { applyHitPointChange } from '@/utils/rules/hitPoints';
+import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { defendedDamage, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
+import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaValue, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
+import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
 
@@ -163,14 +163,16 @@ const hpOf = (sheet: Sheet) => {
  * Same rules as the server's roster buttons (utils/rules/hitPoints.ts).
  * With `buffers`, damage first meets the sheet's buffer pools (Arcane Ward,
  * effects/buffers.ts), which the sheet then shows as spent.
+ * The maximum is the one the effects in force read (Aid: +5): the sheet's own
+ * and `applied`, the table's on the creature. The stored maximum stays.
  */
-export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false): Sheet {
+export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false, applied?: readonly Effect[]): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Enter a whole number of hit points, 1 or more.');
   const { hp, current, temp } = hpOf(sheet);
   if (kind === 'temp') return { ...sheet, hp: { ...hp, current, temporary: Math.max(temp, amount) } };
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount) : null;
   const delta = warded ? -warded.damage : kind === 'damage' ? -amount : amount;
-  const next = applyHitPointChange({ current, max: hp.maximum, temp }, delta);
+  const next = applyHitPointChange({ current, max: effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet, applied }))), temp }, delta);
   return { ...(warded?.data ?? sheet), hp: { ...hp, current: next.current, temporary: next.temp } };
 }
 
@@ -223,7 +225,7 @@ export function changeHitPointsWithDeathSaves(
   const dealt = said && buffers ? said.amount : amount;
   // Damage the defenses took whole is no hit: no hit points lost, no death save, nothing for the buffer pools.
   if (said && dealt < 1) return { sheet, deathSave: null, defense: said };
-  const changed = changeHitPoints(sheet, kind, dealt, buffers);
+  const changed = changeHitPoints(sheet, kind, dealt, buffers, against?.applied);
   if (kind === 'temp') return { sheet: changed, deathSave: null, defense: null };
   const before = hpOf(sheet);
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, dealt).absorbed : 0;
@@ -352,6 +354,22 @@ export function xpReachesNextLevel(sheet: Sheet): boolean {
 export function awardXp(sheet: Sheet, amount: number): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Award a whole number of XP, 1 or more.');
   return { ...sheet, experiencePoints: (sheet.experiencePoints ?? 0) + amount };
+}
+
+/**
+ * One hit die of the pool at `index` spent and its roll's `total` healed, off the table (the play
+ * page with no table to roll at; at one the server rolls and heals, character.hitdice.spend):
+ * at least 0, raised by the sheet's `hitDie` rest hooks (hitDieHealing), never past the maximum.
+ * Throws as spendHitDie does.
+ */
+export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number): Sheet {
+  const spent = spendHitDie(sheet, index);
+  const hp = spent.hp;
+  if (!hp || typeof hp.maximum !== 'number') return spent;
+  const current = typeof hp.current === 'number' ? hp.current : hp.maximum;
+  // Off a table only the sheet's own effects count toward the maximum (Aid: +5).
+  const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet })));
+  return { ...spent, hp: { ...hp, current: Math.min(max, current + hitDieHealing(sheet, Math.max(0, total))) } };
 }
 
 /** One hit die of the pool at `index` spent; throws when there is none left, as the server's `character.hitdice.spend` refuses it. */

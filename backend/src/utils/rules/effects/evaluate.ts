@@ -26,6 +26,7 @@ import {
   type BreakdownTerm,
   type RollModeReason,
 } from '../fifthEdition';
+import { srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
 import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
@@ -149,10 +150,19 @@ export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
 export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModifiers({ sheet: data });
 
-/** The sheet tags that hold on this sheet: no body armor, no heavy armor, no shield. */
+/**
+ * The sheet tags that hold on this sheet: no body armor, no heavy armor, no shield, body armor worn, and one
+ * melee weapon in use and no other weapon. A weapon is a row in use that the SRD weapon table names.
+ */
+// shortcut: a library weapon the SRD table does not name is not counted for `oneMeleeWeaponOnly`; pass the library links here once sheetTags takes them.
 export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const { body, shield } = fifthEditionWornArmor(data);
-  return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield };
+  const weapons = rowsInUse(data).flatMap((row) => {
+    const stats = typeof row.name === 'string' ? srdWeaponByName(row.name) : undefined;
+    return stats ? [stats] : [];
+  });
+  const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].properties.includes('two-handed');
+  return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
 }
 
 /** Whether a modifier's `when` holds on the sheet. A roll-context tag never holds for a stat: its bonus is not counted. */
@@ -351,4 +361,28 @@ export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.
  */
 export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
   return statTerms([`ability.${key}`], sheetModifiers(data), data).reduce((total, term) => total + term.amount, 0);
+}
+
+/**
+ * The terms `hpMax` bonuses add to the hit point maximum (Aid: +5), labelled
+ * by source. Read through on every view and every change, never written: the
+ * stored maximum stays as it is, so ending the effect needs no undo
+ * (hitPoints.ts hitPointsWithMaxBonus).
+ */
+export function hpMaxTerms(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): BreakdownTerm[] {
+  return statTerms(['hpMax'], mods, data);
+}
+
+/** What `hpMax` bonuses add to the hit point maximum, in all. */
+export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return hpMaxTerms(data, mods).reduce((total, term) => total + term.amount, 0);
+}
+
+/**
+ * The farthest reach in feet of a sense among these effects (Darkvision: 60),
+ * 0 for none. Senses do not add up: the strongest counts, as a creature with
+ * darkvision of its own gains nothing from a shorter one.
+ */
+export function strongestSense(effects: readonly Effect[] | undefined, sense: Extract<Modifier, { kind: 'sense' }>['sense']): number {
+  return sourced(effects).reduce((best, { modifier: m }) => (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best ? m.feet : best), 0);
 }

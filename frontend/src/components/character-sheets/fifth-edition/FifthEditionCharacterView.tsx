@@ -12,7 +12,7 @@
 
 import React, { useId, useMemo, useState } from 'react';
 import { Box, Minus, Pencil, Plus } from 'lucide-react';
-import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/utils/hitDice';
+import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
@@ -60,7 +60,8 @@ import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBloc
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter } from '@/stores/gameStore';
-import { checkTerms, collectModifiers, rollNotes, type RollSelector } from '@/utils/rules/effects';
+import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
+import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -108,7 +109,8 @@ interface FifthEditionCharacterViewProps {
    * Called when a hit die is spent, with the position of the pool. Omit and
    * the dice still roll but nothing is decremented.
    */
-  onSpendHitDie?: (index: number) => void;
+  /** Spends a hit die and rolls it, once: at the table the server rolls and heals (character.hitdice.spend), off it the page rolls `roll` itself. */
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
   /** Offers Print (the print view in a new tab): for a stored character, not a template. */
   printable?: boolean;
   /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
@@ -261,12 +263,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ...(conditionsOnRollsMode(rollRules?.automation) !== 'manual' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
   ].filter(Boolean).join('\n');
 
-  // A hit die is spent once its roll is made: a roll refused (too many rolls,
-  // no connection) used to take the die anyway.
+  // The spend makes the roll (at the table the server rolls it and heals), so the die is rolled once.
   const spendHitDie = (expression: string, purpose: string, index: number) => {
-    void Promise.resolve(handleRoll(expression, purpose)).then((made) => {
-      if (made !== false) onSpendHitDie?.(index);
-    });
+    onSpendHitDie?.(index, { expression, purpose });
   };
 
   // ── Header ──
@@ -393,7 +392,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
     if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
     if (data.hp) {
-      const max = Math.max(0, data.hp.maximum);
+      // The maximum as the effects in force read it (Aid: +5); the stored one stays as typed.
+      const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods));
       const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
       tiles.push({
         key: 'hp',
@@ -402,7 +402,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <div data-tile-label className={TILE_LABEL}>Hit Points</div>
             <div data-tile-value className={TILE_VALUE} data-hit-points>
-              {data.hp.current}<span className="text-base text-ink-secondary"> / {data.hp.maximum}</span>
+              {data.hp.current}<span className="text-base text-ink-secondary"> / {max}</span>
               {data.hp.temporary > 0 && <span className="text-sm text-info-ink"> +{data.hp.temporary} temp</span>}
             </div>
             <div className="mt-1 h-1.25 w-4/5 rounded-full bg-ink/10" role="presentation">

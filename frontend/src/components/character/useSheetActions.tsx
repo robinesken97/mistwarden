@@ -12,6 +12,7 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
+import type { HitDieRoll } from '@/utils/hitDice';
 import { addManualAttack } from '@/utils/sheetAttacks';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { api } from '@/services/api';
@@ -33,7 +34,7 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
+  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
   followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -44,7 +45,8 @@ import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTab
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
-import { deathSavesMode } from '@/utils/rules/hitPoints';
+import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
 import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
 
 export interface SheetActionsOptions {
@@ -56,9 +58,9 @@ export interface SheetActionsOptions {
   canEdit: boolean;
   /** The campaign's GM: gives and takes inspiration, and levels up without approval. */
   isGm: boolean;
-  /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
-  spendHitDie?: (index: number) => void;
-  /** Spends a hit die as a saved change to the sheet instead (the play page); wins over `spendHitDie`. */
+  /** Spends a hit die at the table: the server rolls it and heals (`character.hitdice.spend` with heal); omitted where the sheet cannot roll there. */
+  spendHitDie?: (index: number, roll: HitDieRoll) => void;
+  /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
   hitDiceBySave?: boolean;
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
   logLine?: (text: string) => Promise<boolean>;
@@ -87,7 +89,7 @@ export interface SheetActionsOptions {
 export interface SheetActionProps {
   rollMode: RollMode;
   onRollModeChange: (mode: RollMode) => void;
-  onSpendHitDie?: (index: number) => void;
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
   onLevelUp?: () => void;
   levelUpDisabled: boolean;
   levelUpHint?: string;
@@ -160,6 +162,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
   const tokenConditions = useTokenConditions(character.id);
   const tableEffects = useEffectsOfCharacter(character.id);
+  // The table's effects in force on the character: what the hit point maximum reads (Aid).
+  const inForce = tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
@@ -361,9 +365,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
       if (total !== null && sheetNow.hp && row.heals) {
-        const room = Math.max(0, sheetNow.hp.maximum - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+        const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
         healed = Math.min(total, room);
-        await move((sheet) => changeHitPoints(sheet, 'heal', total), 'The healing could not be saved.');
+        await move((sheet) => changeHitPoints(sheet, 'heal', total, false, inForce), 'The healing could not be saved.');
       } else if (total !== null && verb === 'drinks' && !row.heals) setPendingHeal({ item: name, amount: total });
       await say(lineText(verb, name, healed !== null ? `healed ${healed}` : charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
     });
@@ -387,8 +391,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
-      // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts).
-      const against = hit && { ...hit, applied: tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) };
+      // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts); without a type,
+      // the effects still count for the maximum healing stops at (Aid).
+      const against = hit ? { ...hit, applied: inForce } : { type: undefined, applied: inForce };
       const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical, against).deathSave;
       void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical, against).sheet, 'The hit points could not be saved.').then((done) => {
         if (done && proposal && !proposal.applied) {
@@ -409,7 +414,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       void move((sheet) => startConcentration(sheet, { ...spell, startedAt: at }).sheet, 'The concentration could not be saved.');
     },
     pendingHeal,
-    applyHeal: () => { const heal = pendingHeal; setPendingHeal(null); if (heal) void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount), 'The healing could not be saved.'); },
+    applyHeal: () => { const heal = pendingHeal; setPendingHeal(null); if (heal) void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount, false, inForce), 'The healing could not be saved.'); },
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
     dismissConcentrationCheck: concentrationSave.dismiss,
@@ -441,7 +446,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetProps: SheetActionProps = {
     rollMode,
     onRollModeChange: setRollMode,
-    onSpendHitDie: hitDiceBySave && canEdit ? (index) => void move((sheet) => spendHitDieOnSheet(sheet, index), 'The hit die could not be saved.') : spendHitDie,
+    // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.
+    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && rollTotal
+      ? (index, roll) => void rolled(roll.expression, roll.purpose).then((total) => {
+        if (total !== null) void move((sheet) => spendHitDieAndHeal(sheet, index, total), 'The hit die could not be saved.');
+      })
+      : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,

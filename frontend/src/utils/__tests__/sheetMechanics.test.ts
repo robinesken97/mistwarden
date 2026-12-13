@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
+  changeHitPoints, changeHitPointsWithDeathSaves, consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendHitDieAndHeal, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -145,5 +145,34 @@ describe('spending a hit die', () => {
   it('refuses an empty pool and a pool that is not there', () => {
     expect(() => spendHitDie(pools, 1)).toThrow('No hit dice remaining');
     expect(() => spendHitDie(pools, 5)).toThrow('No hit dice pool');
+  });
+
+  it('heals the roll\'s total off the table, at least 0 and no further than the maximum', () => {
+    const hurt = { ...pools, hp: { current: 4, maximum: 10, temporary: 0 } };
+    expect(spendHitDieAndHeal(hurt, 0, 5).hp).toEqual({ current: 9, maximum: 10, temporary: 0 });
+    expect(spendHitDieAndHeal(hurt, 0, 9).hp?.current).toBe(10);
+    expect(spendHitDieAndHeal(hurt, 0, -1).hp?.current).toBe(4);
+    expect(spendHitDieAndHeal(hurt, 0, 5).hitDice?.[0].remaining).toBe(1);
+    expect(() => spendHitDieAndHeal(hurt, 1, 5)).toThrow('No hit dice remaining');
+  });
+});
+
+describe('healing up to the maximum the effects read (Aid)', () => {
+  const aid = { name: 'Aid', source: { kind: 'spell' as const, name: 'Aid' }, modifiers: [{ kind: 'bonus' as const, target: 'hpMax' as const, amount: 5 }] };
+  const hurt = () => sheet({ hp: { current: 10, maximum: 20, temporary: 0 } });
+
+  it('stops at the stored maximum plus 5 with Aid on the creature, and the stored maximum stays', () => {
+    const healed = changeHitPoints(hurt(), 'heal', 30, false, [aid]);
+    expect(healed.hp).toEqual({ current: 25, maximum: 20, temporary: 0 });
+    expect(changeHitPointsWithDeathSaves(hurt(), 'heal', 30, {}, false, { type: undefined, applied: [aid] }).sheet.hp?.current).toBe(25);
+  });
+
+  it('stops at the stored maximum without it', () => {
+    expect(changeHitPoints(hurt(), 'heal', 30).hp?.current).toBe(20);
+  });
+
+  it('a Hit Die spent off the table heals up to the maximum the sheet\'s own effects read', () => {
+    const own = sheet({ hp: { current: 10, maximum: 20, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 2, remaining: 2 }], activeEffects: [{ id: 'aid', name: 'Aid', modifiers: aid.modifiers }] });
+    expect(spendHitDieAndHeal(own, 0, 30).hp?.current).toBe(25);
   });
 });

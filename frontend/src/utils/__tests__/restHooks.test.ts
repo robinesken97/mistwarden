@@ -124,3 +124,13 @@ describe('which listed name finds the slot recovery feature', () => {
     expect(arcaneRecovery(wizard('Natural Recovery'))).toBeNull();
   });
 });
+
+describe('rest hooks: the Song of Rest die a spent Hit Die had', () => {
+  it('is cleared by either rest, so the next one hears it again, and the rest says nothing of it', () => {
+    for (const kind of ['short', 'long'] as const) {
+      const rested = takeRest(sheet({ songOfRestHeard: true }), kind);
+      expect(rested.sheet.songOfRestHeard).toBeUndefined();
+      expect(rested.changes.join(' ')).not.toContain('Song of Rest');
+    }
+  });
+});

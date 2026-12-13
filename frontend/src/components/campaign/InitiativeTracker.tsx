@@ -13,6 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react';
 import {
   Swords,
@@ -1038,7 +1039,9 @@ export default function InitiativeTracker() {
       {characterRolls && (
         <CharacterRollPicker
           characterId={characterRolls.characterId}
-          onSpendHitDie={(index) => socket?.emitHitDiceSpend({ characterId: characterRolls.characterId, index })}
+          onSpendHitDie={(index, roll) => socket?.emitHitDiceSpend(hitDieSpendAtTable(characterRolls.characterId, index, {
+            characterName: roll.characterName, ...tokenRollFields(characterRolls.tokenId, mapOf(characterRolls.tokenId)), ...(mapOf(characterRolls.tokenId) !== mapId ? { secret: true } : {}),
+          }))}
           anchorX={characterRolls.x}
           anchorY={characterRolls.y}
           publicName={characterRollPublicName(tokenOf(characterRolls.tokenId), user?.id)}

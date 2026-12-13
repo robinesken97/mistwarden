@@ -43,6 +43,10 @@ export const featureMappingSchema = z.object({
     level: z.literal('expertise').optional(),
   }).strict().refine((g) => !!g.give !== !!g.pick, { message: 'A grant gives or lets the player pick' })).min(1).max(6).optional(),
   level: z.number().int().min(1).max(20).optional(),
+  alwaysSpells: z.array(z.object({
+    level: z.number().int().min(1).max(20),
+    spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
+  }).strict()).min(1).max(20).optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 
 const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });

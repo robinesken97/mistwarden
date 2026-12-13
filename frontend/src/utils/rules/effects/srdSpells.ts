@@ -5,8 +5,16 @@
  * is a public repository, a book's spells belong to an instance's data.
  * Only spells with a mechanic the effect model carries are listed.
  *
- * shortcut: no upcasting (False Life's +5 per slot level above 1st), and
- * Heroism does not take its temporary hit points back when it ends. The
+ * shortcut: no upcasting (False Life's +5 per slot level above 1st, Aid's +5
+ * per slot level above 2nd), and Aid's +5 to current hit points on the cast
+ * is the caster's to heal by hand (only the maximum is read through). The
+ * temporary hit points an effect granted go when it ends, while they are
+ * still its own (tempHp.ts tempHpAfterEffectEnds, services/effects.ts).
+ *
+ * Left out, as the effect model has no kind for them: Bane (a die taken off
+ * a roll), Barkskin (a floor on the Armor Class whatever the armor), Haste's
+ * doubled speed, extra action and lethargy (its +2 AC and advantage on
+ * Dexterity saves are here). The
  * caller edits the effect it applies, as it does for any hand-made one.
  */
 
@@ -71,6 +79,41 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Time Stop', source: { kind: 'spell', name: 'Time Stop' }, duration: { rounds: 1 },
     modifiers: [],
     hooks: [{ at: 'turnEnd', of: 'target', action: { prompt: 'take 1d4 + 1 turns in a row, with no other creature acting. The spell ends if an action or effect of yours affects another creature or an object someone else carries, or you move more than 1,000 feet from where you cast it' } }],
+  },
+  // "Hit point maximum and current hit points increase by 5" for 8 hours: the maximum is read through (hitPoints.ts hitPointsWithMaxBonus).
+  aid: {
+    name: 'Aid', source: { kind: 'spell', name: 'Aid' }, duration: { rounds: 4800 },
+    modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }],
+  },
+  // "Roll a d4 and add the number rolled to the attack roll or saving throw". Up to 1 minute, concentration.
+  bless: {
+    name: 'Bless', source: { kind: 'spell', name: 'Bless' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }],
+  },
+  // "Darkvision out to a range of 60 feet" for 8 hours: the token's sight while it lasts.
+  darkvision: {
+    name: 'Darkvision', source: { kind: 'spell', name: 'Darkvision' }, duration: { rounds: 4800 },
+    modifiers: [{ kind: 'sense', sense: 'darkvision', feet: 60 }],
+  },
+  // "+2 bonus to AC", advantage on Dexterity saving throws. Up to 1 minute, concentration. Its doubled speed and extra action are the player's to take.
+  haste: {
+    name: 'Haste', source: { kind: 'spell', name: 'Haste' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' }],
+  },
+  // "Speed increases by 10 feet" for 1 hour.
+  longstrider: {
+    name: 'Longstrider', source: { kind: 'spell', name: 'Longstrider' }, duration: { rounds: 600 },
+    modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: 10 }],
+  },
+  // "Base AC becomes 13 + its Dexterity modifier" while it wears no armor, for 8 hours.
+  'mage armor': {
+    name: 'Mage Armor', source: { kind: 'spell', name: 'Mage Armor' }, duration: { rounds: 4800 },
+    modifiers: [{ kind: 'set', target: 'ac', value: 13, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }],
+  },
+  // "+2 bonus to AC". Up to 10 minutes, concentration.
+  'shield of faith': {
+    name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, duration: { rounds: 100 }, concentration: true,
+    modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }],
   },
 };
 

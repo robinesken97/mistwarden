@@ -1097,6 +1097,14 @@ export interface Token {
    * see (utils/tokenMask.ts); never stored. Where `hp` is known, it decides.
    */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-13: the conditions of `conditions` the GM keeps DM
+   * only. Players are sent the token without them and without this list
+   * (utils/tokenMask.ts). GM only on write; never on a token bound to a character.
+   */
+  hiddenConditions?: string[];
+  /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
+  elevation?: number;
 }
 
 export interface Position {
@@ -1608,6 +1616,9 @@ export interface UpdateTokenRequest {
   revealedTo?: string[];
   /** Ride this token (null gets off): the GM any two, a player two they control. */
   mountedOn?: string | null;
+  /** Mistwarden, 2026-12-13: the conditions the GM keeps DM only (GM only), and how high the token flies in feet. */
+  hiddenConditions?: string[];
+  elevation?: number;
 }
 
 // ============================================
@@ -1988,6 +1999,10 @@ export interface MessageHistoryPage {
 }
 
 export interface HitDiceSpendEvent {
+  /** The server rolls the die and heals (Song of Rest included); without it the event only counts the die down. */
+  heal?: boolean;
+  /** With `heal`: how the server files its roll, as the sheet would have filed its own (the name shown, the token, secret). */
+  roll?: Pick<DiceRollEvent, 'characterName' | 'tokenId' | 'mapId' | 'secret'>;
   characterId: string;
   /** Which pool it comes out of — a multiclass character has several. */
   index: number;

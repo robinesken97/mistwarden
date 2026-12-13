@@ -700,6 +700,8 @@ model ActiveEffect {
   pending           Boolean    @default(false)
   // The effect as the sheet's effect model reads it (validators/effects.ts).
   effect            Json
+  // The conditions this row put on its target (a `condition` modifier, services/effectConditions.ts), cleared when it ends.
+  setConditions     String[]   @default([])
   createdAt         DateTime   @default(now())
 
   @@index([campaignId])
