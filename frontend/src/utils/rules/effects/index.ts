@@ -10,4 +10,5 @@ export * from './npcStat';
 export * from './resync';
 export * from './rest';
 export * from './dice';
+export * from './spellMods';
 export * from './revival';
