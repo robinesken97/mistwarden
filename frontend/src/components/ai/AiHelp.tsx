@@ -53,9 +53,9 @@ export function AiButton({ kind, icon: Icon, busy, children, className, ...rest 
 /** What is used from the character: a small tinted pill with an icon and the words. */
 export function Chip({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
-    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-ink/10 px-2.5 text-sm text-ink-secondary">
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 overflow-hidden rounded-full bg-ink/10 px-2.5 text-sm text-ink-secondary">
       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className={cn('truncate', EX)}>{children}</span>
+      <span className={cn('whitespace-nowrap', EX)}>{children}</span>
     </span>
   );
 }
@@ -95,7 +95,7 @@ export function AiTrigger({ label, status, open, onToggle, describedBy }: { labe
 
 export function AiOffNotice({ status, id }: { status: AiHelpStatus | null; id: string }) {
   const off = unavailableReason(status);
-  return off ? <div id={id} className="mt-3"><Notice icon={Info} title={off.title}>{off.line}</Notice></div> : null;
+  return off ? <div id={id}><Notice icon={Info} title={off.title}>{off.line}</Notice></div> : null;
 }
 
 interface PanelProps {

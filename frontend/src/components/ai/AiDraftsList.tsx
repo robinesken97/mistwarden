@@ -38,13 +38,18 @@ export default function AiDraftsList({ campaignId }: { campaignId: string }) {
             <StaticLibraryRow
               symbol={<span aria-hidden="true" className="grid size-full place-items-center rounded-full border border-ink/20 text-ink-muted"><Sparkles className="size-5" /></span>}
               name={d.user.displayName}
-              line={`${KIND_WORD[d.kind]}${d.label ? `, ${d.label}` : ''} | ${formatRelativeTime(d.createdAt, { words: true, dateAfterDays: 30 })}`}
+              line={`${KIND_WORD[d.kind]} | ${formatRelativeTime(d.createdAt, { words: true, dateAfterDays: 30 })}`}
               pill={null}
               action={
                 <IconButton icon={open ? ChevronUp : ChevronDown} label={open ? 'Hide the draft' : 'Show the draft'} title={open ? 'Hide the draft' : 'Show the draft'} aria-expanded={open} onClick={() => setOpenId(open ? null : d.id)} />
               }
             />
-            {open && <li className="whitespace-pre-wrap px-3 pb-3 text-sm leading-5 text-ink-secondary [overflow-wrap:anywhere]">{d.text}</li>}
+            {open && (
+              <li className="px-3 pb-3 text-sm leading-5 text-ink-secondary [overflow-wrap:anywhere]">
+                {d.label && <p className="mb-1.5 font-semibold text-ink">{d.label}</p>}
+                <p className="whitespace-pre-wrap">{d.text}</p>
+              </li>
+            )}
           </Fragment>
         );
       })}

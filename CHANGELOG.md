@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (AI writing help for players)
+- Players can ask the server's AI for a character backstory (a "Write with AI" button at the builder's Backstory field) and for a summary of a session note ("Summarize session": the player's own note and the chat and dice log lines that player could see, each on a switch). The draft is editable and nothing is saved unless the player uses it. The campaign settings get a Players section: "Players may use AI writing help" (off by default, locked when the server has no AI) and "Drafts per player per day" (10 by default, counted per UTC day, failed calls not counted). Every draft is kept (`AiDraft`) and the DM reads them under Drafts in the Notes panel; a player sees only their own through the API. New routes: `GET .../ai/player-help`, `POST .../ai/backstory`, `POST .../ai/session-summary`, `GET .../ai/drafts`. Migration `20261213150000_ai_player_drafts` (additive).
+
 ### Changed (Library › Items: filter bar, meta line, price slot)
 - Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
 
