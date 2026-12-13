@@ -107,7 +107,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               <div className="self-center rounded-full border border-brand/45 bg-brand/12 px-2.5 text-[13px] font-bold leading-[22px] text-brand-ink">{signed(abilityModifier(totals[a]))}</div>
               <div className="mt-1">
                 {state.method === 'standard' || state.method === 'roll' ? (
-                  <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className="h-11! rounded-[10px] text-center! text-base font-semibold">
+                  <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className="min-h-11! rounded-[10px] text-center! text-base font-semibold">
                     {[...new Set([...set6, state.base[a]])].sort((x, y) => y - x).map((v) => <option key={v} value={v}>{v}</option>)}
                   </Select>
                 ) : (
@@ -137,7 +137,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               <span key={i} className="inline-flex h-8 items-center rounded-full border border-brand/60 bg-brand/14 px-3 text-[13px] font-semibold text-brand-ink">{signed(b.value)} {SHORT[b.ability]}{subspecies && i >= speciesBase ? ` · ${subspecies}` : ''}</span>
             ))}
             {Array.from({ length: freeChoices }, (_, i) => (
-              <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="h-11! w-36! rounded-[10px]"
+              <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="min-h-11! w-36! rounded-[10px]"
                 onChange={(e) => { const next = [...state.speciesChoices]; next[i] = e.target.value as Ability; set({ speciesChoices: next }); }}>
                 <option value="">+1 to…</option>
                 {ABILITIES.map((a) => <option key={a} value={a}>+1 {SHORT[a]}</option>)}
@@ -147,7 +147,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               const value = v === '+2' ? 2 : 1;
               const current = (Object.entries(state.customOrigin!) as Array<[Ability, number]>).find(([, n]) => n === value)?.[0] ?? '';
               return (
-                <Select key={v} aria-label={`Custom origin ${v}`} value={current} className="h-11! w-36! rounded-[10px]"
+                <Select key={v} aria-label={`Custom origin ${v}`} value={current} className="min-h-11! w-36! rounded-[10px]"
                   onChange={(e) => {
                     const rest = Object.fromEntries(Object.entries(state.customOrigin!).filter(([, n]) => n !== value));
                     set({ customOrigin: e.target.value ? { ...rest, [e.target.value]: value } : rest });
@@ -175,10 +175,10 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           ))}
           {adding ? (
             <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); set({ abilityExtras: [...state.abilityExtras, adding] }); setAdding(null); }}>
-              <Select aria-label="Bonus" value={adding.value} onChange={(e) => setAdding({ ...adding, value: Number(e.target.value) })} className="h-11! w-20! rounded-[10px]">
+              <Select aria-label="Bonus" value={adding.value} onChange={(e) => setAdding({ ...adding, value: Number(e.target.value) })} className="min-h-11! w-20! rounded-[10px]">
                 {[1, 2, -1, -2].map((v) => <option key={v} value={v}>{signed(v)}</option>)}
               </Select>
-              <Select aria-label="Ability" value={adding.ability} onChange={(e) => setAdding({ ...adding, ability: e.target.value as Ability })} className="h-11! w-24! rounded-[10px]">
+              <Select aria-label="Ability" value={adding.ability} onChange={(e) => setAdding({ ...adding, ability: e.target.value as Ability })} className="min-h-11! w-24! rounded-[10px]">
                 {ABILITIES.map((a) => <option key={a} value={a}>{SHORT[a]}</option>)}
               </Select>
               <Input aria-label="Source" placeholder="Source" maxLength={80} value={adding.source} onChange={(e) => setAdding({ ...adding, source: e.target.value })} className="h-11 min-w-0 flex-1 rounded-[10px]" />
@@ -306,7 +306,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
             ))}
             {adding ? (
               <form className="col-span-full flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (adding.name.trim()) { set({ extras: [...state.extras, { ...adding, name: adding.name.trim() }] }); setAdding(null); } }}>
-                <Select aria-label="Kind" value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BuilderExtra['kind'] })} className="h-11! w-32! rounded-[10px]">
+                <Select aria-label="Kind" value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BuilderExtra['kind'] })} className="min-h-11! w-32! rounded-[10px]">
                   <option value="skill">Skill</option><option value="tool">Tool</option><option value="language">Language</option>
                 </Select>
                 <Input aria-label="Name" placeholder="Name" maxLength={60} value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} className="h-11 min-w-0 flex-1 rounded-[10px]" />

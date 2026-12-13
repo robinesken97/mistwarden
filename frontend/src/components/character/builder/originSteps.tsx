@@ -138,7 +138,7 @@ function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
           <Input autoFocus value={own} onChange={(e) => setOwn(e.target.value)} maxLength={60} aria-label={`Name of your own ${noun.replace(/(e?s)$/, '')}`}
             placeholder={`Your own ${noun === 'species' ? noun : noun.replace(/(e?s)$/, '')}`} className="h-11 flex-1 rounded-[10px]" />
           {ownFields === 'hitDie' && (
-            <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className="h-11! w-24 rounded-[10px]">
+            <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className="min-h-11! w-24 rounded-[10px]">
               {[6, 8, 10, 12].map((d) => <option key={d} value={d}>d{d}</option>)}
             </Select>
           )}
@@ -249,7 +249,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                 </div>
                 {row.data.subspecies.length > 0 && (
                   <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Subspecies
-                    <Select value={state.species.subspecies ?? ''} onChange={(e) => set({ species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className="h-11! rounded-[10px]">
+                    <Select value={state.species.subspecies ?? ''} onChange={(e) => set({ species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className="min-h-11! rounded-[10px]">
                       <option value="">None</option>
                       {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
                     </Select>
@@ -368,7 +368,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
               </div>
               {prog && level >= prog.subclassLevel && (
                 <label className="flex w-full flex-col gap-1.5 text-[13px] text-ink-muted">{prog.subclassTitle ?? 'Subclass'}
-                  <Select value={state.cls.subclass ?? ''} onChange={(e) => set({ cls: { ...state.cls!, subclass: e.target.value || undefined } })} className="h-11! rounded-[10px]">
+                  <Select value={state.cls.subclass ?? ''} onChange={(e) => set({ cls: { ...state.cls!, subclass: e.target.value || undefined } })} className="min-h-11! rounded-[10px]">
                     <option value="">Choose later</option>
                     {own.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
                   </Select>

@@ -56,7 +56,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
-        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="h-11! min-w-0 sm:flex-1 rounded-[10px]">
+        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px]">
           <option value="">+{bonus.value} to…</option>
           {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
         </Select>
@@ -106,7 +106,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
     const { [level]: _own, ...others } = state.improvements;
     const scores = finalScores({ ...state, improvements: others }, numbers, prog, feats);
     const abilitySelect = (i: 0 | 1, bonus: string, label: string) => (
-      <Select aria-label={`Level ${level}: ${label}`} value={chosen.abilities[i] ?? ''} className="h-11! min-w-0 flex-1 rounded-[10px]"
+      <Select aria-label={`Level ${level}: ${label}`} value={chosen.abilities[i] ?? ''} className="min-h-11! min-w-0 flex-1 rounded-[10px]"
         onChange={(e) => { const next: Improvement['abilities'] = chosen.mode === 'one' ? [] : [chosen.abilities[0] ?? '', chosen.abilities[1] ?? '']; next[i] = e.target.value as Ability | ''; change({ abilities: next }); }}>
         <option value="">{bonus} to…</option>
         {ABILITIES.filter((a) => chosen.mode === 'one' || a !== chosen.abilities[1 - i])

@@ -150,7 +150,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
         <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
         <OwnEntry label="Spell of your own" onAdd={(name) => { if (add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }).startsWith('Added')) setDescription(''); }}
           extra={(<>
-            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="h-11! w-28! rounded-[10px]">
+            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11! w-28! rounded-[10px]">
               {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
             </Select>
             <Textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className="rounded-[10px]" />
@@ -193,7 +193,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
               <Input value={state.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} placeholder="Your character's name" className="h-11 rounded-[10px] text-base" />
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Alignment
-              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="h-11! rounded-[10px]">
+              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="min-h-11! rounded-[10px]">
                 <option value="">Not set</option>
                 {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>
