@@ -21,7 +21,7 @@ import { FeatureUsesTracker } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { OriginLink, PointerText } from './FeaturePointer';
 
-const PANEL = 'mt-1.5 mb-1 ml-3 rounded-r-[10px] border-l-2 border-(--sheet-accent) bg-(--sheet-accent-bg) px-3 py-3 text-[14.5px] leading-[1.45] text-ink';
+const PANEL = 'mt-1.5 mb-1 ml-3 rounded-r-[10px] border-l-2 border-(--sheet-accent) bg-(--sheet-accent-bg) px-3 py-3 text-[0.875rem] leading-[1.45] text-ink';
 
 /** "1 of 2": the uses left, or the foretold d20s held, of the most there are. */
 export function featureCounter(feature: FeatureEntry, foretoldHeld: number): string | null {

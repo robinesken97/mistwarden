@@ -15,7 +15,7 @@ import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/compon
 const WARNING_ON = 'bg-warning/20 font-semibold text-warning-ink ring-1 ring-inset ring-warning/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]';
 
 /** A segment in the sheet's header: the house segment at the mockup's 12.5 px; on touch 16 px, with tighter tracking and padding so "Disadvantage" keeps room in a third of 360 px. */
-const SHEET_SEGMENT = SEGMENT_BUTTON.replace('text-sm', 'text-[12.5px] pointer-coarse:text-base').replace('px-2', 'px-2 pointer-coarse:px-0.5 pointer-coarse:tracking-tight').replace('rounded-lg', 'rounded-[7px]').replace('min-h-8', 'min-h-7.5');
+const SHEET_SEGMENT = SEGMENT_BUTTON.replace('text-sm', 'text-[13px] pointer-coarse:text-base').replace('px-2', 'px-2 pointer-coarse:px-0.5 pointer-coarse:tracking-tight').replace('rounded-lg', 'rounded-[7px]').replace('min-h-8', 'min-h-7.5');
 
 interface RollModeControlProps {
   mode: RollMode;

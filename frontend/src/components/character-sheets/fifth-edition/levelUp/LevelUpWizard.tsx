@@ -182,7 +182,7 @@ function DotList({ items }: { items: Array<{ key: string; dot?: string; children
   return (
     <ul className="mt-[0.375rem] flex flex-col gap-[0.375rem]">
       {items.map((item) => (
-        <li key={item.key} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-[0.375rem] text-[0.84375rem] leading-[1.1875rem] text-ink">
+        <li key={item.key} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-[0.375rem] text-[0.875rem] leading-[1.1875rem] text-ink">
           <span className={cn('mt-[0.34375rem] size-2 rounded-full', item.dot ?? 'bg-info-ink')} aria-hidden="true" />
           <span className="min-w-0">{item.children}</span>
         </li>
@@ -622,7 +622,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
               <ClassMark name={c.name} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-semibold leading-5">{c.name}</span>
-                <span className="mt-[0.375rem] truncate text-[0.78125rem] leading-[1.125rem] text-ink-muted">
+                <span className="mt-[0.375rem] truncate text-[0.8125rem] leading-[1.125rem] text-ink-muted">
                   d{c.progression.hitDie} · {has ? `level ${has.level + 1}` : 'new class'}
                 </span>
               </span>
@@ -697,7 +697,7 @@ function HpChoice({ on, name, description, value, control, onClick }: {
       className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-[0.875rem] text-center sm:p-u16')}
     >
       <span className="font-heading text-base font-bold leading-6 sm:text-[1.1875rem]">{name}</span>
-      <span className="-mt-u8 text-[0.84375rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
+      <span className="-mt-u8 text-[0.875rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
       <span className={cn('font-heading text-[2.75rem] font-bold leading-[2.75rem] sm:text-[3.5rem] sm:leading-none', !on && 'text-ink-muted')}>{value}</span>
       <span className="flex">{control}</span>
     </button>
@@ -1049,7 +1049,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
           <div className={CAP}>New on the sheet</div>
           <DotList items={lines} />
         </div>
-        <p className="text-[0.84375rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
+        <p className="text-[0.875rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
           Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.
         </p>
       </div>

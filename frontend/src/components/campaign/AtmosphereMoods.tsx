@@ -124,7 +124,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
           <button
             type="button"
             onClick={() => setEditing((on) => !on)}
-            className="touch-hit -mr-1 rounded-lg px-1 text-[12.5px] font-medium text-brand-ink hover:underline"
+            className="touch-hit -mr-1 rounded-lg px-1 text-[13px] font-medium text-brand-ink hover:underline"
           >
             {editing ? 'Done' : 'Edit'}
           </button>
@@ -169,7 +169,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
           <button
             type="button"
             onClick={() => setDialog('new')}
-            className="flex h-21 min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-ink/15 text-[12.5px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="flex h-21 min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-ink/15 text-[13px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <Plus className="size-[18px]" aria-hidden="true" />
             New mood

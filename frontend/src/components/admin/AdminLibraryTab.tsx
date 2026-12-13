@@ -51,7 +51,7 @@ const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px
 const SMALL_BUTTON = 'inline-flex h-9 w-full items-center justify-center rounded-[10px] border border-ink/15 bg-surface-light px-3 text-sm font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 /** The text-access pills: 136 px, the dot fixed at the left so the dots line up, the label centred in the rest. */
 const PILL = 'w-[136px] justify-start!';
-const ROW44 = 'flex min-h-11 pointer-coarse:py-1 items-center justify-between gap-3 border-t border-ink/10 text-[0.9375rem] text-ink';
+const ROW44 = 'flex min-h-11 pointer-coarse:py-1 items-center justify-between gap-3 border-t border-ink/10 text-[1rem] text-ink';
 
 /** The book symbol of the boards, ringed green for the SRD, in the accent for an import. */
 function BookIcon({ builtIn }: { builtIn: boolean }) {
@@ -67,14 +67,14 @@ function BookIcon({ builtIn }: { builtIn: boolean }) {
 function NameCell({ name, meta }: { name: string; meta: string }) {
   return (
     <span className="flex min-w-0 flex-col gap-1.5">
-      <b className="text-[0.9375rem] font-semibold leading-tight text-ink">{name}</b>
-      <span className="text-[13.5px] leading-tight text-ink-muted lg:whitespace-nowrap">{meta}</span>
+      <b className="text-[1rem] font-semibold leading-tight text-ink">{name}</b>
+      <span className="text-[0.875rem] leading-tight text-ink-muted lg:whitespace-nowrap">{meta}</span>
     </span>
   );
 }
 
 const Count = ({ n }: { n: number }) => (
-  <span className={cn('text-center text-[0.9375rem] font-semibold tabular-nums', n === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{n === 0 ? '–' : n}</span>
+  <span className={cn('text-center text-[1rem] font-semibold tabular-nums', n === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{n === 0 ? '–' : n}</span>
 );
 
 function Tiles({ counts }: { counts: LibrarySourceCounts }) {
@@ -82,8 +82,8 @@ function Tiles({ counts }: { counts: LibrarySourceCounts }) {
     <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
       {LIBRARY_KINDS.map((k) => (
         <span key={k} className={TILE}>
-          <b className={cn('text-[0.9375rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
-          <span className="order-first whitespace-nowrap text-[12.5px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
+          <b className={cn('text-[1rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
+          <span className="order-first whitespace-nowrap text-[13px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
         </span>
       ))}
     </div>
@@ -187,7 +187,7 @@ export default function AdminLibraryTab() {
           <p className={SUB}>{sources.length} source{sources.length === 1 ? '' : 's'}{wide ? ' on this server.' : '. Open a book for its counts.'}</p>
           {wide ? (
             <div className="mt-2" role="table" aria-label="Books">
-              <div role="row" className={cn(BOOK_GRID, 'h-10 text-[0.9375rem] font-semibold text-ink')}>
+              <div role="row" className={cn(BOOK_GRID, 'h-10 text-[1rem] font-semibold text-ink')}>
                 <span />
                 <span role="columnheader">Book</span>
                 <span />

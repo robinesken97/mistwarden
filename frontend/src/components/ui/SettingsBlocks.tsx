@@ -41,13 +41,13 @@ export const CARD_SUB = 'text-sm text-ink-muted';
 export const SUB_LINE = 'text-[13px] text-ink-muted';
 const BODY = { control: '', list: 'mt-0.5 -mb-2.5' } as const;
 /** A row with a control at its right: 52 px, 4 px around a 44 px control, a hairline above (none on the first). */
-export const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 py-1 text-[15px] text-ink first:border-t-0';
+export const ROW = 'flex min-h-[52px] items-center justify-between gap-4 border-t border-ink/10 py-1 text-[1rem] text-ink first:border-t-0';
 /** A row of any other content (a ruleset picker, a heading): 52 px at least, 4 px, a hairline above. */
 export const BLOCK_ROW = 'flex min-h-[52px] flex-col justify-center border-t border-ink/10 py-1 first:border-t-0';
 /** A row whose control sits at its right from the tablet up, under its label (6 px) on a phone. */
-export const SEG_ROW = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[15px] text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
+export const SEG_ROW = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[1rem] text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
 /** A row whose control wraps under its label until 1280 px (four chips beside a label need that width), then sits at its right. */
-export const SEG_ROW_XL = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[15px] text-ink first:border-t-0 xl:flex-row xl:items-center xl:justify-between xl:gap-4';
+export const SEG_ROW_XL = 'flex min-h-[52px] flex-col gap-1.5 border-t border-ink/10 py-1 text-[1rem] text-ink first:border-t-0 xl:flex-row xl:items-center xl:justify-between xl:gap-4';
 /** The boards' darker, outlined track for segments. */
 export const TRACK = 'bg-canvas! ring-1 ring-inset ring-ink/10';
 /** The same track on a segment control inside a tile or row, 44 px high in a row. */
@@ -86,7 +86,7 @@ export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, c
           type="button"
           onClick={onBack}
           aria-label="Back to the table"
-          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-[10px] border border-ink/15 bg-surface-light pl-3 pr-4 text-[15px] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-[10px] border border-ink/15 bg-surface-light pl-3 pr-4 text-[1rem] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
         >
           <ChevronLeft className="size-[18px]" aria-hidden="true" />
           <span className={CAP}>Table</span>
@@ -103,7 +103,7 @@ export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, c
               aria-pressed={tab === t.id}
               onClick={() => onTab(t.id)}
               className={cn(
-                'inline-flex h-11 items-center justify-center rounded-[10px] px-2 text-[15px] md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
+                'inline-flex h-11 items-center justify-center rounded-[10px] px-2 text-[1rem] md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
                 tab === t.id ? 'bg-brand/16 font-semibold text-ink ring-1 ring-inset ring-brand/55' : 'text-ink-secondary hover:bg-ink/5',
               )}
             >

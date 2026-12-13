@@ -564,21 +564,14 @@
       [class~='text-[7px]'],
       [class~='text-[8px]'],
       [class~='text-[9px]'],
-      [class~='text-[9.5px]'],
       [class~='text-[10px]'],
-      [class~='text-[10.5px]'],
       [class~='text-[11px]'],
-      [class~='text-[11.5px]'],
-      [class~='text-[12.5px]'],
       [class~='text-[13px]'],
-      [class~='text-[13.5px]'],
-      [class~='text-[14.5px]'],
-      [class~='text-[15px]'],
       [class~='text-[0.6875rem]'],
-      [class~='text-[0.78125rem]'],
+      [class~='text-[0.75rem]'],
       [class~='text-[0.8125rem]'],
-      [class~='text-[0.84375rem]'],
-      [class~='text-[0.9375rem]']
+      [class~='text-[0.875rem]'],
+      [class~='max-[374px]:text-[0.875rem]']
     ) {
     font-size: 1rem;
   }
@@ -596,20 +589,14 @@
   :is([class~='w-[2.5px]'], [class*=':w-[2.5px]']) { width: 0.15625rem; }
   :is([class~='h-[3px]'], [class*=':h-[3px]']) { height: 0.1875rem; }
   :is([class~='text-[7px]'], [class*=':text-[7px]']) { font-size: 0.4375rem; }
-  :is([class~='text-[9.5px]'], [class*=':text-[9.5px]']) { font-size: 0.59375rem; }
-  :is([class~='text-[11.5px]'], [class*=':text-[11.5px]']) { font-size: 0.71875rem; }
   :is([class~='size-[13px]'], [class*=':size-[13px]']) { width: 0.8125rem; height: 0.8125rem; }
-  :is([class~='text-[14.5px]'], [class*=':text-[14.5px]']) { font-size: 0.90625rem; }
   :is([class~='text-[26px]'], [class*=':text-[26px]']) { font-size: 1.625rem; }
   :is([class~='text-[9px]'], [class*=':text-[9px]']) { font-size: 0.5625rem; }
   :is([class~='text-[10px]'], [class*=':text-[10px]']) { font-size: 0.625rem; }
-  :is([class~='text-[10.5px]'], [class*=':text-[10.5px]']) { font-size: 0.65625rem; }
   :is([class~='text-[11px]'], [class*=':text-[11px]']) { font-size: 0.6875rem; }
-  :is([class~='text-[12.5px]'], [class*=':text-[12.5px]']) { font-size: 0.78125rem; }
   :is([class~='h-[13px]'], [class*=':h-[13px]']) { height: 0.8125rem; }
   :is([class~='text-[13px]'], [class*=':text-[13px]']) { font-size: 0.8125rem; }
   :is([class~='w-[13px]'], [class*=':w-[13px]']) { width: 0.8125rem; }
-  :is([class~='text-[13.5px]'], [class*=':text-[13.5px]']) { font-size: 0.84375rem; }
   :is([class~='size-[15px]'], [class*=':size-[15px]']) { width: 0.9375rem; height: 0.9375rem; }
   :is([class~='text-[17px]'], [class*=':text-[17px]']) { font-size: 1.0625rem; }
   :is([class~='h-[18px]'], [class*=':h-[18px]']) { height: 1.125rem; }

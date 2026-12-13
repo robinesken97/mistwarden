@@ -318,13 +318,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <h2 className="font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink">
                 {data.characterName || 'Unnamed Character'}
               </h2>
-              {identity && <p className="mt-0.5 text-[15px] text-ink-secondary italic">{identity}</p>}
+              {identity && <p className="mt-0.5 text-[1rem] text-ink-secondary italic">{identity}</p>}
               {meta.length > 0 && (
                 <p className="mt-1.5 text-[13px] text-ink-secondary">
                   {meta.map((part, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></React.Fragment>)}
                 </p>
               )}
-              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-ink">
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] text-ink">
                 {!inspirationAsPoints && onAdjustInspiration ? (
                   // Off: a pill, given and taken with one tap (as in the GM overview).
                   <button type="button" aria-pressed={inspiration > 0} aria-label={inspiration > 0 ? 'Take the inspiration' : 'Give inspiration'}
@@ -543,7 +543,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-4 rounded-xl bg-ink/5 px-3.5 py-3 @min-[34rem]:flex @min-[34rem]:justify-center @min-[34rem]:py-0">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
-          <span key={label} className="flex items-center gap-1.5 text-[14.5px]">
+          <span key={label} className="flex items-center gap-1.5 text-[0.875rem]">
             <span className={cn(LINE_LABEL, EX_LIFTED, 'mr-1')}>{label}</span>
             {live ? (
               // The pips stay 12 px, 6 px apart. On a touch screen each gets a 44 px tall pseudo-element hit area (18 px wide, so
@@ -624,7 +624,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onRoll && (
-        <p className="mt-2.5 text-center text-[12.5px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage, breakdown</p>
+        <p className="mt-2.5 text-center text-[13px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage, breakdown</p>
       )}
     </div>
   );

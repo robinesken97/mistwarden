@@ -82,9 +82,9 @@ function Strip({ label, tabs, current, sub = false }: { label: string; tabs: rea
             className={cn(
               'flex items-center whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand',
               sub
-                ? cn('touch-hit -mb-px border-b-2 pb-[9px] text-[13.5px] focus-visible:outline-offset-2', on ? 'border-brand font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink')
+                ? cn('touch-hit -mb-px border-b-2 pb-[9px] text-[0.875rem] focus-visible:outline-offset-2', on ? 'border-brand font-semibold text-ink' : 'border-transparent font-medium text-ink-secondary hover:text-ink')
                 : cn(
-                    'h-[62px] min-w-0 flex-col justify-center gap-[5px] rounded-[14px] border text-[12.5px] focus-visible:outline-offset-2',
+                    'h-[62px] min-w-0 flex-col justify-center gap-[5px] rounded-[14px] border text-[13px] focus-visible:outline-offset-2',
                     on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
                   ),
             )}

@@ -93,7 +93,7 @@ export function StatPanel({ label, stat, statKey, live, onClose }: { label: stri
     <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel
       className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3.5 py-3 text-left"
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-      <p className="min-w-0 flex-1 basis-60 text-[14.5px] text-ink wrap-break-word">
+      <p className="min-w-0 flex-1 basis-60 text-[0.875rem] text-ink wrap-break-word">
         {stat.mode === 'manual' && <><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}<br /></>}
         <span className={cn(TILE_LABEL, 'mr-1.5')}>{stat.mode === 'manual' ? 'Worked out' : label}</span>{' '}{statLine(computed)}
       </p>
@@ -122,7 +122,7 @@ export function ConditionsEditor({ conditions, exhaustion, live }: { conditions:
         <button type="button" className={STEP} aria-label="One level of exhaustion less" disabled={exhaustion <= 0} onClick={() => live.changeExhaustion(-1)}><Minus className="size-4" aria-hidden="true" /></button>
         <span className="min-w-8 text-center text-base font-semibold tabular-nums text-ink" aria-live="polite"><span className={CAP}>{exhaustion}</span></span>
         <button type="button" className={STEP} aria-label="One level of exhaustion more" disabled={exhaustion >= 6} onClick={() => live.changeExhaustion(1)}><Plus className="size-4" aria-hidden="true" /></button>
-        <span className="text-[12.5px] text-ink-secondary"><span className={CAP}>of 6</span></span>
+        <span className="text-[13px] text-ink-secondary"><span className={CAP}>of 6</span></span>
       </div>
     </div>
   );

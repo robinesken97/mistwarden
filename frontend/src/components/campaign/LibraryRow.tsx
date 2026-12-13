@@ -30,7 +30,7 @@ import { cn } from '@/utils/cn';
 const MAX_CELLS = 5;
 const CELL_GAP = 16;
 const LINE_2 = 'library-row-l2 text-[13px] leading-[18px]';
-const TYPE_PILL = 'library-row-type text-[10.5px] leading-4 font-semibold tracking-[.02em]';
+const TYPE_PILL = 'library-row-type text-[11px] leading-4 font-semibold tracking-[.02em]';
 const SOURCE_PILL = 'library-row-source text-xs leading-[26px]';
 
 export interface LibraryRowProps {

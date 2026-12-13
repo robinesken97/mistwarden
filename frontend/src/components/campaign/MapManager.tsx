@@ -863,7 +863,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               tabIndex={on ? 0 : -1}
               onClick={() => setTab(t.id)}
               className={cn(
-                'flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] whitespace-nowrap rounded-[14px] border text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                'flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] whitespace-nowrap rounded-[14px] border text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                 on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
               )}
             >

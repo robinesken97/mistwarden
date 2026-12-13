@@ -88,7 +88,7 @@ const SPECIES_FALLBACK = { icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z'
 const BACKGROUND_MARK = { icon: 'M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3', ring: '#e07ab8' };
 type Mark = { icon: string; ring: string };
 const mark = (name: string, fallback: Mark) => CLASS_MARKS[name.toLowerCase()] ?? SPECIES_MARKS[name.toLowerCase()] ?? fallback;
-const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-[5px] text-[10.5px] font-bold tracking-[.03em] text-brand-ink';
+const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-[5px] text-[11px] font-bold tracking-[.03em] text-brand-ink';
 
 function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fallback?: Mark }) {
   const m = mark(name, fallback ?? OWN_MARK);
@@ -161,12 +161,12 @@ function OptionRow({ selected, name, line, more, onClick, lead }: { selected: bo
       {lead}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-5 text-ink">{name}</span>
-        <span className="mt-1.5 flex min-h-[18px] min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12.5px] leading-4 text-ink-muted">{line}</span>
-        {more !== undefined && <span className="mt-1 min-h-[18px] text-[12.5px] leading-[18px] text-ink-muted min-[1400px]:hidden">{more}</span>}
+        <span className="mt-1.5 flex min-h-[18px] min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[13px] leading-4 text-ink-muted">{line}</span>
+        {more !== undefined && <span className="mt-1 min-h-[18px] text-[13px] leading-[18px] text-ink-muted min-[1400px]:hidden">{more}</span>}
       </span>
       {more !== undefined && (
         // From 1400 px the cards are wide enough for a subspecies column (a container query let the grid size rows before the text wrapped). A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
-        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[12.5px] leading-[18px] text-ink-muted max-[1399px]:hidden', more && 'border-l border-ink/12')}>{more}</span>
+        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[13px] leading-[18px] text-ink-muted max-[1399px]:hidden', more && 'border-l border-ink/12')}>{more}</span>
       )}
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>
@@ -257,7 +257,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                 )}
                 <div className={SECTION}>
                   <div className={SECTION_LABEL}>Ability scores</div>
-                  <p className="mt-1.5 text-[13.5px] text-ink-muted">{[bonuses(numbers.abilityBonuses), numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : ''].filter(Boolean).join(' · ') || 'None'}</p>
+                  <p className="mt-1.5 text-[0.875rem] text-ink-muted">{[bonuses(numbers.abilityBonuses), numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : ''].filter(Boolean).join(' · ') || 'None'}</p>
                 </div>
                 {numbers.traits.length > 0 && (
                   <div className={SECTION}>
@@ -270,7 +270,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                     </div>
                   </div>
                 )}
-                <div className={cn(SECTION, 'text-[13.5px] leading-[1.45] text-ink-muted')}>
+                <div className={cn(SECTION, 'text-[0.875rem] leading-[1.45] text-ink-muted')}>
                   <div className={SECTION_LABEL}>Languages</div>
                   {[numbers.languages.join(', '), numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean).join(' · ') || 'None'}
                 </div>
@@ -310,9 +310,9 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-semibold leading-5 text-ink">{c.name}</span>
                   <span className="mt-1.5 flex items-center gap-1">
-                    <b className="inline-flex h-[18px] w-[30px] items-center text-[12.5px] text-ink">d{c.progression.hitDie}</b>
+                    <b className="inline-flex h-[18px] w-[30px] items-center text-[13px] text-ink">d{c.progression.hitDie}</b>
                     {primary(c).map((a) => (
-                      <span key={a} className="inline-flex h-[18px] items-center rounded-md border border-ink/18 px-[5px] text-[10.5px] font-bold tracking-[.03em] text-brand-ink">{a}</span>
+                      <span key={a} className="inline-flex h-[18px] items-center rounded-md border border-ink/18 px-[5px] text-[11px] font-bold tracking-[.03em] text-brand-ink">{a}</span>
                     ))}
                   </span>
                 </span>
@@ -325,7 +325,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
               <Ring name={state.cls.name} size={40} />
               <span className="flex min-w-0 flex-col">
                 <span className="truncate text-sm font-semibold text-ink">{state.cls.name}</span>
-                <span className="mt-1.5 text-[12.5px] font-bold text-ink">d{state.cls.hitDie}</span>
+                <span className="mt-1.5 text-[13px] font-bold text-ink">d{state.cls.hitDie}</span>
               </span>
             </div>
           )}
@@ -347,14 +347,14 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
               <>
                 <div className={SECTION}>
                   <div className={SECTION_LABEL}>Level 1</div>
-                  <ul className="mt-1.5 flex flex-col gap-1.5 text-[13.5px] leading-[1.4]">
+                  <ul className="mt-1.5 flex flex-col gap-1.5 text-[0.875rem] leading-[1.4]">
                     {features.map((f) => (
                       <li key={f} className="line-clamp-2"><b className="text-brand-ink">{f}.</b> <span className="text-ink-muted">{firstSentence(featureText(detail?.featureTexts, f))}</span></li>
                     ))}
                     {prog.subclassTitle && <li><b className="text-brand-ink">Subclass</b> <span className="text-ink-muted">from level {prog.subclassLevel} ({prog.subclassTitle}).</span></li>}
                   </ul>
                 </div>
-                <div className={cn(SECTION, 'text-[13.5px] leading-[1.4] text-ink-muted')}>
+                <div className={cn(SECTION, 'text-[0.875rem] leading-[1.4] text-ink-muted')}>
                   <div className={SECTION_LABEL}>Proficient with</div>
                   {[prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(' · ') || '—'}
                 </div>
@@ -413,7 +413,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
                   <Tile label="Languages" icon={Languages} value={d.languages.length + (d.languageChoices ?? 0)} />
                   <Tile label="Gold" icon={Coins} value={d.gold ? `${d.gold} gp` : '—'} />
                 </div>
-                <div className={cn(SECTION, 'text-[13.5px] leading-[1.45] text-ink-muted')}>
+                <div className={cn(SECTION, 'text-[0.875rem] leading-[1.45] text-ink-muted')}>
                   <div className={SECTION_LABEL}>Proficient with</div>
                   {[d.skills.join(', '), skillChoiceText(d), d.tools.join(', '), d.languageChoices ? `${d.languageChoices} languages of your choice` : d.languages.join(', ')].filter(Boolean).join(' · ') || '—'}
                 </div>
@@ -436,7 +436,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
                 {d.feature && (
                   <div className={SECTION}>
                     <div className={SECTION_LABEL}>Feature</div>
-                    <p className="mt-1.5 text-[13.5px] leading-[1.4]"><b className="text-brand-ink">{d.feature}.</b> <span className="text-ink-muted">{firstSentence(featureText(row.featureTexts, d.feature))}</span></p>
+                    <p className="mt-1.5 text-[0.875rem] leading-[1.4]"><b className="text-brand-ink">{d.feature}.</b> <span className="text-ink-muted">{firstSentence(featureText(row.featureTexts, d.feature))}</span></p>
                   </div>
                 )}
                 {d.equipment.length > 0 && (

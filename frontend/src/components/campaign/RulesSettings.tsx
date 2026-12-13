@@ -54,8 +54,8 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
         <Book className="size-5" aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-col gap-1.5">
-        <b className="line-clamp-2 text-[15px] leading-[19px] font-semibold text-ink">{name}</b>
-        <span className="text-[13.5px] text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
+        <b className="line-clamp-2 text-[1rem] leading-[19px] font-semibold text-ink">{name}</b>
+        <span className="text-[0.875rem] text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
       </span>
       <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
       <span><OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} /></span>
@@ -73,7 +73,7 @@ function BookGroup({ title, note, sources, disabled, onToggle }: {
       <div className={ROW}>
         <span className="flex items-baseline gap-3">
           <b className="text-base font-semibold text-ink">{title}</b>
-          <span className="text-[13.5px] text-ink-muted">{note}</span>
+          <span className="text-[0.875rem] text-ink-muted">{note}</span>
         </span>
       </div>
       <div

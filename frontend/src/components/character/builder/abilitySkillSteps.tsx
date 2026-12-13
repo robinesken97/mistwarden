@@ -100,7 +100,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               <div className="flex h-5 items-center justify-center">
                 <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[.06em] text-brand-ink"><Icon className={LABEL_ICON} aria-hidden="true" />{SHORT[a]}</span>
                 {/* A badge on the top border, so it never crowds the centred label at any width. */}
-                {main.has(a) && <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 rounded-full bg-surface"><span className="inline-flex h-[18px] items-center rounded-full border border-info-ink/60 bg-info-ink/15 px-1.5 text-[10.5px] font-semibold text-info-ink">Class</span></span>}
+                {main.has(a) && <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 rounded-full bg-surface"><span className="inline-flex h-[18px] items-center rounded-full border border-info-ink/60 bg-info-ink/15 px-1.5 text-[11px] font-semibold text-info-ink">Class</span></span>}
               </div>
               <div className="-mt-1.5 text-center text-xs leading-4 text-ink-muted">{capital(a)}</div>
               <div className="mt-1 text-center font-heading text-[40px] font-bold leading-none text-ink">{totals[a]}</div>
@@ -119,8 +119,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 )}
               </div>
               <div className="grid h-10 grid-cols-2 items-center border-t border-ink/10 pt-2 text-center">
-                <div><div className="text-[10.5px] leading-[14px] tracking-[.04em] text-ink-muted">BASE</div><div className="text-sm font-semibold leading-5 tabular-nums text-ink">{state.base[a]}</div></div>
-                <div className="border-l border-ink/10"><div className="text-[10.5px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
+                <div><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BASE</div><div className="text-sm font-semibold leading-5 tabular-nums text-ink">{state.base[a]}</div></div>
+                <div className="border-l border-ink/10"><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
               </div>
             </div>
           );
@@ -162,7 +162,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               Custom origin
             </button>
           </div>
-          <p className="flex min-h-11 items-center text-[12.5px] leading-[1.35] text-ink-muted">“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.</p>
+          <p className="flex min-h-11 items-center text-[13px] leading-[1.35] text-ink-muted">“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.</p>
         </div>
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
           <div className={CARD_TITLE}>Extras</div>
@@ -271,7 +271,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
             const dashed = !origin && ((pickable(def.label) && classLeft > 0) || speciesLeft > 0);
             return (
               <button key={def.key} type="button" aria-pressed={!!origin} onClick={() => toggle(def.label)}
-                className={cn('flex h-11 items-center gap-2 rounded-[10px] border-2 px-2.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-brand',
+                className={cn('flex h-11 items-center gap-2 rounded-[10px] border-2 px-2.5 text-[0.875rem] focus-visible:outline-2 focus-visible:outline-brand',
                   origin ? cn(ORIGIN_TINT[origin], 'text-ink') : dashed ? cn(PICKABLE, 'text-ink') : 'border-ink/12 text-ink-muted')}>
                 <Dot origin={origin ?? (dashed ? 'pickable' : 'none')} />
                 <span className="min-w-0 flex-1 truncate text-left">{def.label}</span>
@@ -280,7 +280,7 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
             );
           })}
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-2 text-[12.5px] text-ink-muted">
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-ink-muted">
           {LEGEND.map(([origin, label]) => <span key={label} className="flex items-center gap-1.5"><Dot origin={origin} />{label}</span>)}
         </div>
         {offers.length > 0 && (

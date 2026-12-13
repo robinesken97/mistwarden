@@ -52,7 +52,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
                 {options.map((o, j) => (
                   <button key={j} type="button" role="radio" aria-checked={j === chosen}
                     onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }}
-                    className={cn('min-h-11 rounded-[10px] border-2 px-2.5 py-1.5 text-left text-[13.5px] leading-[1.3] focus-visible:outline-2 focus-visible:outline-brand',
+                    className={cn('min-h-11 rounded-[10px] border-2 px-2.5 py-1.5 text-left text-[0.875rem] leading-[1.3] focus-visible:outline-2 focus-visible:outline-brand',
                       j === chosen ? 'border-info-ink/60 bg-info-ink/13 text-ink' : 'border-ink/12 text-ink-muted hover:bg-ink/5')}>
                     {o}
                   </button>
@@ -227,7 +227,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
       <Aside label="Summary">
         <div className={CARD_TITLE}>What the sheet gets</div>
         {summary.length ? <DotList items={summary} /> : <p className="text-[13px] text-ink-muted">Nothing chosen yet: a blank sheet with this name.</p>}
-        <p className="text-[12.5px] text-ink-muted">Everything stays editable on the sheet afterwards.</p>
+        <p className="text-[13px] text-ink-muted">Everything stays editable on the sheet afterwards.</p>
       </Aside>
     </div>
   );

@@ -98,9 +98,9 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
         {COINS.map(({ key, label, name, disc, tile }) => {
           const inside = (
             <>
-              <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[9.5px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
+              <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[10px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
               <b className="text-[17px] leading-none text-ink tabular-nums">{currency[key] ?? 0}</b>
-              <span className="text-[11.5px] leading-[1.15] text-ink-secondary">{name}</span>
+              <span className="text-[0.75rem] leading-[1.15] text-ink-secondary">{name}</span>
             </>
           );
           const box = cn('flex h-18 min-w-0 flex-col items-center justify-center gap-[3px] rounded-xl border border-ink/8 bg-ink/5 px-1 py-1.5', tile);
@@ -219,7 +219,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
             </span>
           )}
         </span>
-        <span data-item-qty className="text-center text-[12.5px] leading-none text-ink-secondary lining-nums tabular-nums"><span className={CAP}>×{quantity}</span></span>
+        <span data-item-qty className="text-center text-[13px] leading-none text-ink-secondary lining-nums tabular-nums"><span className={CAP}>×{quantity}</span></span>
         <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
         {/* One fixed slot (84 px): Equip, Use or Drink; empty for an item with no action, so every kind of control lines up in its own column. */}
         <span data-item-slot className="grid">
@@ -293,7 +293,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         </span>
       </h3>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
-      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="-mt-1 mb-2 text-[12.5px] text-warning-ink">Fine if your DM allows it</p>}
+      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="-mt-1 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
       {currency && <Coins currency={currency} live={live} />}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
