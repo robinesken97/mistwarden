@@ -41,6 +41,7 @@ import type { SheetForetold } from '../character-sheets/fifth-edition/components
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
+import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode } from '@/utils/rules/hitPoints';
@@ -287,6 +288,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     await say(row ? lineText('rolls', table.name, null, `${rollText(expression, total)}: ${row}`) : lineText('rolls', table.name, null, tableHint(table)));
   };
 
+  // The death spells (Spare the Dying, Revivify, Raise Dead, Resurrection, True Resurrection, Gentle Repose) say what they do to the target, whose sheet is the table's to change.
+  const sayDeathSpell = async (spell: string) => {
+    const hint = deathSpellHint(spell);
+    if (hint) await say(lineText('uses', spell, hint));
+  };
+
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
@@ -306,6 +313,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
         await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
         await sayTable(request.name);
+        await sayDeathSpell(request.name);
       });
   };
 

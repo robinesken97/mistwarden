@@ -496,6 +496,8 @@ export interface FifthEditionActiveEffect {
   acBase?: number;
   /** What it does in the effect model (utils/rules/effects), beside acBonus and acBase (Mistwarden, 2026-12-12). */
   modifiers?: Modifier[];
+  /** A penalty that wears off: each long rest moves its negative bonuses 1 nearer 0 and drops it at 0 (Raise Dead; Mistwarden, 2026-12-13). */
+  fades?: true;
 }
 
 export interface FifthEditionClassLevel {

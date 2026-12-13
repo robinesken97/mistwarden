@@ -463,6 +463,8 @@ const activeEffectSchema = z.object({
   acBase: z.number().int().min(0).max(30).optional(),
   // Mistwarden (2026-12-12): what it does in the effect model (rules/effects/model.ts), beside acBonus and acBase, which stay readable.
   modifiers: z.array(asOneValue(modifierSchema)).max(MODIFIERS_PER_EFFECT_MAX).optional(),
+  // Mistwarden (2026-12-13): a penalty that wears off, 1 per long rest (Raise Dead).
+  fades: z.literal(true).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
