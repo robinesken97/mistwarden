@@ -204,7 +204,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   return (
     <li className="border-t border-ink/8">
       {/* --chev: the open button's column, 32 px with a mouse, 44 px on a touch screen. */}
-      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)] items-center gap-x-2.5 py-2 [--chev:2rem] pointer-coarse:[--chev:2.75rem]">
+      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)] items-center gap-x-2.5 py-2 [--chev:2rem] pointer-coarse:grid-cols-[2.5rem_minmax(0,1fr)_2rem_1px_5.75rem_var(--chev)] pointer-coarse:gap-x-1.5 pointer-coarse:[--chev:2.75rem]">
         <SymbolDisc {...symbol} className="size-10" />
         <span className="min-w-0 py-0.5">
           <span className={cn(ROW_NAME, 'block', linked?.rarity && 'italic')}>{item.name}</span>
@@ -213,9 +213,9 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
               {chargeCount && (live
                 // The count is a button: it opens the charges by hand. Its touch area reaches past the words without growing the line.
                 ? <button type="button" aria-expanded={editingCharges} aria-label={`Change charges of ${item.name}, ${chargeCount}`} onClick={() => setEditingCharges(!editingCharges)}
-                  className="relative cursor-pointer text-ink underline decoration-dotted underline-offset-2 hover:decoration-solid pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{chargeCount}</button>
+                  className="relative cursor-pointer text-ink pointer-coarse:block pointer-coarse:w-fit pointer-coarse:text-left pointer-coarse:text-base underline decoration-dotted underline-offset-2 hover:decoration-solid pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{chargeCount}</button>
                 : chargeCount)}
-              {chargeCount && restLine ? ' · ' : ''}{restLine}
+              {chargeCount && restLine ? <span className="pointer-coarse:hidden"> · </span> : ''}{restLine}
             </span>
           )}
         </span>
