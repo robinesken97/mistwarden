@@ -8,6 +8,7 @@
 import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RULE_CHOICES, RULE_SWITCHES, withDefaults, type Ruleset } from '@/constants/ruleset';
+import { ROW, SEG_44, SEG_ROW, SUB_LINE, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 import type { RuleParams } from '@/types/librarySources';
 
@@ -62,17 +63,12 @@ export function RulesetSegments({ value, onPick, customLocked, disabled2024, cla
   );
 }
 
-/** A row with an On/Off pill at its right. */
-const ROW = 'flex min-h-[60px] items-center justify-between gap-4 border-t border-ink/10 text-[1rem] text-ink';
-/** A row whose segment sits at its right from the tablet up, under its label on a phone. */
-const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink md:min-h-[60px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-2';
-const SEG = 'w-full md:w-[240px] md:shrink-0 [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
-const SUB_LINE = 'text-[13px] text-ink-muted';
+const SEG = cn('w-full md:w-[240px] md:shrink-0', SEG_44, TRACK_SEG);
 
 /** The same badge the automation rows carry: nothing at the table reads these parameters yet. */
 const Label = ({ title, note }: { title: string; note: string }) => (
   <span className="flex flex-col gap-1">
-    <span className="flex flex-wrap items-center gap-2.5">
+    <span className="flex flex-wrap items-center gap-2">
       {title}
       <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[13px] font-semibold text-warning-ink">With the rules build</span>
     </span>
@@ -95,7 +91,7 @@ export function RuleParameterRows({ rules, onChange, disabled, stacked, columns 
   const value = withDefaults(rules);
   const segRow = stacked ? 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink' : SEG_ROW;
   return (
-    <div className={cn(columns && 'grid grid-flow-col grid-rows-[repeat(6,auto)] gap-x-8 xl:grid-rows-[repeat(3,auto)]')}>
+    <div className={cn(columns && 'grid grid-flow-col grid-rows-[repeat(6,auto)] gap-x-8 xl:grid-rows-[repeat(3,auto)] xl:[&>:nth-child(4)]:border-t-0')}>
       {RULE_CHOICES.map(({ key, label, note, options }) => (
         <div key={key} className={segRow}>
           <Label title={label} note={note} />
@@ -113,7 +109,7 @@ export function RuleParameterRows({ rules, onChange, disabled, stacked, columns 
       {RULE_SWITCHES.map(({ key, label, note }) => (
         <div key={key} className={ROW}>
           <Label title={label} note={note} />
-          <CheckChip aria-label={label} checked={value[key]} disabled={disabled} onChange={(e) => onChange({ [key]: e.target.checked })} className="w-20">
+          <CheckChip aria-label={label} checked={value[key]} disabled={disabled} onChange={(e) => onChange({ [key]: e.target.checked })} className="min-h-11! w-20">
             {value[key] ? 'On' : 'Off'}
           </CheckChip>
         </div>

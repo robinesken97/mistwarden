@@ -54,26 +54,46 @@ describe('the ruleset picker', () => {
     return createCampaign.mock.calls[0][0];
   };
   const picker = () => screen.getByRole('radiogroup', { name: 'Ruleset' });
+  const gameSystem = (value: string) => fireEvent.change(screen.getByLabelText('Game System'), { target: { value } });
+  const openFifth = () => { open(); gameSystem('FIFTH_EDITION'); };
 
   it('starts at 2014 and sends its edition, parameters and content policy', async () => {
-    open();
+    openFifth();
     expect(within(picker()).getByRole('radio', { name: '2014 rules' })).toBeChecked();
     expect(await create()).toMatchObject({ edition: '2014', contentPolicy: '2014-only', rules: { exhaustion: '2014-levels', bloodied: false } });
   });
 
   it('sends the 2024 values when 2024 is picked', async () => {
-    open();
+    openFifth();
     fireEvent.click(within(picker()).getByRole('radio', { name: '2024 rules' }));
     expect(await create()).toMatchObject({ edition: '2024', contentPolicy: '2024-legacy-fallback', rules: { exhaustion: '2024-stacking', grapple: '2024-save', bloodied: true } });
   });
 
   it('opens the rows under Custom, and changing one keeps it Custom', async () => {
-    open();
+    openFifth();
     expect(screen.queryByRole('radiogroup', { name: 'Grapple' })).toBeNull();
     fireEvent.click(within(picker()).getByRole('radio', { name: 'Custom' }));
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Grapple' })).getByRole('radio', { name: 'Save' }));
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
     expect(within(picker()).getByRole('radio', { name: 'Custom' })).toBeChecked();
     expect(await create()).toMatchObject({ edition: '2014', contentPolicy: '2024-strict', rules: { grapple: '2024-save', exhaustion: '2014-levels' } });
+  });
+
+  it('shows nothing of it for a campaign without a system or for another system, and still sends the stored defaults', async () => {
+    open();
+    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Content policy' })).toBeNull();
+    gameSystem('FANTASY_D20');
+    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
+    expect(await create()).toMatchObject({ gameSystem: 'FANTASY_D20', edition: '2014', contentPolicy: '2014-only' });
+  });
+
+  it('brings the picker back, with its choice, when 5E is picked again', () => {
+    openFifth();
+    fireEvent.click(within(picker()).getByRole('radio', { name: '2024 rules' }));
+    gameSystem('');
+    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
+    gameSystem('FIFTH_EDITION');
+    expect(within(picker()).getByRole('radio', { name: '2024 rules' })).toBeChecked();
   });
 });
