@@ -71,6 +71,10 @@ export interface Token {
   visionEnabled?: boolean;
   /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
   revealedTo?: string[];
+  /** The conditions of `conditions` only the GM sees, never on a token bound to a character; see utils/tokenMask.ts. GM-only on write. */
+  hiddenConditions?: string[];
+  /** How high the token flies, in feet; absent or 0 on the ground. */
+  elevation?: number;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
 }
@@ -346,6 +350,10 @@ export const SOCKET_CEILINGS = {
   'effect.accept': {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects accepted at once. Wait a moment, then try again.',
+  },
+  'effect.hide': {
+    windows: [{ limit: 50, windowMs: SECOND }],
+    refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
   // A check that the connection still answers, which the web client never

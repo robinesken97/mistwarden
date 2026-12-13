@@ -236,3 +236,36 @@ describe('a change of hit points', () => {
     }
   });
 });
+describe('a condition only the DM sees', () => {
+  it('is sent to no player, survives the controller saving the conditions, and stays stored', async () => {
+    expect((await update(A_HERO, { conditions: ['Poisoned', 'Baned'], hiddenConditions: ['Baned'] })).status).toBe(200);
+    for (const agent of [playerA, playerB]) {
+      const hero = tokenIn(await fetchTokens(agent), A_HERO);
+      expect(hero?.conditions).toEqual(['Poisoned']);
+      expect(hero).not.toHaveProperty('hiddenConditions');
+    }
+    expect(tokenIn(await fetchTokens(gm), A_HERO)).toMatchObject({ conditions: ['Poisoned', 'Baned'], hiddenConditions: ['Baned'] });
+
+    const clients: ClientSocket[] = [];
+    type Changed = { mapData: { tokens: SentToken[] } };
+    try {
+      const b = await server.connectAndAuth(bCookie, campaignId);
+      clients.push(b);
+      const seen = next<Changed>(b, 'map.changed', (e) => tokenIn(e.mapData.tokens, A_HERO) !== undefined);
+      const saved = await playerA.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${A_HERO}`).send({ conditions: ['Poisoned', 'Prone'] });
+      expect(saved.status).toBe(200);
+      expect(JSON.stringify(saved.body)).not.toContain('Baned');
+      const live = tokenIn((await seen).mapData.tokens, A_HERO);
+      expect(live?.conditions).toEqual(['Poisoned', 'Prone']);
+      expect(JSON.stringify(live)).not.toContain('Baned');
+    } finally {
+      for (const c of clients) c.disconnect();
+    }
+    expect(tokenIn(await fetchTokens(gm), A_HERO)).toMatchObject({ conditions: ['Poisoned', 'Prone', 'Baned'], hiddenConditions: ['Baned'] });
+  });
+
+  it('cannot be set by a player', async () => {
+    const res = await playerA.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${A_HERO}`).send({ conditions: ['Prone'], hiddenConditions: ['Prone'] });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+});

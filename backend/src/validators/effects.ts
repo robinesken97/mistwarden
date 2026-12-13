@@ -22,7 +22,9 @@ import {
   CONTEXT_TAGS,
   DAMAGE_TYPES,
   DICE_SIDES,
+  EFFECT_CONDITIONS,
   EFFECT_SOURCE_KINDS,
+  EFFECT_TONES,
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
   MODIFIERS_PER_EFFECT_MAX,
@@ -94,6 +96,7 @@ export const modifierSchema = z.discriminatedUnion('kind', [
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
   z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional() }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
+  z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
@@ -134,6 +137,10 @@ export const modifierSchema = z.discriminatedUnion('kind', [
     ]),
   }),
   z.object({ kind: z.literal('offhandAbility') }),
+  // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
+  z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
+  z.object({ kind: z.literal('attackCount'), count: formulaSchema }).strict(),
+  z.object({ kind: z.literal('magicStrikes') }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({
     kind: z.literal('spellMod'),
@@ -171,6 +178,7 @@ export const effectSchema = z.object({
   hooks: z.array(turnHook).max(4).optional(),
   trigger: trigger.optional(),
   off: z.literal(true).optional(),
+  tone: z.enum(EFFECT_TONES).optional(),
 }).refine((e) => JSON.stringify(e).length <= EFFECT_JSON_MAX, { message: 'Effect too large' }) as unknown as z.ZodType<Effect>;
 
 /**
@@ -224,6 +232,9 @@ export type EffectApply = z.infer<typeof EffectApplySchema>;
 
 /** `effect.end` and `effect.accept`. */
 export const EffectIdSchema = z.object({ id }).strict();
+
+/** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */
+export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
