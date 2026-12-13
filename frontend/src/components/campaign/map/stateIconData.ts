@@ -1,4 +1,4 @@
-// Added for Mistwarden on 2026-12-13. Generated from the approved token mock (13.12.); edit the mock, not this file.
+// Added for Mistwarden on 2026-12-13. The approved state pictograms (token design, 13.12.), centred on their ink box.
 /**
  * The state pictograms on a 24-unit grid, as SVG path data: each glyph's own
  * strokes (or fills), and the offset (x, y) of the 24 x 24 box that puts the

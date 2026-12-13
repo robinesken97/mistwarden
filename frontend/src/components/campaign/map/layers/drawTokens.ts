@@ -15,7 +15,7 @@ import { viewportFrame, type TokenAnimation, type Viewport } from './types';
 import { tokenCentre } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
 import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
-import { badgeLayout, drawStateBadge, MAP_BACKGROUND, STATE_TONES } from '../stateBadges';
+import { badgeLayout, drawStateBadge, STATE_TONES } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
 import type { TokenIcon } from '@/utils/tokenIcons';
@@ -580,21 +580,23 @@ export function drawTokens(
       ctx.globalAlpha *= DOWNED_TOKEN_ALPHA;
     }
     if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
-    // A flying token is lifted: a soft shadow under its disc, outside it only (the mock's drop-shadow 0 7px 3px).
+    // A flying token is lifted: a shadow under its disc, outside it only (the
+    // mock's drop-shadow 0 7px 3px), as two offset discs: shadowBlur costs a
+    // slow iPad on every frame.
     if (flying && displayMode !== 'full-art') {
       ctx.save();
-      const device = Math.abs(ctx.getTransform().a) / zoom;
       ctx.beginPath();
       ctx.rect(centerX - radius * 3, centerY - radius * 3, radius * 6, radius * 6);
       ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
       ctx.clip('evenodd');
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-      ctx.shadowOffsetY = 7 * scale * device;
-      ctx.shadowBlur = 3 * scale * device;
-      ctx.fillStyle = MAP_BACKGROUND;
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-      ctx.fill();
+      const drop = (7 * scale) / zoom;
+      const soft = (1.5 * scale) / zoom;
+      for (const [grow, alpha] of [[soft, 0.3], [0, 0.45]] as const) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY + drop, radius + grow, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
     // Which way the token faces: its picture, or its letter, turns about its
@@ -753,7 +755,7 @@ export function drawTokens(
       const barTop = tokenTop - ((OVER_TOKEN_GAP + hpBarHeight(state.hpNumbers)) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
       // The GM is shown whether the players see a creature's hit points (Robin, 2026-12-13: real HP or nothing).
-      const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? token.showHpBar === true : undefined;
+      const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? visibleTokenHp(token, state.characterHpCache, false) !== null : undefined;
       bars.push({ x: centerX, y: barTop, discPx, hp: hpSource, fill: hpFill, alpha: ctx.globalAlpha * (downed ? 0.6 : 1), playersSee });
     }
     const badges = badgesOf(token, effects);

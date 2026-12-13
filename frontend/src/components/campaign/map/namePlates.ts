@@ -246,8 +246,9 @@ const HP_TRACK = '#17161b';
 export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
 const TEMP_HP_INK = 'rgb(27, 26, 29)';
 const TEMP_GAP = 3;
-/** The GM's eye left of a creature's bar: 12 px, its centre 10 px out from the bar. */
+/** The GM's eye left of a creature's bar: 12 px, and 4 px to the bar. */
 const HP_EYE = 12;
+const HP_EYE_ROOM = HP_EYE + 4;
 const TEMP_PAD = 4;
 
 /** The HP bar's height on screen at full size, with its numbers or without. */
@@ -276,8 +277,12 @@ export function drawHpBar(
   ctx.translate(x, y);
   ctx.scale(scale / zoom, scale / zoom);
   const h = hpBarHeight(numbers);
-  const w = Math.max(HP_BAR_MIN, discPx / scale);
-  const left = -w / 2;
+  // The GM's eye takes the bar's left end, so it stays over the token's own
+  // square and never on a neighbour's bar (the app's disc fills its square).
+  const eye = playersSee === undefined ? 0 : HP_EYE_ROOM;
+  const w = Math.max(HP_BAR_MIN, discPx / scale) - eye;
+  const left = -(w + eye) / 2 + eye;
+  const middle = left + w / 2;
   // The mock's 1 px dark edge round the track.
   pill(ctx, left - 1, -1, w + 2, h + 2);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
@@ -304,17 +309,17 @@ export function drawHpBar(
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-    ctx.strokeText(label, 0, baseline);
+    ctx.strokeText(label, middle, baseline);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, 0, baseline);
+    ctx.fillText(label, middle, baseline);
   }
   if (playersSee !== undefined) {
-    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - 10, h / 2, HP_EYE, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
+    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - HP_EYE_ROOM + HP_EYE / 2, h / 2, HP_EYE, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
   }
   if (hp.temp > 0) {
     const label = `+${hp.temp}`;
     const tw = numbers ? ctx.measureText(label).width + TEMP_PAD * 2 : h;
-    const tx = w / 2 + TEMP_GAP;
+    const tx = left + w + TEMP_GAP;
     pill(ctx, tx, 0, tw, h);
     ctx.fillStyle = TEMP_HP_PILL;
     ctx.fill();

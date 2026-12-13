@@ -93,3 +93,13 @@ it('reads a token an archive carries with a reveal list anyway without it', () =
   // A flag that is not one leaves the token seeing.
   expect(read.visionEnabled).toBe(true);
 });
+
+it('keeps the conditions only the GM sees and the flying height of an imported token', () => {
+  const read = ImportTokenSchema.parse({
+    name: 'Marsh Ogre', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token',
+    conditions: ['Poisoned', 'Baned'], hiddenConditions: ['Baned'], elevation: 30,
+  });
+  expect(read.hiddenConditions).toEqual(['Baned']);
+  expect(read.elevation).toBe(30);
+  expect(ImportTokenSchema.parse({ name: 'Bat', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', elevation: -5 }).elevation).toBeUndefined();
+});
