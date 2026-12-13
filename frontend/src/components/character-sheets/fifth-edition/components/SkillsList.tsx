@@ -71,7 +71,7 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
   </span>
 );
 
-const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11';
+const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
 const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, onRoll }) => {
   const expression = `1d20${formatBonus(skill.bonus)}`;
