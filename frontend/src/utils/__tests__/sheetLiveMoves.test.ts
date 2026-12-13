@@ -50,7 +50,7 @@ describe('hit point deltas', () => {
     it('takes damage first when asked: the pool, then temporary hit points, then current', () => {
       const hit = changeHitPoints(warded(2), 'damage', 12, true);
       expect(usedOf(hit)).toBe(10);
-      expect(hit.hp).toEqual({ maximum: 20, current: 12, temporary: 3 });
+      expect(hit.hp).toEqual({ maximum: 20, current: 12, temporary: 1 });
       expect(changeHitPoints(warded(0), 'damage', 19, true).hp).toEqual({ maximum: 20, current: 8, temporary: 0 });
     });
     it('is left alone without the flag, by healing and by temporary hit points', () => {

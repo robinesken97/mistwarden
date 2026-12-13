@@ -24,6 +24,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   /**
    * EFFECT.APPLY — put an effect on characters or tokens.
    * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden? }`. Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
+   * An effect with a `tempHp` modifier gives its targets temporary hit points as its rows go into force (services/effectTempHp.ts), before the answer; a proposal gives them when the GM accepts it.
    */
   socket.on('effect.apply', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);

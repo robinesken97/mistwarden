@@ -38,7 +38,7 @@ describe('a spell\'s class lists', () => {
 
   it('is no loss where there is none: the field is optional and a missing one warns of nothing', () => {
     const { spell, warnings } = spellOf(LEVELLED);
-    expect(spell.classes).toEqual([]);
+    expect(spell.classes).toBeUndefined();
     expect(warnings).toEqual([]);
   });
 });
