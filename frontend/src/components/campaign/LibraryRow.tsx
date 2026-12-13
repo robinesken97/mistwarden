@@ -212,7 +212,7 @@ export function ImportedSourceOptions({ sources }: { sources: Iterable<string> }
   return (
     <optgroup label="Imported">
       <option value="imported">All imported</option>
-      {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value} data-short={o.short}>{o.label}</option>)}
     </optgroup>
   );
 }

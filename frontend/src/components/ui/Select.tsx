@@ -22,7 +22,9 @@
 // <optgroup>, or a component that draws them) and the ref, and a choice sets
 // its value and sends it a `change` event, so `onChange={(e) =>
 // e.target.value}` and a form's data are what they were with the browser's
-// select. The rows are read from its options.
+// select. The rows are read from its options. An option's `data-short`, if
+// it has one, is what the closed button shows for it (an import's tag where the
+// menu lists the book's title); the menu always shows the option's words.
 // ============================================
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
@@ -89,14 +91,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const [rows, setRows] = useState<Row[]>([]);
   const [active, setActive] = useState(-1);
   // The chosen option, read back from the native select whenever what it holds may have changed.
-  const [chosen, setChosen] = useState<{ index: number; value: string; label: string }>({ index: -1, value: '', label: '' });
+  const [chosen, setChosen] = useState<{ index: number; value: string; label: string; short?: string }>({ index: -1, value: '', label: '' });
   const { value } = rest;
   useLayoutEffect(() => {
     const select = selectRef.current;
     if (!select) return;
     const option = select.options[select.selectedIndex];
-    const next = { index: select.selectedIndex, value: option?.value ?? '', label: option?.text ?? '' };
-    setChosen((cur) => (cur.index === next.index && cur.value === next.value && cur.label === next.label ? cur : next));
+    const next = { index: select.selectedIndex, value: option?.value ?? '', label: option?.text ?? '', short: option?.dataset.short };
+    setChosen((cur) => (cur.index === next.index && cur.value === next.value && cur.label === next.label && cur.short === next.short ? cur : next));
     if (open) {
       const fresh = readRows(select);
       setRows((cur) => (JSON.stringify(cur) === JSON.stringify(fresh) ? cur : fresh));
@@ -304,7 +306,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         value={chosen.value}
         style={style}
         className={cn(
-          'inline-flex h-10 min-w-0 items-center gap-2 rounded-[10px] bg-transparent pl-3 pr-2 text-start text-ink transition-colors pointer-coarse:h-11 pointer-coarse:text-base',
+          'inline-flex min-h-10 min-w-0 items-center gap-2 rounded-[10px] bg-transparent py-2 pl-3 pr-2 text-start text-ink transition-colors pointer-coarse:min-h-11 pointer-coarse:text-base',
           // Full width unless the caller sets one: two width utilities would be decided by the stylesheet's order, not the caller.
           !/(^|\s)(\S+:)?!?w-/.test(className ?? '') && 'w-full',
           'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
@@ -324,8 +326,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           close();
         }}
       >
-        {/* Clipped across only: the trim leaves ascenders and descenders outside the box. */}
-        <span className={cn('min-w-0 flex-1 overflow-x-clip text-ellipsis whitespace-nowrap', CAP)}>{display ?? chosen.label}</span>
+        {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
+        <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{display ?? chosen.short ?? chosen.label}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       </button>
       <select

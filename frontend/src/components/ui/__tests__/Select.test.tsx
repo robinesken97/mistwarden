@@ -168,6 +168,24 @@ describe('Select', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it("shows an option's short form when closed and its full words in the menu, never cut off", () => {
+    render(
+      <Select aria-label="Source" defaultValue="custom:quill">
+        <option value="">All sources</option>
+        <option value="custom:quill" data-short="QUILL">The Long Quill Almanac of Made-up Things</option>
+      </Select>
+    );
+    const box = screen.getByRole('combobox', { name: 'Source' });
+    expect(box).toHaveTextContent(/^QUILL$/);
+    expect(box).toHaveValue('custom:quill');
+    expect(box.innerHTML).not.toMatch(/truncate|text-ellipsis/);
+    fireEvent.click(box);
+    const row = within(screen.getByRole('listbox')).getByRole('option', { selected: true });
+    expect(row).toHaveTextContent('The Long Quill Almanac of Made-up Things');
+    chooseOption(box, '');
+    expect(box).toHaveTextContent(/^All sources$/);
+  });
+
   it('takes the focus when a click opens it, as Safari gives a button none', () => {
     render(<Controlled />);
     const box = screen.getByRole('combobox', { name: 'Creature' });

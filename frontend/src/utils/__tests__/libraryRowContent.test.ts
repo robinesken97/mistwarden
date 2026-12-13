@@ -132,16 +132,16 @@ describe("a Library row's symbol", () => {
 describe("a Library tab's source filter", () => {
   it('lists each import once, by its tag as the source pill shows it, in order', () => {
     expect(importedSourceOptions(['custom:tome', 'srd', 'custom', 'custom:ledger', 'custom:tome', 'custom:grimoire-2'])).toEqual([
-      { value: 'custom:grimoire-2', label: 'GRIMOIRE-2' },
-      { value: 'custom:ledger', label: 'LEDGER' },
-      { value: 'custom:tome', label: 'TOME' },
+      { value: 'custom:grimoire-2', label: 'GRIMOIRE-2', short: 'GRIMOIRE-2' },
+      { value: 'custom:ledger', label: 'LEDGER', short: 'LEDGER' },
+      { value: 'custom:tome', label: 'TOME', short: 'TOME' },
     ]);
   });
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
     expect(importedSourceOptions(['custom:tome', 'custom:ledger'], new Map([['custom:tome', 'Tome of Tests'], ['custom:ledger', null]]))).toEqual([
-      { value: 'custom:ledger', label: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests' },
+      { value: 'custom:ledger', label: 'LEDGER', short: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests', short: 'TOME' },
     ]);
   });
 

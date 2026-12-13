@@ -59,13 +59,13 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
 }
 
 /**
- * A source filter's entry per import among `sources`: the source as stored ("custom:tome") and the book's title an
- * administrator gave (`titles`, by source), else its pill's tag (TOME); by label.
+ * A source filter's entry per import among `sources`: the source as stored ("custom:tome"), the book's title an
+ * administrator gave (`titles`, by source), else its pill's tag (TOME), and the tag as the closed filter's short word; by label.
  */
-export function importedSourceOptions(sources: Iterable<string>, titles?: ReadonlyMap<string, string | null>): Array<{ value: string; label: string }> {
+export function importedSourceOptions(sources: Iterable<string>, titles?: ReadonlyMap<string, string | null>): Array<{ value: string; label: string; short: string }> {
   return [...new Set(sources)]
     .filter((source) => source.startsWith(IMPORTED))
-    .map((value) => ({ value, label: titles?.get(value) || tagOf(value) }))
+    .map((value) => ({ value, label: titles?.get(value) || tagOf(value), short: tagOf(value) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
