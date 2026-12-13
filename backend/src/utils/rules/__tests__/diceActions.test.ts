@@ -136,8 +136,12 @@ describe('the SRD mappings', () => {
     expect(dieChoices(lore, 'damage', 'other')).toMatchObject([{ name: 'Cutting Words', sides: 8, left: 2 }]);
   });
 
-  it('Indomitable is an extra d20 for a save, with uses by the fighter level', () => {
-    expect(srdFeatureBlocks('Indomitable')?.reroll).toEqual({ type: 'extraD20', on: ['save'] });
+  it('Indomitable rerolls a save and the new roll counts, with uses by the fighter level, and no extra d20', () => {
+    expect(srdFeatureBlocks('Indomitable')).toEqual({ die: { do: 'reroll', on: ['save'], whose: 'own' } });
+    expect(readDieAction({ do: 'reroll', on: ['save', 'attack'], whose: 'own' })).toEqual({ do: 'reroll', on: ['save', 'attack'], whose: 'own' });
+    expect(readDieAction({ do: 'reroll', on: ['damage'], whose: 'own' })).toBeUndefined();
+    expect(readDieAction({ do: 'reroll', on: ['save'], whose: 'other' })).toBeUndefined();
+    expect(readDieAction({ do: 'reroll', on: ['save'], whose: 'own', die: 6 })).toBeUndefined();
     expect(SRD_FEATURES['class:fighter:indomitable'].uses).toMatchObject({ recharge: 'long' });
   });
 });

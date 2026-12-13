@@ -17,7 +17,7 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
-import { addGrantedDie, dieActionSides, grantDieSides, grantedDieFits, readGrantedDice, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
+import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, spellDie } from './rules/effects/dice';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
@@ -143,7 +143,7 @@ export async function dieActionOf(characterId: string, index: number, name: stri
   if (!entry.die) return refused(`${entry.name} rolls no die`);
   if (!entry.die.on.includes(kind as never)) return refused(`${entry.name} is not for this roll`);
   const sides = dieActionSides(entry.die, found.data);
-  if (entry.die.do !== 'set20' && sides === undefined) return refused(`${entry.name} gives no die at this level`);
+  if (!dieRollsNone(entry.die.do) && sides === undefined) return refused(`${entry.name} gives no die at this level`);
   return { ok: true, action: entry.die, sides };
 }
 

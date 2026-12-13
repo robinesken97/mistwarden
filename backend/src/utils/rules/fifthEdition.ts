@@ -2168,6 +2168,7 @@ export function extraD20Expression(expression: string): string | null {
  * - `add`: roll `die` and add it to a roll of one of `on` (Dark One's Own Luck: a d10 to a check or a save).
  * - `reduce`: roll `die` and subtract it from a roll (Cutting Words).
  * - `set20`: the d20 of a check or a save counts as 20 (Stroke of Luck).
+ * - `reroll`: the d20 test is rolled again and the new roll is the one that counts (Indomitable: a failed saving throw).
  *
  * `whose` says whose roll it is: your own, in the roll menu, or another
  * creature's, rolled on its own (the log names what it is taken from). It
@@ -2176,8 +2177,12 @@ export function extraD20Expression(expression: string): string | null {
  * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
  * counts neither costs nothing.
  */
+export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll';
+/** `set20` and `reroll` roll no die of their own: they act on the d20 test. */
+export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll';
+
 export interface DieAction {
-  do: 'add' | 'reduce' | 'set20';
+  do: DieDo;
   on: RerollRollKind[];
   die?: number | LevelFormula;
   whose: 'own' | 'other';
@@ -2185,16 +2190,16 @@ export interface DieAction {
   amount?: number;
 }
 
-/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20. */
+/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll. */
 export function readDieAction(raw: unknown): DieAction | undefined {
   const r = recOf(raw);
-  if (r.do !== 'add' && r.do !== 'reduce' && r.do !== 'set20') return undefined;
+  if (r.do !== 'add' && r.do !== 'reduce' && r.do !== 'set20' && r.do !== 'reroll') return undefined;
   const on = readRollKinds(r.on);
   const whose = r.whose === 'other' ? 'other' : 'own';
   if (!on) return undefined;
   let die: number | LevelFormula | undefined;
-  if (r.do === 'set20') {
-    if (whose !== 'own' || on.some((k) => k !== 'check' && k !== 'save') || r.die !== undefined) return undefined;
+  if (r.do === 'set20' || r.do === 'reroll') {
+    if (whose !== 'own' || on.some((k) => (r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
   } else {
     die = typeof r.die === 'number' ? (GRANT_DIE_SIDES.includes(r.die) ? r.die : undefined) : readLevelFormula(r.die);
     if (die === undefined) return undefined;
@@ -2204,7 +2209,7 @@ export function readDieAction(raw: unknown): DieAction | undefined {
   return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
 }
 
-/** The die an action rolls on this sheet, or undefined for none (`set20`, or a formula below the level it starts at). */
+/** The die an action rolls on this sheet, or undefined for none (`set20`, `reroll`, or a formula below the level it starts at). */
 export function dieActionSides(action: DieAction, sheet: unknown): number | undefined {
   if (action.die === undefined) return undefined;
   const sides = numberOrFormula(action.die, sheet);

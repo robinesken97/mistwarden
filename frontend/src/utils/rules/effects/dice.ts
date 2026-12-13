@@ -15,6 +15,7 @@ import {
   poolRemaining,
   readFeaturePool,
   spendFromPool,
+  dieRollsNone,
   type DieAction,
   type RerollRollKind,
 } from '../fifthEdition';
@@ -26,7 +27,7 @@ export interface DieChoice {
   index: number;
   name: string;
   action: DieAction;
-  /** The die it rolls now; undefined for `set20`. */
+  /** The die it rolls now; undefined for `set20` and `reroll`. */
   sides: number | undefined;
   /** What the feature has left to pay with (points, or uses); undefined where it counts none. */
   left: number | undefined;
@@ -96,7 +97,7 @@ export function dieChoices(sheet: unknown, kind: string | null | undefined, whos
     const payer = payerOf(features, index);
     const left = typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
     const charged = dieCostAfter(features, index, sheet);
-    const problem = action.do !== 'set20' && sides === undefined ? `${f.name} gives no die at this level` : 'problem' in charged ? charged.problem : undefined;
+    const problem = !dieRollsNone(action.do) && sides === undefined ? `${f.name} gives no die at this level` : 'problem' in charged ? charged.problem : undefined;
     return [{ index, name: f.name, action, sides, left, ...(problem && { problem }) }];
   });
 }
@@ -105,6 +106,7 @@ export function dieChoices(sheet: unknown, kind: string | null | undefined, whos
 export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides'>): string {
   const { action, sides } = choice;
   if (action.do === 'set20') return 'The d20 counts as 20';
+  if (action.do === 'reroll') return 'Roll the d20 again, the new roll counts';
   return `${action.do === 'add' ? 'Add' : 'Subtract'} d${sides ?? '?'} ${action.do === 'add' ? 'to' : 'from'} the roll`;
 }
 

@@ -24,7 +24,7 @@ const app = createTestApp();
 const blank = () => getBlankTemplate(GameSystem.FIFTH_EDITION).data as Record<string, unknown>;
 
 // Index in the feature list: 0 Edge (a d10, one use), 1 Dice Pool (a d8 for 2 of 4 points), 2 Peerless (a Bardic die, a use of 3), 3 Bardic Inspiration,
-// 4 Cutting (take a die off another's roll), 5 Twenty (a d20 counts as 20), 6 Lucky (reroll 1s), 7 Great Weapon Fighting (reroll damage 1s and 2s), 8 Plain.
+// 4 Cutting (take a die off another's roll), 5 Twenty (a d20 counts as 20), 6 Lucky (reroll 1s), 7 Great Weapon Fighting (reroll damage 1s and 2s), 8 Plain, 9 Again (a failed save rolled again, the new roll counts).
 const sheetWith = (over: { edgeUsed?: number; poolUsed?: number; bardicUsed?: number; extra?: Record<string, unknown> } = {}) => ({
   ...blank(),
   characterName: 'Sera',
@@ -39,6 +39,7 @@ const sheetWith = (over: { edgeUsed?: number; poolUsed?: number; bardicUsed?: nu
     { name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
     { name: 'Great Weapon Fighting', description: '', reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
     { name: 'Plain', description: '' },
+    { name: 'Again', description: '', uses: { max: 1, used: 0, recharge: 'long' }, die: { do: 'reroll', on: ['save'], whose: 'own' } },
   ],
   spellcasting: { cantrips: ['Guidance'] },
   ...over.extra,
@@ -242,7 +243,40 @@ describe('a d20 that counts as 20', () => {
   });
 });
 
+describe('a reroll', () => {
+  it('rolls the d20 test again as it is, says the new roll counts, and spends the use', async () => {
+    const socket = await connect(owner);
+    const heard = waitForEvent<Rolled>(socket, 'dice.rolled');
+    expect((await act(socket, 9, 'Again', { kind: 'save', purpose: 'Dexterity Save', expression: '1d20+3' })).ok).toBe(true);
+    const rolled = await heard;
+    expect(rolled.expression).toBe('1d20+3');
+    expect(rolled.purpose).toMatch(/^Dexterity Save \(Rerolled: Again, the new roll counts\)/);
+    expect((await feature(9)).uses?.used).toBe(1);
+    expect(await act(socket, 9, 'Again', { kind: 'save', purpose: 'Dexterity Save' })).toEqual({ ok: false, error: 'No uses of Again left' });
+  });
+
+  it('is for a save only, and for a d20 test, and spends nothing otherwise', async () => {
+    const socket = await connect(owner);
+    expect((await act(socket, 9, 'Again', { kind: 'check' })).ok).toBe(false);
+    expect((await act(socket, 9, 'Again', { kind: 'save', purpose: 'Dexterity Save', expression: '1d8+3' })).ok).toBe(false);
+    expect((await feature(9)).uses?.used).toBe(0);
+  });
+});
+
 describe('who and what is refused', () => {
+  it('refuses another player of the same campaign on every route that spends, and spends nothing', async () => {
+    const stranger = await connect(other);
+    const before = await rollCount();
+    expect((await act(stranger, 0, 'Edge')).ok).toBe(false);
+    expect((await act(stranger, 5, 'Twenty')).ok).toBe(false);
+    expect((await act(stranger, 9, 'Again', { kind: 'save', purpose: 'Dexterity Save' })).ok).toBe(false);
+    const rest = (body: Record<string, unknown>) => other.agent.post(`/api/characters/${charId}/feature-dice/spend`).set('X-Requested-With', 'XMLHttpRequest').send(body);
+    expect((await rest({ use: 'die', featureIndex: 0, featureName: 'Edge', kind: 'check' })).status).toBe(404);
+    expect((await rest({ use: 'extraD20', featureIndex: 0, featureName: 'Edge', kind: 'check' })).status).toBe(404);
+    expect(await rollCount()).toBe(before);
+    for (const i of [0, 5, 9]) expect((await feature(i)).uses?.used).toBe(0);
+  });
+
   it('is the owner\'s or the GM\'s, not another player\'s, and answers a stranger as if the character were not there', async () => {
     expect((await act(await connect(other), 0, 'Edge')).ok).toBe(false);
     expect((await feature(0)).uses?.used).toBe(0);

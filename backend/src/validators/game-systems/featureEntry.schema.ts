@@ -102,11 +102,11 @@ export const rerollRuleSchema = z
 
 /**
  * A feature's dice action (rules/fifthEdition.ts DieAction): a die added to or taken off a roll, or a d20 that counts as 20.
- * A die for add and reduce, an own check or save for set20.
+ * A die for add and reduce, an own check or save for set20, an own d20 test for reroll.
  */
 export const dieActionSchema = z
   .object({
-    do: z.enum(['add', 'reduce', 'set20']),
+    do: z.enum(['add', 'reduce', 'set20', 'reroll']),
     on: rollKinds,
     die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]).optional(),
     whose: z.enum(['own', 'other']),
@@ -114,8 +114,8 @@ export const dieActionSchema = z
     amount: whole(1, FEATURE_POOL_MAX).optional(),
   })
   .strict()
-  .refine((a) => (a.do === 'set20' ? a.die === undefined && a.whose === 'own' && a.on.every((k) => k === 'check' || k === 'save') : a.die !== undefined), {
-    message: 'An add or reduce rolls a die; set20 is for your own checks and saves and rolls none',
+  .refine((a) => (a.do === 'set20' || a.do === 'reroll' ? a.die === undefined && a.whose === 'own' && a.on.every((k) => (a.do === 'set20' ? k === 'check' || k === 'save' : k !== 'damage')) : a.die !== undefined), {
+    message: 'An add or reduce rolls a die; set20 is for your own checks and saves, reroll for your own d20 tests, and neither rolls a die',
   });
 
 /** Damage a feature adds to a damage roll: dice, a flat bonus, or both. */

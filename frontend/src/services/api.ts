@@ -1128,9 +1128,9 @@ class ApiClient {
 
   /**
    * Pays for a feature's dice action ('die') or for an extra d20 ('extraD20') of a 5E character, for a roll of `kind`; the server reads
-   * the action off the sheet. `die` says what a dice action rolls (add and reduce roll `sides`, set20 none).
+   * the action off the sheet. `die` says what a dice action rolls (add and reduce roll `sides`, set20 and reroll none).
    */
-  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string): Promise<{ character: Character; die?: { do: 'add' | 'reduce' | 'set20'; sides?: number } }> {
+  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string): Promise<{ character: Character; die?: { do: 'add' | 'reduce' | 'set20' | 'reroll'; sides?: number } }> {
     const response = await this.client.post(`/api/characters/${id}/feature-dice/spend`, { use, featureIndex, featureName, kind });
     return response.data;
   }

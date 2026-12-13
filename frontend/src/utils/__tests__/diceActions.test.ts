@@ -138,8 +138,12 @@ describe('the SRD mappings', () => {
     expect(dieChoices(lore, 'damage', 'other')).toMatchObject([{ name: 'Cutting Words', sides: 8, left: 2 }]);
   });
 
-  it('Indomitable is an extra d20 for a save, with uses by the fighter level', () => {
-    expect(srdFeatureBlocks('Indomitable')?.reroll).toEqual({ type: 'extraD20', on: ['save'] });
+  it('Indomitable rerolls a save and the new roll counts, with uses by the fighter level, and no extra d20', () => {
+    expect(srdFeatureBlocks('Indomitable')).toEqual({ die: { do: 'reroll', on: ['save'], whose: 'own' } });
+    expect(readDieAction({ do: 'reroll', on: ['save', 'attack'], whose: 'own' })).toEqual({ do: 'reroll', on: ['save', 'attack'], whose: 'own' });
+    expect(readDieAction({ do: 'reroll', on: ['damage'], whose: 'own' })).toBeUndefined();
+    expect(readDieAction({ do: 'reroll', on: ['save'], whose: 'other' })).toBeUndefined();
+    expect(readDieAction({ do: 'reroll', on: ['save'], whose: 'own', die: 6 })).toBeUndefined();
     expect(SRD_FEATURES['class:fighter:indomitable'].uses).toMatchObject({ recharge: 'long' });
   });
 });
@@ -168,6 +172,7 @@ describe('the roll menu\'s rows', () => {
     { name: 'Twenty', die: { do: 'set20', on: ['check'], whose: 'own' }, uses: { max: 1, used: 0, recharge: 'short' } },
     { name: 'Cutting', die: { do: 'reduce', on: ['check'], die: 6, whose: 'other' } },
     { name: 'Spare Roll', uses: { max: 2, used: 1, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check', 'save'] } },
+    { name: 'Again', uses: { max: 1, used: 0, recharge: 'long' }, die: { do: 'reroll', on: ['save'], whose: 'own' } },
   ], { grantedDice: [{ die: 4, from: 'Lia', featureName: 'Guidance', on: ['check'] }, { die: 6, from: 'Lia', featureName: 'Bardic Inspiration' }] });
 
   it('reads the kind of a roll off its purpose, an initiative roll being a check', () => {
@@ -188,6 +193,12 @@ describe('the roll menu\'s rows', () => {
     expect(dieRows(s, 'check', '2d20kh1+5').map((r) => r.key)).toEqual(['die-0', 'granted-0', 'granted-1', 'extra-4']);
     expect(dieRows(s, 'check', '1d8+5').map((r) => r.key)).toEqual(['die-0', 'granted-0', 'granted-1']);
     expect(dieRows(s, 'damage', '1d8+3').map((r) => r.key)).toEqual(['granted-1']);
+  });
+
+  it('offers a reroll for a save with a d20 test, and says what it does', () => {
+    expect(dieRows(s, 'save', '1d20+3').map((r) => [r.key, r.label])).toEqual([['die-0', 'Add d10 (Edge, 2 left)'], ['die-5', 'Roll the d20 again (Again, 1 left)'], ['granted-1', 'Add d6 (Bardic Inspiration from Lia)'], ['extra-4', 'Extra d20 (Spare Roll, 1 left)']]);
+    expect(dieRows(s, 'save', '1d8').map((r) => r.key)).toEqual(['die-0', 'granted-1']);
+    expect(dieHints(s, 'save')[1]).toBe('Again: Roll the d20 again, the new roll counts (1 left)');
   });
 
   it('lists nothing for a roll of no kind or one nothing fits, and none of another creature\'s actions', () => {

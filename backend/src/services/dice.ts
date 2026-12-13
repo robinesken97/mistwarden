@@ -35,7 +35,7 @@
  * points or a use, utils/featureSpend.ts), then rolls that die alone ("add"
  * and "reduce", the log names what it is added to or taken from, and the
  * `kind` says which roll that is), or rolls the d20 test with its d20 counted
- * as 20 ("set20", a plain d20 test as for a foretold d20).
+ * as 20 ("set20", a plain d20 test as for a foretold d20), or rolls the d20 test again ("reroll", the new roll counts).
  */
 
 import type { Character, Prisma } from '@prisma/client';
@@ -52,7 +52,7 @@ import { characterRollPublicName } from '../utils/tokenDisplayName';
 import { canReadMap } from './permissions';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
-import { extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie } from '../utils/rules/fifthEdition';
+import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
   campaignId: string;
@@ -141,7 +141,7 @@ export async function rollForMember(
   }
   if (grantedDie) expression = grantedDie.alone ? `1d${grantedDie.die}` : withGrantedDie(expression, grantedDie.die);
   // A dice action is a roll of its own: none of the others come with it. What it rolls is read off the feature, never taken from the client.
-  let action: { do: 'add' | 'reduce' | 'set20'; sides: number | undefined; name: string } | undefined;
+  let action: { do: DieDo; sides: number | undefined; name: string } | undefined;
   if (dieAction) {
     if (foretold || extraD20 || grantedDie) return { ok: false, status: 400, error: 'A dice action is a roll of its own' };
     const refused = await spendRefusal(roller, dieAction.characterId, 'feature uses');
@@ -151,6 +151,8 @@ export async function rollForMember(
     action = { do: found.action.do, sides: found.sides, name: dieAction.featureName };
     if (action.do === 'set20') {
       if (!FORETOLD_D20.test(expression.trim())) return { ok: false, status: 400, error: 'A d20 that counts as 20 is for a plain d20 test, not one with advantage or disadvantage' };
+    } else if (action.do === 'reroll') {
+      if (!extraD20Expression(expression)) return { ok: false, status: 400, error: 'A reroll is for a d20 test, with the d20 first' };
     } else {
       expression = `1d${action.sides}`;
     }
@@ -180,7 +182,7 @@ export async function rollForMember(
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
     ...(extraD20 ? [`Extra d20: ${extraD20.featureName}`] : []),
     ...(grantedDie ? [`+d${grantedDie.die} ${grantedDie.featureName} from ${grantedDie.from}`] : []),
-    ...(action ? [action.do === 'set20' ? `The d20 counts as 20: ${action.name}` : `${action.do === 'add' ? '+' : '-'}d${action.sides} ${action.name}`] : []),
+    ...(action ? [action.do === 'set20' ? `The d20 counts as 20: ${action.name}` : action.do === 'reroll' ? `Rerolled: ${action.name}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides} ${action.name}`] : []),
   ];
   const label = redact(parsed.data.label);
   // A hidden token's roll would tell the table something hidden acts: secret
@@ -210,7 +212,7 @@ export async function rollForMember(
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
   // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
   const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
-  const dieAlone = (action !== undefined && action.do !== 'set20') || grantedDie?.alone === true;
+  const dieAlone = (action !== undefined && !dieRollsNone(action.do)) || grantedDie?.alone === true;
   const rerolls = rerollsBy && !dieAlone ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);

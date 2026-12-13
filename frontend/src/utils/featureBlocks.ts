@@ -29,6 +29,7 @@ import {
   slotEditionOf,
   spendFromPool,
   type DamageRider,
+  type DieDo,
   type GrantedDie,
   type PoolChange,
   type RerollRollKind,
@@ -151,7 +152,7 @@ export function dieRollKind(purpose: string): RerollRollKind | null {
 
 /** What a roll-menu row spends, as the host's roll needs it. */
 export type DieUse =
-  | { type: 'die'; index: number; name: string; do: 'add' | 'reduce' | 'set20'; sides?: number }
+  | { type: 'die'; index: number; name: string; do: DieDo; sides?: number }
   | { type: 'granted'; die: GrantedDie & { index: number } }
   | { type: 'extraD20'; index: number; name: string };
 
@@ -175,8 +176,8 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   if (!kind) return [];
   const plainD20 = FORETOLD_D20.test(expression.trim());
   const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
-    if (c.problem || (c.action.do === 'set20' && !plainD20)) return [];
-    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
+    if (c.problem || (c.action.do === 'set20' && !plainD20) || (c.action.do === 'reroll' && extraD20Expression(expression) === null)) return [];
+    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? 'Roll the d20 again' : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({

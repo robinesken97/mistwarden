@@ -15,7 +15,7 @@ import api from '@/services/api';
 import type { DiceRollEvent } from '@/types';
 import { dieRollKind, grantedDieFields, type DieUse } from '@/utils/featureBlocks';
 import { withForetoldD20 } from '@/utils/foretold';
-import { extraD20Expression } from '@/utils/rules/fifthEdition';
+import { dieRollsNone, extraD20Expression } from '@/utils/rules/fifthEdition';
 
 /** The roll for `characterId` at a table: `expression` and `purpose` are the Normal roll the menu was opened on. */
 export function tableDieRoll(characterId: string, use: DieUse, expression: string, purpose: string): DiceRollEvent {
@@ -25,7 +25,7 @@ export function tableDieRoll(characterId: string, use: DieUse, expression: strin
   if (use.type === 'granted') return { ...base, expression: `1d${use.die.die}`, ...grantedDieFields(characterId, use.die, true) };
   if (use.type === 'extraD20') return { ...base, extraD20: { characterId, featureIndex: use.index, featureName: use.name } };
   // A die rolled alone: the server reads its size off the feature, so the one sent is only a placeholder it replaces.
-  return { ...base, expression: use.do === 'set20' ? expression : `1d${use.sides ?? 4}`, dieAction: { characterId, featureIndex: use.index, featureName: use.name } };
+  return { ...base, expression: dieRollsNone(use.do) ? expression : `1d${use.sides ?? 4}`, dieAction: { characterId, featureIndex: use.index, featureName: use.name } };
 }
 
 /**
@@ -50,6 +50,11 @@ export async function offTableDieRoll(characterId: string, use: DieUse, expressi
     if (!given) throw new Error('A d20 that counts as 20 is for a plain d20 test, not one with advantage or disadvantage');
     await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
     return { expression: given, purpose: `${purpose} (The d20 counts as 20: ${use.name})` };
+  }
+  if (use.do === 'reroll') {
+    if (!extraD20Expression(expression)) throw new Error('A reroll is for a d20 test, with the d20 first');
+    await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
+    return { expression, purpose: `${purpose} (Rerolled: ${use.name}, the new roll counts)` };
   }
   const { die } = await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
   if (!die?.sides) throw new Error(`${use.name} gives no die`);

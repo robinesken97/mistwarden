@@ -12,6 +12,7 @@ const add: DieUse = { type: 'die', index: 2, name: 'Edge', do: 'add', sides: 10 
 const reduce: DieUse = { type: 'die', index: 3, name: 'Cutting', do: 'reduce', sides: 6 };
 const set20: DieUse = { type: 'die', index: 4, name: 'Twenty', do: 'set20' };
 const granted: DieUse = { type: 'granted', die: { index: 1, die: 4, from: 'Lia', featureName: 'Guidance', on: ['check'] } };
+const reroll: DieUse = { type: 'die', index: 6, name: 'Again', do: 'reroll' };
 const extra: DieUse = { type: 'extraD20', index: 5, name: 'Spare Roll' };
 
 beforeEach(() => { vi.resetAllMocks(); });
@@ -21,6 +22,7 @@ describe('at a table', () => {
     expect(tableDieRoll('c1', add, '1d20+5', 'Athletics Check')).toEqual({ expression: '1d10', purpose: 'Athletics Check', kind: 'check', dieAction: { characterId: 'c1', featureIndex: 2, featureName: 'Edge' } });
     expect(tableDieRoll('c1', reduce, '1d20+5', 'Dexterity Save')).toMatchObject({ expression: '1d6', kind: 'save' });
     expect(tableDieRoll('c1', set20, '1d20+5', 'Athletics Check')).toMatchObject({ expression: '1d20+5', dieAction: { featureIndex: 4 } });
+    expect(tableDieRoll('c1', reroll, '1d20+5', 'Dexterity Save')).toMatchObject({ expression: '1d20+5', kind: 'save', dieAction: { featureIndex: 6, featureName: 'Again' } });
   });
 
   it('sends a granted die to be rolled alone, as a die action\'s is, and an extra d20 as the field the server already takes', () => {
@@ -46,6 +48,7 @@ describe('without a table', () => {
     api.spendFeatureDie.mockResolvedValue({});
     api.spendGrantedDie.mockResolvedValue({});
     expect(await offTableDieRoll('c1', set20, '1d20+5', 'Athletics Check')).toEqual({ expression: '20+5', purpose: 'Athletics Check (The d20 counts as 20: Twenty)' });
+    expect(await offTableDieRoll('c1', reroll, '1d20+3', 'Dexterity Save')).toEqual({ expression: '1d20+3', purpose: 'Dexterity Save (Rerolled: Again, the new roll counts)' });
     expect(await offTableDieRoll('c1', granted, '1d20+5', 'Athletics Check')).toEqual({ expression: '1d4', purpose: 'Athletics Check (+d4 Guidance from Lia)' });
     expect(api.spendGrantedDie).toHaveBeenCalledWith('c1', 1, { die: 4, from: 'Lia', featureName: 'Guidance' }, 'check');
     expect(await offTableDieRoll('c1', extra, '2d20kh1+5', 'Dexterity Save')).toEqual({ expression: '1d20+5', purpose: 'Dexterity Save (Extra d20: Spare Roll)' });

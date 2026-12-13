@@ -68,10 +68,10 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     }],
   },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
-  // Indomitable: a failed saving throw rolled again, and the new roll stands (an extra d20 for a save, the player picks which to use).
+  // Indomitable: a failed saving throw rolled again, and the new roll must be used (a reroll: the log's new roll is the one that counts).
   'class:fighter:indomitable': {
     uses: { max: { class: 'fighter', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, recharge: 'long' },
-    reroll: { type: 'extraD20', on: ['save'] },
+    die: { do: 'reroll', on: ['save'], whose: 'own' },
   },
   'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
   // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
