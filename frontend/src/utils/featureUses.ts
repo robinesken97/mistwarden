@@ -12,7 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName } from '@/utils/rules/effects';
+import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf } from '@/utils/rules/effects';
 import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
@@ -191,11 +191,22 @@ export function takeRest(
   if (charged.length) changes.push(`Charges back: ${charged.join(', ')}`);
   if (toRoll.length) changes.push(`Roll for charges regained: ${toRoll.join(', ')}`);
 
-  const ending = (until: string | undefined) => (RESETS[kind] as readonly string[]).includes(until ?? '');
-  const ended = (sheet.activeEffects ?? []).filter((e) => ending(e.until));
+  const ending = (e: { until?: string; fades?: true }) => !e.fades && (RESETS[kind] as readonly string[]).includes(e.until ?? '');
+  const ended = (sheet.activeEffects ?? []).filter(ending);
   if (ended.length) {
     changes.push(`Effects ended: ${ended.map((e) => e.name).join(', ')}`);
-    out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e.until));
+    out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e));
+  }
+  // A penalty that fades (Raise Dead): each long rest takes 1 off it, and it is gone at 0.
+  const fading = (out.activeEffects ?? []).filter((e) => e.fades && e.modifiers);
+  if (kind === 'long' && fading.length) {
+    out.activeEffects = out.activeEffects!.flatMap((e) => {
+      if (!e.fades || !e.modifiers) return [e];
+      const modifiers = fadedModifiers(e.modifiers);
+      const left = revivalPenaltyOf(modifiers);
+      changes.push(left ? `${e.name} penalty -${left}` : `${e.name} penalty gone`);
+      return left ? [{ ...e, modifiers, note: revivalPenaltyNote(left) }] : [];
+    });
   }
   if (kind === 'short') {
     // What a rest's hooks do follows the campaign's durations and rests setting: only `auto` writes the sheet, the others say what to do by hand.

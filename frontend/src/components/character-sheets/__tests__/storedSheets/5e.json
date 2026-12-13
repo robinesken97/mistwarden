@@ -626,6 +626,7 @@
       "note": "note 3192",
       "acBonus": 2,
       "acBase": 13,
+      "fades": true,
       "modifiers": [
         {
           "kind": "roll",

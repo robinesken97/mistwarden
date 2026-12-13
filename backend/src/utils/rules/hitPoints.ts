@@ -123,7 +123,7 @@ export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | nu
 }
 
 /** Why the counters change. */
-export type DeathSaveReason = 'damage' | 'critical' | 'healed' | 'nat1' | 'failure' | 'success' | 'nat20';
+export type DeathSaveReason = 'damage' | 'critical' | 'healed' | 'nat1' | 'failure' | 'success' | 'nat20' | 'stabilized';
 
 /** What a hit point change or a death save does to the counters. */
 export interface DeathSaveChange {
@@ -195,4 +195,16 @@ export function deathSaveRoll(saves: DeathSaves | null | undefined, d20: number,
   if (d20 === 20) return change({ successes: 0, failures: 0 }, 'nat20', true, true);
   if (d20 + bonus >= 10 && d20 > 1) return change({ ...now, successes: Math.min(3, now.successes + 1) }, 'success', true);
   return change({ ...now, failures: Math.min(3, now.failures + (d20 === 1 ? 2 : 1)) }, d20 === 1 ? 'nat1' : 'failure', true);
+}
+
+/**
+ * A dying creature made stable by something other than three successes: a
+ * successful DC 10 Wisdom (Medicine) check, Spare the Dying, a Healer's Kit.
+ * Both counters start over, as they do when a creature becomes stable. Null
+ * for a creature that is dead or already stable. Applied by the caller:
+ * the helper only says what the counters become.
+ */
+export function stabilize(saves: DeathSaves | null | undefined): DeathSaveChange | null {
+  const { dead, stable } = deathSaveStatus(saves);
+  return dead || stable ? null : change({ successes: 3, failures: 0 }, 'stabilized', true);
 }
