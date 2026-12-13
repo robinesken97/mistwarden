@@ -110,6 +110,16 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       range: whole(5, 1000).optional(),
     }),
   }),
+  // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
+  z.object({
+    kind: z.literal('rest'),
+    hook: z.discriminatedUnion('do', [
+      z.object({ do: z.literal('heal'), die: z.object({ count: formulaSchema, sides: formulaSchema }).strict() }).strict(),
+      z.object({ do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
+      z.object({ do: z.literal('slots'), budget: z.union([formulaSchema, z.literal('all')]), maxLevel: whole(1, 9), only: z.literal('pact').optional() }).strict(),
+      z.object({ do: z.literal('hitDie'), minCon: whole(1, 4) }).strict(),
+    ]),
+  }),
   z.object({ kind: z.literal('offhandAbility') }),
 ]) as unknown as z.ZodType<Modifier>;
 

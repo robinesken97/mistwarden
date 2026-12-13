@@ -1,0 +1,24 @@
+import { SubclassProgressionSchema } from '../classes';
+import { featureMappingSchema } from '../featureMappings';
+
+describe('a subclass that casts', () => {
+  const levels = Array.from({ length: 20 }, (_, i) => (i < 2 ? {} : { cantripsKnown: 2, spellsKnown: i + 1 }));
+  it('keeps its caster kind, ability and counts', () => {
+    const progression = { features: [], spellcasting: { casterKind: 'third', spellcastingAbility: 'intelligence', levels } };
+    expect(SubclassProgressionSchema.parse(progression)).toEqual(progression);
+  });
+  it('is optional, and refuses a table that is not 20 levels or a kind that does not exist', () => {
+    expect(SubclassProgressionSchema.parse({ features: [] })).toEqual({ features: [] });
+    expect(SubclassProgressionSchema.safeParse({ features: [], spellcasting: { casterKind: 'third', levels: levels.slice(1) } }).success).toBe(false);
+    expect(SubclassProgressionSchema.safeParse({ features: [], spellcasting: { casterKind: 'quarter' } }).success).toBe(false);
+  });
+});
+
+describe('a mapping that lets a character learn spells', () => {
+  it('takes picks and cantrips, and refuses a pick of none', () => {
+    const learn = { pick: { count: 1, level: 0, list: 'druid' }, cantrips: ['Guidance'] };
+    expect(featureMappingSchema.parse({ learn })).toEqual({ learn });
+    expect(featureMappingSchema.safeParse({ learn: { pick: { count: 0, level: 0 } } }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ learn: { cantrips: [] } }).success).toBe(false);
+  });
+});

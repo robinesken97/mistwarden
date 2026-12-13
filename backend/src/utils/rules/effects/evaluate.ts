@@ -88,7 +88,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // Each listed feature once, by name: the editor's field first, then the templates' (as collectSheetFeatures merges them).
   const entries = new Map<string, Record<string, unknown>>();
   for (const raw of [...list(sheet.featuresAndTraits), ...list(sheet.features)]) {
-    const entry = rec(raw);
+    const entry = typeof raw === 'string' ? { name: raw } : rec(raw); // an older sheet lists a feature as its name alone
     const name = typeof entry.name === 'string' ? baseFeatureName(entry.name.replace(/^fighting style:\s*/i, '')) : '';
     if (name && !entries.has(name)) entries.set(name, entry);
   }

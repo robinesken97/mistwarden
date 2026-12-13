@@ -108,10 +108,10 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
 }
 
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
-export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9 }: PickerProps<SpellSummary> & { maxLevel?: number }) {
+export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel }: PickerProps<SpellSummary> & { maxLevel?: number; initialLevel?: number }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
-  const [level, setLevel] = useState('');
+  const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
   const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel), [query.data, maxLevel]);
   const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)));
   return (

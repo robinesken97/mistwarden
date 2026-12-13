@@ -30,6 +30,7 @@ import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
 import { Pill } from './ui';
+import { withSubclassCasting } from '@/utils/levelUp';
 
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
 type StepState = 'done' | 'current' | 'open' | 'skipped';
@@ -104,6 +105,8 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const backgroundRow = optionsQuery.data?.backgrounds.find((b) => b.id === state.background?.id);
   const classRow = classRows.find((c) => c.id === state.cls?.id);
   const prog = (detail ?? classRow)?.progression;
+  // A subclass that casts where its class does not (a third caster) makes the spell step a caster's.
+  const spellProg = detail ? withSubclassCasting(detail, detail.subclasses.find((s) => s.name === state.cls?.subclass)).progression : prog;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
@@ -253,7 +256,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}
-                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
+                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
                   {step.id === 'details' && <DetailsStep state={state} set={set} picture={picture} onPicture={setPictureFile} summary={summary} />}
                 </div>
               )}

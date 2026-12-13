@@ -46,9 +46,21 @@ export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
  */
 export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true }
 
+/**
+ * Spells a feature lets a character learn when it is gained (the level-up's
+ * spell step reads it): `pick` is the player's choice, `count` spells of at
+ * most spell `level` (0 for cantrips) from the spell list of class `list`
+ * where it names one; `cantrips` are given outright, by name.
+ */
+export interface LearnSpells {
+  pick?: { count: number; level: number; list?: string };
+  cantrips?: string[];
+}
+
 export interface FeatureMapping extends FeatureBlocks {
   uses?: MappingUses;
   effects?: Effect[];
+  learn?: LearnSpells;
   /** For a class feature: the class level it comes at. Absent: whenever the sheet has the class. */
   level?: number;
 }
@@ -71,6 +83,12 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
+  // Bonus Cantrip: one druid cantrip more.
+  'subclass:circle of the land:bonus cantrip': { learn: { pick: { count: 1, level: 0, list: 'druid' } } },
+  // Natural Recovery: the same limits as Arcane Recovery, by half the druid level.
+  'subclass:circle of the land:natural recovery': {
+    effects: [{ name: 'Natural Recovery', source: { kind: 'feature', name: 'Natural Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'druid', divideUp: 2 }, maxLevel: 5 } }] }],
+  },
 };
 
 export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_OTHER_FEATURES };
@@ -82,7 +100,7 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 }
 
 /** "Channel Divinity (2/rest)" → "channel divinity". */
-export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase();
 
 /** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
 export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
