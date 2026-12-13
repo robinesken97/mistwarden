@@ -17,7 +17,7 @@ import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { GameSystem, type Campaign } from '@/types';
-import { CheckChip } from '@/components/ui';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -105,10 +105,9 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
               </div>
             </div>
             {campaign && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
-                <CheckChip checked={join} onChange={(e) => setJoin(e.target.checked)}>Add to this campaign</CheckChip>
-                <span className="text-[13px] text-ink-muted">{join ? 'The character joins the campaign.' : 'Only its books are used; the character stays your own.'}</span>
-              </div>
+              <SettingsRow bare className="sm:col-span-2" label="Add to this campaign" hint={join ? 'The character joins the campaign.' : 'Only its books are used; the character stays your own.'}>
+                <OnOff label="Add to this campaign" checked={join} onChange={setJoin} />
+              </SettingsRow>
             )}
           </div>
         )}

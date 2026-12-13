@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  Shield,
   ShieldCheck,
   ShieldOff,
   RefreshCw,
@@ -259,6 +260,11 @@ export default function MFASection() {
       {/* Status Row */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
+          {isEnabled ? (
+            <ShieldCheck className="w-5 h-5 shrink-0 text-brand-ink" />
+          ) : (
+            <Shield className="w-5 h-5 shrink-0 text-stone-gray" />
+          )}
           <div>
             <h3 className="font-body text-[1rem] leading-5 text-ink">Two-Factor Authentication</h3>
             <p className="mt-1 text-sm leading-5 text-ink-muted">

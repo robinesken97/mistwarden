@@ -56,7 +56,7 @@ describe('New character', () => {
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Add to this campaign' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Add to this campaign' }));
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', CAMPAIGN, false);
   });
@@ -72,7 +72,7 @@ describe('New character', () => {
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
     expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
-    expect(screen.queryByRole('checkbox', { name: 'Add to this campaign' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
   });
@@ -86,7 +86,7 @@ describe('New character', () => {
     expect(source).toHaveValue('c1');
     expect(within(source).getAllByRole('option').map((o) => o.textContent)).toEqual(['Instance library (no campaign)', 'Practice table']);
     await userEvent.selectOptions(source, '');
-    expect(screen.queryByRole('checkbox', { name: 'Add to this campaign' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', null, true);
   });

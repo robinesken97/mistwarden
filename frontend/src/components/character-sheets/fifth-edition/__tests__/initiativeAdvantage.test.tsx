@@ -36,18 +36,18 @@ function openView(overrides: Record<string, unknown> = {}) {
 describe('the 5E editor', () => {
   it('offers the box unticked on a sheet without it', () => {
     openEditor();
-    expect(screen.getByRole('checkbox', { name: 'Advantage on initiative' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Advantage on initiative' })).not.toBeChecked();
   });
 
   it('saves the box once it is ticked', async () => {
     const onSave = openEditor();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Advantage on initiative' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Advantage on initiative' }));
     expect((await saved(onSave)).initiativeAdvantage).toBe(true);
   });
 
   it('saves the box unticked again', async () => {
     const onSave = openEditor({ initiativeAdvantage: true });
-    const box = screen.getByRole('checkbox', { name: 'Advantage on initiative' });
+    const box = screen.getByRole('switch', { name: 'Advantage on initiative' });
     expect(box).toBeChecked();
     fireEvent.click(box);
     expect((await saved(onSave)).initiativeAdvantage).toBe(false);

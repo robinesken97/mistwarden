@@ -206,7 +206,7 @@ interface SettingsRowProps {
 /** A label at the left and its control at the right. */
 export function SettingsRow({ label, hint, hintId, tag, bare, className, children }: SettingsRowProps) {
   return (
-    <div className={cn(ROW, bare && 'border-t-0! py-0!', className)}>
+    <div className={cn(ROW, bare && 'min-h-11 border-t-0! py-0!', className)}>
       <RowLabel label={label} hint={hint} hintId={hintId} tag={tag} />
       {children}
     </div>
