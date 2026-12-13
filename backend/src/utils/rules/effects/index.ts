@@ -7,3 +7,4 @@ export * from './evaluate';
 export * from './attacks';
 export * from './npcStat';
 export * from './resync';
+export * from './rest';

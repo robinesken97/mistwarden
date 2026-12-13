@@ -15,10 +15,30 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:*:two-weapon fighting': {
     effects: [{ name: 'Two-Weapon Fighting', source: { kind: 'feature', name: 'Two-Weapon Fighting' }, modifiers: [{ kind: 'offhandAbility' }] }],
   },
+  // Danger Sense, from 2nd level: advantage on Dexterity saves against effects you can see. Whether it holds is the player's to tell (the roll menu), as is "can't be blinded, deafened or incapacitated".
+  'class:barbarian:danger sense': {
+    level: 2,
+    effects: [{ name: 'Danger Sense', source: { kind: 'feature', name: 'Danger Sense' }, modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv', when: ['vsSeenEffect'] }] }],
+  },
   // Fast Movement: +10 feet from 5th level "while you aren't wearing heavy armor".
   'class:barbarian:fast movement': {
     level: 5,
     effects: [{ name: 'Fast Movement', source: { kind: 'feature', name: 'Fast Movement' }, modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: 10, when: ['noHeavyArmor'] }] }],
+  },
+  // Feral Instinct, from 7th level: advantage on initiative rolls.
+  'class:barbarian:feral instinct': {
+    level: 7,
+    effects: [{ name: 'Feral Instinct', source: { kind: 'feature', name: 'Feral Instinct' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'initiative' }, mode: 'adv' }] }],
+  },
+  // Indomitable Might, from 18th level: a Strength check's total counts as at least the Strength score.
+  'class:barbarian:indomitable might': {
+    level: 18,
+    effects: [{ name: 'Indomitable Might', source: { kind: 'feature', name: 'Indomitable Might' }, modifiers: [{ kind: 'minRoll', on: { kind: 'check', ability: 'str' }, ofScore: 'str' }] }],
+  },
+  // Primal Champion, 20th level: Strength and Constitution +4, raised once when the level is taken (abilityScoreBonus; the maximum is now 24).
+  'class:barbarian:primal champion': {
+    level: 20,
+    effects: [{ name: 'Primal Champion', source: { kind: 'feature', name: 'Primal Champion' }, modifiers: [{ kind: 'bonus', target: 'ability.str', amount: 4 }, { kind: 'bonus', target: 'ability.con', amount: 4 }] }],
   },
   // The count of rages is read from the class table the level-up reads (its "Rages" column; "Unlimited" gives none).
   'class:barbarian:rage': {
@@ -33,6 +53,20 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
     grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] } },
   },
+  // Jack of All Trades, from 2nd level: half the proficiency bonus, rounded down, on any ability check without it (skills, plain checks, initiative).
+  'class:bard:jack of all trades': {
+    level: 2,
+    effects: [{ name: 'Jack of All Trades', source: { kind: 'feature', name: 'Jack of All Trades' }, modifiers: [{ kind: 'proficiency', what: 'skill', key: '*', level: 'half' }] }],
+  },
+  // Song of Rest: from 2nd level an extra die for each creature that regains hit points by spending Hit Dice in the short rest, by the Bard table.
+  'class:bard:song of rest': {
+    level: 2,
+    effects: [{
+      name: 'Song of Rest',
+      source: { kind: 'feature', name: 'Song of Rest' },
+      modifiers: [{ kind: 'rest', hook: { do: 'heal', die: { count: 1, sides: { class: 'bard', steps: [{ level: 2, value: 6 }, { level: 9, value: 8 }, { level: 13, value: 10 }, { level: 17, value: 12 }] } } } }],
+    }],
+  },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
   'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
   // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
@@ -42,6 +76,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       source: { kind: 'feature', name: 'Martial Arts' },
       modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning' } }],
     }],
+  },
+  // Diamond Soul, from 14th level: proficiency in all saving throws.
+  'class:monk:diamond soul': {
+    level: 14,
+    effects: [{ name: 'Diamond Soul', source: { kind: 'feature', name: 'Diamond Soul' }, modifiers: [{ kind: 'proficiency', what: 'save', key: '*', level: 'proficient' }] }],
   },
   'class:monk:ki': { uses: { max: { class: 'monk' }, recharge: 'short' }, pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
   // Unarmored Defense: 10 + DEX + WIS "while you are wearing no armor and not wielding a shield".
@@ -59,9 +98,38 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
   'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
+  'class:rogue:elusive': {
+    level: 18,
+    effects: [{ name: 'Elusive', source: { kind: 'feature', name: 'Elusive' }, modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'noAdv' }] }],
+  },
+  // Reliable Talent, from 11th level: a d20 of 9 or lower counts as 10 on an ability check that adds the proficiency bonus.
+  'class:rogue:reliable talent': {
+    level: 11,
+    effects: [{ name: 'Reliable Talent', source: { kind: 'feature', name: 'Reliable Talent' }, modifiers: [{ kind: 'minRoll', on: { kind: 'check' }, value: 10, when: ['withProficiency'] }] }],
+  },
+  // Slippery Mind, from 15th level: proficiency in Wisdom saving throws.
+  'class:rogue:slippery mind': {
+    level: 15,
+    effects: [{ name: 'Slippery Mind', source: { kind: 'feature', name: 'Slippery Mind' }, modifiers: [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }] }],
+  },
   'class:rogue:sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
   'class:sorcerer:font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   'class:sorcerer:sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
+  // Sorcerous Restoration: 4 sorcery points back in a short rest, from 20th level.
+  'class:sorcerer:sorcerous restoration': {
+    level: 20,
+    effects: [{ name: 'Sorcerous Restoration', source: { kind: 'feature', name: 'Sorcerous Restoration' }, modifiers: [{ kind: 'rest', hook: { do: 'regain', pool: ['Font of Magic', 'Sorcery Points'], amount: 4 } }] }],
+  },
+  // Eldritch Master: every spent Pact Magic slot back, once until a long rest, from 20th level.
+  'class:warlock:eldritch master': {
+    level: 20,
+    effects: [{ name: 'Eldritch Master', source: { kind: 'feature', name: 'Eldritch Master' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: 'all', maxLevel: 9, only: 'pact' } }] }],
+  },
+  // Arcane Recovery: spent slots of 5th level or lower back in a short rest, their levels adding up to half the wizard level rounded up.
+  'class:wizard:arcane recovery': {
+    effects: [{ name: 'Arcane Recovery', source: { kind: 'feature', name: 'Arcane Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 } }] }],
+  },
   // Each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
   'class:warlock:mystic arcanum': { uses: { max: 1, recharge: 'long', distinct: true } },
 };

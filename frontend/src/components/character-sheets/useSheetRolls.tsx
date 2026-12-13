@@ -73,10 +73,10 @@ export function notARoll(problem: string) {
 }
 
 /** What a d20 test is, for the conditions that change it. */
-export type RollTest = Pick<RollConditions, 'kind' | 'ability'>;
+export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill'>;
 
 /** The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules. */
-export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability'>;
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'>;
 
 interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
 

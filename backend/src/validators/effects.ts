@@ -26,6 +26,7 @@ import {
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
   MODIFIERS_PER_EFFECT_MAX,
+  PROFICIENCY_LEVELS,
   PROFICIENCY_WHATS,
   ROLL_SELECTOR_KINDS,
   SENSES,
@@ -88,11 +89,12 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
-  z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success']), when: when.optional() }),
-  z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20) }),
+  z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
+  z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
+    .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
   z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional() }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
-  z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(['half', 'proficient', 'expertise']) }),
+  z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
@@ -107,6 +109,16 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       damageType,
       range: whole(5, 1000).optional(),
     }),
+  }),
+  // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
+  z.object({
+    kind: z.literal('rest'),
+    hook: z.discriminatedUnion('do', [
+      z.object({ do: z.literal('heal'), die: z.object({ count: formulaSchema, sides: formulaSchema }).strict() }).strict(),
+      z.object({ do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
+      z.object({ do: z.literal('slots'), budget: z.union([formulaSchema, z.literal('all')]), maxLevel: whole(1, 9), only: z.literal('pact').optional() }).strict(),
+      z.object({ do: z.literal('hitDie'), minCon: whole(1, 4) }).strict(),
+    ]),
   }),
   z.object({ kind: z.literal('offhandAbility') }),
 ]) as unknown as z.ZodType<Modifier>;

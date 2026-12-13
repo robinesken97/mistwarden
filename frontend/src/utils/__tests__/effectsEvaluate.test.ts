@@ -156,7 +156,7 @@ describe('rollReasons and rollModeFor', () => {
     ['an unknown context: conditional', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, {}, [{ label: 'Test', effect: 'adv', conditional: 'against magic' }]],
     ['a context that holds', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, { vsMagic: true }, [{ label: 'Test', effect: 'adv' }]],
     ['a context that does not hold', roll('adv', { kind: 'save' }, ['vsMagic']), { kind: 'save' }, { vsMagic: false }, []],
-    ['an automatic success: not a mode', roll('success', { kind: 'death' }), { kind: 'death' }, {}, []],
+    ['an automatic success', roll('success', { kind: 'death' }), { kind: 'death' }, {}, [{ label: 'Test', effect: 'success' }]],
   ])('%s', (_name, modifier, sel, ctx, expected) => {
     expect(rollReasons(sel, mods(effect('Test', modifier)), ctx)).toEqual(expected);
   });

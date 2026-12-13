@@ -66,6 +66,15 @@ export const ClassProgressionSchema = z.object({
 export const SubclassProgressionSchema = z.object({
   /** Each at the class level it is gained at. */
   features: z.array(z.object({ level, name: featureName })).max(60).default([]),
+  /**
+   * A subclass that casts where its class does not (a third caster): how it casts, with what ability, and its
+   * table's counts by class level, 1 to 20 in order. The class's own casting, where it has any, is never replaced.
+   */
+  spellcasting: z.object({
+    casterKind: z.enum(CASTER_KINDS),
+    spellcastingAbility: ability.optional(),
+    levels: z.array(z.object({ cantripsKnown: count.optional(), spellsKnown: count.optional() })).length(20).optional(),
+  }).optional(),
 });
 
 const name = z.string().trim().min(1).max(CLASS_LIMITS.maxNameLength);

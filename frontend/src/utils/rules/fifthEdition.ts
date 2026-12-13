@@ -20,8 +20,9 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { baseCandidates, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { baseCandidates, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
+import type { ContextTag } from './effects/model';
 import { magicNameBonus } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
@@ -706,8 +707,13 @@ export function conditionsOnRollsMode(automation: unknown): RulesAutomationMode 
 export interface RollModeReason {
   /** "Poisoned", "Exhaustion 3", "Chosen". */
   label: string;
-  effect: 'adv' | 'dis' | 'fail' | 'modifier';
-  /** For `modifier`: what is added to the roll. */
+  /**
+   * From effects (effects/evaluate.ts rollReasons): `noAdv` takes the advantage off the roll (Elusive), `success` makes
+   * it a success whatever it shows, `min` is the least a d20 counts as (Reliable Talent) and `minTotal` the least the
+   * total counts as (Indomitable Might).
+   */
+  effect: 'adv' | 'dis' | 'fail' | 'modifier' | 'noAdv' | 'success' | 'min' | 'minTotal';
+  /** For `modifier`: what is added to the roll. For `min` and `minTotal`: the floor. */
   amount?: number;
   /** Set when the rule holds only some of the time; such a reason does not change the mode. */
   conditional?: string;
@@ -732,6 +738,8 @@ export interface RollModeResult {
   mode: 'normal' | 'advantage' | 'disadvantage';
   /** A condition fails the roll outright (a Paralyzed creature's Strength save). */
   autoFail: boolean;
+  /** An effect makes the roll a success whatever it shows; a failure from a condition still wins. */
+  autoSuccess: boolean;
   /** Added to the roll: the 2024 exhaustion penalty. */
   modifier: number;
   reasons: RollModeReason[];
@@ -783,11 +791,17 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
     }
   }
 
+  return { ...summarise(reasons), modifier, reasons };
+}
+
+/** The mode and the outright results the firm reasons give (a conditional one only tells); `noAdv` takes the advantage off, as Elusive does. */
+function summarise(reasons: readonly RollModeReason[]): Pick<RollModeResult, 'mode' | 'autoFail' | 'autoSuccess'> {
   const firm = reasons.filter((r) => !r.conditional);
-  const adv = firm.some((r) => r.effect === 'adv');
-  const dis = firm.some((r) => r.effect === 'dis');
-  const mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
-  return { mode, autoFail: firm.some((r) => r.effect === 'fail'), modifier, reasons };
+  const has = (effect: RollModeReason['effect']) => firm.some((r) => r.effect === effect);
+  const adv = has('adv') && !has('noAdv');
+  const dis = has('dis');
+  const autoFail = has('fail');
+  return { mode: adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal', autoFail, autoSuccess: has('success') && !autoFail };
 }
 
 /**
@@ -796,6 +810,8 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
  * is in sight, and how far a prone target is.
  */
 export interface RollSituation {
+  /** Context tags the player says hold for this roll ("Against magic"): the reasons of features that wait on them count (effects/model.ts CONTEXT_TAGS). */
+  context?: readonly ContextTag[];
   fearSourceInSight?: boolean;
   /** For an attack: the target is prone, and the attacker within 5 feet of it or farther away. */
   targetProne?: 'within5ft' | 'farther';
@@ -815,11 +831,7 @@ export function rollModeInSituation(input: RollModeInput, situation: RollSituati
     const against = rollModeFor({ kind: 'attackAgainst', conditions: ['prone'], within5ft: situation.targetProne === 'within5ft' });
     reasons.push(...against.reasons.map((r) => ({ ...r, label: 'Target prone' })));
   }
-  const firm = reasons.filter((r) => !r.conditional);
-  const adv = firm.some((r) => r.effect === 'adv');
-  const dis = firm.some((r) => r.effect === 'dis');
-  const mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
-  return { ...ruled, mode, autoFail: firm.some((r) => r.effect === 'fail'), reasons };
+  return { ...ruled, ...summarise(reasons), reasons };
 }
 
 /** Speed with exhaustion counted: 2014 halves it at level 2 and makes it 0 at level 5; 2024 takes 5 feet a level. */
@@ -891,7 +903,7 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
  * sheet cannot work out for itself. Nothing here is specific to tools — the
  * same arithmetic covers a homebrew skill or a subsystem a table invented.
  */
-export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill): number {
+export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
   const abilityMod = sheetAbilityModifier(data, skill.ability);
   const proficiency = sheetProficiencyBonus(data);
   const level = skill.expertise ? 'expertise' : skill.proficient ? 'proficient' : 'none';
@@ -899,7 +911,10 @@ export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionC
     typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus)
       ? skill.otherBonus
       : 0;
-  return derivedBonus(abilityMod, proficiency, level) + extra;
+  // What features add to a check of the ability: a half proficiency where it has none (Jack of All Trades), bonuses to checks.
+  const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(skill.ability)];
+  const fromEffects = [...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data), ...statTerms([`check.${key}`, 'check.all'], mods, data)];
+  return derivedBonus(abilityMod, proficiency, level) + extra + sum(fromEffects);
 }
 
 /**
@@ -1018,13 +1033,19 @@ export function fifthEditionSkillBonus(data: unknown, skillKey: string): number 
 }
 
 /**
- * A skill's total with its terms. Effect terms (statTerms: the skill, checks
- * with its ability, all checks) come after "Other", which is still worked
+ * A skill's total with its terms. Effect terms (a half or a full proficiency
+ * a feature gives where the skill has none, statTerms: the skill, checks with
+ * its ability, all checks) come after "Other", which is still worked
  * out without them, so a stored sheet's total moves only by what its effects add.
  */
 export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const ability = findSkill(skillKey)?.ability;
-  const extra = statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data);
+  const entry = sheetEntry(data, 'skills', skillKey);
+  const have = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
+  const extra = [
+    ...grantedProficiencyTerms({ what: 'skill', skill: skillKey, ability: ability ?? null }, have, mods, data),
+    ...statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data),
+  ];
   return withTerms(otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey)), extra);
 }
 
@@ -1033,10 +1054,14 @@ export function fifthEditionSaveBonus(data: unknown, ability: string): number {
   return fifthEditionSaveBreakdown(data, ability).total;
 }
 
-/** A saving throw's total with its terms; effect terms (this save, all saves) after "Other", as for a skill. */
+/** A saving throw's total with its terms; effect terms (a proficiency a feature gives, this save, all saves) after "Other", as for a skill. */
 export function fifthEditionSaveBreakdown(data: unknown, ability: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const key = ability.slice(0, 3).toLowerCase() as AbilityKey;
-  const extra = statTerms(ABILITY_KEYS.includes(key) ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data);
+  const known = ABILITY_KEYS.includes(key);
+  const extra = [
+    ...(known ? grantedProficiencyTerms({ what: 'save', ability: key }, sheetEntry(data, 'savingThrows', ability)?.proficient === true ? 'proficient' : 'none', mods, data) : []),
+    ...statTerms(known ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data),
+  ];
   return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability)), extra);
 }
 
@@ -1288,8 +1313,8 @@ function levelIn(data: unknown, className: string): number {
  * applied while the sheet has the class. `mods` defaults to the sheet's own
  * modifiers (effects/evaluate.ts sheetModifiers).
  *
- * Not worked out, as the sheet holds no structured data for them: Draconic
- * Resilience, the Defense fighting style.
+ * Not worked out, as the sheet holds no structured data for it: the Defense
+ * fighting style.
  */
 export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const worn = wornArmor(data);
