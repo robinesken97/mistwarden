@@ -16709,8 +16709,10 @@ paths:
         Any signed-in user (Mistwarden). The class, subclass, species and
         background rows of the given names, and every feat, in the shape the
         re-sync's origin inference reads: the sheet's feature groups place a
-        feature by it. `campaignId` adds that campaign's own rows and needs
-        membership (404 otherwise).
+        feature by it. The rows are those the library's own read routes list
+        for the reader. `campaignId` adds that campaign's own rows and listed
+        sources and needs membership (403 otherwise); without it, the
+        instance's rows alone.
       operationId: readFeatureOrigins
       security:
         - cookieAuth: []
@@ -16727,8 +16729,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/admin/feature-mappings:
     get:

@@ -72,11 +72,55 @@ export function sheetOriginNames(sheet: unknown): OriginNames {
   };
 }
 
-/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own. */
-export const originLibrary = (sheet: unknown, campaignId: string | null): Promise<OriginLibrary> => originLibraryOf(sheetOriginNames(sheet), campaignId);
+/** The library rows an OriginLibrary is read from (the fields of each row it needs). */
+export interface OriginRows {
+  classes: Array<{ name: string; progression: unknown }>;
+  subclasses: Array<{ name: string; progression: unknown }>;
+  species: Array<{ name: string; data: unknown }>;
+  backgrounds: Array<{ name: string; data: unknown }>;
+  feats: Array<{ name: string }>;
+}
 
-/** The same, by the names alone: what GET /api/feature-mappings/origins reads for the browser's sheet. */
-export async function originLibraryOf(names: OriginNames, campaignId: string | null): Promise<OriginLibrary> {
+/** What inferOrigin reads of those rows. One shape for the re-sync and for GET /api/feature-mappings/origins. */
+export function shapeOriginLibrary(rows: OriginRows): OriginLibrary {
+  return {
+    classes: rows.classes.map((c) => ({
+      name: c.name,
+      features: (Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
+    })),
+    subclasses: rows.subclasses.map((c) => ({
+      name: c.name,
+      features: (Array.isArray(rec(c.progression).features) ? (rec(c.progression).features as unknown[]) : []).flatMap((f) => {
+        const { name, level } = rec(f);
+        return typeof name === 'string' && typeof level === 'number' ? [{ name, level }] : [];
+      }),
+    })),
+    species: rows.species.map((row) => ({
+      name: row.name,
+      traits: strings(rec(row.data).traits),
+      subspecies: (Array.isArray(rec(row.data).subspecies) ? (rec(row.data).subspecies as unknown[]) : []).flatMap((x) => (typeof rec(x).name === 'string' ? [{ name: rec(x).name as string, traits: strings(rec(x).traits) }] : [])),
+    })),
+    backgrounds: rows.backgrounds.map((b) => ({ name: b.name, ...(typeof rec(b.data).feature === 'string' && { feature: rec(b.data).feature as string }) })),
+    feats: rows.feats.map((f) => f.name),
+  };
+}
+
+const lower = (s: string) => s.trim().toLowerCase();
+/** The rows the names point at: a class, subclass or background of a name, every species (the sheet's race may be a subspecies) where there is a race, every feat. */
+export function pickOriginRows(all: OriginRows, names: OriginNames): OriginRows {
+  const has = (list: string[]) => (row: { name: string }) => list.some((n) => lower(n) === lower(row.name));
+  return {
+    classes: all.classes.filter(has(names.classes)),
+    subclasses: all.subclasses.filter(has(names.subclasses)),
+    species: names.race ? all.species : [],
+    backgrounds: all.backgrounds.filter(has(names.background ? [names.background] : [])),
+    feats: all.feats,
+  };
+}
+
+/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own, as the re-sync reads them (the owner's own sheet: no source switch applies). */
+export async function originLibrary(sheet: unknown, campaignId: string | null): Promise<OriginLibrary> {
+  const names = sheetOriginNames(sheet);
   const scope = { OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] };
   const { classes: classNames, subclasses: subclassNames } = names;
   const background = names.background ? [names.background] : [];
@@ -87,26 +131,7 @@ export async function originLibraryOf(names: OriginNames, campaignId: string | n
     background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { name: true, data: true } }) : [],
     prisma.featTemplate.findMany({ where: scope, select: { name: true } }),
   ]);
-  return {
-    classes: classes.map((c) => ({
-      name: c.name,
-      features: (Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
-    })),
-    subclasses: subclasses.map((c) => ({
-      name: c.name,
-      features: (Array.isArray(rec(c.progression).features) ? (rec(c.progression).features as unknown[]) : []).flatMap((f) => {
-        const { name, level } = rec(f);
-        return typeof name === 'string' && typeof level === 'number' ? [{ name, level }] : [];
-      }),
-    })),
-    species: species.map((row) => ({
-      name: row.name,
-      traits: strings(rec(row.data).traits),
-      subspecies: (Array.isArray(rec(row.data).subspecies) ? (rec(row.data).subspecies as unknown[]) : []).flatMap((x) => (typeof rec(x).name === 'string' ? [{ name: rec(x).name as string, traits: strings(rec(x).traits) }] : [])),
-    })),
-    backgrounds: backgrounds.map((b) => ({ name: b.name, ...(typeof rec(b.data).feature === 'string' && { feature: rec(b.data).feature as string }) })),
-    feats: feats.map((f) => f.name),
-  };
+  return shapeOriginLibrary({ classes, subclasses, species, backgrounds, feats });
 }
 
 // ── The re-sync of one character ──

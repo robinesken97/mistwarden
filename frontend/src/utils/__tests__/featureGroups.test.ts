@@ -111,6 +111,22 @@ describe('groupFeatures', () => {
       expect(names(groupFeatures(barb, [stored, ...plain('Unlisted')], library))).toEqual([['Class', 'Fighter', undefined, ['Reckless Attack']], ['Other', 'Other', undefined, ['Unlisted']]]);
     });
 
+    it('never guesses between classes: a feature two of the sheet\'s classes list stays where it was, and a name the sheet lists twice is not asked of the library', () => {
+      const multi = sheet({ class: 'Fighter', race: 'Human', background: 'Soldier', classes: [{ name: 'Fighter', level: 5 }, { name: 'Rogue', level: 5 }, { name: 'Wizard', level: 5 }] });
+      const lib = {
+        classes: [
+          { name: 'Fighter', features: [{ name: 'Second Wind', level: 1 }, { name: 'Lantern Drill', level: 2 }, { name: 'Ability Score Improvement', level: 4 }] },
+          { name: 'Rogue', features: [{ name: 'Sneak Attack', level: 1 }, { name: 'Lantern Drill', level: 2 }, { name: 'Ability Score Improvement', level: 4 }] },
+          { name: 'Wizard', features: [{ name: 'Arcane Recovery', level: 1 }, { name: 'Ability Score Improvement', level: 4 }] },
+        ],
+      };
+      // Lantern Drill: Fighter and Rogue. Ability Score Improvement: all three, and listed twice. Each stays in Other; the single-owner ones go to their class.
+      expect(names(groupFeatures(multi, plain('Second Wind', 'Sneak Attack', 'Arcane Recovery', 'Lantern Drill', 'Ability Score Improvement', 'Ability Score Improvement'), lib))).toEqual([
+        ['Class', 'Fighter', 5, ['Second Wind']], ['Class', 'Rogue', 5, ['Sneak Attack']], ['Class', 'Wizard', 5, ['Arcane Recovery']],
+        ['Other', 'Other', undefined, ['Lantern Drill', 'Ability Score Improvement', 'Ability Score Improvement']],
+      ]);
+    });
+
     it('does not place a feature above the sheet\'s level in the class', () => {
       const low = sheet({ class: 'Barbarian', classes: [{ name: 'Barbarian', level: 1 }] });
       const book = { ...library, classes: [{ name: 'Barbarian', features: [{ name: 'Lantern Drill', level: 3 }] }] };

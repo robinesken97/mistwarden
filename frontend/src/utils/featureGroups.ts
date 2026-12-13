@@ -118,8 +118,11 @@ export function groupFeatures(data: FifthEditionCharacterData, features: Feature
   };
   const rank = (g: FeatureGroup) => (g.kind === 'Species' ? 0 : g.kind === 'Background' ? 1 : g.kind === 'Feat' ? 999 : g.kind === 'Other' ? 1000 : 10 + classAt(g.kind, g.name) * 2 + (g.kind === 'Subclass' ? 1 : 0));
   const groups = new Map<string, FeatureGroup>();
+  // A name listed more than once on the sheet (a species trait and a feat of one name, an ASI per class) cannot be told apart by name: the library is not asked, as the re-sync leaves it alone too.
+  const seen = new Map<string, number>();
+  for (const f of features) seen.set(baseFeatureName(f.name), (seen.get(baseFeatureName(f.name)) ?? 0) + 1);
   features.forEach((feature, index) => {
-    const origin = originOf(feature, data, library);
+    const origin = originOf(feature, data, library && (seen.get(baseFeatureName(feature.name)) ?? 0) < 2 ? library : undefined);
     const key = origin ? `${origin.kind}:${origin.name.trim().toLowerCase()}` : 'Other';
     if (!groups.has(key)) {
       groups.set(key, origin
