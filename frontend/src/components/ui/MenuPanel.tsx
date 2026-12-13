@@ -17,7 +17,7 @@
 // "press outside"), and keeps the focus where it was.
 // ============================================
 
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
@@ -37,6 +37,8 @@ export interface MenuItem {
   color?: string;
   /** Drawn in the muted ink when not chosen (a filter's "All rarities"). */
   muted?: boolean;
+  /** A short muted word at the row's right, before the check (a book's tag). */
+  hint?: string;
 }
 
 export interface MenuPanelProps {
@@ -57,7 +59,9 @@ export interface MenuPanelProps {
 const GAP = 8;
 const EDGE = 16;
 /** The widest a menu grows for its words, in rem, unless its trigger is wider. */
-const MAX_REM = 20;
+const MAX_REM = 26;
+/** The tallest a menu grows before it scrolls inside, as a share of the screen's height. */
+const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, ...label },
@@ -95,11 +99,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
       const below = vh - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
-      const want = Math.min(panel.scrollHeight, 20 * rem);
+      const want = Math.min(panel.scrollHeight, MAX_VH * vh);
       const up = want > below && above > below;
       const space = Math.max(0, up ? above : below);
       const height = Math.min(want, space);
-      panel.style.maxHeight = `${Math.min(20 * rem, space)}px`;
+      panel.style.maxHeight = `${Math.min(MAX_VH * vh, space)}px`;
       const top = up ? r.top - GAP - height : r.bottom + GAP;
       const width = panel.offsetWidth;
       panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
@@ -123,6 +127,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   }, [active, id]);
 
   const dots = items.some((it) => it.color);
+  const hints = items.some((it) => it.hint);
   let lastGroup: string | undefined;
   return (
     <FloatingLayer>
@@ -139,15 +144,21 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           e.stopPropagation();
         }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
+        // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
+        className={cn(
+          'fixed left-0 top-0 z-100 grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
+          dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
+        )}
       >
         {items.map((it, i) => {
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
           return (
-            <div key={i} role="presentation">
+            <Fragment key={i}>
               {heading !== undefined && (
-                <div aria-hidden="true" className="flex h-8 items-end px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                // A group's name, muted; its 32 px height is the gap above the group.
+                <div aria-hidden="true" className="col-span-full flex h-8 items-end px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                   <span className={CAP}>{heading}</span>
                 </div>
               )}
@@ -160,8 +171,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onPointerMove={() => !it.disabled && i !== active && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'grid min-h-10 cursor-pointer select-none items-center gap-x-3 rounded-lg px-3 py-2 outline-none pointer-coarse:min-h-11',
-                  dots ? 'grid-cols-[8px_minmax(0,1fr)_1rem]' : 'grid-cols-[minmax(0,1fr)_1rem]',
+                  'col-span-full grid min-h-10 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-2 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   (i === active || it.selected) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'
@@ -170,9 +180,15 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 {dots && <i aria-hidden="true" className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} />}
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
                 <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots ? EX : CAP)}>{it.label}</span>
-                {it.selected && <Check aria-hidden="true" className="size-4 text-brand-ink" />}
+                {/* The tag on the words' baseline: a 16 px box trimmed as theirs, the 13 px tag on its baseline. */}
+                {hints && (
+                  <span className={cn('justify-self-end whitespace-nowrap', CAP)}>
+                    {it.hint && <span aria-hidden="true" className="text-[13px] text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}
+                  </span>
+                )}
+                <span className="flex size-4">{it.selected && <Check aria-hidden="true" className="size-4 text-brand-ink" />}</span>
               </div>
-            </div>
+            </Fragment>
           );
         })}
       </div>

@@ -18,7 +18,8 @@
 // e.target.value}` and a form's data are what they were with the browser's
 // select. The rows are read from its options. An option's `data-short`, if
 // it has one, is what the closed button shows for it (an import's tag where the
-// menu lists the book's title); the menu always shows the option's words.
+// menu lists the book's title); the menu always shows the option's words, and
+// an option's `data-hint` as a short muted word at the row's right (the tag).
 // ============================================
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
@@ -43,6 +44,7 @@ interface Row {
   label: string;
   disabled: boolean;
   group?: string;
+  hint?: string;
 }
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
@@ -57,6 +59,7 @@ function readRows(select: HTMLSelectElement): Row[] {
     label: o.text,
     disabled: o.disabled || (o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled),
     group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
+    hint: o.dataset.hint,
   }));
 }
 
@@ -295,7 +298,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint }))}
           active={active}
           onActive={setActive}
           onChoose={choose}

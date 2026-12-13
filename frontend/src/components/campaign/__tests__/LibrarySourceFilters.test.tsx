@@ -46,7 +46,7 @@ const segment = (name: string) => screen.getByRole('button', { name: new RegExp(
 const choices = async (name: string) => { await userEvent.click(segment(name)); return within(screen.getByRole('listbox', { name })).getAllByRole('option').map((o) => o.textContent); };
 const choose = async (name: string, choice: string) => { await userEvent.click(segment(name)); await userEvent.click(within(screen.getByRole('listbox', { name })).getByRole('option', { name: choice })); };
 
-const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Imported/All imported', 'Imported/GRIMOIRE', 'Imported/TOME'];
+const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'All imported', 'Books/GRIMOIRE', 'Books/TOME'];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,7 +74,7 @@ describe('Library › Creatures filters', () => {
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:tome'] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     const source = await screen.findByRole('combobox', { name: 'Source' });
-    await waitFor(() => expect(entries(source)).toContain('Imported/TOME'));
+    await waitFor(() => expect(entries(source)).toContain('Books/TOME'));
 
     chooseOption(source, 'custom:tome');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'custom:tome' })));

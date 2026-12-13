@@ -206,14 +206,16 @@ export function useSourceTitles(campaignId: string | null): ReadonlyMap<string, 
   return useMemo(() => new Map((query.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [query.data]);
 }
 
-/** A tab's source filter, its imports: all of them (`imported`), then each import's tag. */
+/** A tab's source filter, its imports: all of them (`imported`), then the books under "Books" by title, each with its tag. */
 export function ImportedSourceOptions({ sources }: { sources: Iterable<string> }) {
   const titles = useSourceTitles(useCampaign().campaign?.id ?? null);
   return (
-    <optgroup label="Imported">
+    <>
       <option value="imported">All imported</option>
-      {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value} data-short={o.short}>{o.label}</option>)}
-    </optgroup>
+      <optgroup label="Books">
+        {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value} data-short={o.short} data-hint={o.label === o.short ? undefined : o.short}>{o.label}</option>)}
+      </optgroup>
+    </>
   );
 }
 

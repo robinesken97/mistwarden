@@ -29,6 +29,10 @@ export interface FilterChoice {
   short?: string;
   /** A colour for the row's dot (a rarity's). */
   color?: string;
+  /** The muted word at the row's right in the list (a book's tag). */
+  hint?: string;
+  /** The group the row is listed under ("Books"), after the ungrouped rows. */
+  group?: string;
 }
 
 export interface FilterField {
@@ -143,7 +147,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
             anchor={anchor}
             aria-label={field.label}
             focusRows
-            items={rows.map((c) => ({ label: c.label, selected: c.value === field.value, color: c.color, muted: c.value === '' }))}
+            items={rows.map((c) => ({ label: c.label, selected: c.value === field.value, color: c.color, muted: c.value === '', hint: c.hint, group: c.group }))}
             active={active}
             onActive={setActive}
             onChoose={choose}

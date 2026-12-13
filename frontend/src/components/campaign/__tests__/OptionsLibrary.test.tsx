@@ -195,7 +195,7 @@ describe('Library › Options', () => {
     chooseOption(screen.getByRole('combobox', { name: 'Type' }), '');
 
     const source = screen.getByRole('combobox', { name: 'Source' });
-    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'Imported/All imported', 'Imported/ABC']);
+    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'All imported', 'Books/ABC']);
     chooseOption(source, 'srd');
     expect(screen.getByRole('button', { name: /^Grappler/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Homebrew Feat/ })).toBeNull();

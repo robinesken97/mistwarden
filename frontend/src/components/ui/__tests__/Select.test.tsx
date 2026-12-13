@@ -168,6 +168,27 @@ describe('Select', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('lists grouped rows under their group name, each with its tag in the same slot, out of the option name', () => {
+    render(
+      <Select aria-label="Source" defaultValue="custom:quill">
+        <option value="">All sources</option>
+        <option value="imported">All imported</option>
+        <optgroup label="Books">
+          <option value="custom:ash" data-hint="ASH">Ashen Ledger of the Northern Vale</option>
+          <option value="custom:quill" data-hint="QUILL">The Long Quill Almanac</option>
+        </optgroup>
+      </Select>
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+    const menu = screen.getByRole('listbox');
+    expect(menu).toHaveTextContent('Books');
+    const rows = within(menu).getAllByRole('option');
+    expect(rows.map((r) => r.textContent)).toEqual(['All sources', 'All imported', 'Ashen Ledger of the Northern ValeASH', 'The Long Quill AlmanacQUILL']);
+    expect(within(menu).getByRole('option', { name: 'The Long Quill Almanac' })).toHaveAttribute('aria-selected', 'true');
+    // Every row has the same slots (words, tag, check), so the columns line up.
+    expect(rows.every((r) => r.children.length === 3)).toBe(true);
+  });
+
   it("shows an option's short form when closed and its full words in the menu, never cut off", () => {
     render(
       <Select aria-label="Source" defaultValue="custom:quill">

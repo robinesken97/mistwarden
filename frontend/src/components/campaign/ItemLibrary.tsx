@@ -200,7 +200,7 @@ function ItemLibraryContent() {
               ...ORIGIN_FILTERS.filter(([value]) => value).map(([value, label]) => ({ value, label, short: ORIGIN_WORDS[value] })),
               // An import's items: its server items and the campaign's changed versions of them.
               { value: 'imported', label: 'All imported', short: ORIGIN_WORDS.imported },
-              ...importedSourceOptions(items.map((i) => i.source), titles),
+              ...importedSourceOptions(items.map((i) => i.source), titles).map((o) => ({ ...o, hint: o.label === o.short ? undefined : o.short, group: 'Books' })),
             ],
           },
         ]} />
