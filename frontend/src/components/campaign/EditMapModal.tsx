@@ -23,7 +23,7 @@ import MapGridPreview from './MapGridPreview';
 import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
@@ -480,16 +480,9 @@ export default function EditMapModal({
                     />
 
                     <div>
-                      <ChoiceSegments
-                        label="Map has its own grid"
-                        value={gridLinesHidden ? 'on' : 'off'}
-                        onChange={(v) => setGridLinesHidden(v === 'on')}
-                        options={[['off', 'No'], ['on', 'Yes']]}
-                        describedBy="grid-lines-note-edit"
-                      />
-                      <p id="grid-lines-note-edit" className="text-xs text-stone-gray mt-1">
-                        Yes hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid.
-                      </p>
+                      <SettingsRow bare label="Map has its own grid" hint="On hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-edit">
+                        <OnOff label="Map has its own grid" checked={gridLinesHidden} onChange={setGridLinesHidden} describedBy="grid-lines-note-edit" />
+                      </SettingsRow>
                     </div>
 
                     {/* Grid Scale */}
@@ -670,7 +663,7 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-4">
+              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
                 <h3 id="edit-map-lighting-fog" className="text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
                 <div className="mt-2 flex flex-col">
                   <SettingsRow label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">

@@ -26,7 +26,7 @@ import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture
 import MapGridPreview from './MapGridPreview';
 import GridAlign, { type AlignResult } from './GridAlign';
 import MapDimensionField from './MapDimensionField';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
 import { RADIO_MARK } from '@/components/ui/CheckChip';
 import type { GridType } from '@/utils/tokenCentre';
@@ -547,16 +547,9 @@ export default function CreateMapModal({
 
                     {!drawing && (
                       <div>
-                        <ChoiceSegments
-                          label="Map has its own grid"
-                          value={gridLinesHidden ? 'on' : 'off'}
-                          onChange={(v) => setGridLinesHidden(v === 'on')}
-                          options={[['off', 'No'], ['on', 'Yes']]}
-                          describedBy="grid-lines-note-create"
-                        />
-                        <p id="grid-lines-note-create" className="text-xs text-stone-gray mt-1">
-                          Yes hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid.
-                        </p>
+                        <SettingsRow bare label="Map has its own grid" hint="On hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-create">
+                          <OnOff label="Map has its own grid" checked={gridLinesHidden} onChange={setGridLinesHidden} describedBy="grid-lines-note-create" />
+                        </SettingsRow>
                       </div>
                     )}
 
