@@ -135,7 +135,7 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
   // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it.
-  const magical = effect.source.kind === 'spell' || effect.source.kind === 'item';
+  const magical = await sourceIsMagical(campaignId, effect.source);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical })
@@ -148,6 +148,25 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/**
+ * Whether damage from this source is magical. A spell's is. An item's is
+ * when its library row (by id, else by name in this campaign or the
+ * instance) has a rarity or a magic bonus, and not when the row is mundane;
+ * an item the library does not hold counts as magical (an effect is mostly a
+ * magic item's). Features, conditions and hand-made effects are not.
+ */
+async function sourceIsMagical(campaignId: string, source: Effect['source']): Promise<boolean> {
+  if (source.kind === 'spell') return true;
+  if (source.kind !== 'item') return false;
+  const rows = await prisma.itemTemplate.findMany({
+    where: source.id ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
+    select: { campaignId: true, rarity: true, bonus: true },
+  });
+  // The campaign's row stands in for the instance's.
+  const item = rows.find((r) => r.campaignId === campaignId) ?? rows[0];
+  return item ? item.rarity !== null || (item.bonus ?? 0) !== 0 : true;
 }
 
 /**

@@ -123,7 +123,9 @@ export function parseDefenseText(text: unknown, level: DefenseLevel): { modifier
     // What is left once the types, the list words and the known condition are taken out must be nothing.
     const rest = lower
       .replace(new RegExp(`\\b(${DAMAGE_TYPES.join('|')})\\b`, 'g'), '')
-      .replace(/\b(from|non-?magical|attacks?|weapons?|that|aren['’]t|are not|not made with|silvered|adamantine|damage)\b|\(from stoneskin\)/g, '')
+      .replace(/\b(from|non-?magical|attacks?|weapons?|that|is|aren['’]t|are not|not made with|silvered|adamantine|damage)\b|\(from stoneskin\)/g, '')
+      // A condition listed among the damage ("poison, poisoned") is no damage type: the condition immunities say it.
+      .replace(/\b(blinded|charmed|deafened|exhaustion|frightened|grappled|incapacitated|invisible|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/g, '')
       .replace(/\b(and|or)\b|[,.]/g, '')
       .trim();
     const physical = nonmagical ? types.filter((t) => PHYSICAL.includes(t)) : [];

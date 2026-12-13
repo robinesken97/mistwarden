@@ -172,6 +172,11 @@ describe('stat block defense text (parseDefenseText)', () => {
     ['a condition it does not know stays unread', 'piercing from magic weapons wielded by good creatures', [], ['piercing from magic weapons wielded by good creatures']],
     ['nonmagical with no bludgeoning, piercing or slashing stays unread', 'fire from nonmagical attacks', [], ['fire from nonmagical attacks']],
     ['silvered without nonmagical stays unread', 'slashing that is silvered', [], ['slashing that is silvered']],
+    ['that is nonmagical', 'poison; bludgeoning, piercing, and slashing that is nonmagical',
+      [{ kind: 'resist', damage: ['poison'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+    ['a condition among the damage types is left to the condition immunities', 'poison, charmed, poisoned', [{ kind: 'resist', damage: ['poison'], level: 'resistance' }], []],
+    ['only magic weapons stays unread', 'bludgeoning, piercing, and slashing from magic weapons', [], ['bludgeoning, piercing, and slashing from magic weapons']],
+    ['a light condition stays unread', 'bludgeoning, piercing, and slashing while in dim light or darkness', [], ['bludgeoning, piercing, and slashing while in dim light or darkness']],
     ['nothing', undefined, [], []],
   ] as const)('%s', (_name, text, modifiers, unread) => {
     const read = parseDefenseText(text, 'resistance');
