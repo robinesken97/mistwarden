@@ -19,6 +19,7 @@ import {
   fifthEditionWornArmor,
   readLevelFormula,
   sheetClassLevel,
+  sheetAbilityScore,
   sheetHasClass,
   sheetProficiencyBonus,
   type AbilityKey,
@@ -28,7 +29,7 @@ import {
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
 import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, namedDefenseModifiers, type DefenseResult } from './res';
-import { SRD_FEATURES, baseFeatureName, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
+import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
 /** One modifier with the effect and source it comes from. */
 export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier }
@@ -115,7 +116,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
     // By base name, so the SRD's "Stone of Good Luck (Luckstone)" finds its key.
-    const mapping = SRD_FEATURES[`item:*:${baseFeatureName(rowName)}`];
+    const mapping = SRD_FEATURES[itemMappingKey(rowName)];
     out.push(...sourced(mapping?.effects, (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
@@ -197,7 +198,7 @@ const matches = (sel: RollSelector, on: RollSelector): boolean => on.kind === se
 
 const scoreOf = (data: unknown, key: AbilityKey): number | undefined => {
   const score = rec(rec(rec(data).stats)[FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)]]).score;
-  return typeof score === 'number' && Number.isFinite(score) ? score : undefined;
+  return typeof score === 'number' && Number.isFinite(score) ? sheetAbilityScore(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)], score) : undefined;
 };
 
 /**
@@ -321,6 +322,14 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
     if (owner && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
     return total + formulaValue(m.amount, data);
   }, 0);
+}
+
+/** A stat the sheet reads with item bonuses on top of the stored value (`score.<key>`, `proficiencyBonus`). Constant amounts only: it runs under every ability modifier, so it may not read one. */
+export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.${AbilityKey}`, stored: number): number {
+  return sheetModifiers(data).reduce((value, { modifier: m }) => {
+    if (m.kind !== 'bonus' || m.target !== target || typeof m.amount !== 'number' || (m.max !== undefined && value >= m.max)) return value;
+    return Math.min(m.max ?? Infinity, value + m.amount);
+  }, stored);
 }
 
 /**

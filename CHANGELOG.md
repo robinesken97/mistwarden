@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (Ioun Stones: SRD 5.1)
+- An equipped and attuned Ioun Stone gives its static number: Protection +1 Armor Class, Mastery +1 proficiency bonus, Agility, Fortitude, Insight, Intellect, Leadership and Strength +2 to the ability score (to at most 20, a higher score stays). Written "Ioun Stone (Agility)" or "Ioun Stone of Agility". Absorption, Awareness, Greater Absorption, Regeneration, Reserve and Sustenance have no sheet number and are not mapped. New stat targets `score.<key>` and `proficiencyBonus` and a `max` on a `bonus` modifier: unlike `ability.<key>` (stored once at level-up) they are read on top of the stored value, in every modifier, save, skill, initiative, spell DC and the Strength check for armor. The score tile still shows the stored score.
+
 ### Changed (sheet tiles, headers and the initiative list)
 - Spellcasting: Concentrating and Arcane Recovery (Natural Recovery) are one tile per row at every width, the text (label, value, note) at the top left and the End or Recover button in a fixed slot at the right, centred on the text block. Spell Save DC and Spell Attack stay two-up. Before, all tiles shared one row from 40 rem and the buttons squeezed the text on a phone.
 - Sheet headings (Spellcasting, Inventory, Features, Actions, Proficiencies and the spell level heads) keep 8 px of air above and below their hairline. The Features groups and the first spell row of a level follow, so the same holds under them. The level heads no longer have a fixed 40 px height.

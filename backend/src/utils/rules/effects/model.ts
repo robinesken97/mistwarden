@@ -54,6 +54,8 @@ export type StatTarget =
   | `speed.${(typeof SPEED_KINDS)[number]}`
   | `ability.${AbilityKey}` | `save.${AbilityKey | 'all'}` | `check.${AbilityKey | 'all'}`
   | `skill.${string}` | 'passive.perception'
+  /** The score as the sheet reads it (an Ioun Stone raises it, up to `max`) and the proficiency bonus: unlike `ability.<key>`, never stored. */
+  | `score.${AbilityKey}` | 'proficiencyBonus'
   | `attack.${'melee' | 'ranged' | 'spell' | 'all'}` | `damage.${'melee' | 'ranged' | 'spell' | 'all'}`;
 
 export const ROLL_SELECTOR_KINDS = ['attack', 'save', 'check', 'attackAgainst', 'death'] as const;
@@ -82,7 +84,8 @@ export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['temp
 
 export type Modifier =
   | TempHitPointModifier
-  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; when?: When }
+  /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
+  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; when?: When }
   /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
   | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
   /** `noAdv`: no advantage on the roll (Elusive: attack rolls against the creature). */
