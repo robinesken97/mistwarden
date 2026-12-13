@@ -30,6 +30,7 @@ import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK 
 import MapGridShapeFields from './MapGridShapeFields';
 import { RADIO_MARK } from '@/components/ui/CheckChip';
 import type { GridType } from '@/utils/tokenCentre';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 interface CreateMapModalProps {
   isOpen: boolean;
@@ -637,19 +638,11 @@ export default function CreateMapModal({
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <ChoiceSegments
-                        label="Tokens snap to grid"
-                        value={!squareGrid || snapTokens ? 'on' : 'off'}
-                        disabled={!squareGrid}
-                        onChange={(v) => setSnapTokens(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="snap-tokens-note-create"
-                      />
-                      <p id="snap-tokens-note-create" className="text-xs text-stone-gray mt-1">
-                        {!squareGrid
+                      <SettingsRow bare label="Tokens snap to grid" hint={!squareGrid
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'}
-                      </p>
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
+                        <OnOff label="Tokens snap to grid" checked={!squareGrid || snapTokens} disabled={!squareGrid} onChange={setSnapTokens} describedBy="snap-tokens-note-create" />
+                      </SettingsRow>
                     </div>
                   </div>
                 </div>

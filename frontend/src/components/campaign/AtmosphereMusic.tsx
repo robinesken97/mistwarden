@@ -11,7 +11,7 @@
 // ============================================
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Square, Pencil, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Square, Pencil, Play, Plus, Repeat, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, X } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -29,6 +29,7 @@ import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { AssetScope } from '@/types';
 import type { Asset, AtmospherePlaylist, AtmosphereQueueItem, NowPlaying } from '@/types';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
@@ -201,24 +202,15 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
         />
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        <CheckChip
-          checked={crossfadeOn}
-          onChange={() => socket?.emitAtmosphereControl({ action: 'crossfade', value: crossfadeOn ? 0 : DEFAULT_CROSSFADE })}
-          title="Fade each track into the next"
-        >
-          <Waves className="size-3.5" aria-hidden="true" />
-          {crossfadeOn ? `Crossfade ${state.crossfadeSeconds} s` : 'Crossfade'}
-        </CheckChip>
-        <CheckChip
-          checked={state.source === 'playlist' && state.shuffle}
-          disabled={state.source !== 'playlist'}
-          onChange={(e) => socket?.emitAtmosphereControl({ action: 'shuffle', value: e.target.checked })}
-          title={state.source === 'playlist' ? 'Play the playlist in a random order' : 'Shuffle is for playlists'}
-        >
-          <Shuffle className="size-3.5" aria-hidden="true" />
-          Shuffle
-        </CheckChip>
+      <div className="mt-3 flex flex-col">
+        <SettingsRow label="Crossfade" hint={crossfadeOn ? `Each track fades into the next over ${state.crossfadeSeconds} s` : 'Fade each track into the next'}>
+          <OnOff label="Crossfade" checked={crossfadeOn} onChange={(on) => socket?.emitAtmosphereControl({ action: 'crossfade', value: on ? DEFAULT_CROSSFADE : 0 })} />
+        </SettingsRow>
+        <SettingsRow label="Shuffle" hint={state.source === 'playlist' ? 'Play the playlist in a random order' : 'Shuffle is for playlists'}>
+          <OnOff label="Shuffle" checked={state.source === 'playlist' && state.shuffle} disabled={state.source !== 'playlist'} onChange={(on) => socket?.emitAtmosphereControl({ action: 'shuffle', value: on })} />
+        </SettingsRow>
+      </div>
+      <div className="mt-3 flex">
         {/* Undone by playing again, so no confirmation; playlists, moods and the library stay. */}
         <button type="button" onClick={() => control('stop')} title="Stop the music for everyone and empty the queue"
           className={cn('inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold text-ink hover:bg-ink/5', LINE)}>
@@ -300,14 +292,10 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
       <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide">Up next</h3>
         {isGM && (
-          <CheckChip
-            checked={open}
-            onChange={() => socket?.emitAtmosphereQueue({ action: 'players', value: !open })}
-            title="Let players add music to the queue"
-          >
-            <Users className="size-3.5" aria-hidden="true" />
-            Players may add
-          </CheckChip>
+          <span className="flex items-center gap-3 text-sm text-ink-secondary">
+            <span aria-hidden="true">Players may add</span>
+            <OnOff label="Players may add" title="Let players add music to the queue" checked={open} onChange={(on) => socket?.emitAtmosphereQueue({ action: 'players', value: on })} />
+          </span>
         )}
       </div>
       {isGM && <p id={hintId} className="sr-only">Drag by the grip, or use the arrow keys on it, to change the order.</p>}

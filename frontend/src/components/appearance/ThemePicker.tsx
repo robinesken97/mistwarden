@@ -94,10 +94,10 @@ export default function ThemePicker({
   return (
     <>
       {/* Theme Picker */}
-      <section className="glass-panel p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
           <Palette className="w-4 h-4 text-accent-ink" />
-          <h3 className="font-semibold text-brand-ink text-sm">Color Theme</h3>
+          <h3 className="font-body text-[1rem] leading-5 text-ink">Color Theme</h3>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -223,10 +223,10 @@ export default function ThemePicker({
       </section>
 
       {/* Font Picker */}
-      <section className="glass-panel p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
           <Settings className="w-4 h-4 text-accent-ink" />
-          <h3 className="font-semibold text-brand-ink text-sm">Font Family</h3>
+          <h3 className="font-body text-[1rem] leading-5 text-ink">Font Family</h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -178,13 +178,13 @@ export function Tag({ children }: { children: React.ReactNode }) {
 }
 
 /** A row's label (16/20) with its grey line (14/20) 4 px under it and an optional tag beside the label. */
-export function RowLabel({ label, hint, tag }: { label: React.ReactNode; hint?: React.ReactNode; tag?: string }) {
+export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string }) {
   if (!hint && !tag) return <span className={cn('min-w-0', EX)}>{label}</span>;
   return (
     <span className="flex min-w-0 flex-col gap-1">
       {/* The first line is 20 px high with or without a tag, and the label is plain text in it, so labels line up across rows. */}
       <span className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">{label}{tag && <Tag>{tag}</Tag>}</span>
-      {hint && <span className={SUB_LINE}>{hint}</span>}
+      {hint && <span id={hintId} className={SUB_LINE}>{hint}</span>}
     </span>
   );
 }
@@ -192,18 +192,22 @@ export function RowLabel({ label, hint, tag }: { label: React.ReactNode; hint?: 
 interface SettingsRowProps {
   label: string;
   /** A grey line under the label. */
-  hint?: string;
+  hint?: React.ReactNode;
+  /** The grey line's id, for a control it describes. */
+  hintId?: string;
   /** A muted pill beside the label. */
   tag?: string;
+  /** A row among a form's fields: no hairline and no padding, the form's own gaps space it. */
+  bare?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, tag, className, children }: SettingsRowProps) {
+export function SettingsRow({ label, hint, hintId, tag, bare, className, children }: SettingsRowProps) {
   return (
-    <div className={cn(ROW, className)}>
-      <RowLabel label={label} hint={hint} tag={tag} />
+    <div className={cn(ROW, bare && 'border-t-0! py-0!', className)}>
+      <RowLabel label={label} hint={hint} hintId={hintId} tag={tag} />
       {children}
     </div>
   );
@@ -233,12 +237,14 @@ export function SettingsSegRow({ label, hint, tag, children }: { label: React.Re
  * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
-export function OnOff({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
+export function OnOff({ label, checked, onChange, disabled, describedBy, title }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-label={label}
+      aria-describedby={describedBy}
+      title={title}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}

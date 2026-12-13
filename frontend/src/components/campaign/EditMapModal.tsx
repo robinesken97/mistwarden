@@ -25,6 +25,7 @@ import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RADIO_MARK } from '@/components/ui/CheckChip';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 interface EditMapModalProps {
   isOpen: boolean;
@@ -569,19 +570,11 @@ export default function EditMapModal({
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <ChoiceSegments
-                        label="Tokens snap to grid"
-                        value={gridType !== 'square' || snapTokens ? 'on' : 'off'}
-                        disabled={gridType !== 'square'}
-                        onChange={(v) => setSnapTokens(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="snap-tokens-note-edit"
-                      />
-                      <p id="snap-tokens-note-edit" className="text-xs text-stone-gray mt-1">
-                        {gridType !== 'square'
+                      <SettingsRow bare label="Tokens snap to grid" hint={gridType !== 'square'
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'}
-                      </p>
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
+                        <OnOff label="Tokens snap to grid" checked={gridType !== 'square' || snapTokens} disabled={gridType !== 'square'} onChange={setSnapTokens} describedBy="snap-tokens-note-edit" />
+                      </SettingsRow>
                     </div>
                     {notice && (
                       <p role="status" className="text-xs text-warning-ink" data-testid="grid-change-notice">{notice}</p>
@@ -677,62 +670,27 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-4 space-y-1">
-                <h3 id="edit-map-lighting-fog" className="text-sm font-medium text-brand-ink">Lighting and Fog</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-                  <div>
-                    {/* Dynamic Lighting */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Dynamic lighting"
-                        value={lightingEnabled ? 'on' : 'off'}
-                        onChange={(v) => setLightingEnabled(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-lighting-help"
-                      />
-                      <p id="edit-map-lighting-help" className="text-xs text-stone-gray mt-1">Raycasting visibility — players only see what their tokens can see through walls</p>
-                    </div>
-                    {/* Global light */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Global light"
-                        value={globalIllumination ? 'on' : 'off'}
-                        disabled={!lightingEnabled}
-                        onChange={(v) => setGlobalIllumination(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-global-light-help"
-                      />
-                      <p id="edit-map-global-light-help" className="text-xs text-stone-gray mt-1">Everything in line of sight is lit. Off, lights and darkvision matter</p>
-                      {lightingEnabled && lightsDecideBy && (
-                        <p className="text-xs text-stone-gray mt-1">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</p>
-                      )}
-                    </div>
-                    {/* Explored memory */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Remember explored areas"
-                        value={explorationEnabled ? 'on' : 'off'}
-                        disabled={!lightingEnabled}
-                        onChange={(v) => setExplorationEnabled(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-explored-help"
-                      />
-                      <p id="edit-map-explored-help" className="text-xs text-stone-gray mt-1">Places a player has seen stay on their map, greyed, until they see them again</p>
-                    </div>
-                  </div>
-                  <div>
-                    {/* Fog of War */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Fog of war"
-                        value={fogEnabled ? 'on' : 'off'}
-                        onChange={(v) => setFogEnabled(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-fog-help"
-                      />
-                      <p id="edit-map-fog-help" className="text-xs text-stone-gray mt-1">Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)</p>
-                    </div>
-                  </div>
+              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-4">
+                <h3 id="edit-map-lighting-fog" className="text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
+                <div className="mt-2 flex flex-col">
+                  <SettingsRow label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
+                    <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
+                  </SettingsRow>
+                  <SettingsRow
+                    label="Global light"
+                    hint={<>Everything in line of sight is lit. Off, lights and darkvision matter{lightingEnabled && lightsDecideBy && (
+                      <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
+                    )}</>}
+                    hintId="edit-map-global-light-help"
+                  >
+                    <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
+                  </SettingsRow>
+                  <SettingsRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
+                    <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
+                  </SettingsRow>
+                  <SettingsRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
+                    <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
+                  </SettingsRow>
                 </div>
               </div>
             </div>

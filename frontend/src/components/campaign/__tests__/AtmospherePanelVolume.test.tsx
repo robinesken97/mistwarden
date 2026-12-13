@@ -95,8 +95,9 @@ describe('the Now playing card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Previous track' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next track' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Crossfade 4 s/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Shuffle/ }));
+    expect(screen.getByText('Each track fades into the next over 4 s')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Crossfade' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Shuffle' }));
     expect(emitAtmosphereControl.mock.calls.map(([event]) => event)).toEqual([
       { action: 'previous' },
       { action: 'pause' },

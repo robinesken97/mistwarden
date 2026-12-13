@@ -266,7 +266,7 @@ export default function MFASection() {
             <Shield className="w-5 h-5 text-stone-gray" />
           )}
           <div>
-            <h3 className="text-sm font-semibold text-brand-ink">Two-Factor Authentication</h3>
+            <h3 className="font-body text-[1rem] leading-5 text-ink">Two-Factor Authentication</h3>
             <p className="text-xs text-warm-gray">
               {isEnabled ? (
                 <>

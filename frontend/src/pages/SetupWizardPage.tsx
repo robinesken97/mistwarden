@@ -20,11 +20,11 @@ import {
   type PasswordStrength,
 } from '@/utils/validation';
 import Button from '@/components/ui/Button';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText, errorSummary } from '@/utils/errors';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 import { Lantern } from '@/components/common/MistwardenArt';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Types
@@ -654,24 +654,9 @@ function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
         </div>
 
         {/* Enable Registration */}
-        <div className="glass-panel p-4 bg-warm-amber/5">
-          <ChoiceSegments
-            label="Public registration"
-            value={data.enableRegistration ? 'on' : 'off'}
-            onChange={(v) => setData({ ...data, enableRegistration: v === 'on' })}
-            options={[['off', 'Off'], ['on', 'On']]}
-            describedBy="enableRegistration-help"
-          />
-          <div id="enableRegistration-help" className="mt-2">
-            <p className="text-xs text-stone-gray">
-              Allow anyone to create an account on this instance. You can change this
-              later in system settings.
-            </p>
-            <p className="mt-2 text-xs text-accent-ink font-medium">
-              ⚠️ Recommended: Keep this off for private instances
-            </p>
-          </div>
-        </div>
+        <SettingsRow bare label="Public registration" hint="Allow anyone to create an account on this instance. You can change this later in system settings. Recommended: keep this off for private instances." hintId="enableRegistration-help">
+          <OnOff label="Public registration" checked={data.enableRegistration} onChange={(v) => setData({ ...data, enableRegistration: v })} describedBy="enableRegistration-help" />
+        </SettingsRow>
       </div>
     </div>
   );

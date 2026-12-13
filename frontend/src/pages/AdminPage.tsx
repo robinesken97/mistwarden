@@ -93,7 +93,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
@@ -104,6 +104,7 @@ import SheetFormPanel from '@/components/admin/SheetFormPanel';
 import { LogActor, LogChanges } from '@/components/admin/AdminLogDetails';
 import { formatDuration, formatFileSize, formatRelativeTime, type FileSizeOptions } from '@/utils/format';
 import { tabKeyTarget } from '@/utils/tabKeys';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 /** The four colours the appearance form edits. */
 interface AppearanceColors {
@@ -2074,7 +2075,7 @@ export default function AdminPage() {
             ) : !settings ? (
               <SettingsLoadFailed message={settingsLoadError} onRetry={loadSettings} />
             ) : (
-              <section className="glass-panel p-6 space-y-6">
+              <section className="flex flex-col">
                 {/* Instance Name */}
                 <div>
                   <label htmlFor="admin-instance-name" className="block text-sm font-medium text-stone-gray mb-1">
@@ -2094,35 +2095,18 @@ export default function AdminPage() {
                   </p>
                 </div>
 
-                {/* Allow Registration */}
-                <div>
-                  <ChoiceSegments
-                    label="Allow Public Registration"
-                    value={settingsForm.allowRegistration ? 'on' : 'off'}
-                    onChange={(v) => setSettingsForm(f => ({ ...f, allowRegistration: v === 'on' }))}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                    describedBy="allowRegistration-help"
-                  />
-                  <p id="allowRegistration-help" className="text-xs text-warm-gray mt-1">
-                    When enabled, anyone can create an account via the registration page.
-                  </p>
+                <div className="mt-3 flex flex-col">
+                  {/* Allow Registration */}
+                  <SettingsRow label="Allow Public Registration" hint="When enabled, anyone can create an account via the registration page." hintId="allowRegistration-help">
+                    <OnOff label="Allow Public Registration" checked={settingsForm.allowRegistration} onChange={(v) => setSettingsForm(f => ({ ...f, allowRegistration: v }))} describedBy="allowRegistration-help" />
+                  </SettingsRow>
+                  {/* Require Admin Approval */}
+                  <SettingsRow label="Require Admin Approval" hint="New accounts must be approved by an admin before they can log in." hintId="requireAdminApproval-help">
+                    <OnOff label="Require Admin Approval" checked={settingsForm.requireAdminApproval} onChange={(v) => setSettingsForm(f => ({ ...f, requireAdminApproval: v }))} describedBy="requireAdminApproval-help" />
+                  </SettingsRow>
                 </div>
 
-                {/* Require Admin Approval */}
-                <div>
-                  <ChoiceSegments
-                    label="Require Admin Approval"
-                    value={settingsForm.requireAdminApproval ? 'on' : 'off'}
-                    onChange={(v) => setSettingsForm(f => ({ ...f, requireAdminApproval: v === 'on' }))}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                    describedBy="requireAdminApproval-help"
-                  />
-                  <p id="requireAdminApproval-help" className="text-xs text-warm-gray mt-1">
-                    New accounts must be approved by an admin before they can log in.
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-warm-gray/20 flex items-center gap-3">
+                <div className="pt-4 border-t border-ink/10 flex items-center gap-3">
                   {settingsError && (
                     <p className="text-sm text-danger-ink flex-1">{settingsError}</p>
                   )}
@@ -2140,10 +2124,10 @@ export default function AdminPage() {
             )}
 
             {/* ---- SMTP Configuration (read-only) ---- */}
-            <section className="glass-panel p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">SMTP Configuration</h3>
+                <h3 className="font-body text-base font-semibold leading-6 text-ink">SMTP Configuration</h3>
                 <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
               </div>
 
@@ -2208,10 +2192,10 @@ export default function AdminPage() {
             </section>
 
             {/* ---- Upload Size Limits (read-only) ---- */}
-            <section className="glass-panel p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Upload Size Limits</h3>
+                <h3 className="font-body text-base font-semibold leading-6 text-ink">Upload Size Limits</h3>
                 <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
               </div>
 
@@ -2256,10 +2240,10 @@ export default function AdminPage() {
             </section>
 
             {/* ---- Session Timeouts (read-only) ---- */}
-            <section className="glass-panel p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Session Timeouts</h3>
+                <h3 className="font-body text-base font-semibold leading-6 text-ink">Session Timeouts</h3>
                 <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
               </div>
 
