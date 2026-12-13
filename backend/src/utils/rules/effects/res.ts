@@ -6,7 +6,9 @@
  * SRD 5.1, Damage Resistance and Vulnerability: resistance halves the damage
  * (rounded down), vulnerability doubles it, immunity takes it all. They are
  * applied after every other change to the damage and before temporary hit
-XX
+ * points, and several instances of one kind count as one. Resistance, then
+ * vulnerability, in that order: a creature with both takes half, rounded
+ * down, and then double that (7 becomes 6, 8 stays 8).
  *
  * A `nonmagical` modifier (Stoneskin) holds only against damage that is not
  * magical; damage the caller does not call magical counts as nonmagical.
@@ -53,7 +55,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   const half = by.resistance.length > 0;
   const double = by.vulnerability.length > 0;
   if (!half && !double) return { amount, level: null, sources: [] };
-  const after = half && double ? amount : half ? Math.floor(amount / 2) : amount * 2;
+  const after = (half ? Math.floor(amount / 2) : amount) * (double ? 2 : 1);
   return { amount: after, level: half && double ? 'both' : half ? 'resistance' : 'vulnerability', sources: [...by.resistance, ...by.vulnerability] };
 }
 

@@ -93,10 +93,10 @@ describe('resistance, immunity and vulnerability in the damage path', () => {
     expect(out.sheet.hp).toMatchObject({ current: 17, temporary: 0 });
   });
 
-  it('a resistance and a vulnerability together cancel: the damage is as it was, an odd amount too', () => {
+  it('a resistance and a vulnerability together halve the damage (rounded down) and double it: 7 is 3, then 6', () => {
     const out = hit(tiefling(hp, { activeEffects: [curse] as never }), 7, 'fire');
-    expect(out.defense).toMatchObject({ level: 'both', amount: 7 });
-    expect(out.sheet.hp).toMatchObject({ current: 18, temporary: 0 });
+    expect(out.defense).toMatchObject({ level: 'both', amount: 6 });
+    expect(out.sheet.hp).toMatchObject({ current: 19, temporary: 0 });
   });
 
   it('damage that names no type is never changed, and neither is damage of a type the sheet does not resist', () => {

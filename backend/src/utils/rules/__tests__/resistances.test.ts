@@ -24,8 +24,8 @@ describe('damageAfterDefenses', () => {
     ['resistance to 1 damage takes it all', [resist(['fire'], 'resistance')], 'fire', 1, 0, 'resistance'],
     ['immunity takes everything', [resist(['fire'], 'immunity')], 'fire', 40, 0, 'immunity'],
     ['vulnerability doubles', [resist(['fire'], 'vulnerability')], 'fire', 7, 14, 'vulnerability'],
-    ['resistance and vulnerability cancel', [resist(['fire'], 'resistance'), resist(['fire'], 'vulnerability')], 'fire', 8, 8, 'both'],
-    ['  ... an odd number too', [resist(['fire'], 'resistance'), resist(['fire'], 'vulnerability')], 'fire', 7, 7, 'both'],
+    ['resistance and vulnerability: halved, then doubled', [resist(['fire'], 'resistance'), resist(['fire'], 'vulnerability')], 'fire', 8, 8, 'both'],
+    ['  ... an odd number loses the half point', [resist(['fire'], 'resistance'), resist(['fire'], 'vulnerability')], 'fire', 7, 6, 'both'],
     ['immunity beats everything', [resist(['fire'], 'vulnerability'), resist(['fire'], 'immunity'), resist(['fire'], 'resistance')], 'fire', 9, 0, 'immunity'],
     ['two resistances count once', [resist(['fire'], 'resistance'), resist(['fire', 'poison'], 'resistance')], 'fire', 10, 5, 'resistance'],
     ['another type is untouched', [resist(['poison'], 'immunity')], 'fire', 10, 10, null],
@@ -123,7 +123,7 @@ describe('where a sheet gets its defenses', () => {
     expect(taken(sheet(), 'psychic', 10, [srdEffect('Mind Blank')])).toBe(0);
   });
 
-  it('a resistance and a vulnerability from two sources cancel', () => {
+  it('a resistance and a vulnerability from two sources are halved, then doubled', () => {
     const vulnerable: Effect = { name: 'Curse', source: { kind: 'manual', name: 'Curse' }, modifiers: [resist(['fire'], 'vulnerability')] };
     expect(taken(sheet({ featuresAndTraits: named('Hellish Resistance') }), 'fire', 8, [vulnerable])).toBe(8);
   });

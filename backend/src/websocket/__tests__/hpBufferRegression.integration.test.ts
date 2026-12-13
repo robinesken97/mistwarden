@@ -218,14 +218,14 @@ describe('resistance, immunity and vulnerability: character.hp.update', () => {
     expect(event.defense).toMatchObject({ level: 'immunity', from: 8, to: 0 });
   });
 
-  it('vulnerability doubles the hit, resistance and vulnerability together cancel', async () => {
+  it('vulnerability doubles the hit, resistance and vulnerability together halve and double it', async () => {
     const curse = { id: 'c', name: 'Curse', modifiers: [{ kind: 'resist', damage: ['fire'], level: 'vulnerability' }] };
     const vulnerable = await typedHit(plain(hp, { activeEffects: [curse] }), -4, null);
     expect(vulnerable.sheet.hp).toMatchObject({ current: 7, temporary: 0 });
     expect(vulnerable.event.defense).toMatchObject({ level: 'vulnerability', from: 4, to: 8 });
     const both = await typedHit(tiefling(hp, { activeEffects: [curse] }), -7, null);
-    expect(both.sheet.hp).toMatchObject({ current: 8, temporary: 0 });
-    expect(both.event.defense).toMatchObject({ level: 'both', from: 7, to: 7 });
+    expect(both.sheet.hp).toMatchObject({ current: 9, temporary: 0 });
+    expect(both.event.defense).toMatchObject({ level: 'both', from: 7, to: 6 });
   });
 
   it('a hit with no type, or of a type the sheet does not resist, is as it was', async () => {
