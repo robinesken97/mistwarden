@@ -66,7 +66,7 @@ function server(character: Character) {
     stored = { ...stored, data: body.data as Character['data'], updatedAt: `v${version}` };
     return { character: stored };
   });
-  return () => stored.data as { hitDice: { remaining: number }[]; spellcasting: { slots: Record<string, { expended: number }> } };
+  return () => stored.data as { hitDice: { remaining: number }[]; hp: { current: number }; spellcasting: { slots: Record<string, { expended: number }> } };
 }
 
 function renderPage() {
@@ -110,13 +110,15 @@ describe('a character without a campaign', () => {
     expect(within(screen.getByRole('log', { name: 'Rolls and casts' })).getByText(/Strength/i)).toBeInTheDocument();
   });
 
-  it('spends a hit die by saving the sheet, after the roll is made', async () => {
+  it('off a table, spends a hit die and heals its roll by saving the sheet, after the roll is made', async () => {
     const stored = server(sheet());
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
     await user.click(screen.getByText(/d6 · spend/));
     await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
+    // d6 + Con: the fixture's Constitution sets the least and most it can heal.
+    expect(stored().hp.current).toBeGreaterThan(10);
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
     expect(within(screen.getByRole('log', { name: 'Rolls and casts' })).getByText(/Hit Die/i)).toBeInTheDocument();
   });
@@ -208,32 +210,33 @@ describe('a character in a campaign', () => {
     expect(mocks.getDiceRolls).toHaveBeenCalledWith('camp-1', { limit: 30 });
   });
 
-  it('spends a hit die only on its own roll\'s answer, whatever other players roll, and says a failed save', async () => {
+  it('at the table, spends a hit die through the socket, which rolls it and heals: no roll and no save of its own', async () => {
     const stored = server(inCampaign());
     mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
-    const handlers: Record<string, (roll: unknown) => void> = {};
-    const sock = { ...socket(), on: vi.fn((event: string, fn: (roll: unknown) => void) => { handlers[event] = fn; }) };
+    const sock = socket();
     mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
-    let answer!: (a: { ok: boolean; id?: string; error?: string }) => void;
-    mocks.rollDice.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
     await user.click(screen.getByText(/d6 · spend/));
-    // Another player's roll arrives first: no die is spent for it.
-    handlers['dice.rolled']?.({ id: 'other', userId: 'user-2', userName: 'Wenna', characterName: 'Wenna', expression: '1d6', result: 4, breakdown: { expression: '1d6', rolls: [], total: 4, formula: '' }, purpose: 'Spend a Hit Die', timestamp: '2026-12-11T20:00:00.000Z' });
-    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(sock.emitHitDiceSpend).toHaveBeenCalledWith({ characterId: inCampaign().id, index: 0, heal: true, roll: { characterName: inCampaign().name } }));
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(stored().hitDice[0].remaining).toBe(3);
-    // Its own answer is a refusal: still none spent.
-    answer({ ok: false, error: 'Too many rolls' });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(stored().hitDice[0].remaining).toBe(3);
-    // Its own answer is ok, but the save is refused: the roll stands, the page says the die was not saved.
-    mocks.updateCharacter.mockRejectedValueOnce(Object.assign(new Error('Server error'), { response: { status: 500, data: { error: 'Server error' } } }));
+  });
+
+  it('while the session is paused, rolls the hit die on the page and saves the spend, with no table event', async () => {
+    const stored = server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'PAUSED', userRole: 'PLAYER' });
+    const sock = socket();
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
     await user.click(screen.getByText(/d6 · spend/));
-    answer({ ok: true, id: 'mine' });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Server error|could not be saved/);
-    expect(stored().hitDice[0].remaining).toBe(3);
+    await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
+    expect(sock.emitHitDiceSpend).not.toHaveBeenCalled();
+    expect(mocks.rollDice).not.toHaveBeenCalled();
   });
 
   it('rolls on the page while the session is paused, and says so', async () => {

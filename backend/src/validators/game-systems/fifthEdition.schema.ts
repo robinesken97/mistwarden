@@ -171,6 +171,8 @@ const hitPointsSchema = z.object({
   maximum: z.number().int().min(1),
   current: z.number().int(),
   temporary: z.number().int().min(0),
+  // Mistwarden (2026-12-13): which effect's grant the temporary hit points are (rules/effects/tempHp.ts), so they go when it ends.
+  temporaryFrom: z.object({ effectId: z.string().min(1).max(100), amount: z.number().int().min(0) }).optional(),
 });
 
 /**
@@ -581,6 +583,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   // not tell those apart. 0 means none.
   exhaustionLevel: z.number().int().min(0).max(6).optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
+  // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
+  songOfRestHeard: z.literal(true).optional(),
   deathSaves: deathSavesSchema.optional(),
   attacks: sheetList(attackSchema).optional(),
   currency: currencySchema.optional(),
