@@ -11,6 +11,26 @@ import type { FeatureMapping } from './srdFeatures';
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
 
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
+  // Domain Spells (Life Domain, 1st level): always prepared, not counted against the spells prepared each day, by cleric level.
+  'subclass:life domain:domain spells': {
+    alwaysSpells: [
+      { level: 1, spells: ['Bless', 'Cure Wounds'] },
+      { level: 3, spells: ['Lesser Restoration', 'Spiritual Weapon'] },
+      { level: 5, spells: ['Beacon of Hope', 'Revivify'] },
+      { level: 7, spells: ['Death Ward', 'Guardian of Faith'] },
+      { level: 9, spells: ['Mass Cure Wounds', 'Raise Dead'] },
+    ],
+  },
+  // Oath Spells (Oath of Devotion, 3rd level): always prepared, not counted against the spells prepared each day, by paladin level.
+  'subclass:oath of devotion:oath spells': {
+    alwaysSpells: [
+      { level: 3, spells: ['Protection from Evil and Good', 'Sanctuary'] },
+      { level: 5, spells: ['Lesser Restoration', 'Zone of Truth'] },
+      { level: 9, spells: ['Beacon of Hope', 'Dispel Magic'] },
+      { level: 13, spells: ['Freedom of Movement', 'Guardian of Faith'] },
+      { level: 17, spells: ['Commune', 'Flame Strike'] },
+    ],
+  },
   // Channel Divinity: Preserve Life (Life Domain, 2nd level): 5 x cleric level hit points to divide among creatures, per Channel Divinity use.
   // shortcut: the pool refills on a short rest like one use of Channel Divinity; with two uses a rest (cleric 6) it holds only one use's worth, so the second is a hand edit. Upgrade when a pool can follow another feature's uses.
   'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },

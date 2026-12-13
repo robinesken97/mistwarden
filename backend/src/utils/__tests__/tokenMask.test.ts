@@ -128,7 +128,7 @@ describe('tokenSentTo', () => {
       ...token, characterId: 'char-1', type: 'npc' as const, disposition: 'hostile' as const, initiative: 12,
       displayMode: 'pog' as const, creatureTemplateId: 'tmpl-1', showHpBar: true,
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
-      visionEnabled: true, revealedTo: ['user-b'],
+      visionEnabled: true, revealedTo: ['user-b'], elevation: 30, hiddenConditions: [],
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
     };
@@ -205,6 +205,29 @@ describe('tokenSentTo', () => {
     expect(tokenSentTo(hidden, false).name).toBe('');
     expect(tokenSentTo(hidden, true).name).toBe('Goblin');
     for (const own of [true, false]) expect(tokenSentTo(hidden, own)).not.toHaveProperty('nameHidden');
+  });
+
+  it('sends no player a DM-only condition, the controller neither, nor the list of them', () => {
+    const marked = { ...token, conditions: ['Poisoned', 'Baned', 'Prone'], hiddenConditions: [' baned '] };
+    for (const own of [true, false]) {
+      const sent = tokenSentTo(marked, own);
+      expect(sent.conditions).toEqual(['Poisoned', 'Prone']);
+      expect(sent).not.toHaveProperty('hiddenConditions');
+    }
+  });
+
+  it('sends a creature whose hit points are kept back as down at 0, without the numbers, and nothing above 0 (Robin, 2026-12-13)', () => {
+    const at = (current: number) => tokenSentTo({ ...token, showHpBar: false, hp: { current, max: 9, temp: 0 } }, false);
+    expect(at(0)).toMatchObject({ down: true });
+    expect(at(0)).not.toHaveProperty('hp');
+    expect(at(1)).not.toHaveProperty('down');
+    expect(at(1)).not.toHaveProperty('hp');
+    // The numbers sent: no flag, the client works it out.
+    expect(tokenSentTo({ ...token, showHpBar: true, hp: { current: 0, max: 9, temp: 0 } }, false)).not.toHaveProperty('down');
+  });
+
+  it('sends how high a token flies to everyone it is sent to', () => {
+    for (const own of [true, false]) expect(tokenSentTo({ ...token, elevation: 30 }, own).elevation).toBe(30);
   });
 
   it('leaves out a field the token does not have', () => {

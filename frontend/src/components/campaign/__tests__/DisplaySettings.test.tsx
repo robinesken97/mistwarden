@@ -45,16 +45,16 @@ it('keeps whether carried lights follow a drag on this device', () => {
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('on');
 });
 
-it('keeps the token names choice on this device, on the token pointed at or tapped until changed', () => {
+it('keeps the token names choice on this device, always until changed', () => {
   window.localStorage.clear();
   const heard = vi.fn();
   window.addEventListener('mistwarden:tokennames', heard);
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
   const names = screen.getByRole('combobox', { name: 'Token names' });
-  expect(names).toHaveValue('hover');
-  fireEvent.change(names, { target: { value: 'always' } });
-  expect(window.localStorage.getItem('mistwarden.tokenNames')).toBe('always');
+  expect(names).toHaveValue('always');
+  fireEvent.change(names, { target: { value: 'hover' } });
+  expect(window.localStorage.getItem('mistwarden.tokenNames')).toBe('hover');
   expect(heard).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:tokennames', heard);
 });
