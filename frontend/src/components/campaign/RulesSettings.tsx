@@ -120,7 +120,7 @@ export default function RulesSettings() {
 
   if (!campaign) return null;
 
-  // Ruleset, rule parameters and content policy are D&D 5E's; another system shows none of them and keeps what is stored.
+  // Ruleset, rule parameters and content policy belong to the 5E system; another system shows none of them and keeps what is stored.
   const is5e = campaign.gameSystem === GameSystem.FIFTH_EDITION;
   const edition: LibraryEdition = shown.edition ?? campaign.edition ?? '2014';
   const sources = sourcesQuery.data?.sources ?? [];
