@@ -137,7 +137,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     const settings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (data?.campaignId !== character.campaignId) return;
       setCampaign((previous) => (previous ? {
-        ...previous, name: data.name, inspirationAsPoints: data.inspirationAsPoints, inspirationEffect: data.inspirationEffect, requireLevelUpApproval: data.requireLevelUpApproval,
+        ...previous, name: data.name, inspirationAsPoints: data.inspirationAsPoints, inspirationEffect: data.inspirationEffect, requireLevelUpApproval: data.requireLevelUpApproval, trackEncumbrance: data.trackEncumbrance,
         advancement: data.advancement as Advancement, automation: data.automation as CampaignAutomation, rules: data.rules as Partial<RuleParams>,
       } : previous));
     };

@@ -302,7 +302,7 @@ export default function CharacterSheetViewerModal({
           />
         );
       case 'FANTASY_D20':
-        return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
+        return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} trackEncumbrance={actions.sheetProps.trackEncumbrance} />;
       case 'HORROR_D100':
         return <HorrorD100CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} showOriginalValues={showOriginalValues} />;
       default:

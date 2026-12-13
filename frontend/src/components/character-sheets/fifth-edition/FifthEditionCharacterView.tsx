@@ -132,6 +132,8 @@ interface FifthEditionCharacterViewProps {
   /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
   /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
+  /** The campaign tracks what a character carries; off, the Inventory hides the carried weight and capacity. Default on, as for a sheet without a campaign. */
+  trackEncumbrance?: boolean;
   inspirationAsPoints?: boolean;
   /** What spending inspiration does; with advantage, the roll menu offers "Advantage (use Inspiration)" to whoever may Use it. */
   inspirationEffect?: InspirationEffect;
@@ -194,7 +196,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, rollWithDie, inspirationAsPoints = false, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -668,7 +670,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
-          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} campaignId={character.campaignId ?? null}
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance} campaignId={character.campaignId ?? null}
             attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 

@@ -94,6 +94,8 @@ export interface SheetActionProps {
   onUndoLevelUp?: () => void;
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
   onRest?: (kind: RestKind) => void;
+  /** Whether the campaign tracks what a character carries; off, the sheet hides the weight and capacity. */
+  trackEncumbrance: boolean;
   inspirationAsPoints: boolean;
   inspirationEffect?: InspirationEffect;
   onUseInspiration?: () => void;
@@ -147,6 +149,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [rollMode, setRollMode] = useState<RollMode>('normal');
 
   const inspirationAsPoints = campaign?.inspirationAsPoints ?? character.campaign?.inspirationAsPoints ?? false;
+  const trackEncumbrance = campaign?.trackEncumbrance ?? character.campaign?.trackEncumbrance ?? true;
   const inspirationEffect = campaign?.inspirationEffect ?? character.campaign?.inspirationEffect;
   const requireLevelUpApproval = campaign?.requireLevelUpApproval ?? character.campaign?.requireLevelUpApproval ?? false;
   const advancement = campaign?.advancement ?? character.campaign?.advancement;
@@ -446,6 +449,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,
+    trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
     onUseInspiration: canEdit ? () => adjustInspirationBy(-1) : undefined,

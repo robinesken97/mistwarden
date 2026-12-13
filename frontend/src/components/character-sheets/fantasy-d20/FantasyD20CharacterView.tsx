@@ -62,6 +62,8 @@ interface FantasyD20CharacterViewProps {
   onRoll?: (expression: string, purpose: string) => void;
   /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
   rollMode?: RollMode;
+  /** The campaign tracks Bulk and encumbrance; off, the inventory shows no Bulk summary, state or Bulk per item. Default on. */
+  trackEncumbrance?: boolean;
 }
 
 /**
@@ -86,6 +88,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
   onEdit,
   onRoll,
   rollMode,
+  trackEncumbrance = true,
 }) => {
   const data = character.data as FantasyD20CharacterData;
   const [selectedColor, setSelectedColor] = useState(COLOR_PRESETS[0]);
@@ -594,7 +597,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         </div>
       </div>
 
-      <BulkTracker inventory={data.inventory || []} currency={data.currency} strengthModifier={data.attributes?.strength?.modifier ?? 0} />
+      <BulkTracker showBulk={trackEncumbrance} inventory={data.inventory || []} currency={data.currency} strengthModifier={data.attributes?.strength?.modifier ?? 0} />
 
       {/* Treasure — recorded on the sheet but never shown here before. */}
       {data.treasure && (
