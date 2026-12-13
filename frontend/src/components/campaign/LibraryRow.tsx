@@ -16,8 +16,11 @@
 // utils/libraryRowContent.ts and utils/libraryRowMeta.ts.
 // ============================================
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import { api } from '@/services/api';
+import { useCampaign } from '@/contexts/CampaignContext';
 import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
@@ -193,12 +196,23 @@ export function FilterSelect({ short, className, ...props }: SelectProps & { sho
   );
 }
 
+const NO_CLIENT = new QueryClient();
+
+/** The books' titles an administrator gave, by source ("custom:tome"); empty while they load or if they cannot. */
+export function useSourceTitles(campaignId: string | null): ReadonlyMap<string, string | null> {
+  // A library rendered without a query client (some tests) shows the tags; the titles are a nicety.
+  const client = useContext(QueryClientContext);
+  const query = useQuery({ queryKey: ['campaign-sources', campaignId], queryFn: () => api.getCampaignSources(campaignId!), enabled: !!campaignId && !!client, retry: false }, client ?? NO_CLIENT);
+  return useMemo(() => new Map((query.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [query.data]);
+}
+
 /** A tab's source filter, its imports: all of them (`imported`), then each import's tag. */
 export function ImportedSourceOptions({ sources }: { sources: Iterable<string> }) {
+  const titles = useSourceTitles(useCampaign().campaign?.id ?? null);
   return (
     <optgroup label="Imported">
       <option value="imported">All imported</option>
-      {importedSourceOptions(sources).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </optgroup>
   );
 }

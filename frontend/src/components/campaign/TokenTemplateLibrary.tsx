@@ -40,6 +40,8 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { cn } from '@/utils/cn';
+import NumberField from '@/components/ui/NumberField';
+import { toQuarter } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
@@ -684,7 +686,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       type: type as TokenTemplate['type'],
       disposition: disposition ? (disposition as TokenTemplate['disposition']) : null,
       displayMode: displayMode as TokenTemplate['displayMode'],
-      size: { width, height },
+      size: { width: toQuarter(width), height: toQuarter(height) },
       notes: notes || null,
       hp: hpMax === null ? null : { current: hpMax, max: hpMax, temp: 0 },
       showHpBar,
@@ -788,11 +790,11 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Width</label>
-          <input type="number" value={width} onChange={(e) => setWidth(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-field input-field-number w-full text-xs text-center" />
+          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className="input-field input-field-number w-full text-xs text-center" />
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Height</label>
-          <input type="number" value={height} onChange={(e) => setHeight(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-field input-field-number w-full text-xs text-center" />
+          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className="input-field input-field-number w-full text-xs text-center" />
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>

@@ -57,6 +57,16 @@ function squaresOnly(map: { gridType?: string }): void {
   }
 }
 
+/**
+ * A token's size follows feet: a creature's size is kept in squares at 5 ft each (Tiny 0.5, Medium 1,
+ * Large 2), so on a map of `feetPerSquare` it takes its footprint divided by that, in quarter squares
+ * from 0.25 to 10. The backend keeps the same rule (utils/tokenSize.ts).
+ */
+export function sizeOnMap(size: { width: number; height: number }, feetPerSquare = 5): { width: number; height: number } {
+  const side = (squaresAt5ft: number) => Math.min(10, Math.max(0.25, Math.round(((squaresAt5ft * 5) / feetPerSquare) * 4) / 4));
+  return { width: side(size.width), height: side(size.height) };
+}
+
 /** Bottom-left cell of a token from its top-left square counted from the top row (0). */
 export function cellFromTop(column: number, rowFromTop: number, size: number, mapHeight: number, map: { gridType?: string } = {}): { x: number; y: number } {
   squaresOnly(map);

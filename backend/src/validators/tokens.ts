@@ -19,7 +19,6 @@ import { CarriedLightSchema } from './walls';
 import { MAX_TEMPORARY_HIT_POINTS } from '../utils/rules/hitPoints';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 
-/** How many squares a token occupies. */
 /**
  * The kinds, dispositions and display modes a token may have. The token
  * routes check against these and the campaign importer falls back to a
@@ -36,9 +35,15 @@ export const TOKEN_DISPLAY_MODES = ['pog', 'top-down', 'full-art'] as const;
  */
 export const TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE = 'The token image must be a token picture from the asset library.';
 
+/**
+ * How many squares a token occupies, per side: from a quarter square to ten,
+ * in steps of a quarter (a Tiny creature is half a square, 2.5 ft at 5 ft per
+ * square). A whole-square size stored before this is still valid.
+ */
+const TokenSideSchema = z.number().min(0.25).max(10).multipleOf(0.25);
 export const TokenSizeSchema = z.object({
-  width: z.number().int().min(1).max(10),
-  height: z.number().int().min(1).max(10),
+  width: TokenSideSchema,
+  height: TokenSideSchema,
 });
 
 /**
