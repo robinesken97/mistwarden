@@ -103,7 +103,7 @@ export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
 /** A list row's expand button: 32 px with a mouse, 44 px on a touch screen (the row's `--chev` column is as wide). */
 export const ROW_EXPAND = 'grid size-8 pointer-coarse:size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** A list row's name over its grey meta line, 6 px apart. */
-export const ROW_NAME = 'text-[1rem] leading-[1.2] font-semibold text-ink wrap-break-word';
+export const ROW_NAME = 'text-[1rem] max-[374px]:text-[0.875rem] leading-[1.2] font-semibold text-ink wrap-break-word';
 export const ROW_META = 'mt-1.5 text-[13px] leading-[1.3] text-ink-secondary wrap-break-word';
 
 /**
