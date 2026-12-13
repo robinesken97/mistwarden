@@ -168,6 +168,14 @@ describe('Select', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('takes the focus when a click opens it, as Safari gives a button none', () => {
+    render(<Controlled />);
+    const box = screen.getByRole('combobox', { name: 'Creature' });
+    fireEvent.click(box);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(box).toHaveFocus();
+  });
+
   it('does not open while disabled', () => {
     render(<Select aria-label="Off" disabled><option>One</option></Select>);
     const box = screen.getByRole('combobox', { name: 'Off' });

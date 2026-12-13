@@ -630,7 +630,7 @@ describe('the Role picker under Members', () => {
       await screen.findByRole('button', { name: 'Withdraw the invitation to Gwen' }),
     ];
     // 44 px boxes: the picker's own rule (index.css) and the icon buttons' size-11.
-    expect(controls[0].className.split(/\s+/)).toContain('pointer-coarse:h-11');
+    expect(controls[0].className.split(/\s+/)).toContain('h-11!');
     for (const control of controls.slice(1)) expect(control.className).toMatch(/(^|\s)size-11!?(\s|$)/);
   });
 });

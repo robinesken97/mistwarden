@@ -36,8 +36,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   invalid?: boolean;
   /**
    * What the closed button shows in place of the chosen option's words (a
-   * library filter's "CR 5", a member's "PC"); the list and the value a screen
-   * reader reads stay the options' own words.
+   * library filter's "CR 5", a member's "PC"). The menu keeps the options' own
+   * words; a screen reader hears the button's aria-label and this short form.
    */
   display?: React.ReactNode;
 }
@@ -111,6 +111,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     const first = nextEnabled(list, -1, 1);
     const last = nextEnabled(list, list.length, -1);
     setActive(at === 'first' ? first : at === 'last' ? last : select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : first);
+    // Safari does not focus a button on a click; the keys are heard on the button.
+    buttonRef.current?.focus({ preventScroll: true });
     setOpen(true);
   }, [disabled]);
 

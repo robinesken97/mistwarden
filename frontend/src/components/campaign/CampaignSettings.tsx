@@ -564,7 +564,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                             }}
                             // The closed picker shows the short form; its menu reads the full words.
                             display={ROLE_SHORT[pendingRole ?? membership.role]}
-                            className="library-row-pill w-full rounded-full border border-ink-muted/30 text-center! text-sm aria-disabled:opacity-60"
+                            className="library-row-pill h-11! w-full rounded-full border border-ink-muted/30 text-center! text-sm aria-disabled:opacity-60"
                           >
                             {ROLE_CHOICES.map((role) => (
                               <option key={role} value={role}>{ROLE_FULL[role]}</option>
