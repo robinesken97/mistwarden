@@ -3,7 +3,8 @@
 import { resolveCharacterInitiative } from '../initiative';
 import { sheetModifiers } from '../effects';
 import { fifthEditionSaveBreakdown } from '../fifthEdition';
-import { otherConflicts } from '../effects';
+import { deathSaveBonus, otherConflicts } from '../effects';
+import { deathSaveRoll } from '../hitPoints';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const sheet = (over: Record<string, unknown> = {}) => ({
@@ -42,5 +43,20 @@ describe('the re-sync dry run', () => {
   it('lists initiative where a feature term meets a typed other bonus: Jack of All Trades typed by hand counts twice', () => {
     const bard = sheet({ class: 'Bard', classes: [{ name: 'Bard', level: 5 }], level: 5, initiativeBonus: 1 });
     expect(otherConflicts(bard)).toEqual([{ kind: 'initiative', key: 'initiative', other: 1, effects: ['Jack of All Trades'] }]);
+  });
+});
+
+describe('a death saving throw with Stone of Good Luck (a saving throw like any)', () => {
+  const stone = sheet({ inventory: [{ name: 'Stone of Good Luck (Luckstone)', equipped: true, requiresAttunement: true, attuned: true }] });
+  it('adds the +1 of the item, and nothing without it', () => {
+    expect(deathSaveBonus(stone)).toBe(1);
+    expect(deathSaveBonus(sheet())).toBe(0);
+  });
+  it('lets a 9 reach the 10 that makes a success, and changes neither a natural 1 nor a natural 20', () => {
+    expect(deathSaveRoll(null, 9)).toMatchObject({ proposed: { failures: 1 } });
+    expect(deathSaveRoll(null, 9, 1)).toMatchObject({ proposed: { successes: 1 } });
+    expect(deathSaveRoll(null, 8, 1)).toMatchObject({ proposed: { failures: 1 } });
+    expect(deathSaveRoll(null, 1, 1)).toMatchObject({ proposed: { failures: 2 } });
+    expect(deathSaveRoll(null, 20, 1)).toMatchObject({ regainsHitPoint: true });
   });
 });

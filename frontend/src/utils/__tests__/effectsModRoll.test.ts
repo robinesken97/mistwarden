@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { abilityScoreBonus, checkTerms, hpMaxPerLevelBonus, rollNotes, rollReasons, sheetModifiers, sheetRollReasons, type RollSelector } from '../rules/effects';
+import { abilityScoreBonus, checkTerms, deathSaveBonus, hpMaxPerLevelBonus, rollNotes, rollReasons, sheetModifiers, sheetRollReasons, type RollSelector } from '../rules/effects';
 import { fifthEditionArmorClassBreakdown, fifthEditionCustomSkillBonus, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, rollModeFor } from '../rules/fifthEdition';
 import { fifthEditionInitiativeBreakdown, fifthEditionInitiativeModifier, INITIATIVE_ROLL, resolveCharacterInitiative } from '../rules/initiative';
 import { applyRollMode } from '../rollModes';
@@ -144,6 +144,10 @@ describe('Stone of Good Luck: +1 to ability checks and saving throws (SRD 5.1, L
     ['a saving throw', fifthEditionSaveBreakdown(data, 'wisdom').terms],
   ])('adds 1 to %s', (_what, terms) => {
     expect(terms.find((t) => t.label === 'Stone of Good Luck (Luckstone)' || t.label === 'Stone of Good Luck')).toMatchObject({ amount: 1 });
+  });
+  it('adds 1 to a death saving throw, which is a saving throw', () => {
+    expect(deathSaveBonus(data)).toBe(1);
+    expect(deathSaveBonus(base())).toBe(0);
   });
   it('adds 1 to a custom skill and nothing to an attack or the armor class', () => {
     expect(fifthEditionCustomSkillBonus(data, { name: 'Dice Set', ability: 'wisdom' })).toBe(1 + 1 + 1);

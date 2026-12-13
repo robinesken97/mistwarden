@@ -287,6 +287,11 @@ export function checkTerms(data: unknown, ability: AbilityKey, mods: readonly So
   ];
 }
 
+/** What features add to a death saving throw: the bonuses to all saving throws (Stone of Good Luck), not those to one ability's. */
+export function deathSaveBonus(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return statTerms(['save.all'], mods, data).reduce((total, term) => total + term.amount, 0);
+}
+
 /**
  * What a level taken adds to the hit point maximum beyond the die and
  * Constitution: the `hpMaxPerLevel` bonuses (Draconic Resilience, Dwarven
