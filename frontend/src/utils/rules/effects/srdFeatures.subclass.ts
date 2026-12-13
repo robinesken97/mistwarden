@@ -16,6 +16,27 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },
   // Divine Strike (Life Domain, 8th level): once a turn on a weapon hit, 1d8 radiant, 2d8 from 14th level.
   'subclass:life domain:divine strike': { rider: { dice: { count: { class: 'cleric', steps: [{ level: 8, value: 1 }, { level: 14, value: 2 }] }, sides: 8 }, oncePer: 'turn' } },
+  // Disciple of Life (Life Domain, 1st level): a healing spell of 1st level or higher heals 2 + the spell's level more.
+  'subclass:life domain:disciple of life': {
+    effects: [{ name: 'Disciple of Life', source: { kind: 'feature', name: 'Disciple of Life' }, modifiers: [{ kind: 'spellMod', mod: { do: 'heal', flat: 2, plusSpellLevel: true, to: 'target' } }] }],
+  },
+  // Blessed Healer (Life Domain, 6th level): healing another creature with a spell of 1st level or higher heals the caster 2 + the spell's level.
+  'subclass:life domain:blessed healer': {
+    effects: [{ name: 'Blessed Healer', source: { kind: 'feature', name: 'Blessed Healer' }, modifiers: [{ kind: 'spellMod', mod: { do: 'heal', flat: 2, plusSpellLevel: true, to: 'caster' } }] }],
+  },
+  // Supreme Healing (Life Domain, 17th level): the dice of a healing spell are the highest number.
+  'subclass:life domain:supreme healing': {
+    effects: [{ name: 'Supreme Healing', source: { kind: 'feature', name: 'Supreme Healing' }, modifiers: [{ kind: 'spellMod', mod: { do: 'maximize', on: 'healing' } }] }],
+  },
+  // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
+  // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The resistance it can buy with a sorcery point is the player's to add.
+  'subclass:draconic bloodline:elemental affinity': {
+    effects: [{ name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } }] }],
+  },
+  // Empowered Evocation (School of Evocation, 10th level): the Intelligence modifier on one damage roll of a wizard evocation spell.
+  'subclass:school of evocation:empowered evocation': {
+    effects: [{ name: 'Empowered Evocation', source: { kind: 'feature', name: 'Empowered Evocation' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'int' }, school: 'Evocation', list: 'Wizard' } }] }],
+  },
   // Remarkable Athlete (Champion, 7th level): half the proficiency bonus, rounded up, on Strength, Dexterity and Constitution checks without it.
   'subclass:champion:remarkable athlete': {
     effects: [{

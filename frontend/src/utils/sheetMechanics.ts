@@ -14,7 +14,7 @@ import type {
   FifthEditionInventoryItem,
   FifthEditionSpellSlot,
 } from '@/types/game-systems/fifthEdition';
-import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaveChange } from '@/utils/rules/hitPoints';
+import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -23,7 +23,7 @@ import { defendedDamage, type DamageType, type DefenseResult, type Effect } from
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
 import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaValue, restHooks } from '@/utils/rules/effects';
+import { baseFeatureName, formulaValue, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
 export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
 
@@ -423,12 +423,42 @@ export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet
   if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
   const name = effect.name.trim();
   const known = effect.acBase === undefined && effect.acBonus === undefined ? KNOWN_EFFECTS[name.toLowerCase()] : undefined;
-  return { ...sheet, activeEffects: [...held, { ...known, ...effect, name }] };
+  // The revival spells' penalty by name (Raise Dead, Resurrection): it fades with long rests, so it never ends by `until`.
+  const penalty = revival(name)?.penalty;
+  const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
+  return { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
 }
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */
 export function endEffect(sheet: Sheet, id: string): Sheet {
   return { ...sheet, activeEffects: (sheet.activeEffects ?? []).filter((e) => e.id !== id) };
+}
+
+/**
+ * A dying sheet made stable (a successful DC 10 Medicine check, Spare the Dying): both counters start over
+ * and the sheet reads stable. The sheet as it was where it is not dying (not at 0 hit points, dead or stable already).
+ */
+export function stabilizeSheet(sheet: Sheet): Sheet {
+  if (sheet.hp?.current !== 0) return sheet;
+  const change = stabilize(sheet.deathSaves);
+  return change ? { ...sheet, deathSaves: change.proposed } : sheet;
+}
+
+/**
+ * The sheet after an SRD revival spell (Revivify, Raise Dead, Resurrection, True Resurrection): the hit points it gives,
+ * death saves cleared, and the penalty of Raise Dead and Resurrection as one effect that fades with long rests.
+ * A penalty already held is replaced only by a bigger one. Throws for a spell that revives nothing.
+ */
+export function reviveSheet(sheet: Sheet, spell: string, id: string): Sheet {
+  const r = revival(spell);
+  if (!r) throw new Error(`${spell} does not bring a creature back from the dead.`);
+  const { hp } = hpOf(sheet);
+  const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? hp.maximum : Math.min(1, hp.maximum) }, deathSaves: { successes: 0, failures: 0 } };
+  if (!r.penalty) return revived;
+  const held = (revived.activeEffects ?? []).find((e) => e.fades);
+  if (held && revivalPenaltyOf(held.modifiers) >= r.penalty) return revived;
+  const rest = (revived.activeEffects ?? []).filter((e) => e !== held);
+  return { ...revived, activeEffects: [...rest, { id, name: REVIVAL_PENALTY_NAME, source: spell, until: 'manual', note: revivalPenaltyNote(r.penalty), modifiers: revivalPenaltyModifiers(r.penalty), fades: true }] };
 }
 
 /** The highest slot level Arcane Recovery gives back (SRD 5.1, Wizard); a slots hook (effects/rest.ts) sets its own. */

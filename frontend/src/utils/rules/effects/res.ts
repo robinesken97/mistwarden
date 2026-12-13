@@ -92,6 +92,13 @@ const ANCESTRY: Readonly<Record<string, DamageType>> = {
 };
 const baseName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
 
+/** The damage type a text names: a dragon colour ("Red") through the ancestry table, else a damage type ("Fire"). */
+export function ancestryDamageType(text: string): DamageType | undefined {
+  const lower = text.toLowerCase();
+  const color = Object.keys(ANCESTRY).find((c) => new RegExp(`\\b${c}\\b`).test(lower));
+  return color ? ANCESTRY[color] : DAMAGE_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(lower));
+}
+
 /**
  * The Dragonborn's Damage Resistance: to the damage type of the ancestry. The
  * ancestry is read from the sheet's race or a listed feature named for it
@@ -102,9 +109,7 @@ export function dragonbornResistance(race: unknown, featureNames: readonly strin
   const raceText = typeof race === 'string' ? race : '';
   const ancestry = featureNames.filter((n) => baseName(n) === 'draconic ancestry');
   if (!/dragonborn/i.test(raceText) && ancestry.length === 0) return undefined;
-  const text = [raceText, ...ancestry, ...featureNames.filter((n) => baseName(n) === 'damage resistance')].join(' ').toLowerCase();
-  const color = Object.keys(ANCESTRY).find((c) => new RegExp(`\\b${c}\\b`).test(text));
-  const type = color ? ANCESTRY[color] : DAMAGE_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(text));
+  const type = ancestryDamageType([raceText, ...ancestry, ...featureNames.filter((n) => baseName(n) === 'damage resistance')].join(' '));
   if (!type || !featureNames.some((n) => baseName(n) === 'damage resistance')) return undefined;
   return { name: 'Damage Resistance', source: { kind: 'feature', name: 'Damage Resistance' }, modifiers: [{ kind: 'resist', damage: [type], level: 'resistance' }] };
 }
