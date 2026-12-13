@@ -40,6 +40,9 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { clearEffectConditions, ENDED_ROW_SELECT, setEffectConditions, type EndedRow } from './effectConditions';
+
+export { clearEffectConditions, type EndedRow };
 
 /** The most effects one creature carries, pending ones included. */
 export const EFFECTS_PER_TARGET_MAX = 30;
@@ -413,6 +416,8 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   // A refusal commits the drop too: tell the campaign.
   if (!outcome.ok && dropped === 0) return outcome;
   await resendEffects(member.campaignId, io);
+  // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
+  if (outcome.ok) await setEffectConditions(io, member.campaignId, applied);
   return outcome.ok ? { ok: true, applied, pending } : outcome;
 }
 
@@ -433,8 +438,9 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId } });
   if (!row) return refuse('Effect not found');
   if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
-  await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
+  const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
+  if (count > 0) await clearEffectConditions([row]);
   return { ok: true };
 }
 
@@ -448,6 +454,7 @@ export async function acceptEffect(io: Server, member: EffectMember, id: string)
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId, pending: true }, data: { pending: false } });
   if (count === 0) return refuse('That effect is not waiting for you');
   await resendEffects(member.campaignId, io);
+  await setEffectConditions(io, member.campaignId, [id]);
   return { ok: true };
 }
 
@@ -461,24 +468,38 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
 }
 
 /**
+ * Delete the rows `where` names; the count. Those that set conditions are
+ * added to `ended`, for the caller to clear once its transaction commits
+ * (clearEffectConditions).
+ */
+export async function endRows(tx: Prisma.TransactionClient | typeof prisma, where: Prisma.ActiveEffectWhereInput, ended?: EndedRow[]): Promise<number> {
+  const rows = await tx.activeEffect.findMany({ where, select: ENDED_ROW_SELECT });
+  if (rows.length === 0) return 0;
+  const { count } = await tx.activeEffect.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+  ended?.push(...rows.filter((r) => r.setConditions.length > 0));
+  return count;
+}
+
+/**
  * End every effect a concentration holds, on every character and token, in
  * the caller's transaction where it has one (a failed save ends it in the
  * same transaction as the sheet's own change). `holderId` is a characterId or
- * a tokenId. The count ended; the caller sends the state once it commits.
+ * a tokenId. The count ended; the caller sends the state once it commits,
+ * and clears the conditions of the rows put in `ended`.
  */
-export async function endConcentration(campaignId: string, holderId: string, tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
-  return (await tx.activeEffect.deleteMany({ where: { campaignId, concentrationOf: holderId } })).count;
+export async function endConcentration(campaignId: string, holderId: string, tx: Prisma.TransactionClient | typeof prisma = prisma, ended?: EndedRow[]): Promise<number> {
+  return endRows(tx, { campaignId, concentrationOf: holderId }, ended);
 }
 
 /** Tokens that are deleted take with them the effects on them and those their concentration held. */
-export async function endEffectsOfTokens(campaignId: string, tokenIds: string[], tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
+export async function endEffectsOfTokens(campaignId: string, tokenIds: string[], tx: Prisma.TransactionClient | typeof prisma = prisma, ended?: EndedRow[]): Promise<number> {
   if (tokenIds.length === 0) return 0;
-  return (await tx.activeEffect.deleteMany({ where: { campaignId, OR: [{ targetTokenId: { in: tokenIds } }, { concentrationOf: { in: tokenIds } }] } })).count;
+  return endRows(tx, { campaignId, OR: [{ targetTokenId: { in: tokenIds } }, { concentrationOf: { in: tokenIds } }] }, ended);
 }
 
 /** A character that leaves its campaign takes every effect with it: on it, and those its concentration held or it cast. */
-export async function endEffectsOfCharacter(characterId: string, campaignId: string, tx: Prisma.TransactionClient): Promise<number> {
-  return (await tx.activeEffect.deleteMany({ where: { campaignId, OR: [{ targetCharacterId: characterId }, { sourceCharacterId: characterId }, { concentrationOf: characterId }] } })).count;
+export async function endEffectsOfCharacter(characterId: string, campaignId: string, tx: Prisma.TransactionClient, ended?: EndedRow[]): Promise<number> {
+  return endRows(tx, { campaignId, OR: [{ targetCharacterId: characterId }, { sourceCharacterId: characterId }, { concentrationOf: characterId }] }, ended);
 }
 
 /** After a clean-up that ended rows: send the new state, never failing the change it follows. */

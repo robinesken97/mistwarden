@@ -41,7 +41,7 @@ import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fif
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
-import { campaignEffectsMode, endConcentration, inForce, resendEffects } from '../../services/effects';
+import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
 import { defendedDamage } from '../../utils/rules/effects/evaluate';
@@ -1040,16 +1040,18 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const passed = total >= taken.save.dc;
       const ends = !passed && await campaignConcentrationMode(socket.campaignId) === 'auto';
       let effectsEnded = 0;
+      const ended: EndedRow[] = [];
       const updated = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
         const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId } });
         // Ended only while it still holds the spell the save was for.
         if (!ends || (fresh.data as ConcentrationSheet)?.concentration?.spell !== taken.spell) return fresh;
         // The effects the concentration held, on every character and token, go in the same transaction.
-        effectsEnded = await endConcentration(socket.campaignId!, characterId, tx);
+        effectsEnded = await endConcentration(socket.campaignId!, characterId, tx, ended);
         return tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutConcentration(fresh.data)) } });
       });
       if (effectsEnded > 0) await resendEffects(socket.campaignId, io);
+      await clearEffectConditions(ended);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
       const result = { characterId, spell: taken.spell, dc: taken.save.dc, damage: taken.save.damage, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {
