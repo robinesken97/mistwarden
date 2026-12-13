@@ -29,6 +29,20 @@ export function priceInBrief(costCp: number | null): string {
   return `${n.toLocaleString('en-US')} ${coin}`;
 }
 
+/**
+ * A Library row's price slot: priceInBrief below 10,000 gp ("4,000 gp", "15 sp"), then thousands ("12.5k gp", "160k gp"), then millions
+ * ("1M gp"). The exact cost is in the open row; no cost, no price.
+ */
+export function priceForRow(costCp: number | null): string {
+  if (costCp === null) return '';
+  const gp = costCp / 100;
+  if (gp < 10_000) return priceInBrief(costCp);
+  // One decimal, ".0" dropped; 999,950 gp and up round to the next unit.
+  const compact = (n: number) => String(Math.round(n * 10) / 10);
+  const thousands = Math.round(gp / 100) / 10;
+  return gp >= 1_000_000 || thousands >= 1000 ? `${compact(gp / 1_000_000)}M gp` : `${compact(thousands)}k gp`;
+}
+
 /** The form's three boxes for a cost; empty boxes for none, and for a coin it has none of. */
 export function coinsOf(costCp: number | null): Coins {
   if (costCp === null) return { gp: '', sp: '', cp: '' };

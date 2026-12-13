@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
-import { coinsInWords, coinsOf, costFromCoins, priceInBrief } from '../itemCost';
+import { coinsInWords, coinsOf, costFromCoins, priceForRow, priceInBrief } from '../itemCost';
 
 describe("an item's cost in gold, silver and copper", () => {
   it('reads copper as the coins it makes', () => {
@@ -30,5 +30,25 @@ describe("an item's cost in gold, silver and copper", () => {
     expect(costFromCoins({ gp: '', sp: '15', cp: '' })).toBe(150);
     expect(costFromCoins({ gp: ' ', sp: '', cp: '' })).toBeNull();
     for (const bad of ['1.5', '-1', 'x', '1e3']) expect(costFromCoins({ gp: bad, sp: '', cp: '' })).toBe('invalid');
+  });
+});
+
+describe("a Library row's price slot", () => {
+  it('is full with a comma below 10,000 gp, thousands with k from there, millions with M from 1,000,000 gp', () => {
+    expect(priceForRow(400_000)).toBe('4,000 gp');
+    expect(priceForRow(999_900)).toBe('9,999 gp');
+    expect(priceForRow(1_000_000)).toBe('10k gp');
+    expect(priceForRow(1_250_000)).toBe('12.5k gp');
+    expect(priceForRow(16_000_000)).toBe('160k gp');
+    expect(priceForRow(99_996_000)).toBe('1M gp');
+    expect(priceForRow(100_000_000)).toBe('1M gp');
+    expect(priceForRow(150_000_000)).toBe('1.5M gp');
+  });
+
+  it('keeps the small coins as the data gives them, and leaves no cost empty', () => {
+    expect(priceForRow(150)).toBe('15 sp');
+    expect(priceForRow(5)).toBe('5 cp');
+    expect(priceForRow(0)).toBe('0 gp');
+    expect(priceForRow(null)).toBe('');
   });
 });
