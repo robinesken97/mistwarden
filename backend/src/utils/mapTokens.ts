@@ -15,6 +15,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { createTurnQueue } from './turnQueue';
+import { rescaleTokenSize } from './tokenSize';
 import { cellAt, cellCentre, cellOnMap, isHexGrid, nearestHexOnMap, squareOrigin, tokenCentre, type GridFrame } from './tokenCentre';
 
 /**
@@ -104,27 +105,56 @@ export function mayPlaceFreely(role: string | null | undefined, map: Pick<GridFr
   return !isHexGrid(map) && (!map.snapTokens || role === 'GM');
 }
 
-/** Whether a position names a whole cell. */
-export function isWholeCell(position: { x: number; y: number }): boolean {
-  return Number.isInteger(position.x) && Number.isInteger(position.y);
+/**
+ * The step a token snaps to: a whole square, or half a square for one smaller
+ * than a square (a Tiny creature), so four stand in one square.
+ */
+export function snapStepOf(size: { width: number; height: number }): number {
+  return Math.min(size.width, size.height) < 1 ? 0.5 : 1;
+}
+
+/** `value` on the nearest multiple of `step` (halves and quarters are exact in floating point). */
+export function snapToStep(value: number, step: number): number {
+  return Math.round(value / step) * step;
+}
+
+/** Whether a position is on the grid a token of `size` snaps to: whole squares, or half squares for a token under a square. */
+export function isOnSnapStep(position: { x: number; y: number }, size: { width: number; height: number }): boolean {
+  const step = snapStepOf(size);
+  return Number.isInteger(position.x / step) && Number.isInteger(position.y / step);
 }
 
 /**
  * The tokens as a map whose tokens snap keeps them: each on the whole square
- * nearest it, its footprint on the map, a rider on its mount's square. What
+ * (half square for a token under a square) nearest it, its footprint on the map, a rider on its mount's square. What
  * turning snapping on, or a change to a hex grid, does to a list.
  */
 export function snapTokenPositions<T extends PlacedToken>(tokens: readonly T[], map: GridFrame): T[] {
-  const placed = new Map(tokens.map((t) => [t.id, clampTokenPosition(
-    { x: Math.round(t.position.x), y: Math.round(t.position.y) },
-    { width: t.size?.width ?? 1, height: t.size?.height ?? 1 },
-    map,
-  )]));
+  const placed = new Map(tokens.map((t) => {
+    const size = { width: t.size?.width ?? 1, height: t.size?.height ?? 1 };
+    const step = snapStepOf(size);
+    return [t.id, clampTokenPosition({ x: snapToStep(t.position.x, step), y: snapToStep(t.position.y, step) }, size, map)];
+  }));
   return tokens.map((t) => {
     const own = placed.get(t.id) as { x: number; y: number };
     const mount = t.mountedOn ? placed.get(t.mountedOn) : undefined;
     return { ...t, position: { ...(mount ?? own) } };
   });
+}
+
+/**
+ * The token at the size the same footprint in feet takes on a map whose feet
+ * per square changed from `from` to `to`, its centre kept and its footprint
+ * on the map (a snapping map then puts it on its grid, snapTokenPositions).
+ */
+export function rescaleTokenAround<T extends PlacedToken>(token: T, from: number, to: number, map: GridFrame): T {
+  const old = { width: token.size?.width ?? 1, height: token.size?.height ?? 1 };
+  const size = rescaleTokenSize(old, from, to);
+  const at = {
+    x: token.position.x + (old.width - size.width) / 2,
+    y: token.position.y + (old.height - size.height) / 2,
+  };
+  return { ...token, size, position: clampTokenPosition(roundTokenPosition(at), size, map) };
 }
 
 /** The fields a grid change reads of a token. */
@@ -201,7 +231,8 @@ export function regridTokens<T extends PlacedToken>(
       x: (point.x - o.x) / to.gridSize - width / 2,
       y: to.height - (point.y - o.y) / to.gridSize - height / 2,
     };
-    const corner = snap ? { x: Math.round(exact.x), y: Math.round(exact.y) } : roundTokenPosition(exact);
+    const step = snapStepOf({ width, height });
+    const corner = snap ? { x: snapToStep(exact.x, step), y: snapToStep(exact.y, step) } : roundTokenPosition(exact);
     placed.set(t.id, clampTokenPosition(corner, { width, height }, to));
   }
   return tokens.map((t) => {

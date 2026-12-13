@@ -65,6 +65,7 @@ import AssetPicker from '@/components/assets/AssetPicker';
 import { extractAssetId } from '@/utils/assetUrl';
 import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
+import { sizeOnMap } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 
@@ -308,7 +309,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         imageUrl: creature.imageUrl || '',
         position,
         // The stat block's size only when the campaign says so (Use creature size from stat block).
-        size: (campaign.useCreatureSize && creature.size) || { width: 1, height: 1 },
+        // Its footprint in feet over the map's feet per square (utils/tokenSize.ts).
+        size: campaign.useCreatureSize && creature.size ? sizeOnMap(creature.size, viewedMap.feetPerSquare) : { width: 1, height: 1 },
         type: TokenType.NPC,
         displayMode: creature.displayMode || 'pog',
         disposition: creature.disposition,

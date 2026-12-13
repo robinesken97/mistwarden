@@ -232,9 +232,16 @@ describe('map token validation', () => {
       expect((await place({ size: { width: 2, height: 2 } })).status).toBe(201);
     });
 
+    it('accepts a size in quarters of a square, a Tiny creature\'s half square among them', async () => {
+      const res = await place({ size: { width: 0.5, height: 0.5 } });
+      expect(res.status).toBe(201);
+      expect(res.body.token.size).toEqual({ width: 0.5, height: 0.5 });
+    });
+
     it.each([
       ['zero width', { width: 0, height: 1 }],
-      ['a fractional size', { width: 1.5, height: 1 }],
+      ['a size between quarters', { width: 1.3, height: 1 }],
+      ['a size under a quarter', { width: 0.1, height: 1 }],
       ['an enormous size', { width: 500, height: 500 }],
       ['a missing dimension', { width: 2 }],
     ])('rejects %s', async (_label, size) => {
