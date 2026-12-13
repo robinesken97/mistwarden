@@ -6,7 +6,7 @@
 // filling the width. A segment has a small grey label line (the name, a
 // chevron 8 px from the right edge) and under it the value, 16 px, over the
 // segment's whole width, so "Very rare" or "Legendary" is never cut or
-// wrapped (14 px when the bar is 320 px or narrower). A filter that is set
+// wrapped (14 px when the bar is 320 px or narrower; an import's tag too long for it is cut with an ellipsis, its full name in the list and the title). A filter that is set
 // has the brand border and tint, so it never looks like an unset one.
 //
 // A segment opens a list as wide as the bar: a heading (the filter's name,
@@ -62,7 +62,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
 
-  // The chosen row (else the first) takes the focus when a list opens.
+  // The chosen row (else the first) takes the focus when a list opens; focusing scrolls it into sight on a short sheet.
   useEffect(() => {
     if (open === null) return;
     const rows = list.current?.querySelectorAll<HTMLElement>('[role=option]');
@@ -106,6 +106,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
                 key={f.label}
                 ref={(el) => { segments.current[n] = el; }}
                 type="button"
+                title={`${f.label}: ${shown}`}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? `${base}-list` : undefined}
@@ -119,7 +120,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
               >
                 <span className={cn('col-start-1 whitespace-nowrap text-[13px] text-ink-muted', CAP)}>{f.label}</span>
                 <ChevronsUpDown aria-hidden="true" className={cn('col-start-2 row-start-1 size-3.5', on || isOpen ? 'text-brand-ink' : 'text-ink-muted')} />
-                <span className={cn('col-span-2 row-start-2 whitespace-nowrap text-base text-ink @max-[320px]:text-sm', on && 'font-semibold', CAP)}>{shown}</span>
+                <span className={cn('col-span-2 row-start-2 -mb-1 min-w-0 truncate pb-1 text-base text-ink @max-[320px]:text-sm', on && 'font-semibold', CAP)}>{shown}</span>
               </button>
             );
           })}

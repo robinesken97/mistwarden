@@ -965,8 +965,6 @@ select:not([multiple], [size]) {
 .library-row:has(> .library-row-l2 > :only-child:empty) > .library-row-name { grid-row: 1 / 3; align-self: center; }
 /* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
 .library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
-/* Items' price: right-aligned with figures of one width, so the coins stack. */
-.library-rows-priced .library-row-l2 > :nth-child(2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* A hairline, 1 x 14 px, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). */
 .library-row-l2 > [data-sep] { position: relative; }
 .library-row-l2 > [data-sep]::before {
@@ -997,7 +995,7 @@ select:not([multiple], [size]) {
   font-variant-numeric: lining-nums;
 }
 .library-row-item > .library-row-parts > * {
-  position: relative; flex: 0 0 auto; max-width: 100%; box-sizing: border-box; padding-left: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  position: relative; flex: 0 0 auto; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere;
 }
 .library-row-item > .library-row-parts > *::before {
   content: ''; position: absolute; left: .46875rem; top: .125rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);

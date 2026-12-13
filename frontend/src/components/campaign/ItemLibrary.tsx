@@ -227,7 +227,7 @@ function ItemLibraryContent() {
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  <div className="px-4 pb-3 space-y-2">
+                  <div className="px-4 pt-0.5 pb-2.5 space-y-2">
                     <ItemDescription campaignId={campaignId} item={i} />
                     <p className="text-xs text-ink-muted">Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></p>
                     <div className="flex flex-wrap gap-x-4">
