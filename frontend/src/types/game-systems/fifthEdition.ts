@@ -108,6 +108,8 @@ export interface FifthEditionHitPoints {
   maximum: number;
   current: number;
   temporary: number;
+  /** Which effect's grant the temporary hit points are, so they go when it ends (rules/effects/tempHp.ts). Server-written. */
+  temporaryFrom?: { effectId: string; amount: number };
 }
 
 /**
@@ -418,6 +420,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
   hitDice?: FifthEditionHitDice[];
+  /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
+  songOfRestHeard?: true;
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];
   currency?: FifthEditionCurrency;

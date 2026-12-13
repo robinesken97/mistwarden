@@ -30,13 +30,14 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
-import { readTokens } from '../utils/prisma-json';
+import { readTokens, toJson } from '../utils/prisma-json';
 import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -229,6 +230,8 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const sendNumber = only ? (sends.get(campaignId) ?? 0) : (sends.get(campaignId) ?? 0) + 1;
   if (!only) sends.set(campaignId, sendNumber);
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
+  // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
+  if (!only) await dropEndedEffectTempHp(io, campaignId);
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) return;
   // Dropping expired proposals changes what everyone sees, not only the one asking.
@@ -247,6 +250,39 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
     if (r.role === 'GM') r.emit('effects.state', { effects: projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners) });
     else if (r.userId) r.emit('effects.state', { effects: projectEffects(rows, { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' }, seen.get(r.userId) ?? null, owners) });
   }
+}
+
+/**
+ * Temporary hit points an effect granted (Heroism, False Life) go when it ends, however it ended:
+ * by hand, its rounds, a rest, a dropped concentration, its creature gone. A character's sheet
+ * marks the grant it holds (`hp.temporaryFrom`, written by grantCharacterTemporaryHp); a mark whose
+ * row is no longer there is an ended effect's, and tempHpAfterEffectEnds says what stays: nothing
+ * of the grant, or the larger points another source has given since. Under each row's lock, read
+ * afresh; sent as `character.hp.updated`. Never fails the change it follows.
+ */
+export async function dropEndedEffectTempHp(io: Server, campaignId: string): Promise<void> {
+  await bestEffort('effects.tempHp.end', async () => {
+    const sheets = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true } });
+    const marked = sheets.flatMap((c) => {
+      const grant = tempHpGrantOf((c.data as { hp?: unknown } | null)?.hp);
+      return grant ? [{ id: c.id, effectId: grant.effectId }] : [];
+    });
+    if (marked.length === 0) return;
+    const live = new Set((await prisma.activeEffect.findMany({ where: { campaignId, id: { in: marked.map((m) => m.effectId) } }, select: { id: true } })).map((r) => r.id));
+    for (const { id, effectId } of marked.filter((m) => !live.has(m.effectId))) {
+      const hp = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+        const fresh = await tx.character.findUnique({ where: { id }, select: { data: true } });
+        const data = fresh?.data as { hp?: { maximum?: unknown; current?: unknown; temporary?: unknown } } | null;
+        const after = data?.hp ? tempHpAfterEffectEnds(data.hp, effectId) : null;
+        if (!after) return null;
+        await tx.character.update({ where: { id }, data: { data: toJson({ ...data, hp: after }) } });
+        const max = typeof after.maximum === 'number' ? after.maximum : 0;
+        return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0 };
+      });
+      if (hp) io.to(campaignId).emit('character.hp.updated', { characterId: id, hp });
+    }
+  });
 }
 
 /** The same from a place with no socket server in hand, and never failing the change that called it: the next change or a client's request catches everyone up. */

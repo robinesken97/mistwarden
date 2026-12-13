@@ -142,6 +142,8 @@ export function takeRest(
 ): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
+  // The Song of Rest die a spent Hit Die had belongs to the rest now over (character.hitdice.spend); the next one hears it again.
+  delete out.songOfRestHeard;
 
   const pact = sheet.spellcasting?.pactSlots;
   if (pact && pact.expended > 0) {

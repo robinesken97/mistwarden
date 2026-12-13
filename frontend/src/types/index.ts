@@ -1980,6 +1980,8 @@ export interface MessageHistoryPage {
 }
 
 export interface HitDiceSpendEvent {
+  /** The server rolls the die and heals (Song of Rest included); without it the event only counts the die down. */
+  heal?: boolean;
   characterId: string;
   /** Which pool it comes out of — a multiclass character has several. */
   index: number;

@@ -5,9 +5,10 @@
  * is a public repository, a book's spells belong to an instance's data.
  * Only spells with a mechanic the effect model carries are listed.
  *
- * shortcut: no upcasting (False Life's +5 per slot level above 1st), and
- * Heroism does not take its temporary hit points back when it ends. The
- * caller edits the effect it applies, as it does for any hand-made one.
+ * shortcut: no upcasting (False Life's +5 per slot level above 1st). The
+ * caller edits the effect it applies, as it does for any hand-made one. The
+ * temporary hit points an effect granted go when it ends, while they are
+ * still its own (tempHp.ts tempHpAfterEffectEnds, services/effects.ts).
  */
 
 import type { DamageType, Effect } from './model';

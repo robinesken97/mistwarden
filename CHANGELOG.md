@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (5E: an ended effect's temporary hit points, Song of Rest)
+- Temporary hit points an effect granted (Heroism, False Life, a hand-made `tempHp` effect) go when the effect ends, however it ends (by hand, its rounds, a time pass or rest, a dropped concentration). Only while they are still its own: a sheet marks the grant it holds (`hp.temporaryFrom`), damage that took some leaves the rest to go, and a larger grant from another source (by hand or another effect) stays.
+- `character.hitdice.spend` takes `heal: true`: the server rolls the Hit Die plus the Constitution modifier (logged as a `hitdie` roll) and the character regains that many hit points, never past the maximum. The first Hit Die spent since the sheet's last rest also gets the party's Song of Rest die (the largest among the characters the members play, by the Bard table), rolled once and logged; `songOfRestHeard` marks it had, and the sheet's next rest clears it. Without `heal` the event only counts the die down, as before; the sheet's spend buttons still roll on the client and do not send it yet.
+
 ### Changed (Library › Items: filter bar, meta line, price slot)
 - Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
 
