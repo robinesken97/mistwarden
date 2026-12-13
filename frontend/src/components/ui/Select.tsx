@@ -304,7 +304,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         value={chosen.value}
         style={style}
         className={cn(
-          'inline-flex h-10 w-full min-w-0 items-center gap-2 rounded-[10px] bg-transparent pl-3 pr-2 text-start text-ink transition-colors pointer-coarse:h-11 pointer-coarse:text-base',
+          'inline-flex h-10 min-w-0 items-center gap-2 rounded-[10px] bg-transparent pl-3 pr-2 text-start text-ink transition-colors pointer-coarse:h-11 pointer-coarse:text-base',
+          // Full width unless the caller sets one: two width utilities would be decided by the stylesheet's order, not the caller.
+          !/(^|\s)(\S+:)?!?w-/.test(className ?? '') && 'w-full',
           'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
           'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
           invalid && 'ring-2 ring-danger/60',
