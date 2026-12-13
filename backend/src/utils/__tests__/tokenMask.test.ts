@@ -216,10 +216,14 @@ describe('tokenSentTo', () => {
     }
   });
 
-  it('sends hit points kept back as nothing at all: no down flag at 0 (Robin, 2026-12-13)', () => {
-    const fallen = { ...token, hp: { current: 0, max: 9, temp: 0 } };
-    expect(tokenSentTo(fallen, false)).not.toHaveProperty('hp');
-    expect(tokenSentTo(fallen, false)).not.toHaveProperty('down');
+  it('sends a creature whose hit points are kept back as down at 0, without the numbers, and nothing above 0 (Robin, 2026-12-13)', () => {
+    const at = (current: number) => tokenSentTo({ ...token, showHpBar: false, hp: { current, max: 9, temp: 0 } }, false);
+    expect(at(0)).toMatchObject({ down: true });
+    expect(at(0)).not.toHaveProperty('hp');
+    expect(at(1)).not.toHaveProperty('down');
+    expect(at(1)).not.toHaveProperty('hp');
+    // The numbers sent: no flag, the client works it out.
+    expect(tokenSentTo({ ...token, showHpBar: true, hp: { current: 0, max: 9, temp: 0 } }, false)).not.toHaveProperty('down');
   });
 
   it('sends how high a token flies to everyone it is sent to', () => {

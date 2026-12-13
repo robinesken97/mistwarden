@@ -63,7 +63,7 @@ export interface MaskableToken {
   hiddenConditions?: string[];
   /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;
-  /** Never stored, and since 2026-12-13 never sent: a player is told nothing of hit points kept from them. */
+  /** Worked out by tokenSentTo, never stored: at 0 hit points or fewer, sent where `hp` is not. */
   down?: boolean;
 }
 
@@ -189,10 +189,10 @@ export const PLAYER_TOKEN_FIELDS = [
  * recipient (its `revealedTo`, itself never sent) reaches them unmasked and
  * as not obscured, so their client draws it as any other token; it is not
  * theirs, so hit points, darkvision and a hidden name stay as for anyone. *
- * Mistwarden, 2026-12-13 (Robin): a player sees a token's real hit points
- * (its own, or the bar on) or nothing about them: no bar, no health state
- * and no `down` flag (sent from 2026-12-05 until now). Where `hp` is sent,
- * the client works out down from it.
+ * Mistwarden, 2026-12-05, kept by Robin 2026-12-13: a token whose hit points
+ * are kept back is sent `down: true` once they are 0 or fewer, never the
+ * numbers, so the table sees a creature drop. The numbers and the bar stay
+ * all or nothing. Where `hp` is sent, the client works out down from that.
  *
  * Mistwarden, 2026-12-13: the conditions the GM marks DM only
  * (`hiddenConditions`, itself never sent) are taken out of `conditions` for
@@ -204,7 +204,11 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
   if (!mountSent) delete sent.mountedOn;
-  if (!(own || token.showHpBar === true)) delete sent.hp;
+  if (!(own || token.showHpBar === true)) {
+    delete sent.hp;
+    const hp = token.hp as { current?: unknown } | null | undefined;
+    if (typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
+  }
   // A hidden name hides the creature type too: only a symbol the GM chose goes out.
   const icon = token.icon || (!own && token.nameHidden === true ? null : statBlockIcon(token.statBlock));
   if (icon) sent.icon = icon;

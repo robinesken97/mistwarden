@@ -280,7 +280,8 @@ export function drawHpBar(
   // The GM's eye takes the bar's left end, so it stays over the token's own
   // square and never on a neighbour's bar (the app's disc fills its square).
   const eye = playersSee === undefined ? 0 : HP_EYE_ROOM;
-  const w = Math.max(HP_BAR_MIN, discPx / scale) - eye;
+  // Never under the 36 px the numbers need: on a small disc the eye goes out past its edge.
+  const w = Math.max(HP_BAR_MIN, discPx / scale - eye);
   const left = -(w + eye) / 2 + eye;
   const middle = left + w / 2;
   // The mock's 1 px dark edge round the track.
