@@ -13,6 +13,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { ClassDetail, ClassListRow } from '@/types/classes';
 import minimal from '../../../__tests__/storedSheets/minimal/5e.json';
 import LevelUpWizard from '../LevelUpWizard';
+import { chooseOption, optionLabels } from '@/test/select';
 
 const api = vi.hoisted(() => ({
   listCampaignClasses: vi.fn(),
@@ -157,8 +158,8 @@ describe('the level-up wizard', () => {
     open(character({ class: 'Druid', classes: [{ name: 'Druid', level: 1 }] }));
     await screen.findByRole('heading', { name: 'Class' });
     const select = await screen.findByRole('combobox');
-    await waitFor(() => expect(within(select).getByRole('option', { name: 'Circle of the Land' })).toBeInTheDocument());
-    fireEvent.change(select, { target: { value: 'Circle of the Land' } });
+    await waitFor(() => expect(optionLabels(select)).toContain('Circle of the Land'));
+    chooseOption(select, 'Circle of the Land');
     await nextUntil('Spells');
     expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
