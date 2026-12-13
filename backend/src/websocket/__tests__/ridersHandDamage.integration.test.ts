@@ -209,6 +209,18 @@ describe('token.damage', () => {
     }
   });
 
+  it('a DM-only defense a magic weapon got through is not named to players either', async () => {
+    await setting(true);
+    const secret = { name: 'Veiled Hide', source: { kind: 'spell', name: 'Veiled Hide' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance', nonmagical: true }] };
+    const shown = { name: 'Ember Ward', source: { kind: 'spell', name: 'Ember Ward' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: bandit }], effect: secret, hidden: true })).toMatchObject({ ok: true });
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: bandit }], effect: shown })).toMatchObject({ ok: true });
+    const waits = [ranger, other].map((s) => waitForEvent<Damaged>(s, 'token.damaged'));
+    const answer = await call(gm, 'token.damage', { mapId, tokenId: bandit, parts: [{ amount: 6, type: 'slashing' }, { amount: 10, type: 'fire' }], magical: true });
+    expect(answer).toMatchObject({ ok: true, amount: 11 });
+    for (const event of await Promise.all(waits)) expect(JSON.stringify(event)).not.toContain('Veiled Hide');
+  });
+
   it('a token a player is not sent: they hear nothing of it', async () => {
     await setting(true);
     const silent = [ranger, other].map((s) => expectNoEvent(s, 'token.damaged', 500));

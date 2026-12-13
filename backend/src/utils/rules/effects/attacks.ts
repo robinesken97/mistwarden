@@ -390,11 +390,11 @@ export interface AttackDamagePart { label: string; expression: string; type: Dam
  * same as typed parts, to roll each and send as one hit (res.ts
  * hitAfterDefenses). A rider without a type of its own takes the weapon's.
  * `critical` doubles every die (SRD 5.1, "Critical Hits": the riders' too).
- * `spent` names the effects of the one-hit riders in it, for the caller to
- * end once the attack hits (Branding Smite). The stored row's `damageRoll`
+ * `spent` are the one-hit riders in it, for the caller to end their effects
+ * (`effectId`) once the attack hits (Branding Smite). The stored row's `damageRoll`
  * never holds a rider: it stays the weapon's alone.
  */
-export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean } = {}): { expression: string; parts: AttackDamagePart[]; spent: string[] } {
+export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean } = {}): { expression: string; parts: AttackDamagePart[]; spent: AttackRider[] } {
   const weaponType = readDamageType(attack.damageType);
   const crit = (e: string) => (options.critical ? critExpression(e) : e);
   const riders = attack.riders.filter((r) => (options.on?.[r.name] ?? r.on) && 'expression' in r.damage);
@@ -405,7 +405,7 @@ export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' |
   return {
     expression: parts.map((p, i) => (i === 0 ? p.expression : `+${p.expression}`)).join(''),
     parts,
-    spent: riders.filter((r) => r.oneHit).map((r) => r.effectName),
+    spent: riders.filter((r) => r.oneHit),
   };
 }
 

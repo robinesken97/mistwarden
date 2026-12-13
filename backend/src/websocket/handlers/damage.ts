@@ -117,7 +117,7 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         // A DM-only effect among the sources is never told to the table.
         const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
-        const secret = hit.parts.some((p) => p.sources.some((name) => hidden.has(name)));
+        const secret = hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
         return { hp: next, amount, defense: { parts: hit.parts, lines: defenseLines(hit.parts), unread: hit.unread }, secret };
       });
       if ('error' in written) return refuse(written.error as string);

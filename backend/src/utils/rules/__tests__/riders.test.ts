@@ -109,7 +109,7 @@ describe('attackDamage', () => {
 
   it('a one-hit rider (Branding Smite) is spent by the hit, and not when switched off', () => {
     const smite = longbow([srdSpellEffect('Branding Smite')!]);
-    expect(attackDamage(smite)).toMatchObject({ expression: '1d8+4+2d6', spent: ['Branding Smite'] });
+    expect(attackDamage(smite)).toMatchObject({ expression: '1d8+4+2d6', spent: [{ name: 'Branding Smite', effectName: 'Branding Smite', oneHit: true }] });
     expect(attackDamage(smite, { on: { 'Branding Smite': false } }).spent).toEqual([]);
   });
 });
