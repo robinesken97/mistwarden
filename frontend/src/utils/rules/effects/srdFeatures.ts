@@ -25,6 +25,7 @@
 import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
 import type { Effect, Formula } from './model';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
+import { SRD_GRANT_FEATURES } from './srdFeatures.grants';
 import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
 import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 
@@ -57,10 +58,31 @@ export interface LearnSpells {
   cantrips?: string[];
 }
 
+export const GRANT_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
+export type GrantWhat = (typeof GRANT_WHATS)[number];
+
+/**
+ * A proficiency a feature gives when it is gained: `give` outright, by name
+ * (a skill's label, a save's ability, an armor, weapon, tool or language);
+ * `pick` is the player's choice, `count` of `from` (any where absent; `fromClassList`: the skills of the class's own list, for a multiclass level). The
+ * level-up and the builder write it once into the sheet's flags and boxes
+ * (frontend utils/profGrants.ts), as `learn` is written into the spells;
+ * nothing is evaluated later. `level: 'expertise'` (skills) doubles a
+ * proficiency the character holds: its pick is from those.
+ */
+export interface ProfGrant {
+  what: GrantWhat;
+  give?: string[];
+  pick?: { count: number; from?: string[]; fromClassList?: true };
+  level?: 'expertise';
+}
+
 export interface FeatureMapping extends FeatureBlocks {
   uses?: MappingUses;
   effects?: Effect[];
   learn?: LearnSpells;
+  /** Proficiencies and expertise the feature gives as it is gained. */
+  grants?: ProfGrant[];
   /** For a class feature: the class level it comes at. Absent: whenever the sheet has the class. */
   level?: number;
 }
@@ -91,7 +113,7 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   },
 };
 
-export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_OTHER_FEATURES };
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_OTHER_FEATURES };
 
 /** A key's parts: `class:monk:ki` → kind class, owner monk, name ki. */
 export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string; name: string } {

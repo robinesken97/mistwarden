@@ -22,3 +22,13 @@ describe('a mapping that lets a character learn spells', () => {
     expect(featureMappingSchema.safeParse({ learn: { cantrips: [] } }).success).toBe(false);
   });
 });
+
+describe('a mapping that gives proficiencies', () => {
+  it('takes fixed grants and picks, and refuses one that does neither or both', () => {
+    const grants = [{ what: 'weapon', give: ['Battleaxe'] }, { what: 'skill', level: 'expertise', pick: { count: 2 } }, { what: 'tool', pick: { count: 1, from: ["Smith's tools"] } }];
+    expect(featureMappingSchema.parse({ grants })).toEqual({ grants });
+    expect(featureMappingSchema.safeParse({ grants: [{ what: 'skill' }] }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ grants: [{ what: 'skill', give: ['Stealth'], pick: { count: 1 } }] }).success).toBe(false);
+    expect(featureMappingSchema.safeParse({ grants: [{ what: 'spell', give: ['x'] }] }).success).toBe(false);
+  });
+});
