@@ -8,15 +8,15 @@ describe("an item's cost in gold, silver and copper", () => {
     expect(coinsInWords(20)).toBe('2 sp');
     expect(coinsInWords(7)).toBe('7 cp');
     expect(coinsInWords(0)).toBe('0 gp');
-    expect(coinsInWords(3_000_000)).toBe('30,000 gp');
+    expect(coinsInWords(3_000_000)).toBe('30.000 gp');
   });
 
   it("gives a Library row the price in its largest whole coin, with a thousands comma", () => {
-    expect(priceInBrief(150_000)).toBe('1,500 gp');
+    expect(priceInBrief(150_000)).toBe('1.500 gp');
     expect(priceInBrief(5000)).toBe('50 gp');
     expect(priceInBrief(150)).toBe('15 sp');
     expect(priceInBrief(1)).toBe('1 cp');
-    expect(priceInBrief(1005)).toBe('1,005 cp');
+    expect(priceInBrief(1005)).toBe('1.005 cp');
     expect(priceInBrief(0)).toBe('0 gp');
     expect(priceInBrief(null)).toBe('');
   });
@@ -34,9 +34,9 @@ describe("an item's cost in gold, silver and copper", () => {
 });
 
 describe("a Library row's price slot", () => {
-  it('is full with a comma below 10,000 gp, thousands with k from there, millions with M from 1,000,000 gp', () => {
-    expect(priceForRow(400_000)).toBe('4,000 gp');
-    expect(priceForRow(999_900)).toBe('9,999 gp');
+  it('is full with a point between thousands below 10.000 gp, thousands with k from there, millions with M from 1,000,000 gp', () => {
+    expect(priceForRow(400_000)).toBe('4.000 gp');
+    expect(priceForRow(999_900)).toBe('9.999 gp');
     expect(priceForRow(1_000_000)).toBe('10k gp');
     expect(priceForRow(1_250_000)).toBe('12.5k gp');
     expect(priceForRow(16_000_000)).toBe('160k gp');
