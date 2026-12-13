@@ -27,6 +27,10 @@ export const featureMappingSchema = z.object({
   reroll: rerollRuleSchema.optional(),
   rider: damageRiderSchema.optional(),
   effects: featureEffectFields.effects,
+  learn: z.object({
+    pick: z.object({ count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional() }).strict().optional(),
+    cantrips: z.array(z.string().trim().min(1).max(100)).min(1).max(5).optional(),
+  }).strict().optional(),
   level: z.number().int().min(1).max(20).optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 

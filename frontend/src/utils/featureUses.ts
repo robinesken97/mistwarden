@@ -12,10 +12,10 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, srdMappingByName } from '@/utils/rules/effects';
-import { endConcentration } from '@/utils/sheetMechanics';
+import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName } from '@/utils/rules/effects';
+import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
-import { vanishCreatedSlots } from '@/utils/featureBlocks';
+import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 
 /** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
 export interface UsesContext {
@@ -138,6 +138,7 @@ export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: Fi
  */
 export function takeRest(
   sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots: CreatedSlotsHook = vanishCreatedSlots,
+  automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null,
 ): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
@@ -196,7 +197,33 @@ export function takeRest(
     changes.push(`Effects ended: ${ended.map((e) => e.name).join(', ')}`);
     out.activeEffects = sheet.activeEffects!.filter((e) => !ending(e.until));
   }
-  if (kind === 'short') return { sheet: out, changes };
+  if (kind === 'short') {
+    // What a rest's hooks do follows the campaign's durations and rests setting: only `auto` writes the sheet, the others say what to do by hand.
+    const automatic = effectClockMode(automation) === 'auto';
+    // Song of Rest and its like: each creature that spends Hit Dice rolls the die once, a roll the sheet cannot make for the others.
+    const healing = restHealDice(sheet);
+    if (healing.length) {
+      const dice = healing.map((h) => `${h.name} (${h.expression})`).join(', ');
+      changes.push(automatic ? `Roll for extra healing, once for each creature that spent Hit Dice: ${dice}` : `By hand: extra healing, once for each creature that spent Hit Dice: ${dice}`);
+    }
+    // Points a feature gives back in a short rest (Sorcerous Restoration), into the pool it names.
+    for (const { name, hook } of restHooks(sheet, 'regain')) {
+      const features = collectSheetFeatures(out);
+      const names = [hook.pool].flat().map(baseFeatureName);
+      const at = features.findIndex((f) => f.pool && names.includes(baseFeatureName(f.name)));
+      const pool = at >= 0 ? readFeaturePool(features[at].pool) : undefined;
+      const amount = Math.min(formulaValue(hook.amount, sheet), pool?.used ?? 0);
+      if (!pool || amount < 1) continue;
+      if (!automatic) {
+        changes.push(`By hand: ${name} gives back ${amount} to ${features[at].name}`);
+        continue;
+      }
+      Object.assign(out, changeFeaturePool(out, at, features[at].name, { restore: amount }).sheet);
+      delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
+      changes.push(`${name}: ${features[at].name} back ${amount}`);
+    }
+    return { sheet: out, changes };
+  }
 
   const concentration = endConcentration(out);
   if (concentration.dropped) {

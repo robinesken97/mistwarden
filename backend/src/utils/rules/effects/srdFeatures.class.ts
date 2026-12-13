@@ -58,6 +58,15 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 2,
     effects: [{ name: 'Jack of All Trades', source: { kind: 'feature', name: 'Jack of All Trades' }, modifiers: [{ kind: 'proficiency', what: 'skill', key: '*', level: 'half' }] }],
   },
+  // Song of Rest: from 2nd level an extra die for each creature that regains hit points by spending Hit Dice in the short rest, by the Bard table.
+  'class:bard:song of rest': {
+    level: 2,
+    effects: [{
+      name: 'Song of Rest',
+      source: { kind: 'feature', name: 'Song of Rest' },
+      modifiers: [{ kind: 'rest', hook: { do: 'heal', die: { count: 1, sides: { class: 'bard', steps: [{ level: 2, value: 6 }, { level: 9, value: 8 }, { level: 13, value: 10 }, { level: 17, value: 12 }] } } } }],
+    }],
+  },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
   'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
   // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
@@ -107,6 +116,20 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:rogue:sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
   'class:sorcerer:font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   'class:sorcerer:sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
+  // Sorcerous Restoration: 4 sorcery points back in a short rest, from 20th level.
+  'class:sorcerer:sorcerous restoration': {
+    level: 20,
+    effects: [{ name: 'Sorcerous Restoration', source: { kind: 'feature', name: 'Sorcerous Restoration' }, modifiers: [{ kind: 'rest', hook: { do: 'regain', pool: ['Font of Magic', 'Sorcery Points'], amount: 4 } }] }],
+  },
+  // Eldritch Master: every spent Pact Magic slot back, once until a long rest, from 20th level.
+  'class:warlock:eldritch master': {
+    level: 20,
+    effects: [{ name: 'Eldritch Master', source: { kind: 'feature', name: 'Eldritch Master' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: 'all', maxLevel: 9, only: 'pact' } }] }],
+  },
+  // Arcane Recovery: spent slots of 5th level or lower back in a short rest, their levels adding up to half the wizard level rounded up.
+  'class:wizard:arcane recovery': {
+    effects: [{ name: 'Arcane Recovery', source: { kind: 'feature', name: 'Arcane Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 } }] }],
+  },
   // Each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
   'class:warlock:mystic arcanum': { uses: { max: 1, recharge: 'long', distinct: true } },
 };
