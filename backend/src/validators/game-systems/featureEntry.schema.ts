@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { sheetLongTextSchema } from './sheetText';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '../../utils/featureEntries';
 import {
+  ABILITY_KEYS,
   CREATURE_TYPES,
   FEATURE_POOL_MAX,
   GRANT_DIE_SIDES,
@@ -122,7 +123,7 @@ export const dieActionSchema = z
 export const damageRiderSchema = z
   .object({
     dice: z.object({ count: z.union([whole(1, RIDER_DICE_MAX), levelFormulaSchema]), sides: oneOf(RIDER_DIE_SIDES, 'sides') }).optional(),
-    bonus: z.union([whole(1, 100), levelFormulaSchema]).optional(),
+    bonus: z.union([whole(1, 100), levelFormulaSchema, z.object({ ability: z.enum(ABILITY_KEYS) }).strict()]).optional(),
     slot: z.object({ fromLevel: whole(1, 9), perLevel: whole(0, 10), maxDice: whole(1, RIDER_DICE_MAX) }).optional(),
     versus: z.object({ types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length), dice: whole(1, 10) }).optional(),
     oncePer: z.literal('turn').optional(),

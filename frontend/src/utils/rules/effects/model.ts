@@ -112,7 +112,7 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 
 /**
  * A rest hook, by what it does:
  * - `heal`: extra healing for each creature that regains hit points by spending Hit Dice in a short rest (Song of Rest);
- * - `regain`: points back to a pool on a short rest, taken by the rest itself (Sorcerous Restoration); `pool` is the name of the feature that holds it, or the names it may go by;
+ * - `regain`: points back to a pool on a short rest, taken by the rest itself (Sorcerous Restoration), or spent uses where the feature has no pool (Font of Inspiration); `pool` is the name of the feature that holds it, or the names it may go by;
  * - `slots`: an action that gives spent slots back, once until a long rest: slot levels adding up to
  *   `budget` and none above `maxLevel` (Arcane Recovery), or `'all'` (Eldritch Master, `only: 'pact'`);
  * - `hitDie`: a Hit Die heals at least the Constitution modifier times `minCon`, and at least 2.
