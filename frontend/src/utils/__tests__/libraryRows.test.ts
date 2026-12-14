@@ -33,6 +33,8 @@ describe('an item picked from the library', () => {
     expect(withLibraryItem([], item())).toEqual([{
       name: 'Ironwood Staff', quantity: 1, weight: 4, value: 2.5, notes: '1d6 bludgeoning; Versatile (1d8)',
       equippable: true, equipped: false, requiresAttunement: false, attuned: false,
+      // The library's own data, which the rules read (rules/fifthEdition.ts itemRowData).
+      kind: 'weapon', subtype: 'Simple melee', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'], 
       libraryItemId: 'staff', libraryAppliedId: 'staff', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     }]);
   });
@@ -76,10 +78,15 @@ describe('a linked inventory row', () => {
     expect(libraryChanged({ ...row, librarySyncedAt: undefined }, item())).toBe(true);
   });
 
+  it('applied again keeps the Two-handed switch, which is the player\'s', () => {
+    expect(appliedItem({ ...row, hands: 2 }, item()).hands).toBe(2);
+  });
+
   it('applied again takes the library\'s fields and keeps quantity, equipped, attuned and notes', () => {
     const changed = item({ id: 'our-staff', baseItemId: 'staff', name: 'Ironwood Staff +1', costCp: 50_000, weightLb: 3, requiresAttunement: true, updatedAt: '2026-12-03T00:00:00.000Z' });
     expect(appliedItem(row, changed)).toEqual({
       ...row, name: 'Ironwood Staff +1', value: 500, weight: 3, equippable: true, requiresAttunement: true,
+      kind: 'weapon', subtype: 'Simple melee', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'], 
       libraryItemId: 'staff', libraryAppliedId: 'our-staff', librarySyncedAt: '2026-12-03T00:00:00.000Z',
     });
   });

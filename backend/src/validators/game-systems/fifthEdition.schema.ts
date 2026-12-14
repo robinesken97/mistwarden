@@ -32,6 +32,7 @@ import {
   SPELL_SLOTS_MAX,
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
+import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
@@ -315,11 +316,22 @@ const inventoryItemSchema = z.object({
     base: z.number().int().min(0).max(30),
     bonus: z.number().int().min(-5).max(10).optional(),
     strengthReq: z.number().int().min(1).max(30).optional(),
+    stealthDisadvantage: z.literal(true).optional(),
   }).optional(),
   // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
   acBonus: manualBonusSchema.optional(),
   // Mistwarden (2026-12-12): switches off what the item's SRD mapping does (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
   effectsOff: z.literal(true).optional(),
+  // Mistwarden (2026-12-14): the Item Library row's own data, copied when it is given or added (services/itemGive.ts,
+  // frontend utils/libraryRows.ts), so the rules read the item and not its name: equipment slots, two-handed and
+  // versatile, weapon category, magic bonus. Bounded as the library bounds them (validators/items.ts).
+  kind: z.enum(ITEM_KINDS).optional(),
+  subtype: z.string().max(ITEM_LIMITS.maxShortLength).optional(),
+  damage: z.string().max(ITEM_LIMITS.maxShortLength).optional(),
+  properties: z.array(z.string().max(ITEM_LIMITS.maxPropertyLength)).max(ITEM_LIMITS.maxProperties).optional(),
+  bonus: z.number().int().min(-ITEM_LIMITS.maxBonus).max(ITEM_LIMITS.maxBonus).optional(),
+  // Mistwarden (2026-12-14): the hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides.
+  hands: z.union([z.literal(1), z.literal(2)]).optional(),
 });
 
 /**

@@ -294,10 +294,19 @@
         "kind": "heavy",
         "base": 16,
         "bonus": 1,
-        "strengthReq": 13
+        "strengthReq": 13,
+        "stealthDisadvantage": true
       },
       "acBonus": 3,
-      "effectsOff": true
+      "effectsOff": true,
+      "kind": "armor",
+      "subtype": "subtype 3180",
+      "damage": "damage 3181",
+      "properties": [
+        "properties 3182"
+      ],
+      "bonus": 3,
+      "hands": 2
     }
   ],
   "proficiencies": {
