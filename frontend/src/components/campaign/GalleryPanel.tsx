@@ -98,7 +98,7 @@ export default function GalleryPanel() {
   const [removing, setRemoving] = useState<GalleryPicture | null>(null);
   const [moving, setMoving] = useState<GalleryPicture[] | null>(null);
   const [naming, setNaming] = useState<Naming | null>(null);
-  const [choosing, setChoosing] = useState<{ picture: GalleryPicture; chosen: string[] } | null>(null);
+  const [choosing, setChoosing] = useState<{ picture: GalleryPicture; chosen: string[]; refused?: string } | null>(null);
   const [classLines, setClassLines] = useState<Record<string, string> | null>(null);
   const [search, setSearch] = useState('');
   const [flat, setFlat] = useState(() => optionalStorage.getItem(GALLERY_VIEW_KEY) === 'all');
@@ -446,17 +446,17 @@ export default function GalleryPanel() {
                   })}
                 </ul>
               )}
+              {choosing.refused && <Hint className="text-danger-ink!">{choosing.refused}</Hint>}
             </Block>
             {/* Cancel and Done as wide as each other at every width (the mock), so drawn here rather than in Modal's footer. */}
             <div className="grid grid-cols-2 gap-u12">
               <Button variant="soft" onClick={() => setChoosing(null)}>Cancel</Button>
               <Button
                 variant="soft-accent"
-                onClick={() => {
-                  const { picture, chosen } = choosing;
-                  setChoosing(null);
-                  // Nobody chosen hides it.
-                  void change(picture, { shownToAll: false, shownTo: chosen });
+                onClick={async () => {
+                  // Nobody chosen hides it. A refusal keeps the choice open with its message.
+                  const refused = await change(choosing.picture, { shownToAll: false, shownTo: choosing.chosen });
+                  setChoosing(refused ? { ...choosing, refused } : null);
                 }}
               >
                 Done
@@ -473,16 +473,12 @@ export default function GalleryPanel() {
         count={hits.length}
         lead={(
           <Tooltip content={flat ? 'All pictures in one list: press for the folders' : 'Folders: press for all pictures in one list'}>
-            <Button variant="soft" iconOnly aria-label="All pictures" aria-pressed={flat} onClick={toggleFlat} className={LIBRARY_SQUARE}>
-              {flat ? <List className="size-4" aria-hidden="true" /> : <Folder className="size-4" aria-hidden="true" />}
-            </Button>
+            <Button variant="soft" iconOnly icon={flat ? List : Folder} aria-label="All pictures" aria-pressed={flat} onClick={toggleFlat} className={LIBRARY_SQUARE} />
           </Tooltip>
         )}
       >
         <Tooltip content="Add pictures. They stay hidden until you show them, and a shown picture opens on the players' screens.">
-          <Button variant="soft-accent" iconOnly aria-label="Add pictures" loading={uploading} onClick={() => pickFiles('')} className={LIBRARY_SQUARE}>
-            <Upload className="size-4" aria-hidden="true" />
-          </Button>
+          <Button variant="soft-accent" iconOnly icon={Upload} aria-label="Add pictures" loading={uploading} onClick={() => pickFiles('')} className={LIBRARY_SQUARE} />
         </Tooltip>
         <input
           ref={fileInput}

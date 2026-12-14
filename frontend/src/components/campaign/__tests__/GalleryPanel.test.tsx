@@ -113,6 +113,19 @@ describe('GalleryPanel for the DM', () => {
     expect(api.updateGalleryPicture).not.toHaveBeenCalled();
   });
 
+  it('keeps the player choice open with the refusal when the server says no', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()], folders: ['Act 1'] });
+    vi.mocked(api.updateGalleryPicture).mockRejectedValue({ response: { data: { message: 'A picture can only be shown to players of this campaign' } } });
+    render(<GalleryPanel />);
+    await screen.findByText('Crypt');
+    fireEvent.click(within(seen('Crypt')).getByRole('radio', { name: 'Players' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Who sees it' });
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Show to Ada' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(await within(dialog).findByText(/could not be changed|only be shown/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('switch', { name: 'Show to Ada' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('keeps Rename, Move to folder and Remove in the picture menu', async () => {
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()], folders: ['Act 1'] });
     render(<GalleryPanel />);
