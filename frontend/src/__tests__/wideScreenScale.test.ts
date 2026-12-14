@@ -34,15 +34,26 @@ const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/__tests__/**', '!.
 /**
  * A pixel size in a Tailwind class: a box size, text size, line height, radius,
  * padding, margin, gap or offset. Borders, rings, outline widths and offsets
- * stay out (a hairline is 1 px at every size), as do inset-* (one touch hit
- * area on a ::after, which a class on the element cannot reach) and the
- * min-[820px] breakpoints. A class made important (text-[13px]!) needs its own
- * important rule, the plain one does not name it.
+ * stay out (a hairline is 1 px at every size), as do shadows, inset-* (one touch
+ * hit area on a ::after, which a class on the element cannot reach), arbitrary
+ * properties ([vertical-align:calc(.35em-7px)]) and the min-[820px]
+ * breakpoints. A class made important (text-[13px]!) needs its own important
+ * rule, the plain one does not name it.
  */
 const PX_CLASS = new RegExp(
   '(?<![\\w-])(-?(?:size|h|w|min-h|min-w|max-h|max-w|text|leading|rounded|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|top|right|bottom|left|align)-\\[-?[\\d.]+px\\]!?)',
   'g',
 );
+
+/**
+ * A pixel size inside a longer value (grid-cols-[40px_minmax(0,1fr)], top-[calc(100%+2px)],
+ * px-[max(24px,calc(...))]), with the variants in front of it. It needs a rule
+ * for the class exactly as written, so the variants keep their order (a base
+ * column list, then sm:, lg:, xl: after it). A max-* variant is a narrow
+ * screen's and has no business in the 1920 rules.
+ */
+const COMPOUND_PX_CLASS =
+  /(?<![\w[-])((?:[\w@[\]&>+*=.()-]+:)*-?(?:grid-cols|grid-rows|h|w|min-h|min-w|max-h|max-w|px|py|p|top|right|bottom|left|gap)-\[(?=[^\]\s"'`]*\d(?:\.\d+)?px)[^\]\s"'`]*\])/g;
 
 describe('the wide-screen scale', () => {
   it('leaves every window under 1920 px at the browser size', () => {
@@ -69,6 +80,17 @@ describe('the wide-screen scale', () => {
     const missing = new Set<string>();
     for (const text of Object.values(sources)) {
       for (const [, cls] of text.matchAll(PX_CLASS)) {
+        if (!indexCss.includes(`[class~='${cls}']`)) missing.add(cls);
+      }
+    }
+    expect([...missing]).toEqual([]);
+  });
+
+  it('has a rule for every pixel size inside a longer value', () => {
+    const missing = new Set<string>();
+    for (const text of Object.values(sources)) {
+      for (const [, cls] of text.matchAll(COMPOUND_PX_CLASS)) {
+        if (/(^|:)max-(sm|md|lg|xl|2xl|\[)/.test(cls) || /^-?[\w-]+-\[-?[\d.]+px\]$/.test(cls.replace(/^.*:/, ''))) continue;
         if (!indexCss.includes(`[class~='${cls}']`)) missing.add(cls);
       }
     }
