@@ -42,7 +42,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
-import { areaPath, areaWalls, darknessOutlines, pointInArea, type AreaFrame, type AreaOutline } from '../utils/areaGeometry';
+import { areaLights, areaPath, areaWalls, darknessOutlines, pointInArea, type AreaFrame, type AreaLight, type AreaOutline } from '../utils/areaGeometry';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras } from '../utils/rules/effects/evaluate';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -485,23 +485,29 @@ export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { 
   return { ...lit, wallSegments: [...stored, ...walls] as unknown as Prisma.JsonValue };
 }
 
-/** A map with the magical darkness players are sent on it (utils/spirit-layer.ts SightFrame). */
-export interface MagicalDarkness { magicalDarkness?: AreaOutline[] }
+/** A map with the magical darkness and the area lights players are sent on it (utils/spirit-layer.ts SightFrame). */
+export interface MagicalDarkness { magicalDarkness?: AreaOutline[]; areaLights?: AreaLight[] }
+
+/** The area effects sight reads off the map: magical darkness, and the light a Light or Daylight sheds. */
+export const SIGHT_EFFECTS = ['magicalDarkness', 'light', 'dimLight'] as const;
 
 /**
  * The map with the outlines of its magical darkness (effect `magicalDarkness`,
- * audience ALL), for the sight a player's tokens have on it: the same areas
- * their page draws darkness from. A no-op for a map without any. Read afresh
+ * audience ALL) and the lights its areas shed (effect `light` or `dimLight`),
+ * for the sight a player's tokens have on it: the same areas their page draws
+ * darkness and light from. A no-op for a map without any. Read afresh
  * wherever a map is read to decide who sees a token.
  */
 export async function withMagicalDarkness<M extends Parameters<typeof frameOf>[0] & { id: string }>(map: M): Promise<M & MagicalDarkness> {
-  const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', effect: 'magicalDarkness' } });
+  const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', effect: { in: [...SIGHT_EFFECTS] } } });
   if (areas.length === 0) return map;
   // Only a cone depends on the game system (its rule).
   const gameSystem = areas.some((a) => a.shape === 'cone')
     ? (await prisma.map.findUnique({ where: { id: map.id }, select: { campaign: { select: { gameSystem: true } } } }))?.campaign.gameSystem
     : undefined;
-  return { ...map, magicalDarkness: darknessOutlines(areas, frameOf(map, gameSystem)) };
+  const frame = frameOf(map, gameSystem);
+  const lights = areaLights(areas, frame);
+  return { ...map, magicalDarkness: darknessOutlines(areas, frame), ...(lights.length > 0 && { areaLights: lights }) };
 }
 
 /** Whether a feature aura may be on the map: a row of one there, or a bound character whose sheet gives one. */

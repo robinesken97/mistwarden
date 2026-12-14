@@ -102,9 +102,9 @@ describe('From spell in the AoE panel', () => {
 describe('what an area keeps of its spell', () => {
   it('reads the clock, the first dice and their type, and the save from the library', () => {
     expect(spellAoE(spell({ id: 'sg', name: 'Spirit Guardians', area: { shape: 'sphere', sizeFt: 15 }, element: 'radiant', duration: 'Concentration, up to 10 minutes', damage: '3d8 radiant', saveAbility: 'wisdom' }))?.zone)
-      .toEqual({ rounds: 100, damage: '3d8', damageType: 'radiant', saveAbility: 'wis' });
+      .toEqual({ rounds: 100, damage: '3d8', damageType: 'radiant', saveAbility: 'wis', effect: 'slowed' });
     expect(spellAoE(spell({ id: 'f', name: 'Fog Cloud', area: { shape: 'sphere', sizeFt: 20 }, duration: 'Concentration, up to 1 hour' }))?.zone)
-      .toEqual({ rounds: 600, damage: null, damageType: null, saveAbility: null });
+      .toEqual({ rounds: 600, damage: null, damageType: null, saveAbility: null, effect: 'heavilyObscured' });
     expect(durationRounds('Instantaneous')).toBeNull();
     expect(durationInBrief('Until dispelled or triggered')).toBe('Until used');
     expect(durationInBrief('8 hours')).toBe('8 hours');

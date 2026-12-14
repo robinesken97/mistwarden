@@ -141,7 +141,9 @@ import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
 import { hiddenByInvisibility } from '@/utils/tokenMask';
-import { darknessOutlines, darknessTest } from '@/utils/areaGeometry';
+import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
+import { burningSideArea } from './map/spellWalls';
+import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
@@ -953,6 +955,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   const darknessFn = useMemo(() => darknessTest(darkness), [darkness]);
+  // The lights spell areas shed (Light, Daylight; areaGeometry.ts areaLights), counted as map lights, as the server counts them.
+  const spellLights = useMemo(() => (areaFrame ? areaLights(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The squares areas make difficult terrain (Spike Growth, Web): the move ruler counts them as the server does (terrain mock 7).
   const areaTerrain = useMemo(() => (areaFrame ? areaDifficultCells(mapAreas.areas, areaFrame) : new Set<string>()), [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
@@ -2260,7 +2264,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ? [{ id: t.id, invisible: hiddenByInvisibility(t), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
       : []));
     const carried: LightSource[] = bearers.map((b) => b.light);
-    const mapLights = lightSources.filter((l) => l.enabled);
+    const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);
     const candidates = carried.length > 0 ? [...mapLights, ...carried] : mapLights;
     const all = visionCacheRef.current.compute(myTokens, candidates, wallSegments, viewport, { globalIllumination });
     const viewers: Viewer[] = myTokens.map((t, i) => ({
@@ -2294,7 +2298,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
     });
     return { vision, enabledLights, globalIllumination, canSee, darkness };
-  }, [lightSources, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness]);
+  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -3027,7 +3031,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const exact = (!trigger && anchor.exact) || isHexGrid(frame);
     const shape = trigger ? 'cube' : aoeConfig.shape;
     const aimed = shape === 'cone' || shape === 'line';
-    mapAreas.place({
+    const placed: NewArea = {
       shape,
       anchorX: anchor.point.x,
       anchorY: anchor.point.y,
@@ -3042,7 +3046,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ...zone,
       // A token chosen on another map is not followed here.
       followTokenId: tokens.some((t) => t.id === zone.followTokenId) ? zone.followTokenId : null,
-    });
+    };
+    mapAreas.place(placed);
+    // Wall of Fire's burning side: a trigger beside the DM's wall, on the same clock (map/spellWalls.ts).
+    const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
+    if (burning) mapAreas.place(burning);
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */

@@ -32,7 +32,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.unit).toBe('minutes');
     expect(result.current.count).toBe(10);
     expect(result.current.zone('sphere', false)).toEqual({
-      followTokenId: 'ilse', remainingRounds: 100, effect: 'damage', damage: '3d8', damageType: 'radiant', saveAbility: 'wis', saveDc: null, difficultTerrain: false,
+      followTokenId: 'ilse', remainingRounds: 100, effect: 'slowed', damage: '3d8', damageType: 'radiant', saveAbility: 'wis', saveDc: null, difficultTerrain: false,
     });
     act(() => result.current.setSaveDc(15));
     expect(result.current.zone('sphere', false)).toMatchObject({ saveDc: 15 });
@@ -108,5 +108,62 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.fromItem).toBeNull();
     expect(itemAreaAoE('Bag of Holding', spells, symbol)).toBeNull();
     expect(itemAreaAoE('Wand of Fireballs', spells, symbol)).toBeNull(); // no Fireball in this library
+  });
+});
+
+/** An SRD spell as the library lists it, stored without an area where the seed's reading found none. */
+const srd = (name: string, over: Partial<SpellSummary> = {}) => spellAoE({
+  id: name, name, level: 2, school: 'Evocation', area: null, element: 'none', duration: 'Concentration, up to 1 minute', ...over,
+})!;
+
+describe('the card filled from a spell\'s preset (utils/spellAreaPresets.ts)', () => {
+  it('keeps Fog Cloud heavily obscured, with Nothing for the tokens inside', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(srd('Fog Cloud', { area: { shape: 'sphere', sizeFt: 20 }, duration: 'Concentration, up to 1 hour' })));
+    expect(result.current.effect).toBe('none');
+    expect(result.current.sight).toBe('heavilyObscured');
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'heavilyObscured', damage: null, remainingRounds: 600 });
+  });
+
+  it('places Darkness as magical darkness, and Light as a light a player may place', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(srd('Darkness', { area: { shape: 'sphere', sizeFt: 15 }, duration: 'Concentration, up to 10 minutes' })));
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'magicalDarkness' });
+    act(() => result.current.applySpell(srd('Light', { duration: '1 hour' })));
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'light', remainingRounds: 600 });
+  });
+
+  it('deals a sight area\'s dice as Damage: Cloudkill', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(srd('Cloudkill', { area: { shape: 'sphere', sizeFt: 20 }, damage: '5d8 poison', saveAbility: 'constitution', duration: 'Concentration, up to 10 minutes' })));
+    expect(result.current.effect).toBe('damage');
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'heavilyObscured', damage: '5d8', damageType: 'poison', saveAbility: 'con' });
+  });
+
+  it('lets go of what its spell does to sight when the shape changes', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(srd('Darkness', { area: { shape: 'sphere', sizeFt: 15 } })));
+    act(() => result.current.setSpellId(null));
+    expect(result.current.sight).toBeNull();
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'none' });
+  });
+
+  it('starts a wall spell\'s switches as its wall blocks, sent for the DM\'s line only', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(srd('Wall of Stone', { duration: 'Concentration, up to 10 minutes' })));
+    expect(result.current.zone('line', true)).toMatchObject({ blocksSight: true, blocksMovement: true, remainingRounds: 100 });
+    expect(result.current.zone('line', false)).not.toHaveProperty('blocksSight');
+    act(() => result.current.applySpell(srd('Wall of Force', { duration: 'Concentration, up to 10 minutes' })));
+    expect(result.current.zone('line', true)).toMatchObject({ blocksSight: false, blocksMovement: true });
+    expect(result.current.burningSide).toBeNull();
+  });
+
+  it('keeps Wall of Fire\'s burning side, its dice on the wall itself, and drops it with the spell', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(srd('Wall of Fire', { level: 4, damage: '5d8 fire', saveAbility: 'dexterity' })));
+    expect(result.current.burningSide).toMatchObject({ depthFt: 10, damage: '5d8' });
+    expect(result.current.zone('line', true)).toMatchObject({ blocksSight: true, blocksMovement: false, effect: 'damage', damage: '5d8', damageType: 'fire', remainingRounds: 10 });
+    act(() => result.current.setSpellId(null));
+    expect(result.current.burningSide).toBeNull();
   });
 });

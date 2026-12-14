@@ -13,6 +13,7 @@ import { filterTokensByLighting, filterTokensByRole } from '../spirit-layer';
 import type { Token } from '../../websocket/shared';
 import type { CarriedLight } from '../../types/walls';
 import type { GridFrame } from '../tokenCentre';
+import { areaLights, darknessOutlines, type AreaFrame } from '../areaGeometry';
 
 interface ScenarioToken {
   id: string; x: number; y: number; controlledBy?: string; sightRadius?: number;
@@ -29,6 +30,8 @@ interface Scenario {
   expectVisible: string[];
   /** The grid type and offset this scenario's map has instead of the fixture's. */
   grid?: Partial<GridFrame>;
+  /** Spell areas on the map: magical darkness, and the lights areas shed (areaGeometry.ts). */
+  areas?: Array<{ id: string; shape: string; anchorX: number; anchorY: number; angle: number; sizeFt: number; widthFt: number | null; exact: boolean; effect: string; audience: string; kind: string }>;
 }
 interface Fixture { map: GridFrame; viewer: string; scenarios: Scenario[] }
 
@@ -50,8 +53,11 @@ describe('vision scenarios (server: which tokens are sent)', () => {
     const map: GridFrame = { ...fixture.map, ...s.grid };
     // As the map fetch does: the role filter first (a hidden token), then sight.
     const forRole = filterTokensByRole(s.tokens.map(toToken), 'PLAYER', false, fixture.viewer);
+    // The areas as services/areaZones.ts withMagicalDarkness reads them off the map.
+    const frame: AreaFrame = { ...map, feetPerSquare: 5, coneRule: 'width-equals-distance' };
+    const sight = s.areas ? { ...map, magicalDarkness: darknessOutlines(s.areas, frame), areaLights: areaLights(s.areas, frame) } : map;
     const sent = filterTokensByLighting(
-      forRole, fixture.viewer, s.walls, map, true, s.lights, s.globalIllumination
+      forRole, fixture.viewer, s.walls, sight, true, s.lights, s.globalIllumination
     );
     expect(sent.map((t) => t.id).sort()).toEqual([...s.expectVisible].sort());
   });

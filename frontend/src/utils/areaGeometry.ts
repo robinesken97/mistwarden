@@ -346,6 +346,47 @@ export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: strin
   return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL').map((a) => areaPath(a, frame).outline);
 }
 
+/**
+ * A light an area sheds (effect `light` or `dimLight`), as a map light: at the
+ * area's centre, its radii in squares, as types/walls.ts LightSource has them.
+ */
+export interface AreaLight {
+  id: string;
+  x: number;
+  y: number;
+  brightRadius: number;
+  dimRadius: number;
+  color: string;
+  enabled: boolean;
+}
+
+/** The warm white an area's light is drawn in. */
+export const AREA_LIGHT_COLOR = '#fff2cc';
+
+/**
+ * The lights these areas shed: `light` bright to its radius and dim as far
+ * again, `dimLight` dim to its radius. Only those every reader is sent
+ * (audience ALL, not a trigger), so the server and each browser count the
+ * same lights. A followed area's anchor is its token's centre, so its light
+ * moves with the token (a Light cast on a shield).
+ */
+export function areaLights(areas: ReadonlyArray<AreaSpec & { id: string; effect: string; audience: string; kind?: string }>, frame: AreaFrame): AreaLight[] {
+  return areas.flatMap((a) => {
+    if ((a.effect !== 'light' && a.effect !== 'dimLight') || a.audience !== 'ALL' || a.kind === 'trigger') return [];
+    const { outline } = areaPath(a, frame);
+    const centre = outline.kind === 'circle' || outline.kind === 'sector'
+      ? outline.centre
+      : { x: outline.points.reduce((s, p) => s + p.x, 0) / outline.points.length, y: outline.points.reduce((s, p) => s + p.y, 0) / outline.points.length };
+    const squares = a.sizeFt / frame.feetPerSquare;
+    return [{
+      id: `area:${a.id}`, x: centre.x, y: centre.y,
+      brightRadius: a.effect === 'light' ? squares : 0,
+      dimRadius: a.effect === 'light' ? squares * 2 : squares,
+      color: AREA_LIGHT_COLOR, enabled: true,
+    }];
+  });
+}
+
 /** Whether a point lies in any of these outlines; undefined for none, which visibilityRule.ts reads as no darkness. */
 export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => boolean) | undefined {
   return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
