@@ -33,6 +33,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Field, Input } from '@/components/ui';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import type { MenuItem } from '@/components/ui/menu';
 import ScenesMenu from './ScenesMenu';
 import FolderRow from './FolderRow';
@@ -324,7 +325,8 @@ export default function GalleryPanel() {
     return (
       <li key={p.id} className="flex flex-col gap-u8 border-t border-ink/10 py-u8 first:border-t-0">
         <div className="relative flex items-center gap-2.5">
-          <img src={p.thumbnailUrl} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded-lg bg-ink/5 object-cover" />
+          {/* As tall as the ⋯ beside it (44 on a touch screen), so the hairline above has the same air as the one below. */}
+          <img src={p.thumbnailUrl} alt="" loading="lazy" className="h-10 pointer-coarse:h-11 w-16 shrink-0 rounded-lg bg-ink/5 object-cover" />
           <div className="min-w-0 flex-1">
             <h3 id={headingId} className="font-body text-sm leading-5 font-medium text-ink [overflow-wrap:anywhere]">{p.name}</h3>
             {who.length > 0 && <p className="mt-0.5 text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">{nameList(who)}</p>}
@@ -419,32 +421,34 @@ export default function GalleryPanel() {
 
       <Modal open={choosing !== null} onClose={() => setChoosing(null)} title="Who sees it" size="sm">
         {choosing && (
-          <>
-            <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">{choosing.picture.name}</p>
-            {chooserPlayers.length === 0 ? (
-              <p className="mt-u12 text-sm text-ink-muted">No players have joined this campaign yet.</p>
-            ) : (
-              <ul className="mt-u12" aria-label="Players">
-                {chooserPlayers.map((m) => {
-                  const name = m.user?.displayName ?? 'Player';
-                  const on = choosing.chosen.includes(m.userId);
-                  return (
-                    <StaticLibraryRow
-                      key={m.userId}
-                      symbol={<Avatar name={name} />}
-                      name={name}
-                      line={classLines ? classLines[m.userId] ?? 'No character' : ''}
-                      slots={[{
-                        width: 44,
-                        node: <OnOff label={`Show to ${name}`} checked={on} onChange={(next) => setChoosing({ ...choosing, chosen: next ? [...choosing.chosen, m.userId] : choosing.chosen.filter((id) => id !== m.userId) })} />,
-                      }]}
-                    />
-                  );
-                })}
-              </ul>
-            )}
+          <BlockStack>
+            <Block>
+              <Hint className="[overflow-wrap:anywhere]">{choosing.picture.name}</Hint>
+              {chooserPlayers.length === 0 ? (
+                <Hint>No players have joined this campaign yet.</Hint>
+              ) : (
+                <ul aria-label="Players">
+                  {chooserPlayers.map((m) => {
+                    const name = m.user?.displayName ?? 'Player';
+                    const on = choosing.chosen.includes(m.userId);
+                    return (
+                      <StaticLibraryRow
+                        key={m.userId}
+                        symbol={<Avatar name={name} />}
+                        name={name}
+                        parts={classLines ? [classLines[m.userId] ?? 'No character'] : []}
+                        slots={[{
+                          width: 44,
+                          node: <OnOff label={`Show to ${name}`} checked={on} onChange={(next) => setChoosing({ ...choosing, chosen: next ? [...choosing.chosen, m.userId] : choosing.chosen.filter((id) => id !== m.userId) })} />,
+                        }]}
+                      />
+                    );
+                  })}
+                </ul>
+              )}
+            </Block>
             {/* Cancel and Done as wide as each other at every width (the mock), so drawn here rather than in Modal's footer. */}
-            <div className="mt-u16 grid grid-cols-2 gap-u12">
+            <div className="grid grid-cols-2 gap-u12">
               <Button variant="soft" onClick={() => setChoosing(null)}>Cancel</Button>
               <Button
                 variant="soft-accent"
@@ -458,7 +462,7 @@ export default function GalleryPanel() {
                 Done
               </Button>
             </div>
-          </>
+          </BlockStack>
         )}
       </Modal>
 
@@ -505,7 +509,7 @@ export default function GalleryPanel() {
               return (
                 <div key={folder} className="flex flex-col">
                   <FolderRow name={folder} count={inside.length} noun="picture" open={open} onToggle={() => toggleFolder(folder)} menu={folderMenu(folder)} />
-                  {open && <div className="ml-[7px] border-l border-ink/10 pl-2">{pictureList(inside)}</div>}
+                  {open && <div className="ml-2 border-l border-ink/10 pl-2">{pictureList(inside)}</div>}
                 </div>
               );
             })}

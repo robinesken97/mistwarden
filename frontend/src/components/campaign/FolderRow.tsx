@@ -38,8 +38,9 @@ export default function FolderRow({ name, count, noun, open, onToggle, menu, cla
       >
         {open ? <ChevronDown className="w-4 h-4 shrink-0 text-stone-gray" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0 text-stone-gray" aria-hidden="true" />}
         <Folder className="w-[18px] h-[18px] shrink-0 text-brand-ink" strokeWidth={1.8} aria-hidden="true" />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-        <span className="shrink-0 rounded-full bg-ink/10 px-u8 py-0.5 text-xs font-medium tabular-nums text-warm-gray">{count}</span>
+        {/* Name and count on their cap height, so they centre on the icons' ink rather than on the font's line box. */}
+        <span className="min-w-0 [overflow-wrap:anywhere] [text-box:trim-both_cap_alphabetic]">{name}</span>
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-u8 text-xs font-medium tabular-nums text-warm-gray"><span className="[text-box:trim-both_cap_alphabetic]">{count}</span></span>
       </button>
       <ScenesMenu
         label={`More for folder ${name}`}
