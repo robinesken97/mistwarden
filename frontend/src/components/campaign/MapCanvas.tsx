@@ -2313,6 +2313,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
+  // The token gone from this viewer's map (removed, hidden): the card goes, and its tool takes no more presses.
+  const teleportGone = teleport.tokenId !== null && teleportToken === null;
+  const closeTeleport = teleport.close;
+  useEffect(() => { if (teleportGone) closeTeleport(); }, [teleportGone, closeTeleport]);
   const teleportOverlay = useMemo(() => (teleportToken ? {
     token: teleportToken, rangeFt: teleport.check?.rangeFt ?? teleport.reach?.rangeFt ?? null, dest: teleport.dest, check: teleport.check, feetPerSquare: currentMap?.feetPerSquare ?? 5,
   } : null), [teleportToken, teleport.check, teleport.reach, teleport.dest, currentMap?.feetPerSquare]);

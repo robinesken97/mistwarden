@@ -39,7 +39,7 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     expect(screen.getByText('80 ft')).toBeInTheDocument();
   });
 
-  it('takes Dash and gives the action back when it is turned off', async () => {
+  it('takes Dash, and drops only the doubled budget when it is turned off', async () => {
     fight({ movementFt: 0 });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('switch', { name: 'Dash' }));
@@ -49,7 +49,7 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
     expect(screen.getByText('Left 80 ft')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Dash' }));
-    await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { dashed: false, action: false } }));
+    await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { dashed: false } }));
   });
 
   it('lets only someone who may move the token, in the card that stays open, switch Dash', () => {

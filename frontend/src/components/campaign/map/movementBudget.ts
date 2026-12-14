@@ -25,6 +25,7 @@ const positive = (value: unknown): number | null => (typeof value === 'number' &
 /** A sheet's walking speed in feet: 5E as the sheet shows it (worked out, or typed), Fantasy d20 its land speed; null for anything else. */
 export function sheetSpeed(gameSystem: string | null | undefined, data: unknown): number | null {
   const sheet = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  // shortcut: the sheet's own speed, without the table's effects (Haste, Slow, Longstrider) or the campaign's exhaustion rule; pass the token's effects and the rule to fifthEditionSpeed when the budget must follow them.
   if (gameSystem === 'FIFTH_EDITION') return positive(fifthEditionSpeed(data).value ?? sheet.speed);
   if (gameSystem === 'FANTASY_D20') return positive((sheet.speed as { land?: unknown } | undefined)?.land);
   return null;

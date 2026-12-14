@@ -14,7 +14,6 @@
 
 import { Fragment, useState } from 'react';
 import socket from '@/services/socket';
-import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { movementBudgetFt } from '@/utils/movementCost';
 import { Block, Hint } from '@/components/ui/Block';
 import StatusPill from '@/components/ui/StatusPill';
@@ -52,21 +51,19 @@ export default function MovementSlot(props: TokenCardSlotProps) {
 
 function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed }: TokenCardSlotProps & { movedFt: number; dashed: boolean }) {
   const speed = useTokenSpeed(token);
-  const ctx = useOptionalCampaign();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const budget = speed === null ? null : movementBudgetFt(speed, { dashed });
   const left = budget === null ? null : leftChip(budget, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
-  // Dash spent the action unless Standard actions is manual; turning it off gives that action back.
-  const spends = ctx?.campaign?.automation?.standardActions !== 'manual';
   const setDash = async (on: boolean) => {
     setBusy(true);
     setRefused(null);
     try {
       const ack = on
         ? await socket.takeStandardAction({ tokenId: token.id, action: 'dash' })
-        : await socket.setEconomy({ tokenId: token.id, patch: { dashed: false, ...(spends && { action: false }) } });
+        // Off drops the doubled budget only: Dash may have been a bonus action, or the action was spent by hand; the turn's chips give an action back.
+        : await socket.setEconomy({ tokenId: token.id, patch: { dashed: false } });
       if (!ack.ok) setRefused(ack.error);
     } catch (err) {
       setRefused(err instanceof Error ? err.message : 'No answer from the server');

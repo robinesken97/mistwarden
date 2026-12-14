@@ -57,6 +57,9 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
     setTakeAlong([]);
     setVanish(false);
   }, []);
+  // Another map: the card's token and destination were this one's.
+  useEffect(() => { close(); }, [mapId, close]);
+
   const open = useCallback((id: string) => {
     close();
     setTokenId(id);
