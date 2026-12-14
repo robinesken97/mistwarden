@@ -25,6 +25,8 @@ const speciesNumbers = {
   abilityBonuses: z.array(z.object({ ability, value: z.number().int().min(-2).max(3) })).max(6).default([]),
   /** +1s the player places where they like (two for the SRD's half-elf). */
   abilityChoices: count(6),
+  /** The player places the bonuses: +2 to one score and +1 to another, or +1 to three (Mistwarden, 2026-12-14). */
+  flexibleAbilities: z.boolean().optional(),
   skills: z.array(shortName).max(18).default([]),
   skillChoices: count(18),
   languages: z.array(shortName).max(12).default([]),

@@ -69,8 +69,10 @@ export interface BuilderState {
   background: { name: string; id?: string } | null;
   method: AbilityMethod;
   base: Record<Ability, number>;
-  /** The abilities the species' free +1s go to. */
+  /** The abilities the species' free +1s go to; for flexible bonuses, the +2's then the +1's (or the three +1s'). */
   speciesChoices: Ability[];
+  /** Flexible bonuses as +2 and +1 (`two`, the default) or as +1 to three scores. */
+  flexibleSplit?: 'two' | 'three';
   /** "Custom origin": the species' bonuses placed freely, in place of its own. */
   customOrigin: Partial<Record<Ability, number>> | null;
   abilityExtras: Array<{ ability: Ability; value: number; source: string }>;
@@ -114,7 +116,7 @@ export const emptyBuilderState = (): BuilderState => ({
   name: '',
 });
 
-const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.traits.length);
+const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.flexibleAbilities || r.data.traits.length);
 
 /**
  * One row per species name: a row that only adds subspecies (a book's extra
@@ -159,6 +161,7 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
     darkvision: sub?.darkvision ?? own?.darkvision,
     abilityBonuses: join(base?.abilityBonuses, sub?.abilityBonuses),
     abilityChoices: (base?.abilityChoices ?? 0) + (sub?.abilityChoices ?? 0) || undefined,
+    flexibleAbilities: base?.flexibleAbilities || sub?.flexibleAbilities || undefined,
     skills: join(own?.skills, sub?.skills),
     skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
     languages: join(own?.languages, sub?.languages),
@@ -169,6 +172,9 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
   };
 }
 
+/** The bonus each pick of flexible species bonuses gives, in pick order. */
+export const flexibleValues = (state: Pick<BuilderState, 'flexibleSplit'>): number[] => (state.flexibleSplit === 'three' ? [1, 1, 1] : [2, 1]);
+
 /** Each ability's species bonus: its own (custom origin in place of the species' when set) plus the chosen +1s. */
 export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Record<Ability, number> {
   const out = Object.fromEntries(ABILITIES.map((a) => [a, 0])) as Record<Ability, number>;
@@ -177,7 +183,9 @@ export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Reco
     return out;
   }
   for (const b of numbers.abilityBonuses) out[b.ability] += b.value;
-  for (const a of state.speciesChoices.slice(0, numbers.abilityChoices ?? 0)) out[a] += 1;
+  // shortcut: flexible bonuses take the picks in place of free +1s; no species has both.
+  const values = numbers.flexibleAbilities ? flexibleValues(state) : Array<number>(numbers.abilityChoices ?? 0).fill(1);
+  values.forEach((v, i) => { const a = state.speciesChoices[i]; if (a) out[a] += v; });
   return out;
 }
 

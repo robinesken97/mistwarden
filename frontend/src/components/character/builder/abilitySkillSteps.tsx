@@ -8,7 +8,7 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { FIFTH_EDITION_SKILLS, ABILITY_LABELS, abilityModifier } from '@/utils/rules/fifthEdition';
 import {
-  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, pointBuySpent, skillOrigins,
+  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, skillOrigins,
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
@@ -32,6 +32,8 @@ interface StepProps {
 const METHODS: Array<{ value: AbilityMethod; label: string }> = [
   { value: 'standard', label: 'Standard' }, { value: 'pointBuy', label: 'Point Buy' }, { value: 'roll', label: 'Roll' }, { value: 'manual', label: 'Manual' },
 ];
+
+const SPLITS: Array<{ value: NonNullable<BuilderState['flexibleSplit']>; label: string }> = [{ value: 'two', label: '+2 and +1' }, { value: 'three', label: '+1 to three' }];
 
 /** What choosing a method sets: Standard array and Point buy start the scores over. */
 export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
@@ -67,7 +69,9 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
     return next >= 1 && next <= 30;
   };
   const set6 = state.method === 'standard' ? [...STANDARD_ARRAY] : rolls;
-  const freeChoices = state.customOrigin ? 0 : numbers.abilityChoices ?? 0;
+  const flexible = !!numbers.flexibleAbilities && !state.customOrigin;
+  const freeChoices = state.customOrigin || flexible ? 0 : numbers.abilityChoices ?? 0;
+  const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
 
   return (
     <div className="flex flex-col gap-4">
@@ -132,13 +136,30 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
           <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
-          <div className="flex min-h-11 flex-wrap items-center gap-1.5">
+          {flexible && (
+            <>
+              <Segmented label="Species bonus split" options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
+              {/* One column per pick, so three fit one line at 360 px; a score already picked is not offered again. */}
+              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${flexibleValues(state).length}, minmax(0, 1fr))` }}>
+                {flexibleValues(state).map((v, i) => (
+                  // Three +1s show the score alone when closed, so each fits one line at 360 px (the split above says +1).
+                  <Select key={i} aria-label={`Species +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="min-h-11! min-w-0 rounded-[10px]" onChange={(e) => pick(i, e.target.value as Ability | '')}
+                    display={state.flexibleSplit === 'three' && state.speciesChoices[i] ? SHORT[state.speciesChoices[i]] : undefined}>
+                    <option value="">+{v}</option>
+                    {ABILITIES.filter((a) => a === state.speciesChoices[i] || !state.speciesChoices.slice(0, flexibleValues(state).length).includes(a))
+                      .map((a) => <option key={a} value={a}>+{v} {SHORT[a]}</option>)}
+                  </Select>
+                ))}
+              </div>
+            </>
+          )}
+          {(!flexible || numbers.abilityBonuses.length > 0) && <div className="flex min-h-11 flex-wrap items-center gap-1.5">
             {!state.customOrigin && numbers.abilityBonuses.map((b, i) => (
               <span key={i} className="inline-flex h-8 items-center rounded-full border border-brand/60 bg-brand/14 px-3 text-[13px] font-semibold text-brand-ink">{signed(b.value)} {SHORT[b.ability]}{subspecies && i >= speciesBase ? ` · ${subspecies}` : ''}</span>
             ))}
             {Array.from({ length: freeChoices }, (_, i) => (
               <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="min-h-11! w-36! rounded-[10px]"
-                onChange={(e) => { const next = [...state.speciesChoices]; next[i] = e.target.value as Ability; set({ speciesChoices: next }); }}>
+                onChange={(e) => pick(i, e.target.value as Ability)}>
                 <option value="">+1 to…</option>
                 {ABILITIES.map((a) => <option key={a} value={a}>+1 {SHORT[a]}</option>)}
               </Select>
@@ -157,12 +178,14 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 </Select>
               );
             })}
-            <button type="button" aria-pressed={!!state.customOrigin} onClick={() => set({ customOrigin: state.customOrigin ? null : {} })}
+            {!numbers.flexibleAbilities && <button type="button" aria-pressed={!!state.customOrigin} onClick={() => set({ customOrigin: state.customOrigin ? null : {} })}
               className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[13px]', state.customOrigin ? 'border-brand/60 bg-brand/14 font-semibold text-brand-ink' : 'border-dashed border-ink/30 text-ink-muted')}>
               Custom origin
-            </button>
-          </div>
-          <p className="flex min-h-11 items-center text-[13px] leading-[1.35] text-ink-muted">“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.</p>
+            </button>}
+          </div>}
+          <p className="flex min-h-11 items-center text-[13px] leading-[1.35] text-ink-muted">
+            {numbers.flexibleAbilities ? 'Your species places its bonuses freely: +2 and +1 to two scores, or +1 to three.' : '“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.'}
+          </p>
         </div>
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
           <div className={CARD_TITLE}>Extras</div>
