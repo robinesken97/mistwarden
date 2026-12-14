@@ -23,16 +23,22 @@ describe('groupFeatures', () => {
     { name: 'Alert', description: see('Alert', 'character options') },
   ];
 
-  it('groups by origin in the order species, background, each class then its subclass, Feats, Other last', () => {
+  it('groups by origin in the order each class then its subclass, species, background, Feats, Other last', () => {
     expect(names(groupFeatures(sheet(), features))).toEqual([
-      ['Species', 'Elf', undefined, ['Keen Senses', 'Fey Ancestry']],
-      ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
       ['Class', 'Wizard', 5, ['Spellcasting']],
       ['Subclass', 'School of Evocation', undefined, ['Sculpt Spells']],
       ['Class', 'Fighter', 2, ['Second Wind']],
+      ['Species', 'Elf', undefined, ['Keen Senses', 'Fey Ancestry']],
+      ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
       ['Feat', 'Feats', undefined, ['Alert']],
       ['Other', 'Other', undefined, ['Keen Eye']],
     ]);
+  });
+
+  it('names a subclass group\'s class, whose symbol its rows show', () => {
+    const groups = groupFeatures(sheet(), features);
+    expect(groups.find((g) => g.kind === 'Subclass')!.ofClass).toBe('Wizard');
+    expect(groups.find((g) => g.kind === 'Class')!.ofClass).toBeUndefined();
   });
 
   it('keeps each feature\'s place in the sheet\'s list, which a use tick is saved by', () => {
@@ -53,10 +59,10 @@ describe('groupFeatures', () => {
     expect(lucky.origin).toEqual({ kind: 'species', owner: 'Halfling' });
     const groups = groupFeatures(sheet({ classes: undefined }), [lucky, { name: 'Spellcasting', description: see('Wizard') }, savant, alert, ring]);
     expect(names(groups)).toEqual([
-      ['Species', 'Halfling', undefined, ['Lucky']], ['Class', 'Wizard', 7, ['Spellcasting']], ['Subclass', 'School of Divination', undefined, ['Divination Savant']],
+      ['Class', 'Wizard', 7, ['Spellcasting']], ['Subclass', 'School of Divination', undefined, ['Divination Savant']], ['Species', 'Halfling', undefined, ['Lucky']],
       ['Feat', 'Feats', undefined, ['Alert']], ['Other', 'Other', undefined, ['Ring']],
     ]);
-    expect(groups[0].library).toBe('character options');
+    expect(groups[2].library).toBe('character options');
     expect(groups[3].library).toBeUndefined();
   });
 
@@ -73,7 +79,7 @@ describe('groupFeatures', () => {
     expect(names(groupFeatures(sheet(), [rage]))).toEqual([['Other', 'Other', undefined, ['Rage']]]);
     const barb = sheet({ class: 'Barbarian', race: 'Lightfoot Halfling', classes: [{ name: 'Barbarian', level: 3 }] });
     expect(names(groupFeatures(barb, [rage, lucky, extra]))).toEqual([
-      ['Species', 'Lightfoot Halfling', undefined, ['Lucky (Halfling)']], ['Class', 'Barbarian', 3, ['Rage', 'Great Weapon Fighting']],
+      ['Class', 'Barbarian', 3, ['Rage', 'Great Weapon Fighting']], ['Species', 'Lightfoot Halfling', undefined, ['Lucky (Halfling)']],
     ]);
     expect(groupFeatures(barb, [rage])[0].library).toBe('class library');
     // A "*" owner is a single class's only; two classes leave it in Other, a stored origin still wins.
@@ -94,12 +100,12 @@ describe('groupFeatures', () => {
     it('puts the features the library lists under their class, subclass, species, background and Feats', () => {
       const groups = groupFeatures(barb, plain('Reckless Attack', 'Danger Sense', 'Wild Cry', 'Lucky', 'Naturally Stealthy', 'Shelter of the Faithful', 'Alert', 'Hand Made'), library);
       expect(names(groups)).toEqual([
-        ['Species', 'Lightfoot Halfling', undefined, ['Lucky', 'Naturally Stealthy']], ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
         ['Class', 'Barbarian', 5, ['Reckless Attack', 'Danger Sense']], ['Subclass', 'Path of the Wild', undefined, ['Wild Cry']],
+        ['Species', 'Lightfoot Halfling', undefined, ['Lucky', 'Naturally Stealthy']], ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
         ['Feat', 'Feats', undefined, ['Alert']], ['Other', 'Other', undefined, ['Hand Made']],
       ]);
-      expect(groups[2].library).toBe('class library');
-      expect(groups[0].library).toBe('character options');
+      expect(groups[0].library).toBe('class library');
+      expect(groups[2].library).toBe('character options');
     });
 
     it('is the same without it for what the SRD table maps, and leaves the others in Other until it is there', () => {

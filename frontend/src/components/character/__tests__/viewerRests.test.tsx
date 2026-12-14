@@ -42,10 +42,10 @@ describe('a rest from the sheet', () => {
     api.getCharacter.mockResolvedValue({ character: fresh });
     api.updateCharacter.mockReset().mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...fresh, data: body.data } }));
     render(<CharacterSheetViewerModal character={fresh} membership={undefined as unknown as CampaignMembership} onClose={() => {}} />);
-    await userEvent.click(screen.getAllByRole('button', { name: /^Second Wind, 1 of 1/ })[0]);
-    await userEvent.click(screen.getAllByRole('button', { name: 'Second Wind: use 1 of 1' })[0]);
+    // The uses pill in the row is the button: a tap spends one.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Spend a use of Second Wind, 1 of 1 left' })[0]);
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
     expect(api.updateCharacter.mock.calls[0][1]).toMatchObject({ data: { featuresAndTraits: [{ name: 'Second Wind', uses: { used: 1 } }] } });
-    expect(screen.getAllByRole('button', { name: 'Second Wind: use 1 of 1' })[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('button', { name: 'Spend a use of Second Wind, 0 of 1 left' })[0]).toHaveAttribute('aria-disabled', 'true');
   });
 });
