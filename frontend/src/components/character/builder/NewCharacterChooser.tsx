@@ -18,6 +18,7 @@ import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { GameSystem, type Campaign } from '@/types';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -28,7 +29,7 @@ const WAYS: Array<{ id: StartWay; title: string; text: string; icon: React.React
 ];
 
 /** A source as the campaign's pills name it. */
-export const sourceName = (source: string) => (source === 'srd' ? 'SRD 5.1' : source === 'custom' ? 'Custom' : source.replace(/^custom:/, '').toUpperCase());
+export const sourceName = (source: string) => (source === 'srd' ? 'SRD 5.1' : source === 'custom' ? 'Custom' : sourceAbbreviation(source.replace(/^custom:/, '')));
 
 export interface NewCharacterChooserProps {
   campaigns: Campaign[];

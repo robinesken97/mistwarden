@@ -21,9 +21,11 @@ import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import { importedSourceOptions, itemSymbol, itemType, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
+import Tooltip from '@/components/ui/Tooltip';
+import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { LIBRARY_SQUARE } from './LibraryScroll';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -42,6 +44,8 @@ export interface LibraryRowProps {
   source: RowSource;
   /** Spells' and Items' type pill; these lists carry the class `library-rows-typed`. */
   type?: RowType | null;
+  /** A type that has no pill (an item's rarity, shown by the symbol's ring), for a screen reader only. */
+  typeLabel?: string;
   line: RowLine;
   expanded: boolean;
   onToggle: () => void;
@@ -50,7 +54,7 @@ export interface LibraryRowProps {
   className?: string;
 }
 
-export default function LibraryRow({ symbol, name, source, type, line, expanded, onToggle, children, className }: LibraryRowProps) {
+export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className }: LibraryRowProps) {
   const cells = [line.value, ...line.facts];
   const lines = separators(cells);
   return (
@@ -58,6 +62,7 @@ export default function LibraryRow({ symbol, name, source, type, line, expanded,
       <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row', source.own && 'library-row-own')}>
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         {source.own ? <span className="sr-only">{source.label}</span> : <span className={SOURCE_PILL}>{source.label}</span>}
         <span className={LINE_2}>
@@ -74,34 +79,40 @@ export interface ItemRowProps {
   name: string;
   /** Line 2 as whole parts, the kind first (itemMeta). */
   parts: string[];
-  /** Slot 1: the rarity pill. */
-  type: RowType;
-  /** Slot 2: the price as plain text, or a <Price>; empty leaves the slot empty. */
+  /** The rarity's word, for a screen reader only: the ring shows it. */
+  rarity: string;
+  /** The price as plain text, or a <Price>; empty leaves the slot empty. */
   price: ReactNode;
-  /** Rarity over price in one right slot (mock filters, p14 Round 4), as wide as the wider of the two. */
-  stacked?: boolean;
   expanded: boolean;
   onToggle: () => void;
   /** Under the row while it is open. */
   children?: ReactNode;
 }
 
+/** An item's 40 px symbol, ringed in its rarity's colour: the ring is the rarity's only mark in a row, so it names it in a tooltip (the row names it to a screen reader, `rarity`). */
+export function RarityRing({ kind, rarity, className = 'size-10' }: { kind: string; rarity: string | null; className?: string }) {
+  const { label } = itemType(rarity);
+  return (
+    <Tooltip content={label}>
+      <SymbolDisc {...itemSymbol(kind, rarity)} className={className} />
+    </Tooltip>
+  );
+}
+
 /**
- * An Items row, as the approved mockup draws it: the 40 px symbol | the name over the meta line | slot 1, the rarity pill | slot 2, the price as
- * plain text, right-aligned in a column of one width. No source pill: the source is the last line of the open row. The meta line is whole
+ * An Items row, as the approved mockup draws it: the 40 px symbol (its ring the rarity) | the name over the meta line | the price as plain text,
+ * right-aligned in a column of one width. No rarity pill and no source pill: the source is the last line of the open row. The meta line is whole
  * parts of natural width, the kind first, a hairline between two; a part that does not fit moves with its hairline to a second line (index.css,
  * .library-row-parts). Layout: index.css, .library-row-item.
  */
-export function ItemRow({ symbol, name, parts, type, price, stacked, expanded, onToggle, children }: ItemRowProps) {
-  const pill = <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>;
-  // Stacked, the price keeps 16 px at every width (mock filters, Round 4); side by side it shrinks in a narrow panel.
-  const priced = <span className={cn('library-row-price text-base', !stacked && '@max-[362px]:text-sm')}>{price}</span>;
+export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle, children }: ItemRowProps) {
   return (
     <li className="border-t border-ink/12 first:border-t-0">
-      <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row library-row-item', stacked && 'library-row-item-stacked')}>
+      <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
-        {stacked ? <RowStack>{pill}{priced}</RowStack> : <>{pill}{priced}</>}
+        <span className="sr-only">{rarity}</span>
+        <span className="library-row-price text-base">{price}</span>
         <span className="library-row-parts text-[13px] leading-[18px]">
           {parts.map((part) => <span key={part}>{part}</span>)}
         </span>
@@ -175,11 +186,6 @@ export function Avatar({ name }: { name: string }) {
       <span className="uppercase [text-box:trim-both_cap_alphabetic]">{name[0] ?? '?'}</span>
     </span>
   );
-}
-
-/** Two things stacked in one right slot, right-aligned, 6 px apart: an item's rarity over its price (p14). */
-export function RowStack({ children }: { children: ReactNode }) {
-  return <span className="library-row-stack">{children}</span>;
 }
 
 /** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */

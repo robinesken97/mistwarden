@@ -93,6 +93,9 @@ const ABILITY_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
+const PLAIN_ENTRY_NAME = /^([A-Z][A-Za-z' -]{0,60}\((?:[^)]*;\s*)?(?:Recharges? [^)]*|Costs? \d+ Actions?|\d+\/Day)\))\.\s+(\S.*)$/;
+const SPELL_LIST_BULLET = /^[-*]\s+\*\*([^*]+?):?\*\*:?\s*(.+)$/;
+const SPELL_LIST_LABEL = /\bat will\b|\/day\b|\bper day\b|\b\d+(?:st|nd|rd|th) level\b|\bcantrips?\b|\bslots?\b/i;
 const BOLD_ARMOR_CLASS = /^(?:[-*]\s+)?\*\*Armor Class:?\*\*/i;
 const PLAIN_ARMOR_CLASS = /^Armor Class:?\s+\d/i;
 /** A bold run at the start of a line, and the rest: `**Label**`, `**Label:**`, `***Name.***`. */
@@ -232,6 +235,13 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       continue;
     }
 
+    // A spell list set as bullets with a bold label ("- **3/day each:** a, b") goes on with the trait before it.
+    const spellRow = at.last ? SPELL_LIST_BULLET.exec(raw) : null;
+    if (spellRow && SPELL_LIST_LABEL.test(spellRow[1])) {
+      at.last!.parts.push(plainEmphasis(`${spellRow[1].trim()}: ${spellRow[2].trim()}`));
+      continue;
+    }
+
     const bold = BOLD_START.exec(line);
     if (bold) {
       const inner = bold[1].trim();
@@ -250,6 +260,11 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         }
         if (!LAIR_SECTIONS.has(key)) warnings.push(`Stopped reading at line ${i + 1}: "${label}" is not a stat block section`);
         break;
+      }
+      if ((key === 'hit' || key === 'hit or miss' || key === 'miss') && at.last?.parts.length) {
+        // An attack's "Hit:" printed as a paragraph of its own goes on with the attack.
+        at.last.parts[at.last.parts.length - 1] += ` ${label}: ${rest}`;
+        continue;
       }
       if (key === 'armor class') {
         boldArmorClass++;
@@ -299,6 +314,17 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
 
     // A plain paragraph: part of the entry before it, or a section's own words.
     const text = plainEmphasis(line);
+    // A conversion that dropped a dash: "Languages" alone on its line says none.
+    if (!at.last && /^Languages$/i.test(text)) {
+      block.languages = '—';
+      continue;
+    }
+    // A conversion that lost the bold of an entry's name: "Name (Recharges after a Short or Long Rest). Words".
+    const unbolded = PLAIN_ENTRY_NAME.exec(text);
+    if (unbolded && !lists[section.list].some((e) => e.name === section.prefix + unbolded[1].trim())) {
+      addEntry(section.prefix + unbolded[1].trim(), unbolded[2].trim());
+      continue;
+    }
     if (at.last && at.inSection) {
       at.last.parts.push(text);
     } else {

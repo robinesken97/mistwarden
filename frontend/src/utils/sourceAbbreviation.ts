@@ -1,0 +1,12 @@
+// A book's short name as the lists show it: the usual abbreviation in its own mixed case (XGtE, never XGTE).
+
+/** The usual abbreviations, in their proper case; a stored key is matched to them without regard to case. */
+const ABBREVIATIONS = [
+  'PHB', 'DMG', 'MM', 'XGtE', 'TCoE', 'MToF', 'VGtM', 'SCAG', 'ERLW', 'GGR', 'EEPC', 'VRGtR', 'MPMM', 'FToD', 'SCoC', 'BGG', 'EGtW', 'AI', 'WGtE',
+];
+const BY_KEY = new Map(ABBREVIATIONS.map((a) => [a.toLowerCase(), a]));
+
+/** The abbreviation for a stored book key ("xgte" is XGtE); an unknown key as stored, never forced to capitals. */
+export function sourceAbbreviation(key: string): string {
+  return BY_KEY.get(key.trim().toLowerCase()) ?? key;
+}

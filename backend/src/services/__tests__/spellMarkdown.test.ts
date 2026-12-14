@@ -183,6 +183,31 @@ More text after the marker.
   });
 });
 
+describe('a spell\'s fields set as paragraphs of their own', () => {
+  it('reads them as one header and the text after as the description', () => {
+    const markdown = `### Ash Gust
+
+*Evocation cantrip*
+
+**Casting Time:** 1 action
+
+**Range:** 30 feet
+
+**Components:** V, S
+
+**Duration:** Concentration, up to 1 minute
+
+A breath of ash rolls across the floor.
+`;
+    expect(spellOf(markdown)).toMatchObject({ spell: { castingTime: '1 action', range: '30 feet', components: 'V, S', duration: 'Concentration, up to 1 minute', concentration: true, description: 'A breath of ash rolls across the floor.' } });
+  });
+
+  it('ends the header at a blank line when no field follows', () => {
+    const row = spellOf(LEVELLED.replace('**Duration:** Instantaneous  ', '**Duration:** Instantaneous  \n\nA loose line of text.  '));
+    expect(row.spell.description).toMatch(/^A loose line of text\./);
+  });
+});
+
 describe('titleCase', () => {
   it('capitalises each word and each part of a hyphenated one, not the small words', () => {
     expect(titleCase("LANTERN OF THE MOSS-KING'S WAKE")).toBe("Lantern of the Moss-King's Wake");
