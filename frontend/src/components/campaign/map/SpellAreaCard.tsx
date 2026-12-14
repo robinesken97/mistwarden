@@ -498,11 +498,8 @@ export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dc
   const hint = !choices.saveAbility ? 'Full damage' : dcTyped && choices.saveDc === null ? 'Type the DC' : 'Half damage';
   return (
     <BlockRow label="Save" hint={hint}>
+      {/* As Duration's: the DC box, then the ability ("14 WIS", as the meta line's "DC 14 WIS"), its chevron on the row's edge. */}
       <>
-        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={choices.saveAbility ? GHOST_IN_ROW.replace('-mr-2', '-mr-0') : GHOST_IN_ROW}>
-          <option value="">None</option>
-          {ABILITY_KEYS.map((k) => <option key={k} value={k}>{ABILITY_LABELS[k]}</option>)}
-        </Select>
         {choices.saveAbility && (
           <input
             type="number"
@@ -515,6 +512,11 @@ export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dc
             className={DC_BOX}
           />
         )}
+        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
+          <option value="">None</option>
+          {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}
+          {ABILITY_KEYS.map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
+        </Select>
       </>
     </BlockRow>
   );
