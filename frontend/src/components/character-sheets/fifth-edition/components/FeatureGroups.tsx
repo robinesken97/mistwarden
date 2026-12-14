@@ -30,7 +30,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { classPicture } from '@/utils/libraryRowContent';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { CAP } from '../sheetStyle';
+import { CAP, SHEET_TITLE } from '../sheetStyle';
 import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
@@ -211,7 +211,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
 export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof FeatureGroups>[0] & { onEdit?: () => void }) {
   return (
     <section>
-      <h3 className="flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">
+      <h3 className={SHEET_TITLE}>
         {/* 44 px whether or not the pen is there (a reader's sheet), so the title sits on one line in every view. */}
         <span className="flex min-h-11 items-center">Features &amp; Traits</span>
         {onEdit && (

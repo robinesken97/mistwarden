@@ -31,7 +31,8 @@ import { useEffect, useId, useLayoutEffect, useState } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
-import { DieButton, DieIcon } from '@/components/ui/DieButton';
+import { DieIcon } from '@/components/ui/DieButton';
+import RollEntry from '@/components/ui/RollEntry';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import AutomationHint from '@/components/ui/AutomationHint';
 import StateIcon from '@/components/ui/StateIcon';
@@ -263,16 +264,16 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       </div>
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
       <Block className="p-4">
-        <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-x-3">
-          <DieButton expression={expression} mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined} onClick={roll} />
-          <div>
-            <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-              {formula}
-              {two && <small className="ml-1.5 text-sm font-normal text-ink-muted">{mode === 'advantage' ? 'higher counts' : 'lower counts'}</small>}
-            </div>
-            {breakdown && <div id={breakdownId} className="mt-1.5 text-[13px] leading-[18px] text-ink-secondary lining-nums tabular-nums whitespace-pre-line">{breakdown}</div>}
-          </div>
-        </div>
+        <RollEntry
+          expression={expression}
+          headline={formula}
+          at={two ? (mode === 'advantage' ? 'higher counts' : 'lower counts') : undefined}
+          mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined}
+          label={`Roll ${formatFormula(expression)}${two ? ` with ${mode}` : ''}`}
+          onRoll={roll}
+        >
+          {breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
+        </RollEntry>
         {modes && (
           <ChoiceSegments<RollMode>
             label="Roll mode"

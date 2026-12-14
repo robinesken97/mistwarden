@@ -105,16 +105,16 @@ export function critText(kind: RollKind | null, breakdown: DiceRollBreakdown | u
   return null;
 }
 
-/** A term chip of a damage or heal roll: a feature's bonus ("Disciple of Life +4", brand) or a feature that counted the dice at their highest (ok). */
+/** A term chip of a damage or heal roll: the ability modifier ("WIS +3", muted), a feature's bonus ("Disciple of Life +4", brand) or a feature that counted the dice at their highest (ok). */
 export interface RollTerm {
   text: string;
-  tone: 'brand' | 'ok';
+  tone: 'brand' | 'ok' | 'muted';
 }
 
 /**
  * A damage or heal roll's label in its parts, read from the line its purpose
- * carries in brackets (rollPurposes.ts: "Cure Wounds (2nd level, Disciple of
- * Life +4, Supreme Healing: highest)"): what was rolled, the slot level as a
+ * carries in brackets (rollPurposes.ts: "Cure Wounds (2nd level, WIS +3,
+ * Disciple of Life +4, Supreme Healing: highest)"): what was rolled, the slot level as a
  * muted "at 2nd level", the terms as chips, and a damage type named on its
  * own ("Longsword (piercing)"), for the log's header icon. Anything else in
  * the brackets stays in `what` ("Longsword (Two-handed)"). Other kinds, and a
@@ -132,6 +132,8 @@ export function rollParts(kind: RollKind | null, label: string): { what: string;
     const highest = part.match(/^(.+):\s*highest$/);
     if (/^\d+(st|nd|rd|th) level$/.test(part)) at = `at ${part}`;
     else if (highest) terms.push({ text: `${highest[1]}, maximised`, tone: 'ok' });
+    // The spellcasting ability's modifier of a heal ("WIS +3"): a plain term, not a feature's.
+    else if (/^(STR|DEX|CON|INT|WIS|CHA) [+-]\d+$/.test(part)) terms.push({ text: part, tone: 'muted' });
     // A feature's or rider's term: "Disciple of Life +4", "Hunter's Mark +1d6".
     else if (/\s[+-]\d+(d\d+)?$/.test(part)) terms.push({ text: part, tone: 'brand' });
     else if (!damageType && (DAMAGE_TYPES as readonly string[]).includes(lower)) damageType = lower as DamageType;
