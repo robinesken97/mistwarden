@@ -411,10 +411,10 @@ export default function CharacterRollPicker({
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
             {rolls.savingThrows.length > 0 && (
-              <Section title="Saving Throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
+              <Section title="Saving throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
             <Section title="Combat" rolls={rolls.combat} mode={mode} onRoll={handleRollOption} compact={compact} />
-            <Section title="Hit Dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
+            <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
           </div>
         )}
       </div>

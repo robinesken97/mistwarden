@@ -77,7 +77,7 @@ function sheetRows(): string[] {
   return Array.from(page.children).map((row) => {
     if (row instanceof HTMLButtonElement) return describeButton(row);
     if (row.getAttribute('role') === 'separator') return '---';
-    if (row instanceof HTMLParagraphElement && row.className.includes('uppercase')) return `# ${row.textContent}`;
+    if (row instanceof HTMLParagraphElement && row.className.includes('text-brand-ink')) return `# ${row.textContent}`;
     if (row instanceof HTMLParagraphElement && row.className.includes('italic')) return `“${row.textContent}”`;
     if (row instanceof HTMLParagraphElement) return `(${row.textContent})`;
     if (row instanceof HTMLLabelElement && row.querySelector('select')) return `${row.firstElementChild?.textContent} [${row.querySelector('select')!.selectedOptions[0]?.textContent}]`;

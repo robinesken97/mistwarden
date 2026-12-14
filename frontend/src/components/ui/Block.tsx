@@ -30,7 +30,7 @@ export interface BlockHeaderProps {
   /** A quiet count or value at the header's end (muted, regular weight). */
   count?: ReactNode;
   /** The heading element; a `label` names a field. */
-  as?: 'h3' | 'h4' | 'div' | 'label';
+  as?: 'h3' | 'h4' | 'div' | 'label' | 'p';
   /** 'sub': a group label over rows or controls, in the accent and without an icon. */
   tone?: 'sub';
   htmlFor?: string;
