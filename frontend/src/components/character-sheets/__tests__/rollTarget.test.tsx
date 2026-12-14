@@ -123,7 +123,8 @@ describe('Suggest and By hand', () => {
     expect(screen.getByRole('radio', { name: 'Advantage' }).className).toContain('border-dashed');
     expect(screen.getByRole('switch', { name: /^Prone target within 5/ })).not.toBeChecked();
     rollIt();
-    expect(onRoll).toHaveBeenCalledWith('1d20+7', 'Shortsword Attack');
+    // The log says what the rules would have done, as a Suggest roll from the sheet does.
+    expect(onRoll).toHaveBeenCalledWith('1d20+7', 'Shortsword Attack (Normal, the rules say Advantage: Target prone)');
     fireEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
     rollIt();
     expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+7', 'Shortsword Attack (Advantage)');

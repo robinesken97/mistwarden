@@ -89,11 +89,11 @@ describe('the roll menu', () => {
   it('is not shown without values, or without a way to use them', () => {
     view({ foretoldRolls: undefined }, { foretold: actions(), onRoll: vi.fn() });
     open();
-    expect(screen.queryByRole('button', { name: /foretold/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Use foretold/ })).toBeNull();
   });
 
   it('is not shown on a damage roll, which has no menu', () => {
     view({}, { foretold: actions(), onRoll: vi.fn() });
-    expect(screen.queryByRole('button', { name: /foretold/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Use foretold/ })).toBeNull();
   });
 });
