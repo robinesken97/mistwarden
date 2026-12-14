@@ -5,9 +5,10 @@
  * given as a feature entry's own effects under invented names, as an instance's mapping would give them.
  */
 import {
-  attackDamage, attackNotes, attackOptions, collectModifiers, critExpression, deriveAttacks, optionRider, recklessEffect, RECKLESS, type Effect, type Modifier,
+  attackDamage, attackNotes, attackOptions, collectModifiers, critExpression, deriveAttacks, mappedEntry, optionRider, recklessEffect, RECKLESS, type Effect, type FeatureMapping, type Modifier,
 } from '../effects';
 import { modifierSchema } from '../../../validators/effects';
+import { featureMappingSchema } from '../../../validators/featureMappings';
 
 const scores = { strength: { score: 16 }, dexterity: { score: 18 }, constitution: { score: 14 }, intelligence: { score: 10 }, wisdom: { score: 10 }, charisma: { score: 10 } };
 const own = (name: string, ...modifiers: Modifier[]): { name: string; effects: Effect[] } => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers }] });
@@ -133,5 +134,20 @@ describe('the modifiers as stored', () => {
     expect(modifierSchema.safeParse({ kind: 'attackOption', on: 'ranged', extra: 1 }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'attackNote', on: 'melee', text: 'A line', after: 'critOrKill' }).success).toBe(true);
     expect(modifierSchema.safeParse({ kind: 'attackNote', on: 'melee', text: '' }).success).toBe(false);
+  });
+});
+
+describe("an instance's mapping", () => {
+  // A feat the repository does not name reaches a sheet through the instance's FeatureMapping table, as this one does.
+  const mapping: FeatureMapping = { effects: HEAVY.effects };
+
+  it('is accepted with the option and the note', () => {
+    expect(featureMappingSchema.safeParse(mapping).success).toBe(true);
+  });
+
+  it('writes its effects onto the sheet entry of that name, which then offers the option', () => {
+    const entry = mappedEntry({ name: 'Heavy Swing' }, { kind: 'feat', owner: '*' }, [{ kind: 'feat', owner: '*', name: 'heavy swing', mapping }], {});
+    expect(entry.effects).toEqual(HEAVY.effects);
+    expect(offered(sheet([entry]))('Greatsword')).toEqual(['Heavy Swing']);
   });
 });

@@ -504,6 +504,7 @@ export const RECKLESS = 'Reckless';
  * and attack rolls against it have advantage until its next turn. One round on the holder's own clock, so it ends as
  * that turn starts (as the Dodge action's Dodging does, services/turnEconomy.ts).
  * shortcut: the advantage holds for every attack roll of the holder while it lasts (a ranged one, a reaction's too); narrow the selector once a roll names its weapon.
+ * shortcut: the switch is offered on every melee Strength attack, not only the turn's first, and off the holder's turn too; the player decides, as at the table.
  */
 export function recklessEffect(source: string): Effect {
   return {

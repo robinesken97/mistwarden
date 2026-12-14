@@ -148,6 +148,8 @@ export type Modifier =
   /**
    * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
    * once the attack scored a critical hit (the sheet cannot see a creature drop to 0 hit points, so that case stays in the line).
+   * shortcut: a kill is not seen, so `after` is said on a critical hit only (the kill stays in the attack's line); wire it once a hit's damage reports the target at 0.
+   * shortcut: range and cover are computed nowhere yet, so a passive about them (no disadvantage at long range, cover ignored) is a note; make it a roll reason once they are.
    */
   | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' };
 /**

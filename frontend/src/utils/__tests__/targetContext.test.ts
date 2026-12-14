@@ -4,7 +4,7 @@ import { appliesOnTarget, targetContext, tokenDistanceFt, type ContextMap, type 
 import { applyRollMode, targetModeFor } from '../rollModes';
 import { tokenSentTo, type MaskableToken } from '../tokenMask';
 import type { EffectView } from '@/types/effects';
-import { recklessEffect } from '../rules/effects';
+import { collectModifiers, recklessEffect } from '../rules/effects';
 import { TokenLayer } from '@/types';
 
 const tok = (id: string, x: number, y: number, extra: Partial<ContextToken> = {}): ContextToken => ({
@@ -206,5 +206,22 @@ describe('conditionsOnRolls', () => {
     expect(m.reasons).toContainEqual({ label: 'Target prone', effect: 'adv' });
     const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'manual' }, target: prone });
     expect(rolled).toEqual({ expression: '1d20+5', purpose: 'Dagger Attack', reasons: [{ label: 'Target prone', effect: 'adv' }] });
+  });
+});
+
+describe("the holder's own attacks while Reckless", () => {
+  const sheet = { classes: [{ name: 'Barbarian', level: 2 }] };
+  const effects = collectModifiers({ sheet, applied: [recklessEffect('Reckless Attack')] });
+  const roll = (conditionsOnRolls: string) => applyRollMode('1d20+5', 'Greatsword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls }, sheet, effects });
+
+  it('roll with advantage where the campaign counts conditions on rolls (Auto), named in the log', () => {
+    const rolled = roll('auto');
+    expect(rolled.expression).toBe('2d20kh1+5');
+    expect(rolled.purpose).toContain('Reckless Attack');
+  });
+
+  it('are only suggested in Suggest, and left to the player By hand', () => {
+    expect(roll('suggest')).toMatchObject({ expression: '1d20+5', ruledMode: 'advantage' });
+    expect(roll('manual').expression).toBe('1d20+5');
   });
 });

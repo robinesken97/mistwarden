@@ -172,7 +172,8 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
   const parts = refused ? [<span key="refused" className="text-warning-ink">{refused}</span>] : [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
-    ...(offer.reckless ? ['Advantage', 'Attacks on you at advantage until your next turn'] : []),
+    // Each part fits one line at 360 px.
+    ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
   ];
   return (
     <StaticLibraryRow
