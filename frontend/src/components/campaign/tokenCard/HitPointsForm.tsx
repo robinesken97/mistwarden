@@ -35,7 +35,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { CharacterHpUpdatedBroadcast, Token } from '@/types';
 import type { TokenDamagedEvent } from '@/types/effects';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import NumberField from '@/components/ui/NumberField';
@@ -111,18 +111,20 @@ interface HitPointsFormProps {
   onClose: () => void;
   /** What the change did, for the result line: healing and temporary hit points at once, a character's damage once the server answers. */
   onResult?: (pieces: Piece[]) => void;
+  /** A hit to start from: its amount and weapon (the dev page draws the mock's filled form). */
+  start?: { amount?: number; weapon?: HandWeapon };
 }
 
-export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, onClose, onResult }: HitPointsFormProps) {
+export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, onClose, onResult, start }: HitPointsFormProps) {
   const campaign = useOptionalCampaign()?.campaign ?? null;
   const storeMapId = useGameStore((s) => s.tokensMapId);
   const mapId = givenMapId ?? storeMapId;
   const hp = useTokenHp(token);
   const effects = useEffectsOfToken(token);
   const name = tokenDisplayName(token);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [type, setType] = useState<DamageType>(lastDamageType);
-  const [weapon, setWeapon] = useState<HandWeapon | null>(null);
+  const [amount, setAmount] = useState<number | null>(start?.amount ?? null);
+  const [type, setType] = useState<DamageType>(() => start?.weapon?.type ?? lastDamageType());
+  const [weapon, setWeapon] = useState<HandWeapon | null>(start?.weapon ?? null);
   const [byHand, setByHand] = useState(NO_TRAITS);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -191,26 +193,30 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
 
   const verb = mode === 'damage' ? `Deal ${taken} damage to ${name}` : mode === 'heal' ? `Heal ${name} by ${typed}` : `Give ${name} ${typed} temporary hit points`;
   return (
-    <Block aria-label={`Hit points of ${name}`}>
+    // Groups 16 px apart (the segments, amount and type, the weapon, the result, the buttons), their parts 12 (mock ride 8, `--gg`).
+    <BlockStack aria-label={`Hit points of ${name}`}>
       <ChoiceSegments label={`Change the hit points of ${name}`} hideLabel value={mode} options={MODES} onChange={onMode} />
-      <BlockHeader as="label" htmlFor={`hp-amount-${token.id}`}>{mode === 'damage' ? 'Amount and type' : 'Amount'}</BlockHeader>
-      <div className={mode === 'damage' ? 'grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3' : 'grid grid-cols-[5.5rem] gap-3'}>
-        <NumberField
-          id={`hp-amount-${token.id}`}
-          value={amount}
-          onChange={(v) => setAmount(v > 0 ? v : null)}
-          min={0}
-          max={AMOUNT_MAX}
-          fallback={null}
-          placeholder="0"
-          className="input-field h-11 w-full rounded-xl border-transparent px-4! text-base tabular-nums"
-        />
-        {mode === 'damage' && <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />}
-      </div>
-      {mode === 'damage' && <Hint>Starts with the last type you used.</Hint>}
+      <Block>
+        <BlockHeader as="label" htmlFor={`hp-amount-${token.id}`}>{mode === 'damage' ? 'Amount and type' : 'Amount'}</BlockHeader>
+        {/* The amount box is as wide as the largest amount (100000); the type takes the rest. */}
+        <div className={mode === 'damage' ? 'grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3' : 'grid grid-cols-[5.5rem] gap-3'}>
+          <NumberField
+            id={`hp-amount-${token.id}`}
+            value={amount}
+            onChange={(v) => setAmount(v > 0 ? v : null)}
+            min={0}
+            max={AMOUNT_MAX}
+            fallback={null}
+            placeholder="0"
+            className="input-field input-field-number h-11 w-full rounded-xl border-transparent px-4! text-base tabular-nums"
+          />
+          {mode === 'damage' && <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />}
+        </div>
+        {mode === 'damage' && <Hint>Starts with the last type you used.</Hint>}
+      </Block>
       {mode === 'damage' && (
-        <>
-          <div className="mt-1 flex items-center justify-between gap-3">
+        <Block>
+          <div className="flex items-center justify-between gap-3">
             <BlockHeader as="div">Weapon</BlockHeader>
             {weapon && <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={() => setWeapon(null)} aria-label="No weapon, set the switches by hand">None</Button>}
           </div>
@@ -219,7 +225,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             placeholder="None"
             name={weapon?.name}
             symbol={weapon && <SymbolDisc {...itemSymbol('weapon', null)} className="size-10" />}
-            parts={weapon?.type ? [weapon.type] : []}
+            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{weapon.type}</span>] : []}
             onClick={() => setPicking(true)}
           />
           <Hint>The weapon sets the type and the switches below. None sets them by hand.</Hint>
@@ -239,17 +245,18 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
               );
             })}
           </div>
-        </>
+        </Block>
       )}
       {preview && (
-        <p className="m-0 flex items-start gap-2 text-[13px] leading-[18px] text-ink-muted">
-          <span className="min-w-0 flex-1"><b className="font-semibold text-brand-ink">{name}</b><Pieces pieces={hitPieces(taken, preview, !byHandEffects)} /></span>
+        // The result line's own look (FeedLine, 14/20), before the hit is sent; the DM-only mark where players are not shown defenses.
+        <p className="m-0 flex items-start gap-2 text-sm leading-5 text-ink-muted">
+          <span className="min-w-0 flex-1"><Who>{name}</Who><Pieces pieces={hitPieces(taken, preview, !byHandEffects)} /></span>
           {/* On the first line's box: the icon is as tall as the words' line, not nudged. */}
-          {!shownToPlayers && <span className="flex h-[18px] shrink-0 items-center" title="DM only"><EyeOff className="size-3.5 text-warm-amber" aria-label="DM only" role="img" /></span>}
+          {!shownToPlayers && <span className="flex h-5 shrink-0 items-center" title="DM only"><EyeOff className="size-4 text-warning-ink" aria-label="DM only" role="img" /></span>}
         </p>
       )}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
-      <div className="mt-1 grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Button variant="soft" onClick={onClose}>Cancel</Button>
         <Button variant="soft-accent" onClick={() => void apply()} disabled={!hp || typed <= 0} loading={busy} aria-label={typed > 0 ? verb : undefined}>
           {typed > 0 ? `Apply ${mode === 'damage' ? taken : typed}` : 'Apply'}
@@ -273,7 +280,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           }}
         />
       )}
-    </Block>
+    </BlockStack>
   );
 }
 
@@ -287,7 +294,7 @@ export function HitPointsControl({ token, mapId }: { token: Token; mapId?: strin
   const [result, setResult] = useHitResult(token);
   const name = tokenDisplayName(token);
   return (
-    <Block>
+    <BlockStack>
       {mode ? (
         <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setMode(null)} onResult={setResult} />
       ) : (
@@ -298,6 +305,6 @@ export function HitPointsControl({ token, mapId }: { token: Token; mapId?: strin
         </div>
       )}
       {result && <HitResultLine name={name} pieces={result} />}
-    </Block>
+    </BlockStack>
   );
 }
