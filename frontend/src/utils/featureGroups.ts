@@ -30,6 +30,8 @@ export interface FeatureGroup {
   name: string;
   /** A class group's level, from the sheet's class split. */
   level?: number;
+  /** A subclass group's class, from the sheet's class split: its rows show that class's symbol. */
+  ofClass?: string;
   /** Where the origin's own description is read; absent for "Other". */
   library?: Library;
   /** Each feature with its position as collectSheetFeatures lists them, which a use tick is saved by. */
@@ -112,6 +114,7 @@ function originOf(feature: FeatureEntry, data: FifthEditionCharacterData, librar
 export function groupFeatures(data: FifthEditionCharacterData, features: FeatureEntry[], library?: OriginLibrary): FeatureGroup[] {
   const classes = data.classes ?? [];
   const levelOf = (name: string) => classes.find((c) => same(c.name, name))?.level ?? (same(data.class, name) ? data.level : undefined);
+  const classOf = (subclass: string) => classes.find((c) => same(c.subclass, subclass))?.name;
   const classAt = (kind: OriginKind, name: string) => {
     const i = classes.findIndex((c) => (kind === 'Class' ? same(c.name, name) : same(c.subclass, name)));
     return i === -1 ? 98 : i;
@@ -126,7 +129,7 @@ export function groupFeatures(data: FifthEditionCharacterData, features: Feature
     const key = origin ? `${origin.kind}:${origin.name.trim().toLowerCase()}` : 'Other';
     if (!groups.has(key)) {
       groups.set(key, origin
-        ? { key, kind: origin.kind, name: origin.name, ...(origin.library ? { library: origin.library } : {}), ...(origin.kind === 'Class' && levelOf(origin.name) ? { level: levelOf(origin.name) } : {}), items: [] }
+        ? { key, kind: origin.kind, name: origin.name, ...(origin.library ? { library: origin.library } : {}), ...(origin.kind === 'Class' && levelOf(origin.name) ? { level: levelOf(origin.name) } : {}), ...(origin.kind === 'Subclass' && classOf(origin.name) ? { ofClass: classOf(origin.name) } : {}), items: [] }
         : { key, kind: 'Other', name: 'Other', items: [] });
     }
     groups.get(key)!.items.push({ feature, index });

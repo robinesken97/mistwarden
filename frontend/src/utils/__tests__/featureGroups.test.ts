@@ -35,6 +35,12 @@ describe('groupFeatures', () => {
     ]);
   });
 
+  it('names a subclass group\'s class, whose symbol its rows show', () => {
+    const groups = groupFeatures(sheet(), features);
+    expect(groups.find((g) => g.kind === 'Subclass')!.ofClass).toBe('Wizard');
+    expect(groups.find((g) => g.kind === 'Class')!.ofClass).toBeUndefined();
+  });
+
   it('keeps each feature\'s place in the sheet\'s list, which a use tick is saved by', () => {
     const groups = groupFeatures(sheet(), features);
     expect(groups.find((g) => g.kind === 'Class' && g.name === 'Fighter')!.items.map((i) => i.index)).toEqual([1]);

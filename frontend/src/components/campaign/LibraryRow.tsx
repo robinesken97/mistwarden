@@ -130,6 +130,8 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   action?: ReactNode;
   /** Trailing slots of fixed width, 12 px apart, centred on the text block, instead of `pill` and `action` (an effect row's Move and End, an inventory row's quantity and switch). */
   slots?: RowSlot[];
+  /** Under the row, in the same list item: an opened row's details. */
+  children?: ReactNode;
 }
 
 /**
@@ -137,7 +139,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
  * the role slot and one action slot at the right (index.css, .library-row-static). For
  * lists whose rows carry actions: the campaign settings' members and invitations.
  */
-export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, className, ...li }: StaticLibraryRowProps) {
+export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, className, children, ...li }: StaticLibraryRowProps) {
   return (
     <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
       <div
@@ -154,6 +156,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
           ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3 }}>{slot.node}</span>)
           : <>{pill}{action && <span className="library-row-slot">{action}</span>}</>}
       </div>
+      {children}
     </li>
   );
 }
