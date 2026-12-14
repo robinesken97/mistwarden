@@ -14,7 +14,8 @@ import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BLOCK_ROW, OnOff, ROW, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, OnOff, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
@@ -53,37 +54,35 @@ const RING: Record<'builtIn' | 'imported' | 'next', string> = {
   next: 'ring-warning',
 };
 
+/** A book as a row of the primitive (ring | name over its tag | the switch): the row's spacing, nothing of its own. */
 function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource; disabled: boolean; onToggle: (allowed: boolean) => void }) {
   const name = shownName(source);
   const ring = source.builtIn ? RING.builtIn : source.edition === '2024' ? RING.next : RING.imported;
   return (
-    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 border-t border-ink/10 py-4">
-      <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
-        <Book className="size-5" aria-hidden="true" />
-      </span>
-      <span className="flex min-w-0 flex-col gap-1.5">
-        <b className="line-clamp-2 text-[1rem] leading-5 font-semibold text-ink">{name}</b>
-        <span className="text-sm leading-5 text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
-      </span>
-      <OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />
-    </div>
+    <Row
+      as="li"
+      lead={(
+        <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
+          <Book className="size-5" aria-hidden="true" />
+        </span>
+      )}
+      title={name}
+      line={source.builtIn ? 'Built in' : sourceName(source.tag)}
+      trailing={<OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />}
+    />
   );
 }
 
-/** The books of one edition, one row each, the switch in the column every other switch of the page uses. */
+/** The books of one edition under a sub-header (how many are allowed beside it), one row each, the switch in the column every other switch of the page uses. */
 function BookGroup({ title, note, sources, disabled, onToggle }: {
   title: string; note: string; sources: CampaignLibrarySource[]; disabled: boolean; onToggle: (tag: string, allowed: boolean) => void;
 }) {
   return (
-    <div role="group" aria-label={title}>
-      <div className={ROW}>
-        <span className="flex items-baseline gap-3">
-          <b className="text-base font-semibold text-ink">{title}</b>
-          <span className="text-sm text-ink-muted">{note}</span>
-        </span>
-      </div>
-      {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
-    </div>
+    <RowGroup as="div" role="group" aria-label={title} title={title} count={note}>
+      <ul>
+        {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
+      </ul>
+    </RowGroup>
   );
 }
 
@@ -285,9 +284,12 @@ export default function RulesSettings() {
             title="Books in this campaign"
             note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
           >
-            <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
-              <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
-            </SettingsSegRow>
+            {/* A group of its own, so the book groups after it start with their hairline (row-group + row-group). */}
+            <RowGroup as="div">
+              <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
+                <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
+              </SettingsSegRow>
+            </RowGroup>
             {sourcesQuery.isError && <p className={cn(BLOCK_ROW, 'text-sm text-danger-ink')}>{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
             {sourcesQuery.isPending && <p className={cn(BLOCK_ROW, 'text-sm text-ink-muted')}>Loading the books</p>}
             {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
