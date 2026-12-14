@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed } from '../rollKinds';
+import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts } from '../rollKinds';
 import type { DiceRollBreakdown } from '@/types';
 
 const d = (notation: string, sides: number, results: number[], kept?: number[]): DiceRollBreakdown => ({
@@ -85,5 +85,34 @@ describe('an automatic failure in the log (Mistwarden, 2026-12-12)', () => {
     expect(rollKindLabel({ purpose })).toEqual({ kind: 'save', label: 'Dexterity · Stunned' });
     expect(autoFailed(purpose)).toBe(true);
     expect(autoFailed('Dexterity Saving Throw (Normal, the rules say fails: Stunned)')).toBe(false);
+  });
+});
+
+describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
+  it('reads a heal off its purpose: the level muted, the terms as chips, maximised dice in green', () => {
+    const { kind, label } = rollKindLabel({ purpose: 'Cure Wounds Healing (2nd level, Disciple of Life +4, Supreme Healing: highest)' });
+    expect(kind).toBe('heal');
+    expect(rollParts(kind, label)).toEqual({
+      what: 'Cure Wounds', at: 'at 2nd level',
+      terms: [{ text: 'Disciple of Life +4', tone: 'brand' }, { text: 'Supreme Healing, maximised', tone: 'ok' }],
+    });
+    expect(rollParts('heal', 'Cure Wounds')).toEqual({ what: 'Cure Wounds', terms: [] });
+  });
+  it('names a damage type for the header and keeps any other note in the label', () => {
+    expect(rollParts('damage', 'Longbow (piercing)')).toEqual({ what: 'Longbow', terms: [], damageType: 'piercing' });
+    expect(rollParts('damage', 'Longsword (Two-handed, Slashing)')).toEqual({ what: 'Longsword (Two-handed)', terms: [], damageType: 'slashing' });
+    expect(rollParts('damage', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
+  });
+  it('reads only a cast as heal: an item named Potion of Healing stays a plain roll', () => {
+    expect(rollKindLabel({ purpose: 'Potion of Healing' })).toEqual({ kind: null, label: 'Potion of Healing' });
+    expect(rollKindLabel({ purpose: 'Potion of Healing (healing)' })).toEqual({ kind: null, label: 'Potion of Healing (healing)' });
+    expect(rollKindLabel({ purpose: 'Potion of Greater Healing, 2 charges' }).kind).toBeNull();
+    expect(rollKindLabel({ purpose: 'Healing Word Healing (1st level)' })).toEqual({ kind: 'heal', label: 'Healing Word (1st level)' });
+  });
+  it('makes a rider die a chip', () => {
+    expect(rollParts('damage', 'Longbow (piercing, Hunter\'s Mark +1d6)')).toEqual({ what: 'Longbow', terms: [{ text: 'Hunter\'s Mark +1d6', tone: 'brand' }], damageType: 'piercing' });
+  });
+  it('leaves other kinds whole', () => {
+    expect(rollParts('attack', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
   });
 });

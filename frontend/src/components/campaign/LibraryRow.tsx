@@ -130,6 +130,8 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   action?: ReactNode;
   /** Trailing slots of fixed width, 12 px apart, centred on the text block, instead of `pill` and `action` (an effect row's Move and End, an inventory row's quantity and switch). */
   slots?: RowSlot[];
+  /** A third line under line 2, 6 px below (an effect row's chips); symbol and slots centre on all three. With `slots` only. */
+  extra?: ReactNode;
 }
 
 /**
@@ -137,19 +139,22 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
  * the role slot and one action slot at the right (index.css, .library-row-static). For
  * lists whose rows carry actions: the campaign settings' members and invitations.
  */
-export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, className, ...li }: StaticLibraryRowProps) {
+export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, extra, className, ...li }: StaticLibraryRowProps) {
   return (
     <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
       <div
         className={cn('library-row library-row-static', slots && 'library-row-slots')}
         // In rem, so the slots grow with the text on a wide screen.
-        style={slots && ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties)}
+        // No slots (a row with no control): the name and line 2 run on to the right edge.
+        style={slots?.length ? ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties) : undefined}
       >
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
-          ? <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>
+          ? parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>
           : <span className={LINE_2}><span>{line}</span></span>}
+        {slots && extra && <span className="library-row-extra">{extra}</span>}
         {slots
           ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3 }}>{slot.node}</span>)
           : <>{pill}{action && <span className="library-row-slot">{action}</span>}</>}
