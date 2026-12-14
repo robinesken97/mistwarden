@@ -679,7 +679,7 @@ router.put('/:campaignId/characters/:characterId/level-up-approval', campaignGM,
       data: { levelUpApproved: parsed.data.approved },
       include: {
         campaign: {
-          select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true },
+          select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true },
         },
       },
     });
@@ -726,6 +726,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   advancement: string;
   automation: unknown;
   rules: unknown;
+  optionalRules: unknown;
 }
 
 /**
@@ -743,7 +744,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -779,6 +780,10 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       const stored = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } });
       updateData.rules = { ...(stored?.rules as object | null), ...rules };
     }
+    if (optionalRules !== undefined) {
+      const stored = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { optionalRules: true } });
+      updateData.optionalRules = { ...(stored?.optionalRules as object | null), ...optionalRules };
+    }
     if (automation !== undefined) updateData.automation = automation;
     if (abilityMethods !== undefined) updateData.abilityMethods = abilityMethods;
     if (advancement !== undefined) updateData.advancement = advancement;
@@ -813,7 +818,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -830,6 +835,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           advancement: campaign.advancement,
           automation: campaign.automation,
           rules: campaign.rules,
+          optionalRules: campaign.optionalRules,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {

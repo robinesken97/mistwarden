@@ -24,7 +24,7 @@ import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import {
-  attackNotes, attackOptions, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
+  attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
@@ -213,6 +213,9 @@ const AttackEntry: React.FC<{
   const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
   // Brutal Critical, Savage Attacks: more of the weapon's dice on a critical hit.
   const critDice = critDiceOf(asOption, mods, sheet).count;
+  // Its reach and range and what its features set aside, for the roll menu's range, cover and flanking.
+  const ignores = attackIgnores(asOption, mods).map((i) => i.ignore);
+  const reachAndRange = { ...attackReach(asOption), ...(ignores.length && { ignore: ignores }) };
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   // An option's flat damage rides on every damage line of the attack while it is on.
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
@@ -310,7 +313,7 @@ const AttackEntry: React.FC<{
           label={`To hit ${formatBonus(toHit)}`}
           onRoll={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
           // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
-          dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION') : {}) }}
+          dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange) : {}) }}
         >
           To hit
         </RollEntry>

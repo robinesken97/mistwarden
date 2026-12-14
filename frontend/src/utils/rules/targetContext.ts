@@ -20,7 +20,9 @@ import type { EffectView } from '@/types/effects';
 import { calcGridDistance } from '../geometry';
 import { hexDistance, isHexGrid } from '../tokenCentre';
 import type { ContextTag } from './effects/model';
+import type { AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
+import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
 
 export type TargetDisposition = 'friendly' | 'neutral' | 'hostile';
 /** SRD 5.1 size categories. */
@@ -33,7 +35,7 @@ export type ContextToken = Pick<Token, 'id' | 'position' | 'size' | 'conditions'
 /** The fields of a map the context reads. Grid fields absent mean a square grid with no offset. */
 export type ContextMap = Pick<CampaignMap, 'feetPerSquare'>
   & Partial<Pick<CampaignMap, 'diagonalRule' | 'gridType' | 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'>>
-  & { tokens: readonly ContextToken[] };
+  & { tokens: readonly ContextToken[]; wallSegments?: readonly MapWall[] };
 
 /** An effect of the table as the client holds it; only `condition` modifiers on the target are read. */
 export type ContextEffect = Pick<EffectView, 'effect'> & Partial<Pick<EffectView, 'targetTokenId' | 'targetCharacterId' | 'pending' | 'hidden'>>;
@@ -215,6 +217,8 @@ export interface AttackTarget {
   distanceFt: number | null;
   /** What the table's effects on the target give an attack on it (TargetContext.against). */
   against?: readonly RollModeReason[];
+  /** What the map gives this attack beside the target's conditions: range, a hostile beside the attacker, flanking (attackSituation). */
+  situation?: readonly RollModeReason[];
 }
 
 /**
@@ -227,7 +231,87 @@ export function targetReasons(target: AttackTarget): RollModeReason[] {
   const within5ft = target.distanceFt === null ? undefined : target.distanceFt <= 5;
   return rollModeFor({ kind: 'attackAgainst', conditions: target.conditions, within5ft }).reasons
     .map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` }))
-    .concat(target.against ?? []);
+    .concat(target.against ?? [], target.situation ?? []);
+}
+
+// ---------------------------------------------------------------------------
+// Range, cover and flanking (Mistwarden, 2026-12-14)
+// ---------------------------------------------------------------------------
+
+/** Whether a token is a creature the map counts here: on the token layer, shown, no object. */
+const creatureOnMap = (t: ContextToken) => t.type !== 'object' && t.visible !== false && (t.layer === undefined || t.layer === 'token');
+/** Whether a creature can act: not down and not incapacitated (a condition that includes it, as the client is sent them). */
+const canAct = (t: ContextToken) => !isDown(t) && !visibleConditions(t).some((c) => INCAPACITATING.has(c));
+
+/** Whether `other` is hostile to `attacker`: the two are on opposite sides, friendly and hostile. A neutral or unknown side is no one's enemy here. */
+function hostileTo(attacker: ContextToken, other: ContextToken): boolean {
+  const a = side(attacker);
+  const b = side(other);
+  return (a === 'friendly' && b === 'hostile') || (a === 'hostile' && b === 'friendly');
+}
+
+/** What the map gives one attack on a target, under the campaign's optional rules. */
+export interface AttackSituation {
+  /** Thrown or fired: a ranged attack. A melee weapon with the thrown property is thrown at a target beyond its reach. */
+  ranged: boolean;
+  /** Disadvantage at long range, from a hostile beside a ranged attacker; advantage from flanking. Each a reason the roll counts. */
+  reasons: RollModeReason[];
+  /** The cover the map gives the target (Cover on, a square grid); null where none is worked out. */
+  cover: CoverLevel | null;
+  /** The ally that flanks the target with the attacker, where one does. */
+  flankedWith: ContextToken | null;
+  /** Why the attack cannot be made at all from the map's side ("Out of range: 700 ft, long range 600 ft"); null where it can. */
+  outOfRange: string | null;
+  /** What the attack's features set aside here, with the feature ("No long-range disadvantage (Sharpshooter)"); for the menu to say. */
+  ignored: string[];
+}
+
+/**
+ * Range, cover and flanking on an attack by `attacker` on `target` (SRD 5.1, "Ranged Attacks", "Cover"; the DMG's
+ * flanking variant). `attack` is the weapon's reach and range (effects/attacks.ts attackReach); absent, only cover is
+ * worked out (a spell or a stored row whose range is unknown).
+ * - Range: beyond long range the attack cannot be made; beyond normal range it has disadvantage, unless a feature sets
+ *   that aside (`attackIgnore` longRange).
+ * - A ranged attack has disadvantage while a hostile creature that can act is within 5 feet of the attacker.
+ * - Cover (rules.cover): from walls and creatures between, the attacker's best corner (optionalRules.ts coverFrom).
+ * - Flanking (rules.flanking): a melee attack has advantage when the attacker and an ally that can act are both within
+ *   5 feet of the target and on opposite sides or corners of its space. Square grids only.
+ * The caller counts the cover: its bonus is to the target's AC, not to the roll (coverOnAttack).
+ */
+export function attackSituation(attacker: ContextToken, target: ContextToken, map: ContextMap, attack: AttackReach | undefined, rules: OptionalRules): AttackSituation {
+  const distance = tokenDistanceFt(attacker, target, map);
+  const ignore = new Set(attack?.ignore ?? []);
+  const ranged = !!attack?.range && (attack.reach === undefined || distance > attack.reach);
+  const reasons: RollModeReason[] = [];
+  const ignored: string[] = [];
+  let outOfRange: string | null = null;
+  if (ranged && attack?.range) {
+    if (distance > attack.range.long) outOfRange = `Out of range: ${distance} ft, long range ${attack.range.long} ft`;
+    else if (distance > attack.range.normal) {
+      if (ignore.has('longRange')) ignored.push('No long-range disadvantage');
+      else reasons.push({ label: 'Long range', effect: 'dis' });
+    }
+    const near = map.tokens.some((t) => t.id !== attacker.id && creatureOnMap(t) && hostileTo(attacker, t) && canAct(t) && tokenDistanceFt(attacker, t, map) <= 5);
+    if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
+  }
+  const creatures = map.tokens.filter(creatureOnMap);
+  const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
+  let flankedWith: ContextToken | null = null;
+  if (rules.flanking && !ranged && attack && !(map.gridType && isHexGrid({ gridType: map.gridType })) && distance <= 5 && canAct(attacker)) {
+    const mine = side(attacker);
+    flankedWith = !mine || mine === 'neutral' ? null : map.tokens.find((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t)
+      && side(t) === mine && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
+    if (flankedWith) reasons.push({ label: 'Flanking', effect: 'adv' });
+  }
+  return { ranged, reasons, cover, flankedWith, outOfRange, ignored };
+}
+
+/** What a cover level does to one attack: the line to show ("Half cover +2 AC"), and whether it stops the attack. Half and three-quarters count for nothing where a feature ignores cover. */
+export function coverOnAttack(level: CoverLevel, ignoresCover: boolean): { label: string; acBonus: number; blocks: boolean; ignored: boolean } {
+  if (level === 'total') return { label: coverLabel(level), acBonus: 0, blocks: true, ignored: false };
+  if (level === 'none') return { label: '', acBonus: 0, blocks: false, ignored: false };
+  if (ignoresCover) return { label: '', acBonus: 0, blocks: false, ignored: true };
+  return { label: coverLabel(level), acBonus: COVER_BONUS[level], blocks: false, ignored: false };
 }
 
 /** Conditions under which a hit from within 5 feet is a critical hit (SRD 5.1, Conditions: Paralyzed, Unconscious). */

@@ -667,6 +667,14 @@ describe('the name a token goes under in front of the table', () => {
   });
 });
 
+// The campaign's optional rules and the cover and flanking geometry: the server reads it for an area's Dexterity
+// save, the browser for an attack (Mistwarden, 2026-12-14).
+describe('the optional rules', () => {
+  it('are the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/optionalRules.ts')).toBe(read('backend/src/utils/rules/optionalRules.ts'));
+  });
+});
+
 describe('sight on the map', () => {
   it('is cast by the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/raycasting.ts')).toBe(read('backend/src/utils/raycasting.ts'));

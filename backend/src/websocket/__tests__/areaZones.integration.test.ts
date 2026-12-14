@@ -230,6 +230,47 @@ describe('dice on entering', () => {
   });
 });
 
+// Mistwarden, 2026-12-14: cover from the area's point of origin on a Dexterity save (Campaign.optionalRules.cover).
+describe('cover on a Dexterity save', () => {
+  const zone = () => { const { x, y } = centre(10, 10); return { effect: 'damage', label: 'Flame Ring', damage: '2d6', damageType: 'fire', saveAbility: 'dex', saveDc: 30, anchorX: x, anchorY: y }; };
+  // A wall on the grid line between square 10 and square 11, from end to end of the ring.
+  const wallBetween = { id: 'w1', x1: 550, y1: 200, x2: 550, y2: 800, type: 'wall' };
+  const dexGoblin = async () => {
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens)
+      .map((t) => (t.id === goblin ? { ...t, statBlock: { abilities: { dex: 10 } } } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens), wallSegments: toJson([wallBetween]) } });
+  };
+  const lastSave = () => prisma.diceRoll.findFirst({ where: { campaignId, purpose: { startsWith: 'Dexterity Save (Flame Ring)' } }, orderBy: { rolledAt: 'desc' } });
+
+  afterEach(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: {} } });
+  });
+
+  it('adds the cover the walls give to the save, and names it', async () => {
+    await dexGoblin();
+    await place(gm, zone());
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 11, 10);
+    await told;
+    const roll = await lastSave();
+    expect(roll?.purpose).toBe('Dexterity Save (Flame Ring) (Total cover +5 Dex save)');
+    expect(roll?.expression).toBe('1d20+5');
+  });
+
+  it('adds nothing while the campaign plays without cover', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: false } } });
+    await dexGoblin();
+    await place(gm, zone());
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 11, 10);
+    await told;
+    const roll = await lastSave();
+    expect(roll?.purpose).toBe('Dexterity Save (Flame Ring)');
+    expect(roll?.expression).toBe('1d20+0');
+  });
+});
+
 describe('the round clock', () => {
   it('ends an area at 0, and its effects with it', async () => {
     const { x, y } = centre(15, 15);
