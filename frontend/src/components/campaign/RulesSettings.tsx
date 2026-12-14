@@ -22,16 +22,25 @@ import { withAutomationDefaults } from '@/constants/automation';
 import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
+import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod } from '@/types';
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
-const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
-  ['standard', 'Standard array'], ['pointBuy', 'Point buy'], ['roll', 'Roll'], ['manual', 'Manual'],
+const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
+  ['standard', 'Standard array', '15, 14, 13, 12, 10 and 8'], ['pointBuy', 'Point buy', '27 points to spend'], ['roll', 'Roll', '4d6, the lowest die dropped'], ['manual', 'Manual', 'Any scores, typed in'],
 ];
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
+
+/** The optional rules' rows (5E 2014): the label, its hint, and what the toast says once it is on or off. */
+const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hint: string; on: string; off: string }> = [
+  { rule: 'cover', label: 'Cover', hint: 'walls and creatures between give +2 or +5 to AC and Dex saves', on: 'Attacks count cover now', off: 'Attacks ignore cover now' },
+  { rule: 'flanking', label: 'Flanking', hint: 'variant: melee advantage with an ally opposite the target', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
+  { rule: 'feats', label: 'Feats', hint: 'a feat in place of an ability score improvement', on: 'Characters may take feats now', off: 'Characters take no feats now' },
+  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now', off: 'Characters keep to their classes now' },
+];
 
 
 /** Strips a leading "The" for sorting. */
@@ -123,6 +132,7 @@ export default function RulesSettings() {
   const playersMayDraw = shown.playersMayDraw ?? campaign.playersMayDraw ?? true;
   const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
   const trackEncumbrance = shown.trackEncumbrance ?? campaign.trackEncumbrance ?? true;
+  const optionalRules = optionalRulesOf({ ...campaign.optionalRules, ...shown.optionalRules });
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const playersSeeDefenses = shown.playersSeeDefenses ?? campaign.playersSeeDefenses ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
@@ -192,25 +202,35 @@ export default function RulesSettings() {
                 className={SEG}
               />
             </SettingsSegRow>
-            <SettingsRow label="Inspiration as points">
+            <SettingsRow label="Inspiration as points" hint="A count per player, not on or off">
               <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
             </SettingsRow>
           </SettingsCard>
         )}
 
         <SettingsCard title="At the table" note="What players may do and see in this campaign.">
-          <SettingsRow label="Players may draw">
+          <SettingsRow label="Players may draw" hint="On the map, with the Draw tool">
             <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
               v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
           </SettingsRow>
-          <SettingsRow label="Creature size from stat block">
+          <SettingsRow label="Creature size from stat block" hint="Large takes 2 by 2 squares, and so on">
             <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
               v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
           </SettingsRow>
-          <SettingsRow label="Track encumbrance" hint="carried weight and capacity on the sheet">
+          <SettingsRow label="Track encumbrance" hint="item weights and the carry line, hidden everywhere when off">
             <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
               v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>
+          {is5e && (
+            <div role="group" aria-label="Optional rules">
+              <div className={BLOCK_ROW}><RowLabel label="Optional rules" hint="Rules the 2014 books leave to the DM" /></div>
+              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
+                <SettingsRow key={rule} label={label} hint={hint} className="pl-4">
+                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
+                </SettingsRow>
+              ))}
+            </div>
+          )}
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
               v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
@@ -224,8 +244,8 @@ export default function RulesSettings() {
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
           <div role="group" aria-label="Ability scores">
             <div className={BLOCK_ROW}><RowLabel label="Ability scores" hint="Ways players may choose from" /></div>
-            {ABILITY_METHODS.map(([m, label]) => (
-              <SettingsRow key={m} label={label} className="pl-4">
+            {ABILITY_METHODS.map(([m, label, hint]) => (
+              <SettingsRow key={m} label={label} hint={hint} className="pl-4">
                 <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
               </SettingsRow>
             ))}
@@ -241,7 +261,7 @@ export default function RulesSettings() {
               className={SEG}
             />
           </SettingsSegRow>
-          <SettingsRow label="DM approves level-ups">
+          <SettingsRow label="DM approves level-ups" hint="Players ask you before they level up">
             <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
               v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
           </SettingsRow>

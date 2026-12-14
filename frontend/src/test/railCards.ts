@@ -2,7 +2,7 @@
 // and the segmented radio groups the cards are made of.
 import { fireEvent, screen, within } from '@testing-library/react';
 
-export type GmTab = 'Fog' | 'Walls' | 'Lights';
+export type GmTab = 'Fog' | 'Walls' | 'Lights' | 'Terrain';
 
 /** The GM tools card's tab list, or null while the card is away. */
 export const gmTabs = () => screen.queryByRole('tablist', { name: 'DM tools' });
@@ -27,4 +27,14 @@ export const choose = (group: string, name: string | RegExp, scope?: HTMLElement
 export function gmMode(tab: GmTab, mode: string) {
   openGmTab(tab);
   choose('Mode', mode, gmCard());
+}
+
+/** The switch named `name` (a card's yes/no setting), within `scope`. */
+export const switchOf = (name: string, scope: HTMLElement = document.body) => within(scope).getByRole('switch', { name });
+
+/** Turn the switch named `name` on or off: it must be the other way first, as pressing a segment changed it. */
+export function turn(name: string, on: boolean, scope?: HTMLElement) {
+  const sw = switchOf(name, scope);
+  if ((sw.getAttribute('aria-checked') === 'true') === on) throw new Error(`${name} is already ${on ? 'on' : 'off'}`);
+  fireEvent.click(sw);
 }

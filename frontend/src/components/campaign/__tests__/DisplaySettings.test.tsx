@@ -5,9 +5,11 @@
  */
 import { it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import { DisplaySettingsButton } from '../DisplaySettings';
+import { areaDrawn, areaShow } from '../map/areaDisplay';
 
-const followChoice = (name: 'Off' | 'On') => within(screen.getByRole('radiogroup', { name: 'Lights follow while dragging' })).getByRole('radio', { name });
+const follow = () => screen.getByRole('switch', { name: 'Lights follow while dragging' });
 
 it('opens the fog and dice choices, and closes on Escape and on a press outside', () => {
   render(<DisplaySettingsButton />);
@@ -19,7 +21,7 @@ it('opens the fog and dice choices, and closes on Escape and on a press outside'
   const panel = screen.getByRole('group', { name: 'Display on this device' });
   expect(screen.getByRole('combobox', { name: 'Fog' })).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Dice animation' })).toBeInTheDocument();
-  expect(followChoice('On')).toBeChecked();
+  expect(follow()).toBeChecked();
 
   fireEvent.pointerDown(panel);
   expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -36,11 +38,12 @@ it('keeps whether carried lights follow a drag on this device', () => {
   window.localStorage.clear();
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
-  expect(followChoice('On')).toBeChecked();
-  fireEvent.click(followChoice('Off'));
-  expect(followChoice('Off')).toBeChecked();
+  expect(follow()).toBeChecked();
+  fireEvent.click(follow());
+  expect(follow()).not.toBeChecked();
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('off');
-  fireEvent.click(followChoice('On'));
+  fireEvent.click(follow());
+  expect(follow()).toBeChecked();
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('on');
 });
 
@@ -52,8 +55,26 @@ it('keeps the token names choice on this device, always until changed', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
   const names = screen.getByRole('combobox', { name: 'Token names' });
   expect(names).toHaveValue('always');
-  fireEvent.change(names, { target: { value: 'hover' } });
+  chooseOption(names, 'hover');
   expect(window.localStorage.getItem('mistwarden.tokenNames')).toBe('hover');
   expect(heard).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:tokennames', heard);
+});
+
+it('keeps which spell areas, names and zone dots this device draws (Show on map)', () => {
+  window.localStorage.clear();
+  const redraw = vi.fn();
+  window.addEventListener('mistwarden:areashow', redraw);
+  render(<DisplaySettingsButton />);
+  fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
+  const group = screen.getByRole('group', { name: 'Show on map' });
+  expect(within(group).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Auras', 'Zones and spell areas', 'Area names', 'Zone dots on tokens']);
+  for (const s of within(group).getAllByRole('switch')) expect(s).toBeChecked();
+  fireEvent.click(within(group).getByRole('switch', { name: 'Area names' }));
+  expect(within(group).getByRole('switch', { name: 'Area names' })).not.toBeChecked();
+  expect(redraw).toHaveBeenCalledTimes(1);
+  window.removeEventListener('mistwarden:areashow', redraw);
+  expect(areaShow()).toEqual({ auras: true, zones: true, names: false, dots: true });
+  expect(areaDrawn({ followTokenId: 'tok' }, { ...areaShow(), auras: false })).toBe(false);
+  expect(areaDrawn({ followTokenId: null }, { ...areaShow(), auras: false })).toBe(true);
 });

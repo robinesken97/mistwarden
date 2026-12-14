@@ -5,7 +5,7 @@
 
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
-import { DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { DIALOG_ACTIONS, Modal, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
@@ -330,12 +330,12 @@ export default function NewCharacterModal({
                     >
                       Campaign <span className="text-ink-muted">(optional)</span>
                     </label>
-                    <select
+                    <Select
                       id="campaign"
                       value={selectedCampaignId || ''}
                       onChange={(e) => chooseCampaign(e.target.value || null)}
                       disabled={loading || loadingCampaigns}
-                      className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full"
                     >
                       <option value="">Unassigned Character</option>
                       {availableCampaigns.map((c) => (
@@ -344,7 +344,7 @@ export default function NewCharacterModal({
                           {c.gameSystem && ` (${gameSystemName(c.gameSystem)})`}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <p className="mt-1 text-xs text-ink-muted">
                       Assign to a campaign now, or leave unassigned for later
                     </p>
@@ -364,7 +364,7 @@ export default function NewCharacterModal({
                       <span className="text-ink-muted">(optional)</span>
                     )}
                   </label>
-                  <select
+                  <Select
                     id="gameSystem"
                     value={gameSystem || ''}
                     onChange={(e) => {
@@ -372,7 +372,7 @@ export default function NewCharacterModal({
                       setSelectedTemplate('blank'); // Reset template when game system changes
                     }}
                     disabled={loading || isGameSystemLocked()}
-                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full"
                   >
                     <option value="">Flexible (No System)</option>
                     {GAME_SYSTEM_OPTIONS.map((option) => (
@@ -380,7 +380,7 @@ export default function NewCharacterModal({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <p className="mt-1 text-xs text-ink-muted">
                     {isGameSystemLocked()
                       ? 'Game system is inherited from the selected campaign'

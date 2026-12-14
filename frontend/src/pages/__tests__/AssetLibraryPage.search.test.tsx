@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Asset } from '@/types';
 import { AssetScope, AssetType } from '@/types';
 import AssetLibraryPage from '../AssetLibraryPage';
+import { chooseOption } from '@/test/select';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', platformRole: 'USER', globalAssetManager: false } }),
@@ -72,7 +73,7 @@ it('sends the search to the server, from the first page', async () => {
 
 it('sends the sort to the server', async () => {
   renderPage();
-  await userEvent.selectOptions(screen.getByDisplayValue('Sort by Date'), 'name');
+  chooseOption(screen.getAllByRole('combobox').find((box) => box.textContent === 'Sort by Date')!, 'name');
   await waitFor(() => expect(lastAsked()).toMatchObject({ sort: 'name', page: 1 }));
 });
 

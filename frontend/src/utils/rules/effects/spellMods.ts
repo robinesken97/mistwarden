@@ -33,8 +33,8 @@ const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Whether the modifier's school and class list name this spell; a spell that does not say what it is fits none that asks. */
-const fits = (mod: { school?: string; list?: string }, cast: SpellCastFacts): boolean =>
-  (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)));
+const fits = (mod: { school?: string; list?: string; cantrip?: true }, cast: SpellCastFacts): boolean =>
+  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)));
 
 /** The damage type of the sheet's draconic ancestry, read from a listed feature named for it ("Dragon Ancestor (Red)", "Elemental Affinity (Fire)"). */
 export function draconicAncestryType(data: unknown): DamageType | undefined {

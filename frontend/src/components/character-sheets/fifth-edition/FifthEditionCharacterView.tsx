@@ -10,13 +10,16 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
-import React, { useId, useMemo, useState } from 'react';
-import { Box, Minus, Pencil, Plus } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import socketService from '@/services/socket';
+import type { ReducedToZeroEvent } from '@/types/effects';
+import { Box, Minus, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { SheetAttacksList } from './components/AttacksList';
+import { sheetSpellSchool } from '@/utils/sheetAttacks';
 import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { critText } from '@/utils/rollKinds';
@@ -26,14 +29,17 @@ import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
-import { FeatureGroups } from './components/FeatureGroups';
+import { FeaturesSection } from './components/FeatureGroups';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
 import {
-  passiveBreakdown,
+  fifthEditionPassiveBreakdown,
+  fifthEditionOtherSpeeds,
+  fifthEditionAttunementMax,
+  otherSpeedsText,
   hasSpellcasting,
   exhaustionLevel,
   exhaustionEffects,
@@ -55,13 +61,16 @@ import {
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
+import { statTerms } from '@/utils/rules/effects/evaluate';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
-import { useEffectsOfCharacter } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
+import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/attackAutomation';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
-import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -70,11 +79,12 @@ import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
+import { BlockHeader } from '@/components/ui/Block';
 import {
   ENTRY_NAME,
   LINE_LABEL,
   PIP,
-  SECTION_HEADING,
+  SHEET_TITLE,
   SHEET_CHIP,
   SHEET_PILL,
   SHEET_PILL_OFF,
@@ -89,6 +99,9 @@ import {
   TILE_VALUE,
   sheetAccentVariables,
 } from './sheetStyle';
+
+/** A short hairline between two parts of a prose line ("Armor none | Weapons simple"), instead of a middle dot. */
+const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
 
 interface FifthEditionCharacterViewProps {
   character: Character;
@@ -226,34 +239,82 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
   // Its name is one stored, an equipped item's (a weapon worked out from the sheet), or a feature's attack.
   const [critFor, setCritFor] = useState<string | null>(null);
+  const derivedRows = deriveAttacks(data, sheetModifiers(data));
   const attackNames = [
     ...(data.attacks ?? []).map((a) => a.name),
     ...(data.inventory ?? []).filter((row) => row.equipped).map((row) => row.name),
-    ...deriveAttacks(data, sheetModifiers(data)).map((a) => a.name),
+    ...derivedRows.map((a) => a.name),
   ];
+  // A melee attack (reach 10 ft or less, or none given), as the Actions list reads it; an equipped item with no row counts as melee.
+  const sameAttack = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const meleeAttack = (name: string) => {
+    const row = (data.attacks ?? []).find((a) => sameAttack(a.name, name)) ?? derivedRows.find((a) => sameAttack(a.name, name));
+    return !row || row.range == null || row.range <= 10;
+  };
+  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/attackAutomation.ts tableAutoCrit), read from the
+  // selected token at the moment of the roll: no subscription, so the sheet does not draw again on every token move.
+  const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
+  const autoCrit = (name: string) => {
+    const s = useGameStore.getState();
+    return tableAutoCrit({ tokens: Object.values(s.tokens), selectedTokenId: s.selectedTokenId, effects: s.effects, map: viewedMap }, character.id, meleeAttack(name));
+  };
+  // The attack whose damage brought a creature to 0 hit points (the server's `creature.reducedToZero` for this character): its
+  // `after: 'critOrKill'` notes are said as after a critical hit, until the next attack roll. The kill is the last attack rolled's.
+  const [killFor, setKillFor] = useState<string | null>(null);
+  const lastAttack = useRef<string | null>(null);
+  useEffect(() => {
+    const onKill = (e: ReducedToZeroEvent) => { if (e.attackerCharacterId === character.id && lastAttack.current) setKillFor(lastAttack.current); };
+    socketService.onCreatureReducedToZero(onKill);
+    return () => socketService.off('creature.reducedToZero', onKill);
+  }, [character.id]);
+  // The campaign's Attack and damage rule after a weapon attack's roll (utils/attackAutomation.ts): the attack whose damage is rolled at
+  // once (`roll`, auto on a hit) or offered (`offer`), and the roll it follows (`at`), so each attack roll rolls its damage once.
+  const damageRule = attackDamageMode(rollRules?.automation);
+  const [hitFor, setHitFor] = useState<{ name: string; then: 'roll' | 'offer'; at: number } | null>(null);
+  // The Armor Class of the creature selected on the map, where this client holds its stat block (the GM's); null otherwise.
+  const targetAc = useGameStore((s) => {
+    const token = s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined;
+    const ac = token && token.characterId !== character.id ? token.statBlock?.ac : undefined;
+    return typeof ac === 'number' ? ac : null;
+  });
   const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
     if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
+    // Its damage rolled: the offer is taken.
+    if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
     if (!name) return onRoll(expression, purpose);
     setCritFor(null);
+    setKillFor(null);
+    setHitFor(null);
+    lastAttack.current = name;
     if (!onRollForResult) return onRoll(expression, purpose);
     return onRollForResult(expression, purpose).then(({ made, result }) => {
-      if (result && critText('attack', result.breakdown)?.face === 20) setCritFor(name);
+      const face = result ? critText('attack', result.breakdown)?.face ?? null : null;
+      const outcome = result ? attackOutcome(result.result, face, targetAc) : 'unknown';
+      // A natural 20, or a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into one.
+      if (face === 20 || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
+      const then = result ? afterAttack(damageRule, outcome) : 'none';
+      if (then !== 'none') setHitFor({ name, then, at: Date.now() });
       return made;
     });
   });
+  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name;
+  // an ability's check its ability. The roll menu reads the same, so its die rolls what a click rolls.
+  const checkTest = (purpose: string): RollTest | undefined => {
+    const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
+    if (skill) return { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key };
+    const custom = readCustomSkills(data).find((c) => `${c.name} Check` === purpose);
+    if (custom) return { kind: 'check', ability: custom.ability, skill: custom.name };
+    const ability = FIFTH_EDITION_ABILITY_NAMES.find((name) => `${name} check` === purpose.toLowerCase());
+    return ability ? { kind: 'check', ability } : undefined;
+  };
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: checkTest,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
-  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name.
-  const rollCheck = (expression: string, purpose: string) => {
-    const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
-    const custom = skill ? undefined : readCustomSkills(data).find((c) => `${c.name} Check` === purpose);
-    return rollTest(expression, purpose, skill ? { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key } : custom ? { kind: 'check', ability: custom.ability, skill: custom.name } : CHECK);
-  };
+  const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, checkTest(purpose) ?? CHECK);
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
   const withNotes = (text: string, on: RollSelector) => [
@@ -412,11 +473,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule) < data.hp.maximum && (
               <div data-exhaustion-max className={TILE_NOTE}>max {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule)} while exhausted</div>
             )}
+            {diedOfExhaustion(data.exhaustionLevel) && <div data-exhaustion-dead className={TILE_NOTE}>dead: exhaustion 6</div>}
           </>
         ),
       });
     }
-    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, statNote(speed)));
+    // Fly, swim, climb and burrow speeds the features give, on the tile's line under the walking speed.
+    const otherSpeeds = otherSpeedsText(fifthEditionOtherSpeeds(data, exhaustionRule, tableMods));
+    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, [statNote(speed), otherSpeeds].filter(Boolean).join(' · ') || undefined));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -635,7 +699,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderOverviewTab = () => {
     const proficiencies = readProficiencyGroups(data);
     const features = collectSheetFeatures(data);
-    const passive = (skill: string, bonus = 0) => passiveBreakdown(fifthEditionSkillBreakdown(data, skill, tableMods), bonus);
+    // A feature's bonus to the passive score alone (`passive.<skill>`) is a term of its own.
+    const passive = (skill: string, bonus = 0) => fifthEditionPassiveBreakdown(data, skill, bonus, tableMods);
     const perception = passive('perception', data.passivePerceptionBonus ?? 0);
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
@@ -666,40 +731,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={COLUMN}>
           {skills && (
             <section>
-              <h3 className={SECTION_HEADING}>All Skills</h3>
+              <h3 className={cn(SHEET_TITLE, 'mb-2.5')}><span className="flex min-h-11 items-center">All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
-          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance} campaignId={character.campaignId ?? null}
-            attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
+            carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
+            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            onMakeManual={live?.makeAttackManual} critFor={critFor} />
+            onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
+          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
-            <h3 className={cn(SECTION_HEADING, 'items-center')}>
-              <span>Features &amp; Traits</span>
-              {/* The section's one action sits in its header, at the right: a round pen, 44 px (the mock). It is named for the section, so it is no second "Edit" beside the header's. */}
-              {onEdit && (
-                <button type="button" onClick={onEdit} aria-label="Edit features and traits" title="Edit features and traits"
-                  className="grid size-11 shrink-0 place-items-center rounded-full border border-ink/20 text-ink-secondary tracking-normal hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
-                  <Pencil className="size-[18px]" aria-hidden="true" />
-                </button>
-              )}
-            </h3>
-            {features.length > 0 ? (
-              <FeatureGroups groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} />
-            ) : (
-              <p className="text-ink-muted">None recorded</p>
-            )}
-          </section>
-          <section>
-            <h3 className={cn(SECTION_HEADING, 'items-center')}>
-              <span>Proficiencies &amp; Senses</span>
-              {/* The section's one action sits in its header, at the right, as a small chip. */}
+            <h3 className={cn(SHEET_TITLE, 'mb-2.5')}>
+              <span className="flex min-h-11 items-center">Proficiencies &amp; Senses</span>
+              {/* The section's one action sits in its header, at the right. */}
               {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'min-h-7 shrink-0 text-xs tracking-normal normal-case', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
+                <button type="button" className={cn(SHEET_CHIP, 'shrink-0 font-body', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
                   <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
                 </button>
               )}
@@ -716,14 +766,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             {(proficiencies.armor.trim() || proficiencies.weapons.trim()) && (
               <p className={SHEET_LINE}>
                 <span className={LINE_LABEL}>Armor</span> {proficiencies.armor.trim() || 'none'}
-                {' · '}<span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
+                <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
               </p>
             )}
             {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
             <p className={SHEET_LINE}>
               <span className={LINE_LABEL}>Conditions</span>{' '}
               {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
-              {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
+              <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
             </p>
             {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
             {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
@@ -733,7 +783,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} schoolOf={(name) => sheetSpellSchool(data, name)} />
         </div>
       </div>
     );
@@ -776,7 +826,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <div className="grid gap-4 @min-[40rem]:grid-cols-2">
             {parts.map(([title, body]) => (
               <div key={title}>
-                <h4 className="mb-1 font-body text-xs font-semibold tracking-[.08em] text-ink-secondary uppercase">{title}</h4>
+                <BlockHeader as="h4" tone="sub" className="mb-3">{title}</BlockHeader>
                 {body}
               </div>
             ))}

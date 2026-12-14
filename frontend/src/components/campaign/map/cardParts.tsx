@@ -11,23 +11,26 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
+import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { Row } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 
-/** A caption above its control: 12 px sentence case, muted; a value may sit at its right. */
+/** A caption above its control: the shared field label (SettingsBlocks FieldLabel), 12 px of ink over the control (the card's gap); a value may sit at its right. */
 export function Caption({ children, value, slider = false, id }: { children: ReactNode; value?: ReactNode; slider?: boolean; id?: string }) {
-  return (
-    <div id={id} className={cn('flex items-baseline justify-between gap-2 text-xs leading-4 font-medium text-ink-muted', slider ? '-mb-2' : '-mb-1')}>
-      <span>{children}</span>
-      {value !== undefined && <b className="font-semibold text-ink-secondary tabular-nums">{value}</b>}
-    </div>
-  );
+  return <FieldLabel as="div" id={id} value={value} slider={slider}>{children}</FieldLabel>;
 }
 
-/** Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". */
+/**
+ * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The sub-header
+ * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px of ink to its first row, 24 from the hairline that starts its group.
+ */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  return <div className="-mb-1 text-[0.8125rem] leading-4 font-semibold text-brand-ink">{children}</div>;
+  // The card's column spaces it (index.css ROWS): 16 px of ink under a Sep's line, 12 to its first row or control.
+  return <BlockHeader tone="sub" as="div" className="row-sub">{children}</BlockHeader>;
 }
 
 /** Help under the control it explains: 13 px, muted, left. */
@@ -35,9 +38,9 @@ export function Help({ children, className }: { children: ReactNode; className?:
   return <p className={cn('m-0 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</p>;
 }
 
-/** A line between groups. */
+/** A line between groups: 16 px of ink above and below it, as every group break (index.css ROWS, [data-card-body] > [data-sep]). */
 export function Sep({ wide = false }: { wide?: boolean }) {
-  return <div aria-hidden="true" className={cn('my-[-0.5px] h-px shrink-0 bg-ink/10', wide && '-mx-4')} />;
+  return <div aria-hidden="true" data-sep className={cn('h-px shrink-0 bg-(--row-rule)', wide && '-mx-4')} />;
 }
 
 export interface SegOption<T> {
@@ -60,6 +63,11 @@ interface SegProps<T> {
   columns?: number;
   /** Icon over a 12 px label (Draw's tools). */
   tools?: boolean;
+  /**
+   * The Spell area card's sizes (round 7), at any pointer, 16 px words: `field` 44 px segments (a 48 px track),
+   * `beside` 40 px segments in a 44 px track, one line with a 44 px number field beside it.
+   */
+  size?: 'field' | 'beside';
   /** A press on the chosen segment clears the choice (Fog's Reveal | Hide). */
   deselect?: boolean;
   disabled?: boolean;
@@ -71,7 +79,7 @@ interface SegProps<T> {
  * Segments in equal columns, one chosen: a radio group, the arrow keys
  * moving the choice as a radio group's do.
  */
-export function Seg<T extends string | number | boolean>({ label, caption, options, value, onChange, columns, tools = false, deselect = false, disabled = false, tour }: SegProps<T>) {
+export function Seg<T extends string | number | boolean>({ label, caption, options, value, onChange, columns, tools = false, size, deselect = false, disabled = false, tour }: SegProps<T>) {
   const group = useRef<HTMLDivElement>(null);
   const chosen = options.findIndex((o) => o.value === value);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -92,7 +100,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
         aria-disabled={disabled || undefined}
         data-tour={tour}
         onKeyDown={onKeyDown}
-        className="grid shrink-0 gap-1 rounded-xl bg-ink/5 p-1"
+        className={cn('grid shrink-0', SEGMENT_TRACK)}
         style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
       >
         {options.map((o, i) => {
@@ -110,15 +118,15 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
               tabIndex={on || (chosen < 0 && i === 0) ? 0 : -1}
               onClick={() => onChange(on && deselect ? null : o.value)}
               className={cn(
+                // The house segment (ui/ChoiceSegments): its sizes, its label, its chosen and plain look.
                 'flex min-w-0 items-center justify-center rounded-lg px-2 whitespace-nowrap transition-colors select-none',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-                tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : 'h-8 pointer-coarse:h-11 gap-2 text-sm',
-                // The chosen segment as ChoiceSegments (ui/ChoiceSegments.tsx) shows it, so every Off | On reads alike.
-                on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
+                SEGMENT_SIZE[tools ? 'tools' : size ?? 'control'],
+                on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
               {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
-              <span className="truncate">{o.label}</span>
+              <span className={cn(SEGMENT_LABEL, !size && !tools && 'segment-label-clip')}>{o.label}</span>
             </button>
           );
         })}
@@ -127,10 +135,20 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
   );
 }
 
-/** Off | On, or two named states, as two segments. */
-export function Binary({ label, caption, value, onChange, off = 'Off', on = 'On', disabled, tour }: {
-  label: string; caption?: ReactNode; value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; disabled?: boolean; tour?: string;
+/**
+ * A yes/no setting: the app's row (ui/Row) with its title, a one-line grey description and the shared switch at the right,
+ * centred on the two lines. Its hairline and air are the row's (index.css ROWS). Two named choices that are not on and off
+ * (Everyone | Only me) pass choices and stay two segments.
+ */
+export function Binary({ label, caption, hint, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
+  label: string; caption?: ReactNode;
+  /** The grey line under the title: what the switch does, in one short line. Every switch row has one. */
+  hint?: ReactNode;
+  value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; choices?: boolean; disabled?: boolean; tour?: string;
 }) {
+  if (!choices) return (
+    <Row data-binary="" data-tour={tour} title={caption ?? label} line={hint} trailing={<OnOff label={label} checked={value} disabled={disabled} onChange={onChange} />} />
+  );
   return (
     <Seg<boolean>
       label={label}
@@ -172,7 +190,11 @@ export function Slider({ label, valueText, min, max, step, value, onChange, onCo
   );
 }
 
-/** A full-width (or grid-cell) button: an action on the whole scene, or Undo / Redo. */
+/**
+ * A full-width (or grid-cell) button: an action on the whole scene, or Undo / Redo. Style B's soft button (ui/Button soft, Robin 13.12.):
+ * filled, no border, radius 10, 44 px whatever the pointer, semibold; 14 px words with a mouse so three fit a 336 px card, 16 on touch.
+ * Pressed: the same fill, the words in the accent (r5 G3). Mistwarden, 2026-12-14 (Blocks-2 B21).
+ */
 export function CardButton({ children, onClick, disabled, danger, icon: Icon, title, label, pressed, onBlur }: {
   children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; icon?: LucideIcon; title?: string; label?: string; pressed?: boolean; onBlur?: () => void;
 }) {
@@ -186,10 +208,9 @@ export function CardButton({ children, onClick, disabled, danger, icon: Icon, ti
       aria-label={label}
       aria-pressed={pressed}
       className={cn(
-        'inline-flex h-10 pointer-coarse:h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors',
+        'inline-flex h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-[10px] bg-fill px-3 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap transition-colors hover:bg-fill-on',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-        pressed ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/15 bg-ink/5 hover:bg-ink/10',
-        danger ? 'text-danger-ink' : !pressed && 'text-ink',
+        danger ? 'text-danger-ink' : pressed ? 'text-brand-ink' : 'text-ink',
       )}
     >
       {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
@@ -397,7 +418,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
       className={cn(
         'pointer-events-auto flex min-h-0 flex-col text-ink',
         strip
-          ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-brand/20 bg-surface-light shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
+          ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-brand/20 bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
           : 'max-h-full w-[21rem] max-w-[calc(100vw-2rem)] rounded-xl border border-brand/20 bg-surface/95 px-4 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
       )}
     >
@@ -426,24 +447,29 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
   );
 }
 
-/** A card's tabs (GM tools' Fog · Walls · Lights): underlined, so they do not read as a mode switch. */
-export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; tour?: string }[]; value: T; onChange: (value: T) => void }) {
+/**
+ * A card's tabs (GM tools' Fog · Walls · Lights · Terrain): underlined, so they do not read as a mode switch. 16 px as
+ * every control in the cards; the line under them ends on the content edge, as the rows' hairlines (terrain mock 4).
+ * A tab's count is for screen readers only: four names fit one line at 360 without it.
+ */
+export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="-mx-4 grid auto-cols-fr grid-flow-col border-b border-ink/10 px-4">
+    <div role="tablist" aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-ink/10">
       {tabs.map((t) => (
         <button
           key={t.value}
           type="button"
           role="tab"
           aria-selected={t.value === value}
+          aria-label={t.count ? `${t.label} (${t.count})` : undefined}
           data-tour={t.tour}
           onClick={() => onChange(t.value)}
           className={cn(
-            'flex h-10 pointer-coarse:h-11 items-center justify-center px-1 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            'flex h-11 items-center justify-center px-1 text-base whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
             t.value === value ? 'font-semibold text-brand-ink shadow-[inset_0_-3px_0_var(--color-brand)]' : 'font-medium text-ink-muted hover:text-ink',
           )}
         >
-          {t.label}
+          <span className={SEGMENT_LABEL}>{t.label}</span>
         </button>
       ))}
     </div>

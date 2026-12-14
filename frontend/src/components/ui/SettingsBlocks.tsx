@@ -17,6 +17,8 @@
 import { useId } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { Row, RowGroup, RowText } from './Row';
+import { SEGMENT_LABEL } from './ChoiceSegments';
 
 /** The page's side padding: a 1360 px column from 1360 px up. */
 export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
@@ -29,8 +31,8 @@ const LABEL = '[text-box:trim-both_cap_text]';
 
 // The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
 //   head   the bold heading, 24 px high; an action at its right (a 44 px button) overhangs it by 10 px above and below, so titles line up across sections
-//   note   14/20 grey, 6 px under the heading, then 8 px to the first row
-//   row    16 px above and below its text block (label 16/20, grey line 14/20 4 px under it), a hairline between rows and none above the first; the control sits at the right, 16 px from the label, centred on the text block
+//   note   14/20 grey, 8 px of ink under the heading (--row-note), then the first row
+//   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 8 px of ink under it, a hairline between rows; the control at the right, centred on the text block
 //   field  SettingsField: label, 6 px, control, 6 px, hint; the next field 12 px below
 //   list   library rows keep their 10 px padding: the body closes with -mb-2.5
 // Sections sit 24 px apart. Hairlines have the same space above and below. ui-check SPACING reads all of it.
@@ -39,18 +41,18 @@ export const HEAD = 'flex min-h-6 items-center justify-between gap-3';
 export const CARD_SUB = 'text-sm text-ink-muted';
 export const SUB_LINE = 'text-sm leading-5 text-ink-muted';
 const BODY = { control: '', fields: 'pt-2', list: '-mb-2.5' } as const;
-/** A row with a control at its right: a hairline above (none on the first), 16 px above and below. */
-export const ROW = 'flex items-center justify-between gap-4 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0';
-/** A row of any other content (a ruleset picker, a heading). */
-export const BLOCK_ROW = 'flex flex-col justify-center border-t border-ink/10 py-4 first:border-t-0';
+/** The row primitive's classes for a row whose markup is its own: <RowLabel> then its control (index.css ROWS). */
+export const ROW = 'row';
+/** A row of any other content (a ruleset picker, a description box): one column. */
+export const BLOCK_ROW = 'row row-stack';
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
-export const SEG_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
+export const SEG_ROW = 'row row-stack-phone';
 /** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
-const SEG_FILLED = '[&_[role=radio]]:h-9 [&_[role=radio]]:min-h-9 [&_[role=radio]]:pointer-coarse:h-11 [&_[role=radio]]:pointer-coarse:min-h-11 [&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-ink/20 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
+const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-fill-on [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
-export const TRACK = cn('bg-ink/10! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
+export const TRACK = cn('bg-fill! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
 /** The same track on a segment control inside a row: the wrapper's radiogroup. */
-export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-ink/10 [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
+export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-fill [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
 /** A segment control in a row: 336 px wide from the tablet up, the row's width on a phone. */
 export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
 /** A text box in a settings card: 48 px high. */
@@ -104,7 +106,7 @@ export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, c
                 tab === t.id ? 'bg-brand/16 font-semibold text-ink ring-1 ring-inset ring-brand/55' : 'text-ink-secondary hover:bg-ink/5',
               )}
             >
-              <span className={CAP}>{t.label}</span>
+              <span className={SEGMENT_LABEL}>{t.label}</span>
             </button>
           ))}
         </div>
@@ -140,11 +142,11 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
   return (
     <section data-card="" className={cn(CARD, className)} aria-labelledby={titleId}>
       <div className={HEAD}>
-        <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
+        <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}><span className={CAP}>{title}</span></h2>
         {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
         {action && <div className="-my-2.5">{action}</div>}
       </div>
-      {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
+      {note && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
       <div className={cn('mt-2 flex flex-1 flex-col', BODY[body])}>{children}</div>
     </section>
   );
@@ -152,7 +154,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
 
 interface SettingsFieldProps {
   label: React.ReactNode;
-  htmlFor: string;
+  /** The control the label names; none for a group of controls that names itself (a radiogroup's aria-label). */
+  htmlFor?: string;
   /** A grey line under the control. */
   hint?: React.ReactNode;
   /** Fills what is left of a tall card (a description box). */
@@ -172,47 +175,67 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
   );
 }
 
+/**
+ * A label over the one control it names, in a block or a rail card (index.css .field-label): muted 14, its capitals one
+ * 10 px line, so the column's 12 px gap runs ink to ink; a value may sit at its right. `slider`: over a slider, whose
+ * track sits in the middle of its 40 px hit area.
+ */
+export function FieldLabel({ children, value, slider, as: Tag = 'label', htmlFor, id, className }: {
+  children: React.ReactNode; value?: React.ReactNode; slider?: boolean; as?: 'label' | 'div'; htmlFor?: string; id?: string; className?: string;
+}) {
+  return (
+    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('field-label text-sm', slider && 'field-label-slider', className)}>
+      <span>{children}</span>
+      {value !== undefined && value !== null && <b>{value}</b>}
+    </Tag>
+  );
+}
+
 /** A small muted pill beside a label (Coming, Campaign). */
 export function Tag({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
 }
 
-/** A row's label (16/20) with its grey line (14/20) 4 px under it and an optional tag beside the label. */
-export function RowLabel({ label, hint, tag }: { label: React.ReactNode; hint?: React.ReactNode; tag?: string }) {
-  if (!hint && !tag) return <span className={cn('min-w-0', EX)}>{label}</span>;
-  return (
-    <span className="flex min-w-0 flex-col gap-1">
-      {/* The first line is 20 px high with or without a tag, and the label is plain text in it, so labels line up across rows. */}
-      <span className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">{label}{tag && <Tag>{tag}</Tag>}</span>
-      {hint && <span className={SUB_LINE}>{hint}</span>}
-    </span>
-  );
+/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 8 px of ink under it), an optional tag beside the label. */
+export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string }) {
+  return <RowText title={label} line={hint} lineId={hintId} tag={tag ? <Tag>{tag}</Tag> : undefined} />;
+}
+
+/**
+ * A sub-header group of a dialog (ui/Row RowGroup): a hairline 16 px of ink under what is above, 16 px from the line to
+ * the sub-header's capitals, then its rows, the first 12 px of ink under it.
+ */
+export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
+  return <RowGroup title={title} data-group="" className={cn('row-group-ruled', className)}>{children}</RowGroup>;
 }
 
 interface SettingsRowProps {
   label: string;
   /** A grey line under the label. */
-  hint?: string;
+  hint?: React.ReactNode;
+  /** The grey line's id, for a control it describes. */
+  hintId?: string;
   /** A muted pill beside the label. */
   tag?: string;
+  /** A lone row among a form's fields: no row air and no hairline, the form's own gaps space it. */
+  bare?: boolean;
+  /** The controls under the text at every width (a segment row, a field), 12 px apart. */
+  stacked?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
-/** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, tag, className, children }: SettingsRowProps) {
-  return (
-    <div className={cn(ROW, className)}>
-      <RowLabel label={label} hint={hint} tag={tag} />
-      {children}
-    </div>
-  );
+/** A label at the left and its control at the right: the app's row (ui/Row), nothing of its own. */
+export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className, children }: SettingsRowProps) {
+  return stacked
+    ? <Row title={label} line={hint} lineId={hintId} tag={tag ? <Tag>{tag}</Tag> : undefined} stack="always" flush={bare} className={className}>{children}</Row>
+    : <Row title={label} line={hint} lineId={hintId} tag={tag ? <Tag>{tag}</Tag> : undefined} flush={bare} className={className} trailing={children} />;
 }
 
-/** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone; the same hairline and 16 px as every row. */
+/** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone. */
 export function SettingsSplitRow({ children, action, align = 'center' }: { children: React.ReactNode; action: React.ReactNode; align?: 'center' | 'end' }) {
   return (
-    <div className={cn('grid gap-3 border-t border-ink/10 py-4 first:border-t-0 md:grid-cols-[minmax(0,1fr)_240px] md:gap-4', align === 'end' ? 'items-end' : 'items-center')}>
+    <div className={cn('row row-split', align === 'end' && 'row-end')}>
       {children}
       {action}
     </div>
@@ -221,24 +244,21 @@ export function SettingsSplitRow({ children, action, align = 'center' }: { child
 
 /** A label (and an optional grey line) with a segment control at its right, under it on a phone. */
 export function SettingsSegRow({ label, hint, tag, children }: { label: React.ReactNode; hint?: string; tag?: string; children: React.ReactNode }) {
-  return (
-    <div className={SEG_ROW}>
-      <RowLabel label={label} hint={hint} tag={tag} />
-      {children}
-    </div>
-  );
+  return <Row title={label} line={hint} tag={tag ? <Tag>{tag}</Tag> : undefined} stack="phone">{children}</Row>;
 }
 
 /**
  * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
-export function OnOff({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
+export function OnOff({ label, checked, onChange, disabled, describedBy, title }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-label={label}
+      aria-describedby={describedBy}
+      title={title}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}

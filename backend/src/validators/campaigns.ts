@@ -11,6 +11,7 @@ import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
+import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -30,6 +31,12 @@ export type CampaignRules = z.infer<typeof RulesSchema>;
 export const RULE_DEFAULTS: Required<CampaignRules> = {
   exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2014-contest', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
 };
+
+/** The optional rules a campaign switches (Campaign.optionalRules), each on or off; one left out keeps its value (utils/rules/optionalRules.ts). */
+export const OptionalRulesSchema = z.object(
+  Object.fromEntries(OPTIONAL_RULES.map((rule) => [rule, z.boolean({ error: `optionalRules.${rule} must be true or false` }).optional()])) as Record<OptionalRule, z.ZodOptional<z.ZodBoolean>>,
+  { error: 'optionalRules must be an object' },
+).strict();
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); services/librarySources.ts applies it. */
 export const CONTENT_POLICIES = ['2014-only', '2024-strict', '2024-legacy-fallback'] as const;
@@ -147,8 +154,10 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
-/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls and effects are read (schema.prisma says where). */
-export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'opportunityAttacks', 'reactions', 'effects'] as const;
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls, effects and equipSlots are read (schema.prisma says where). */
+export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots'] as const;
+/** How long a reaction card waits for its holder (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
+export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
 /** Where dice are rolled (automation.dice): in the app, or at the table. Stored only so far. */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
@@ -157,6 +166,7 @@ export const AutomationSchema = z.object(
   {
     ...(Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>),
     dice: z.enum(AUTOMATION_DICE, { error: 'automation.dice must be app or table' }).optional(),
+    reactionTimeout: z.enum(REACTION_TIMEOUTS, { error: 'automation.reactionTimeout must be none, 30s or 60s' }).optional(),
   },
   { error: 'automation must be an object' },
 ).strict();
@@ -209,6 +219,8 @@ export const UpdateCampaignSchema = z.object({
   rules: RulesSchema.optional(),
   /** Left out with an `edition`, the edition's default (defaultContentPolicy). */
   contentPolicy: ContentPolicySchema.optional(),
+  /** Merged into the stored map, as `rules` is. */
+  optionalRules: OptionalRulesSchema.optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

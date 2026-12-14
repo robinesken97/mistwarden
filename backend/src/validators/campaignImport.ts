@@ -11,8 +11,9 @@ import { CreateClassSchema, CreateSubclassSchema } from './classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from './characterOptions';
 import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
-import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema } from './campaigns';
+import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema, OptionalRulesSchema } from './campaigns';
 import { EditionSchema } from './librarySources';
+import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
 import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
@@ -24,6 +25,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
+import { GalleryFolderOrderSchema } from './gallery';
 import { tidyTags, isDrawnMapTag } from './assets';
 import { AssetFramingSchema } from './assetFraming';
 
@@ -165,9 +167,13 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the ruleset (Mistwarden, 2026-12-11), or unknown: a 2014 campaign with the 2014 rules.
   edition: EditionSchema.optional().catch(undefined),
   rules: RulesSchema.optional().catch(undefined),
+  // Absent before the optional rules (Mistwarden, 2026-12-14), or unknown: every rule at its default.
+  optionalRules: OptionalRulesSchema.optional().catch(undefined),
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
+  galleryFolderOrder: GalleryFolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
   playlists: z.array(z.object({
     // Absent before moods: then no mood can name it.
@@ -236,6 +242,12 @@ export const ImportTokenSchema = z.object({
   // left off.
   hiddenConditions: ImportConditionsSchema.optional(),
   elevation: TokenElevationSchema.optional().catch(undefined),
+  // Mistwarden, 2026-12-14. The senses beyond darkvision: a value that is not
+  // one leaves the token without that sense.
+  blindsightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
+  truesightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
+  seesInvisible: z.boolean().optional().catch(undefined),
+  ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
@@ -319,6 +331,8 @@ export const ImportMapSchema = z.object({
   fogEnabled: z.boolean().optional().catch(undefined),
   globalIllumination: z.boolean().optional().catch(undefined),
   explorationEnabled: z.boolean().optional().catch(undefined),
+  // Absent before difficult terrain, or unusable: none.
+  difficultCells: DifficultCellsSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

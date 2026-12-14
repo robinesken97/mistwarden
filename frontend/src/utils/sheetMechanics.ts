@@ -21,11 +21,13 @@ import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoi
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
+import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { isRaging } from '@/utils/rules/effects/turn';
 
-import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
+import { equipConflicts, fifthEditionArmorClass, fifthEditionSpeed, takeOffRows, type EffectiveStat } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
-export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
+export { spellCostKind, type SpellCostKind, equipConflicts, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
 /** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
 export const ATTUNEMENT_MAX = 3;
@@ -250,6 +252,23 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it and for a sheet without a campaign. */
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
 
+/**
+ * Campaign.automation.ammoCharges (ammunition and charges): `auto` where the campaign never set it (the Rules tab's
+ * default, the owner's decision of 14.12.) and for a sheet without a campaign. The page spends as cast does: auto always,
+ * suggest when the player said yes, manual never (the player counts by hand).
+ */
+export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? 'auto';
+
+/**
+ * What using an item with charges does under the ammunition and charges rule, the same for one-tap Use and a wand's
+ * Spend charges die: auto spends them (`spend`), suggest asks first (`ask`: Spend or Just roll), manual only rolls (`roll`).
+ */
+export const chargeSpendChoice = (mode: SlotAutomation): 'spend' | 'ask' | 'roll' => (mode === 'auto' ? 'spend' : mode === 'suggest' ? 'ask' : 'roll');
+
+/** The line under a charged item's use, with the rule's tile (AutomationHint ammoCharges). */
+export const chargesHint = (mode: SlotAutomation): string =>
+  (mode === 'auto' ? 'The app takes the charges off.' : mode === 'suggest' ? 'The app asks before it takes the charges off.' : 'You count the charges by hand.');
+
 /** Campaign.automation.effectClock (durations, rests and passed time); `auto` where the campaign never set it and for a sheet without a campaign. */
 export const effectClockMode = (automation: { effectClock?: SlotAutomation } | null | undefined): SlotAutomation => automation?.effectClock ?? 'auto';
 
@@ -302,6 +321,30 @@ export function toggleItemStatus(sheet: Sheet, index: number, name: string, kind
 }
 
 /**
+ * The item equipped, and the rows the Equipment slots rule says no longer fit
+ * taken off (rules/fifthEdition.ts equipConflicts): the Auto rule's tap, and
+ * Suggest's Take off. Taking an item off is toggleEquip's.
+ */
+export function equipTakingOff(sheet: Sheet, index: number, name: string): Sheet {
+  const row = itemNamed(sheet, index, name);
+  const conflict = row.equipped ? null : equipConflicts(sheet.inventory ?? [], index);
+  const equipped = toggleEquip(sheet, index);
+  return conflict ? { ...equipped, inventory: takeOffRows(equipped.inventory ?? [], conflict.takeOff) } : equipped;
+}
+
+type EquipConflict = NonNullable<ReturnType<typeof equipConflicts>>;
+const names = (conflict: EquipConflict) => {
+  const all = conflict.takeOff.map((t) => t.name);
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
+};
+
+/** What the Auto rule says it did: "Shield taken off: Greatsword needs both hands". */
+export const takenOffLine = (conflict: EquipConflict) => `${names(conflict)} taken off: ${conflict.reason}`;
+
+/** What Suggest asks: "Greatsword needs both hands. Take off the Shield?" */
+export const takeOffQuestion = (conflict: EquipConflict) => `${conflict.reason[0].toUpperCase()}${conflict.reason.slice(1)}. Take off the ${names(conflict)}?`;
+
+/**
  * The spell at `index` set prepared or not, checked to be the one the player
  * tapped (the list may have changed since). Set, not flipped, so a save that
  * is applied again after a 409 cannot undo itself. A cantrip is never
@@ -320,6 +363,19 @@ export function setPrepared(sheet: Sheet, index: number, name: string, on: boole
 export function consumeNamedItem(sheet: Sheet, index: number, name: string): Sheet {
   itemNamed(sheet, index, name);
   return consumeItem(sheet, index);
+}
+
+/** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked as `toggleItemStatus` checks it. */
+export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number): Sheet {
+  const row = itemNamed(sheet, index, name);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number of at least one.');
+  return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
+}
+
+/** The hands a weapon is held in, from its row's Two-handed switch (rules/fifthEdition.ts equipSlotUse); the row checked as `toggleItemStatus` checks it. */
+export function setItemHands(sheet: Sheet, index: number, name: string, hands: 1 | 2): Sheet {
+  const row = itemNamed(sheet, index, name);
+  return row.hands === hands ? sheet : withItem(sheet, index, { ...row, hands });
 }
 
 /** A coin count changed by `delta`, never below none. */
@@ -397,10 +453,45 @@ export function setItemCharges(sheet: Sheet, index: number, name: string, used: 
   return withItem(sheet, index, { ...row, charges: { ...row.charges, used: Math.min(uses.max, Math.max(0, used)) } });
 }
 
-/** One charge of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
-export function spendNamedItemCharge(sheet: Sheet, index: number, name: string): Sheet {
+/** `n` charges (default one) of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
+export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1): Sheet {
   itemNamed(sheet, index, name);
-  return spendItemCharge(sheet, index);
+  return spendItemCharge(sheet, index, n);
+}
+
+/** Dice and a flat part, added up: "3d4+3" and "2d4+2" are "5d4+5". Null for a roll these few terms cannot hold. */
+function diceTerms(expression: string): { dice: Map<number, number>; flat: number } | null {
+  const text = expression.replace(/\s+/g, '');
+  const terms = text.match(/[+-]?(\d+d\d+|\d+)/g);
+  if (!terms || terms.join('') !== text) return null;
+  const dice = new Map<number, number>();
+  let flat = 0;
+  for (const term of terms) {
+    const sign = term.startsWith('-') ? -1 : 1;
+    const [count, sides] = term.replace(/^[+-]/, '').split('d').map(Number);
+    if (sides === undefined) flat += sign * count;
+    else if (sign < 0) return null;
+    else dice.set(sides, (dice.get(sides) ?? 0) + count);
+  }
+  return { dice, flat };
+}
+
+/**
+ * What using an item with `n` charges rolls: its `useRoll`, and
+ * `useRollPerCharge` once for each charge past the first (SRD 5.1 Wand of
+ * Magic Missiles: 1 charge "3d4+3", 3 charges "5d4+5"). One charge, or an
+ * item without a per-charge roll, rolls `useRoll` as it is; null without one.
+ */
+export function chargedUseRoll(row: Pick<FifthEditionInventoryItem, 'useRoll' | 'useRollPerCharge'>, n = 1): string | null {
+  if (!row.useRoll) return null;
+  if (n <= 1 || !row.useRollPerCharge) return row.useRoll;
+  const base = diceTerms(row.useRoll);
+  const more = diceTerms(row.useRollPerCharge);
+  if (!base || !more) return [row.useRoll, ...Array<string>(n - 1).fill(row.useRollPerCharge)].join('+');
+  for (const [sides, count] of more.dice) base.dice.set(sides, (base.dice.get(sides) ?? 0) + count * (n - 1));
+  const flat = base.flat + more.flat * (n - 1);
+  const parts = [...[...base.dice].sort(([a], [b]) => b - a).map(([sides, count]) => `${count}d${sides}`), ...(flat ? [String(flat)] : [])];
+  return parts.join('+').replace('+-', '-') || '0';
 }
 
 /** What a campaign's concentration rule does; `suggest` where it never set it (the Rules tab's default). */
@@ -434,8 +525,12 @@ const KNOWN_EFFECTS: Record<string, Pick<FifthEditionActiveEffect, 'acBase' | 'a
   'mage armor': { acBase: 13 },
 };
 
-/** The sheet with the effect added. Throws on an empty name or a full list. */
-export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet {
+/**
+ * The sheet with the effect added. Throws on an empty name or a full list. A Rage put on a sheet not
+ * raging yet takes the temporary hit points its features give as a rage starts (featureTempHp.ts), the
+ * higher of those and what it holds.
+ */
+export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect, rollDie: (sides: number) => number = (sides) => 1 + Math.floor(Math.random() * sides)): Sheet {
   if (!effect.name.trim()) throw new Error('Give the effect a name.');
   const held = sheet.activeEffects ?? [];
   if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
@@ -444,7 +539,8 @@ export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet
   // The revival spells' penalty by name (Raise Dead, Resurrection): it fades with long rests, so it never ends by `until`.
   const penalty = revival(name)?.penalty;
   const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
-  return { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  const added: Sheet = { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  return !isRaging(sheet) && isRaging(added) ? withFeatureTempHp(added, 'rageStart', rollDie).sheet : added;
 }
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */

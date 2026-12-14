@@ -15,10 +15,11 @@ import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useToast } from '@/contexts/ToastContext';
 import type { InvitableUser } from '@/types';
-import { Button, CheckChip, Modal, Field, Input } from '@/components/ui';
+import { Button, Modal, Field, Input } from '@/components/ui';
 import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '@/constants/inviteSearchLimits';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 /** How long typing has to pause before a search goes out. */
 const SEARCH_DELAY_MS = 300;
@@ -250,21 +251,22 @@ export default function InvitePlayerModal({
             regardless, so most of the time telling them yourself is enough.
             Note the label cannot name their email address — the invitable-users
             endpoint withholds addresses so a DM cannot harvest them. */}
-        <div>
-          <CheckChip
+        <SettingsRow
+          bare
+          label="Also email them an invitation"
+          hint={emailAvailable
+            ? "They'll see the invitation on their dashboard either way."
+            : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
+          hintId="invite-email-hint"
+        >
+          <OnOff
+            label="Also email them an invitation"
             checked={sendEmail && emailAvailable}
-            onChange={(e) => setSendEmail(e.target.checked)}
+            onChange={setSendEmail}
             disabled={sending || !emailAvailable}
-            aria-describedby="invite-email-hint"
-          >
-            Also email them an invitation
-          </CheckChip>
-          <p id="invite-email-hint" className="text-xs text-warm-gray mt-1">
-            {emailAvailable
-              ? "They'll see the invitation on their dashboard either way."
-              : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
-          </p>
-        </div>
+            describedBy="invite-email-hint"
+          />
+        </SettingsRow>
       </div>
     </Modal>
   );

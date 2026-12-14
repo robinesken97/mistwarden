@@ -1,100 +1,182 @@
 // Added for Mistwarden on 2026-12-12.
 /**
- * Features & Traits, grouped by origin (utils/featureGroups.ts): one header
- * line per origin, its name the link that opens the library's description of
- * it, then one 44-px row per feature: its name, a counter where it has uses
- * or foretold d20s ("1 of 2"), a chevron. A row opens under itself to the
- * feature's text, its uses and its foretold d20s; a feature with nothing to
- * open (a name typed by hand) is a plain row.
+ * Features & Traits, grouped by origin (utils/featureGroups.ts), as the
+ * approved mock draws it (features-section, round 7b): the section's card
+ * title in the heading face with the pen at its right; one header per origin
+ * (16 px semibold, a hairline under it) with a soft chip naming the kind
+ * that opens the origin's description, or a plain note where there is no
+ * library entry; then one library row per feature: a 40 px ring in the
+ * origin's colour with its symbol, the name over the level it was gained
+ * at, and two fixed slots, the uses pill (a button: a tap spends one, a long
+ * press gives one back) and the chevron. A row without uses lets its text
+ * run on into the empty uses slot, so the chevrons stay in one column. The
+ * whole row opens to the feature's text in the text column and one line of
+ * chips (when the uses come back), and its foretold d20s; a feature with
+ * nothing to open (a name typed by hand) has no chevron.
  */
 
-import { useId, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Feather, Pencil } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
+import Button from '@/components/ui/Button';
+import { BlockHeader, BlockStack } from '@/components/ui/Block';
+import Tooltip from '@/components/ui/Tooltip';
+import OptionIcon from '@/components/campaign/OptionIcon';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
 import { cn } from '@/utils/cn';
-import type { FeatureEntry } from '@/utils/featureEntries';
-import type { FeatureGroup } from '@/utils/featureGroups';
+import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
+import { classPicture } from '@/utils/libraryRowContent';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { CAP, ENTRY_NAME, EX } from '../sheetStyle';
-import { FeatureUsesTracker } from './FeatureUses';
+import { CAP, SHEET_TITLE } from '../sheetStyle';
+import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
-import { OriginLink, PointerText } from './FeaturePointer';
+import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
+import { useLibraryReadable } from './LibraryLink';
 
-const PANEL = 'mt-1.5 mb-1 ml-3 rounded-r-[10px] border-l-2 border-(--sheet-accent) bg-(--sheet-accent-bg) px-3 py-3 text-[0.875rem] leading-[1.45] text-ink';
+/** The ring of each origin (the character builder's origin colours): class and subclass blue, species green, background red, feat yellow, typed by hand grey. */
+const RING: Record<OriginKind, string> = {
+  Class: 'var(--color-info-ink)', Subclass: 'var(--color-info-ink)', Species: 'var(--color-success-ink)',
+  Background: 'var(--color-damage-ink)', Feat: 'var(--color-warning-ink)', Other: 'var(--color-ink-muted)',
+};
+/** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
+const USES_SLOT = 56;
+const CHEVRON_SLOT = 32;
+/** How long a press on the uses pill gives a use back instead of spending one. */
+const LONG_PRESS_MS = 500;
+/** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
+/** Library and Markdown text (.prose-notes, brand-coloured 1.55 elsewhere) as 14/20 ink. */
+const PROSE_INK = '[&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
+const BODY = `mb-2.5 ml-13 text-sm leading-5 text-ink ${PROSE_INK}`;
 
-/** "1 of 2": the uses left, or the foretold d20s held, of the most there are. */
-export function featureCounter(feature: FeatureEntry, foretoldHeld: number): string | null {
-  if (feature.uses) return `${feature.uses.max - feature.uses.used} of ${feature.uses.max}`;
-  if (feature.foretold) return `${Math.min(foretoldHeld, feature.foretold.count)} of ${feature.foretold.count}`;
-  return null;
+/** The ring of a group's rows: a class's own symbol (a subclass shows its class's), else the origin's line icon. */
+function FeatureSymbol({ group }: { group: FeatureGroup }) {
+  const ring = RING[group.kind];
+  if (group.kind === 'Class' || group.kind === 'Subclass') {
+    const picture = classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? '' });
+    return picture ? <SymbolDisc src={picture} ring={ring} className="size-10" /> : <OptionIcon kind="class" name={group.name} ring={ring} />;
+  }
+  if (group.kind === 'Species') return <OptionIcon kind="species" name={group.name} ring={ring} />;
+  if (group.kind === 'Background') return <OptionIcon kind="background" name={group.name} ring={ring} />;
+  if (group.kind === 'Feat') return <OptionIcon kind="feat" name={group.name} ring={ring} />;
+  return <OptionIcon kind="feat" name={group.name} ring={ring} icon={Feather} />;
+}
+
+/** 13 px, 16 px on a touch screen (control text); "99/99" still fits the 56 px slot. */
+const PILL = 'relative inline-grid h-7 w-14 place-items-center rounded-full border text-[13px] pointer-coarse:text-base font-semibold lining-nums tabular-nums';
+const PILL_LEFT = 'border-transparent bg-fill text-ink';
+const PILL_SPENT = 'border-ink/12 text-ink-muted';
+
+/**
+ * The uses left of the most, "1/1", in the row's uses slot. For whoever may change them it is the button: a tap spends one,
+ * a long press (or Backspace) gives one back; at "0/1" a tap does nothing, a long press still works. Its touch area is 44 px high.
+ */
+function UsesPill({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet?: (used: number) => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  const left = uses.max - uses.used;
+  const text = `${left}/${uses.max}`;
+  const look = cn(PILL, left === 0 ? PILL_SPENT : PILL_LEFT);
+  if (!onSet) return <span className={look} role="img" aria-label={`${name}: ${left} of ${uses.max} uses left`}><span className={CAP}>{text}</span></span>;
+  const giveBack = () => { if (uses.used > 0) onSet(uses.used - 1); };
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  return (
+    <Tooltip content="Tap to spend a use, hold to get one back">
+      <button type="button" aria-disabled={left === 0 || undefined} aria-label={`Spend a use of ${name}, ${left} of ${uses.max} left`} aria-keyshortcuts="Backspace"
+        className={cn(look, 'z-10 cursor-pointer touch-manipulation select-none [-webkit-touch-callout:none] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[\'\'] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}
+        onPointerDown={() => { held.current = false; stop(); timer.current = setTimeout(() => { held.current = true; giveBack(); }, LONG_PRESS_MS); }}
+        onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => { if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); giveBack(); } }}
+        onClick={() => {
+          // The click that ends a long press has given one back already.
+          if (held.current) { held.current = false; return; }
+          if (left > 0) onSet(uses.used + 1);
+        }}>
+        <span className={CAP}>{text}</span>
+      </button>
+    </Tooltip>
+  );
 }
 
 interface RowProps {
   feature: FeatureEntry;
   index: number;
+  group: FeatureGroup;
   campaignId: string | null;
   foretoldValues: number[];
   foretold?: SheetForetold;
   onSetUses?: (index: number, name: string, used: number) => void;
 }
 
-function FeatureRow({ feature, index, campaignId, foretoldValues, foretold, onSetUses }: RowProps) {
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses }: RowProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const counter = featureCounter(feature, foretoldValues.length);
   const pointer = parseFeaturePointer(feature.description);
-  const expandable = !!(feature.description || feature.uses || feature.foretold);
-  const label = (
-    <>
-      <span className={cn(ENTRY_NAME, 'min-w-0 wrap-break-word', CAP)}>{feature.name}</span>
-      <span className={cn('text-[13px] whitespace-nowrap text-ink-muted tabular-nums', CAP)}>{counter}</span>
-      <span aria-hidden="true" className="grid size-6 place-items-center text-ink-muted">
-        {expandable && (open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />)}
-      </span>
-    </>
-  );
-  const ROW = 'grid min-h-11 w-full grid-cols-[1fr_auto_1.5rem] items-center gap-2.5 pl-3 text-left';
+  const recharges = !!feature.uses && feature.uses.recharge !== 'none';
+  // Only what the body would show: a feature with uses that never come back and no text has nothing to open.
+  const expandable = !!(feature.description || recharges || feature.foretold);
+  const held = Math.min(foretoldValues.length, feature.foretold?.count ?? 0);
+  const pill: ReactNode = feature.uses
+    ? <UsesPill name={feature.name} uses={feature.uses} onSet={onSetUses ? (used) => onSetUses(index, feature.name, used) : undefined} />
+    : feature.foretold
+      ? <span className={cn(PILL, held === 0 ? PILL_SPENT : PILL_LEFT)} role="img" aria-label={`${feature.name}: ${held} of ${feature.foretold.count} foretold d20s held`}><span className={CAP}>{held}/{feature.foretold.count}</span></span>
+      : null;
+  const chevron = expandable ? (
+    // The chevron is the row's button; its touch area is the whole row, not the opened body (the uses pill sits above it).
+    <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={feature.name} onClick={() => setOpen(!open)}
+      className={cn('grid h-11 w-8 place-items-center rounded-[10px] after:absolute after:inset-0 after:content-[\'\'] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)', open ? 'text-ink' : 'text-ink-muted')}>
+      {open ? <ChevronDown className="size-5" aria-hidden="true" /> : <ChevronRight className="size-5" aria-hidden="true" />}
+    </button>
+  ) : <span aria-hidden="true" className="h-11 w-8" />;
+  // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
+  const slots: RowSlot[] = pill ? [{ width: USES_SLOT, node: pill }, { width: CHEVRON_SLOT, node: chevron }] : [{ width: CHEVRON_SLOT, node: chevron }];
+  const level = feature.origin?.level;
   return (
-    <div className="border-t border-ink/10 first:border-t-0">
-      {expandable ? (
-        <button type="button" className={cn(ROW, 'focus-visible:outline-2 focus-visible:outline-(--sheet-accent)')} aria-expanded={open} aria-controls={panelId}
-          aria-label={counter ? `${feature.name}, ${counter}` : feature.name} onClick={() => setOpen(!open)}>{label}</button>
-      ) : <div className={ROW}>{label}</div>}
+    <StaticLibraryRow symbol={<FeatureSymbol group={group} />} name={feature.name} parts={level ? [`Level ${level}`] : []} slots={slots}
+      data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {open && (
-        <div id={panelId} className={PANEL}>
+        <BlockStack id={panelId} className={BODY}>
           {feature.description && (pointer
             ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
             : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>)}
-          {feature.uses && (
-            <div className={feature.description ? 'mt-2' : undefined}>
-              <FeatureUsesTracker name={feature.name} uses={feature.uses} onSet={onSetUses ? (used) => onSetUses(index, feature.name, used) : undefined} />
-            </div>
-          )}
+          {recharges && <div className="flex flex-wrap items-center gap-2"><RechargeTag recharge={feature.uses!.recharge} /></div>}
           {feature.foretold && (
-            <div className={feature.description || feature.uses ? 'mt-2' : undefined}>
-              <ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} />
-            </div>
+            <div><ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} /></div>
           )}
-        </div>
+        </BlockStack>
       )}
-    </div>
+    </StaticLibraryRow>
   );
 }
 
-function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
+/** What a group's header says at its right where it has no library chip. */
+const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed by hand' };
+
+/**
+ * An origin's header: its name (a class with its level) at the left, the one block header (16/20 semibold), and at the right the
+ * chip that opens the origin's description, or a plain note. A hairline under it, 10 px below the chip, as the row's 10 px under
+ * it; a header without a chip has 20 px above it (12 above the chip's 24 px row otherwise), so every header's words keep the
+ * same air to the row above.
+ */
+function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campaignId: string | null; first: boolean }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  if (!group.library) return <div className="flex h-6 items-center font-bold text-ink"><span className={EX}>{group.name}</span></div>;
+  const readable = useLibraryReadable(campaignId);
+  const label = group.level ? `${group.name} ${group.level}` : group.name;
+  // The chip only where there is a library entry this sheet can read; else the kind in plain words.
+  const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
-      <div className="flex min-h-6 items-center gap-2">
-        <span className={cn('min-w-0', EX)}>
-          <OriginLink campaignId={campaignId} library={group.library} owner={group.name} label={group.level ? `${group.name} ${group.level}` : undefined} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
-        </span>
-        <span className={cn('shrink-0 text-[13px] text-ink-muted', EX)}>{group.kind}</span>
+      <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
+        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
+        {chip
+          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
+          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}
       </div>
-      {open && <div id={panelId} className={PANEL}><PointerText campaignId={campaignId} library={group.library} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
+      {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
     </>
   );
 }
@@ -108,16 +190,39 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
 }) {
   return (
     <div>
-      {groups.map((group) => (
-        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`} className="border-b border-ink/10 pb-2 last:border-b-0">
-          <GroupHeader group={group} campaignId={campaignId} />
-          <div className="mt-1">
+      {groups.map((group, i) => (
+        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+          <GroupHeader group={group} campaignId={campaignId} first={i === 0} />
+          <ul>
             {group.items.map(({ feature, index }) => (
-              <FeatureRow key={index} feature={feature} index={index} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses} />
+              <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses} />
             ))}
-          </div>
+          </ul>
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * The sheet's Features & Traits section: its card title in the heading face (as "Spells" and "Actions" in the mock), a 44 px
+ * soft pen at the right for whoever may edit, a hairline under it, then the groups.
+ */
+export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof FeatureGroups>[0] & { onEdit?: () => void }) {
+  return (
+    <section>
+      <h3 className={SHEET_TITLE}>
+        {/* 44 px whether or not the pen is there (a reader's sheet), so the title sits on one line in every view. */}
+        <span className="flex min-h-11 items-center">Features &amp; Traits</span>
+        {onEdit && (
+          <Button variant="soft" iconOnly onClick={onEdit} aria-label="Edit features and traits" className="shrink-0 font-body text-ink-secondary!">
+            <Pencil className="size-[18px]" aria-hidden="true" />
+          </Button>
+        )}
+      </h3>
+      {groups.length > 0
+        ? <FeatureGroups groups={groups} {...props} />
+        : <p className="mt-3 text-ink-muted">None recorded</p>}
+    </section>
   );
 }

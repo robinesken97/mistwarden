@@ -147,11 +147,11 @@ describe('Mage Armor', () => {
 
 describe('armor by name', () => {
   it('reads the SRD armor and shield, and nothing else', () => {
-    expect(srdArmorByName('Chain mail')).toEqual({ kind: 'heavy', base: 16, strengthReq: 13 });
+    expect(srdArmorByName('Chain mail')).toEqual({ kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true });
     expect(srdArmorByName('leather armor')).toEqual({ kind: 'light', base: 11 });
     expect(srdArmorByName('Studded Leather Armor')).toEqual({ kind: 'light', base: 12 });
     expect(srdArmorByName('a Shield')).toEqual({ kind: 'shield', base: 2 });
-    expect(srdArmorByName('Plate')).toEqual({ kind: 'heavy', base: 18, strengthReq: 15 });
+    expect(srdArmorByName('Plate')).toEqual({ kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true });
     expect(srdArmorByName('+1 chain mail')).toBeUndefined();
     expect(srdArmorByName('Shield of Faith')).toBeUndefined();
     expect(srdArmorByName('Dagger')).toBeUndefined();

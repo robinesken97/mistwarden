@@ -34,8 +34,8 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
-  followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
+  equipConflicts, equipSlotsMode, equipTakingOff, takenOffLine, followSheet, setItemHands, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
@@ -47,7 +47,8 @@ import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
-import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
+import { castsThisTurn, castTurnKey, noteCast, spellTurnWarning } from '@/utils/spellTurn';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -165,6 +166,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The table's effects in force on the character: what the hit point maximum reads (Aid).
   const inForce = tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
+  // The Equipment slots rule: Auto takes off what no longer fits and says so until the next equip.
+  const equipSlots = equipSlotsMode(automation);
+  const [equipNote, setEquipNote] = useState<string | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -303,6 +307,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
+    // The turn's spell rules (utils/spellTurn.ts): a warning, never a refusal.
+    const turn = castTurnKey(useGameStore.getState().combat, character.id);
+    const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
+    const warning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
+    noteCast(character.id, turn, turnCast);
+    setSheetProblem(warning);
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
@@ -318,7 +328,18 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (!done) return;
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
         const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
-        await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
+        const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
+        const rolls = [request.damage && rollText(request.damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
+        await say(castText(request.name, how, rolls || null), 'The cast was saved but could not be posted to the chat.');
+        // Blessed Healer: the spell healed another creature (the player said so), so the caster regains its terms too, in a line of its own.
+        const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];
+        const selfHeal = self.reduce((sum, term) => sum + term.amount, 0);
+        if (selfHeal > 0 && sheetNow.hp) {
+          const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+          if (await move((sheet) => changeHitPoints(sheet, 'heal', selfHeal, false, inForce), 'The healing could not be saved.')) {
+            await say(lineText('regains', `${Math.min(selfHeal, room)} HP`, self.map((term) => term.label).join(', ')));
+          }
+        }
         await sayTable(request.name);
         await sayDeathSpell(request.name);
       });
@@ -354,13 +375,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   });
 
   // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
-  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks') => {
+  // `n` charges at once roll more (chargedUseRoll); `spend` false rolls without taking them off (the ammoCharges rule said no).
+  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks', n = 1, spend = true) => {
     const row = sheetNow.inventory?.[index];
-    const charges = row?.charges ? row.charges.max - row.charges.used - 1 : null;
-    void move(change, 'The item could not be saved.').then(async (done) => {
+    const charges = row?.charges ? row.charges.max - row.charges.used - (spend ? n : 0) : null;
+    void (spend ? move(change, 'The item could not be saved.') : Promise.resolve(true)).then(async (done) => {
       if (!done || !row) return;
-      const expression = row.useRoll ?? null;
-      const total = expression ? await rolled(expression, name) : null;
+      const expression = chargedUseRoll(row, n);
+      const purpose = `${name}${n > 1 ? `, ${n} charges` : ''}${row.useRollType ? ` (${row.useRollType})` : ''}`;
+      const total = expression ? await rolled(expression, purpose) : null;
       // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
@@ -418,17 +441,29 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
     dismissConcentrationCheck: concentrationSave.dismiss,
-    useItem: (index, name) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name), 'uses'),
+    useItem: (index, name, n = 1, spend = true) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name, n), 'uses', n, spend),
+    ammoCharges: ammoChargesMode(automation),
     addEffect: addEffectByHand,
     endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
     recoverSlots: recover,
     setCharges: (index, name, used) => void move((sheet) => setItemCharges(sheet, index, name, used), 'The charges could not be saved.'),
-    toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
+    toggleItemStatus: (index, name, kind) => {
+      if (kind !== 'equip' || equipSlots !== 'auto') { void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'); return; }
+      const inventory = (character.data as FifthEditionCharacterData).inventory ?? [];
+      const conflict = inventory[index]?.name === name ? equipConflicts(inventory, index) : null;
+      setEquipNote(null);
+      void move((sheet) => equipTakingOff(sheet, index, name), 'The item could not be saved.').then((saved) => { if (saved && conflict) setEquipNote(takenOffLine(conflict)); });
+    },
+    equipSlots,
+    equipTakingOff: (index, name) => void move((sheet) => equipTakingOff(sheet, index, name), 'The item could not be saved.'),
+    equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     makeAttackManual: (attack) => void move((sheet) => addManualAttack(sheet, attack), 'The attack could not be made manual.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),
+    setItemQuantity: (index, name, quantity) => void move((sheet) => setItemQuantity(sheet, index, name, quantity), 'The quantity could not be saved.'),
+    setItemHands: (index, name, hands) => void move((sheet) => setItemHands(sheet, index, name, hands), 'The item could not be saved.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),

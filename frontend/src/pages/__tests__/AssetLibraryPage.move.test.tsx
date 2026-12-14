@@ -13,6 +13,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Asset } from '@/types';
 import { AssetScope, AssetType } from '@/types';
+import { chooseOption } from '@/test/select';
 import AssetLibraryPage from '../AssetLibraryPage';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -73,7 +74,7 @@ it('fetches the library again once the move goes through', async () => {
   // The panel's Move section, apart from the page's own scope filter.
   const move = within((await screen.findByText('Move to…')).parentElement!);
   await userEvent.click(await move.findByRole('button', { name: 'Campaign' }));
-  await userEvent.selectOptions(move.getByRole('combobox'), 'c1');
+  chooseOption(move.getByRole('combobox'), 'c1');
   await userEvent.click(move.getByRole('button', { name: 'Move to Campaign' }));
 
   expect(await screen.findByText('Asset moved successfully.')).toBeInTheDocument();

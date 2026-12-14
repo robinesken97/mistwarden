@@ -20,6 +20,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
 import { mouse } from '@/test/pointer';
+import { chooseOption } from '@/test/select';
 import { MAP_LIMITS, TOO_MANY_LIGHTS_MESSAGE, TOO_MANY_WALLS_MESSAGE } from '@/constants/mapLimits';
 import { NO_ANSWER_MESSAGE, WALL_LIGHT_ANSWER_TIMEOUT_MS } from '../map/wallLightCaps';
 
@@ -177,7 +178,8 @@ function heldWalls(): WallSegment[] {
   if (!last) throw new Error('no walls:replace was sent');
   return (last.payload as { segments: WallSegment[] }).segments;
 }
-const lightsShown = () => screen.getByRole('tab', { name: /^Lights/ }).textContent ?? '';
+// The count is the tab's accessible name (terrain mock 4: no longer written in the tab).
+const lightsShown = () => screen.getByRole('tab', { name: /^Lights/ }).getAttribute('aria-label') ?? '';
 
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });
@@ -212,7 +214,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
   it('draw no door along a wall that would make more, and leave the wall whole', () => {
     render(<MapCanvas />);
     wallTool('Draw');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Draw type' }), { target: { value: 'door-closed' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));

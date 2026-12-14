@@ -56,6 +56,11 @@ export interface MaskableToken {
   sightRadius?: unknown;
   /** Sight the effects on the creature give (a Darkvision spell); never sent as itself, only folded into `sightRadius` for the controller. */
   effectSightRadius?: unknown;
+  /** Mistwarden, 2026-12-14: the other senses, like `sightRadius` the controller's alone (see tokenSentTo). */
+  blindsightRadius?: unknown;
+  truesightRadius?: unknown;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   light?: unknown;
   mountedOn?: string | null;
   icon?: string | null;
@@ -68,6 +73,24 @@ export interface MaskableToken {
   elevation?: number;
   /** Worked out by tokenSentTo, never stored: at 0 hit points or fewer, sent where `hp` is not. */
   down?: boolean;
+  /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
+  statActions?: StatAction[];
+}
+
+/** One entry of a stat block's actions as the controller is sent it (`statActions`). */
+export interface StatAction { kind: 'action' | 'bonus' | 'reaction'; name: string; description: string }
+
+const ACTION_LISTS = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
+
+/** The actions, bonus actions and reactions of a stat block, in that order, as `statActions`. */
+export function statBlockActions(statBlock: unknown): StatAction[] {
+  if (!statBlock || typeof statBlock !== 'object') return [];
+  return ACTION_LISTS.flatMap(([key, kind]) => {
+    const list = (statBlock as Record<string, unknown>)[key];
+    return Array.isArray(list)
+      ? list.flatMap((e: { name?: unknown; description?: unknown } | null) => (e && typeof e.name === 'string' ? [{ kind, name: e.name, description: typeof e.description === 'string' ? e.description : '' }] : []))
+      : [];
+  });
 }
 
 /** Every field a masked token has, so a test can pin the exact set. */
@@ -158,6 +181,10 @@ export const PLAYER_TOKEN_FIELDS = [
   'showHpBar',
   'initiative',
   'sightRadius',
+  'blindsightRadius',
+  'truesightRadius',
+  'seesInvisible',
+  'ignoresMagicalDarkness',
   'displayMode',
   'creatureTemplateId',
   'obscured',
@@ -201,6 +228,15 @@ export const PLAYER_TOKEN_FIELDS = [
  * (`hiddenConditions`, itself never sent) are taken out of `conditions` for
  * every player, the controller too, matched as the badges match a name
  * (trimmed, any case).
+ *
+ * Mistwarden, 2026-12-14: `blindsightRadius`, `truesightRadius`, `seesInvisible`
+ * and `ignoresMagicalDarkness` are senses like `sightRadius`: only their
+ * controller is sent them, nobody needs another creature's.
+ *
+ * Mistwarden, 2026-12-14: the controller acts with a creature (a summon, one
+ * an effect hands them: Dominate Person), so they are sent its stat block's
+ * actions, bonus actions and reactions as `statActions`, with its name and
+ * hit points; never the stat block itself (Robin 13.12., p06 Q1 a).
  */
 export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
@@ -219,17 +255,57 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (!own && token.nameHidden === true) sent.name = '';
   // The controller is sent the sight that counts: its own or its effects', whichever reaches farther (visibilityRule.ts sightSquares).
   if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
+  const actions = own ? statBlockActions(token.statBlock) : [];
+  if (actions.length > 0) sent.statActions = actions;
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
     const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
     sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
   }
   if (!own) {
     delete sent.sightRadius;
+    delete sent.blindsightRadius;
+    delete sent.truesightRadius;
+    delete sent.seesInvisible;
+    delete sent.ignoresMagicalDarkness;
     delete sent.visionEnabled;
     // The link resolves to a library entry, whose stat block and true name
     // the GM may have renamed the token to hide.
     delete sent.creatureTemplateId;
   }
-  if (own || token.obscured !== true) return sent;
-  return revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
+  const out = own || token.obscured !== true ? sent : revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
+  // The copy a player is sent holds no conditions the GM keeps DM only and an obscured one holds none at all, so
+  // whether invisibility hides it is decided on the token and noted on the copy, where only the sight rule reads it: never sent.
+  if (!own && hiddenByInvisibility(token)) HIDDEN_INVISIBLE.add(out);
+  return out;
+}
+
+/** The copies tokenSentTo made of creatures invisibility hides, so the sight rule knows them though the copy shows no condition. Never serialised. */
+const HIDDEN_INVISIBLE = new WeakSet<object>();
+
+/** Whether a token carries the Invisible condition (matched trimmed, any case). Drawn faded for players. */
+export function isInvisibleToken(token: { conditions?: unknown }): boolean {
+  return Array.isArray(token.conditions) && token.conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'invisible');
+}
+
+/**
+ * Whether a token is on the players' side: controlled by a player (only a
+ * player can be named in `controlledBy` when it is set, services/permissions.ts
+ * canHoldTokens), friendly, or a player character not marked hostile (as
+ * reactions.ts sideOf).
+ * shortcut: a member demoted to spectator stays named on their tokens, which then still count as allies; check the controller's role here if that ever matters.
+ */
+export function isAllyToken(token: { controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
+  return !!token.controlledBy || token.disposition === 'friendly' || (token.type === 'player' && token.disposition !== 'hostile');
+}
+
+/**
+ * Whether the Invisible condition hides a token from players: an invisible
+ * creature not on their side, or a copy tokenSentTo made of one. Allies see
+ * each other (Robin 2026-12-14): an invisible ally is judged as any visible
+ * token, walls and darkness still apply, and its torch counts again. The GM's
+ * hide (`visible: false`) is separate and unchanged.
+ * shortcut: a player's browser cannot see a DM-only Invisible or an obscured copy, so for a hostile bearer of that kind its carried-light count can differ from the server's for a player with several tokens where just one perceives the bearer; send a flag only if that ever matters.
+ */
+export function hiddenByInvisibility(token: { conditions?: unknown; controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
+  return HIDDEN_INVISIBLE.has(token) || (isInvisibleToken(token) && !isAllyToken(token));
 }

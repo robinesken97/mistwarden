@@ -10,8 +10,9 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
-import { radio } from '@/test/railCards';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { switchOf } from '@/test/railCards';
+import { chooseOption } from '@/test/select';
 import userEvent from '@testing-library/user-event';
 import { useGameStore } from '@/stores/gameStore';
 import { TokenLayer, type Token } from '@/types';
@@ -61,20 +62,21 @@ beforeEach(() => {
 
 it('asks the server to open the veil and leaves the page as it is until the server says so', async () => {
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  await userEvent.click(radio('Spirit realm', 'Open'));
+  expect(switchOf('Spirit realm')).not.toBeChecked();
+  await userEvent.click(switchOf('Spirit realm'));
 
   expect(emitSpiritLayerToggle).toHaveBeenCalledWith({ visible: true });
   expect(updateCampaignSpiritLayer).not.toHaveBeenCalled();
-  expect(radio('Spirit realm', 'Closed')).toHaveAttribute('aria-checked', 'true');
+  expect(switchOf('Spirit realm')).not.toBeChecked();
   // It waits for the server's answer before it can be pressed again.
-  expect(radio('Spirit realm', 'Open')).toBeDisabled();
+  expect(switchOf('Spirit realm')).toBeDisabled();
 });
 
 it('puts the style back when the server refuses it', async () => {
   updateCampaign.mockRejectedValue({ response: { status: 400, data: { message: 'Invalid spirit layer style' } } });
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
   const atmosphere = screen.getByRole('combobox', { name: 'Atmosphere' });
-  fireEvent.change(atmosphere, { target: { value: 'shadow' } });
+  chooseOption(atmosphere, 'shadow');
 
   expect(await screen.findByText('Invalid spirit layer style')).toBeInTheDocument();
   await waitFor(() => expect(atmosphere).toHaveValue('wispy'));
@@ -87,7 +89,7 @@ it('keeps a veil opened while a style was being saved', async () => {
   let answer: () => void = () => {};
   updateCampaign.mockReturnValue(new Promise<void>((resolve) => { answer = resolve; }));
   const { rerender } = render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  fireEvent.change(screen.getByRole('combobox', { name: 'Atmosphere' }), { target: { value: 'shadow' } });
+  chooseOption(screen.getByRole('combobox', { name: 'Atmosphere' }), 'shadow');
 
   veil.open = true;
   rerender(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
@@ -95,10 +97,11 @@ it('keeps a veil opened while a style was being saved', async () => {
   expect(updateCampaignSpiritLayer).toHaveBeenLastCalledWith(true, 'shadow');
 });
 
-it('sets this screen\'s spirit tokens from its two segments', async () => {
+it('sets this screen\'s spirit tokens from its switch', async () => {
   const onSpiritTokensShownChange = vi.fn();
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={onSpiritTokensShownChange} />);
-  await userEvent.click(radio('Spirit tokens', 'Hidden'));
+  expect(switchOf('Spirit tokens')).toBeChecked();
+  await userEvent.click(switchOf('Spirit tokens'));
   expect(onSpiritTokensShownChange).toHaveBeenCalledWith(false);
 });
 
@@ -110,7 +113,8 @@ it("toggles a spirit token of the map on screen", async () => {
     layer: TokenLayer.SPIRIT, visible: false, controlledBy: null, rotation: 0, conditions: [], metadata: {},
   } as unknown as Token], 'map-1');
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  expect(screen.getByText('Spirits in the realm (1)')).toBeInTheDocument();
-  await userEvent.click(radio('Shade', 'Shown'));
+  expect(screen.getByText('Spirits in the realm').parentElement).toHaveTextContent('Spirits in the realm1');
+  expect(switchOf('Shade')).not.toBeChecked();
+  await userEvent.click(switchOf('Shade'));
   expect(emitSpiritLayerTokenToggle).toHaveBeenCalledWith('map-1', 'shade', true);
 });

@@ -4,14 +4,15 @@
 // draws the same, under its header
 //
 // The search row is the one thing that stays put at the top of a tab: the
-// field (40 px, 44 on a touch screen), then square buttons of the same
+// field (40 px, 44 on a touch screen; style B: the one fill, no border), then square buttons of the same
 // height, always in the order Sort, "+", Import, each only where the tab has
 // it. Scenes' folder toggle takes Sort's place. Named the same everywhere:
 // "Search creatures", "New creature", "Import ...".
 //
 // The filter row is the first row of the tab's scrolling list
-// (LibraryScroll), one flush row of equal-width selects (FilterSelect, in
-// LibraryRow.tsx), 8 px apart.
+// (LibraryScroll): ghost selects (FilterSelect, in LibraryRow.tsx) in equal
+// columns across the full width, the first flush left, the middle centred, the
+// last flush right with its chevron on the edge (index.css .library-filters).
 //
 // A tab's segment switch (Options) is the first thing in its scrolling list:
 // the house's segmented track, each segment as wide as its label (not equal
@@ -41,15 +42,20 @@ export interface LibrarySearchRowProps {
   imports?: MenuAction[];
   /** Out of sight, such as an import's file input. */
   children?: ReactNode;
+  /** The hits, shown at the field's right end (the Gallery's); none where it is left out. */
+  count?: number;
 }
 
-export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, children }: LibrarySearchRowProps) {
+export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, children, count }: LibrarySearchRowProps) {
   return (
     <div className="shrink-0 border-b border-moss-green/10 px-4 py-3">
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} className="h-10 pl-10 text-sm" />
+          <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} className={cn('h-10 border-transparent pl-10 text-sm', count !== undefined && 'pr-10')} />
+          {count !== undefined && (
+            <span role="status" aria-label={`${count} ${noun} found`} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm tabular-nums text-ink-muted [text-box:trim-both_cap_alphabetic]">{count}</span>
+          )}
         </div>
         {lead}
         <LibraryActions add={add} imports={imports} />
@@ -61,7 +67,7 @@ export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, ch
 
 /** A tab's filters: equal columns, one flush row, 8 px between, 12 px above and below. */
 export function LibraryFilterRow({ children }: { children: ReactNode }) {
-  return <div className="grid auto-cols-fr grid-flow-col gap-2 px-4 py-3">{children}</div>;
+  return <div className="library-filters grid auto-cols-fr grid-flow-col gap-2 px-4 py-3">{children}</div>;
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

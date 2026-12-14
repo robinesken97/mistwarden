@@ -43,6 +43,15 @@ export const STATE_ICON_GLYPHS = {
   petrified: { x: 0, y: -0.25, parts: [{ d: 'M4 18l2.5-8L12 5.5 18 8l2 10z' }, { d: 'M9 12.5l3 2 3.5-2.5M12 14.5V18' }] },
   boon: { x: 0, y: 0.25, parts: [{ d: 'M12 19.5V5M6 11l6-6 6 6' }] },
   bane: { x: 0, y: -0.25, parts: [{ d: 'M12 4.5V19M6 13l6 6 6-6' }] },
+  // The effect symbols of the approved mocks (mock-src icons.svg, 13.12.), for ui/StateIcon: an aura, a summon, a ward, a mark, a zone.
+  crown: { x: 0, y: -0.5, parts: [{ d: 'M3 18h18M4 7l4 5 4-7 4 7 4-5-2 11H6Z' }] },
+  ghost: { x: 0, y: 0, parts: [{ d: 'M6 20V10a6 6 0 0 1 12 0v10l-3-2-3 2-3-2Z' }, { d: 'M9.4 10A0.6 0.6 0 1 0 10.6 10A0.6 0.6 0 1 0 9.4 10Z' }, { d: 'M13.4 10A0.6 0.6 0 1 0 14.6 10A0.6 0.6 0 1 0 13.4 10Z' }] },
+  glyph: { x: 0, y: 0, parts: [{ d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9Z' }, { d: 'M12 8v8M8.5 10l7 4M15.5 10l-7 4' }] },
+  target: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12Z' }, { d: 'M11.2 12A0.8 0.8 0 1 0 12.8 12A0.8 0.8 0 1 0 11.2 12Z' }] },
+  sun: { x: 0, y: 0, parts: [{ d: 'M8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12Z' }, { d: 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5' }] },
+  portal: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M8 12h8M13 9l3 3-3 3' }] },
+  waves: { x: 0, y: 0, parts: [{ d: 'M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12Z' }, { d: 'M7.5 7.5a6 6 0 0 0 0 9M16.5 7.5a6 6 0 0 1 0 9M4.5 4.5a10 10 0 0 0 0 15M19.5 4.5a10 10 0 0 1 0 15' }] },
+  wall: { x: 0, y: 0, parts: [{ d: 'M3 5h18v14H3ZM3 12h18M9 5v7M15 12v7' }] },
 } satisfies Record<string, StateIconGlyph>;
 
 export type StateIcon = keyof typeof STATE_ICON_GLYPHS;

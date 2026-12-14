@@ -151,6 +151,32 @@ describe('items written by hand', () => {
   });
 });
 
+describe('the item editor\'s structured fields', () => {
+  it('write the text fields older readers take, keep a hidden group\'s values on a change of type, and come in the list', async () => {
+    const made = await gm.agent.post(`/api/campaigns/${campaignId}/items`).send({
+      name: `Trident ${run}`, kind: 'weapon', rarity: 'uncommon', bonus: 1, material: 'silvered', weaponCategory: 'simple', weaponRange: 'melee',
+      damageDice: '1d6', damageType: 'piercing', hands: 'versatile', versatileDie: '1d8', properties: ['Thrown'], rangeNormal: 20, rangeLong: 60,
+    });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ subtype: 'Simple Melee Weapons', damage: '1d6 piercing', properties: ['Thrown (range 20/60)', 'Versatile (1d8)'], material: 'silvered' });
+    const url = `/api/campaigns/${campaignId}/items/${made.body.id}`;
+    expect((await gm.agent.put(url).send({ kind: 'wondrous' })).body).toMatchObject({ kind: 'wondrous', damageDice: '1d6', hands: 'versatile', rangeNormal: 20 });
+    expect((await gm.agent.put(url).send({ rangeNormal: 60, rangeLong: 20 })).status).toBe(400);
+    expect((await gm.agent.put(url).send({ material: 'gold' })).status).toBe(400);
+    const listed = (await gm.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Array<{ id: string; material: string; versatileDie: string | null }>;
+    expect(listed.find((i) => i.id === made.body.id)).toMatchObject({ material: 'silvered', versatileDie: '1d8' });
+    expect((await gm.agent.delete(url)).status).toBe(200);
+  });
+
+  it('make a plate\'s mithral version ask no Strength and give no Stealth disadvantage', async () => {
+    const made = await gm.agent.post(`/api/campaigns/${campaignId}/items`).send({
+      name: `Mithral Plate ${run}`, kind: 'armor', material: 'mithral', armorCategory: 'heavy', baseAc: 18, strengthReq: 15, stealthDisadvantage: true,
+    });
+    expect(made.body).toMatchObject({ subtype: 'Heavy Armor', armorClass: '18', strengthReq: null, stealthDisadvantage: false });
+    expect((await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`)).status).toBe(200);
+  });
+});
+
 describe('a campaign\'s override', () => {
   let overrideId: string;
 

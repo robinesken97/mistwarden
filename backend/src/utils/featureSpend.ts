@@ -19,6 +19,7 @@ import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
 import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, spellDie } from './rules/effects/dice';
+import type { AutomationMode } from './rules/hitPoints';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
 export type Spent = { ok: true; character: Character } | Refusal;
@@ -120,6 +121,38 @@ export async function takeExtraD20Use(tx: Prisma.TransactionClient, characterId:
   });
   if (typeof data === 'string') return refused(data);
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }) };
+}
+
+/** Campaign.automation.slotsOnCast; `auto` where the campaign never set it (as the frontend's slotsOnCastMode). */
+export function slotsOnCastMode(automation: unknown): AutomationMode {
+  const mode = (automation as { slotsOnCast?: unknown } | null | undefined)?.slotsOnCast;
+  return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
+}
+
+type SlotCount = { total: number; expended: number };
+const slotCount = (raw: unknown): SlotCount | undefined => {
+  const slot = raw as Partial<SlotCount> | null | undefined;
+  return slot && Number.isFinite(slot.total) && Number.isFinite(slot.expended) ? { total: slot.total!, expended: slot.expended! } : undefined;
+};
+const hasRoom = (slot: SlotCount | undefined) => !!slot && slot.total - slot.expended > 0;
+
+/**
+ * Spends one spell slot of exactly `level` from the character's sheet, under the row's lock and read afresh, as the
+ * sheet's own cast does (frontend sheetMechanics.ts sheetAfterCast): the pact slots first where they are of that level
+ * and one is left, else the level's slot. Refused "No level N slot left" when neither has one. The caller has checked who may.
+ */
+export async function takeSpellSlot(tx: Prisma.TransactionClient, characterId: string, level: number): Promise<Spent> {
+  const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
+  if (!fresh) return notHere;
+  const sheet = sheetOf(fresh);
+  const spellcasting = (sheet.spellcasting ?? {}) as { slots?: Record<string, unknown>; pactSlots?: Record<string, unknown> };
+  const pact = slotCount(spellcasting.pactSlots);
+  const own = slotCount(spellcasting.slots?.[String(level)]);
+  let next: Record<string, unknown>;
+  if (spellcasting.pactSlots?.level === level && hasRoom(pact)) next = { ...spellcasting, pactSlots: { ...spellcasting.pactSlots, expended: pact!.expended + 1 } };
+  else if (hasRoom(own)) next = { ...spellcasting, slots: { ...spellcasting.slots, [String(level)]: { ...(spellcasting.slots![String(level)] as object), expended: own!.expended + 1 } } };
+  else return refused(`No level ${level} slot left`);
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, spellcasting: next }) } }) };
 }
 
 /** The sheet's features written back as the editor writes them (featuresAndTraits, `features` folded in). */

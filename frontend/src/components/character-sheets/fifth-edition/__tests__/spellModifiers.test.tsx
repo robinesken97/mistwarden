@@ -54,7 +54,9 @@ describe('a spell chip with Empowered Evocation', () => {
     const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
     show(['Empowered Evocation'], { live });
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Cast at 4th level.*rolls 9d6\+5 damage/ }));
+    fireEvent.click(screen.getByRole('radio', { name: '4th' }));
+    expect(screen.getByRole('button', { name: 'Roll damage 9d6+5 fire for Fireball' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ damage: { expression: '9d6+5', purpose: 'Fireball Damage (4th level, Empowered Evocation +5)' } }));
   });
 });

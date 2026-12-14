@@ -17,7 +17,8 @@ import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { GameSystem, type Campaign } from '@/types';
-import { CheckChip } from '@/components/ui';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -28,7 +29,7 @@ const WAYS: Array<{ id: StartWay; title: string; text: string; icon: React.React
 ];
 
 /** A source as the campaign's pills name it. */
-export const sourceName = (source: string) => (source === 'srd' ? 'SRD 5.1' : source === 'custom' ? 'Custom' : source.replace(/^custom:/, '').toUpperCase());
+export const sourceName = (source: string) => (source === 'srd' ? 'SRD 5.1' : source === 'custom' ? 'Custom' : sourceAbbreviation(source.replace(/^custom:/, '')));
 
 export interface NewCharacterChooserProps {
   campaigns: Campaign[];
@@ -65,7 +66,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
             <h1 id="new-character-title" className="font-heading text-2xl font-bold leading-[1.2]">New character</h1>
             <p className="mt-1 text-sm text-ink-muted">How do you want to start?</p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
+          <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand">
             <X className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
@@ -90,7 +91,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
         {way === 'guided' && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[300px_minmax(0,1fr)]">
             <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Books from
-              <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="h-11 rounded-[10px] bg-canvas text-base text-ink">
+              <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className="min-h-11! rounded-[10px] text-base text-ink">
                 <option value="">Instance library (no campaign)</option>
                 {fifth.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
@@ -105,10 +106,9 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
               </div>
             </div>
             {campaign && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-2">
-                <CheckChip checked={join} onChange={(e) => setJoin(e.target.checked)}>Add to this campaign</CheckChip>
-                <span className="text-[13px] text-ink-muted">{join ? 'The character joins the campaign.' : 'Only its books are used; the character stays your own.'}</span>
-              </div>
+              <SettingsRow bare className="sm:col-span-2" label="Add to this campaign" hint={join ? 'The character joins the campaign.' : 'Only its books are used; the character stays your own.'}>
+                <OnOff label="Add to this campaign" checked={join} onChange={setJoin} />
+              </SettingsRow>
             )}
           </div>
         )}

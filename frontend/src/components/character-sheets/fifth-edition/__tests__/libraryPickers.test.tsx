@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { chooseOption, optionLabels } from '@/test/select';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData } from '../../../../types';
@@ -13,6 +14,7 @@ import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { SpellPicker } from '../components/LibraryPicker';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 const api = vi.hoisted(() => ({
   listCampaignItems: vi.fn(),
@@ -24,7 +26,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api', () => ({ api, default: api }));
 
 const item = (over: Partial<ItemSummary>): ItemSummary => ({
-  id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
+  ...EMPTY_STRUCTURE, id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
   subtype: 'Simple melee', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 250, weightLb: 4,
   damage: '1d6 bludgeoning', properties: [], armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false,
   hidden: false, baseItemId: null, updatedAt: '2026-12-01T10:00:00.000Z', ...over,
@@ -80,9 +82,9 @@ describe('the item picker', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add item from library' });
     await within(dialog).findByRole('button', { name: 'Add Ironwood Staff' });
 
-    fireEvent.change(within(dialog).getByLabelText('Rarity'), { target: { value: 'uncommon' } });
+    chooseOption(within(dialog).getByLabelText('Rarity'), 'uncommon');
     expect(within(dialog).queryByRole('button', { name: 'Add Ironwood Staff' })).toBeNull();
-    fireEvent.change(within(dialog).getByLabelText('Rarity'), { target: { value: '' } });
+    chooseOption(within(dialog).getByLabelText('Rarity'), '');
     fireEvent.change(within(dialog).getByLabelText('Search items'), { target: { value: 'iron' } });
     expect(within(dialog).queryByRole('button', { name: 'Add Moth Lamp' })).toBeNull();
 
@@ -118,7 +120,7 @@ describe('the spell picker', () => {
     tab(/Spells/);
     fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add spell from library' });
-    fireEvent.change(within(dialog).getByLabelText('Level'), { target: { value: '1' } });
+    chooseOption(within(dialog).getByLabelText('Level'), '1');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Hush Bell' }));
     expect(within(dialog).getByRole('status')).toHaveTextContent('Hush Bell is on the sheet already');
@@ -150,7 +152,7 @@ describe('a linked row whose library row changed', () => {
 
     expect((await save()).inventory[0]).toEqual({
       name: 'Moth Lamp', quantity: 2, weight: 1, value: 50, notes: 'mine', equippable: true, equipped: true,
-      requiresAttunement: true, attuned: true, libraryItemId: 'lamp', libraryAppliedId: 'lamp', librarySyncedAt: '2026-12-01T10:00:00.000Z',
+      requiresAttunement: true, attuned: true, kind: 'wondrous', subtype: 'Wondrous item', libraryItemId: 'lamp', libraryAppliedId: 'lamp', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     });
   });
 
@@ -192,7 +194,21 @@ describe('the spell picker with a highest level', () => {
     );
     expect(await screen.findByRole('button', { name: 'Add Hush Bell' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Sleet Lance' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('combobox', { name: 'Level' })).queryByRole('option', { name: /2nd/ })).not.toBeInTheDocument();
+    expect(optionLabels(screen.getByRole('combobox', { name: 'Level' })).some((l) => /2nd/.test(l))).toBe(false);
+  });
+});
+
+describe('the spell picker groups (Mistwarden, 2026-12-14)', () => {
+  it('lists the spells under their levels, lowest first, whatever order the library sends, with the hit count', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={() => ''} />
+      </QueryClientProvider>
+    );
+    await screen.findByRole('button', { name: 'Add Hush Bell' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Level 1', 'Level 2']);
+    expect(within(screen.getByRole('region', { name: 'Level 2' })).getByRole('button', { name: 'Add Sleet Lance' })).toBeInTheDocument();
+    expect(screen.getByText('2 spells')).toBeInTheDocument();
   });
 });
 

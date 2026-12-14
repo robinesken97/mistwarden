@@ -14,11 +14,11 @@ import { useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import CheckChip from '@/components/ui/CheckChip';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { BookImportBody, BookImportReport, LibraryEdition } from '@/types/librarySources';
 import { KIND_LABELS, countOf, type LibraryKind } from './adminLibrary';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 
 type FileKind = Extract<LibraryKind, 'creatures' | 'spells' | 'items' | 'species' | 'backgrounds' | 'feats'>;
 const FILE_KINDS: readonly FileKind[] = ['creatures', 'spells', 'items', 'species', 'backgrounds', 'feats'];
@@ -171,7 +171,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
               maxLength={32}
               aria-invalid={tag !== '' && !TAG.test(sourceTag)}
               aria-describedby="import-book-tag-help"
-              className="input-field min-h-11 uppercase"
+              className="input-field min-h-11"
             />
           </label>
         </div>
@@ -191,7 +191,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
           />
         </div>
         {check && (
-          <div role="status" className="rounded-ui border border-ink/10 bg-canvas px-3 py-3 text-sm text-ink">
+          <div role="status" className="text-sm text-ink">
             {brings.length === 0 ? (
               <p>Nothing in these files can be imported.</p>
             ) : (
@@ -203,14 +203,11 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                       {t.refused > 0 && <span className="text-danger-ink">, {t.refused} refused</span>}
                     </span>
                     {t.found > 0 && (
-                      <CheckChip
+                      <OnOff
+                        label={`Import ${KIND_LABELS[t.kind].toLowerCase()}`}
                         checked={!off.includes(t.kind)}
-                        onChange={(e) => setOff((o) => (e.target.checked ? o.filter((k) => k !== t.kind) : [...o, t.kind]))}
-                        aria-label={`Import ${KIND_LABELS[t.kind].toLowerCase()}`}
-                        className="w-20 justify-start!"
-                      >
-                        {off.includes(t.kind) ? 'Off' : 'On'}
-                      </CheckChip>
+                        onChange={(on) => setOff((o) => (on ? o.filter((k) => k !== t.kind) : [...o, t.kind]))}
+                      />
                     )}
                   </li>
                 ))}

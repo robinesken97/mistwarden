@@ -67,7 +67,7 @@ const hpCause = (reason: DeathSaveChange['reason']) =>
 export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   socket?: typeof socketClient | null;
   characterId: string;
-  data: { hp?: { current?: number; maximum?: number }; deathSaves?: DeathSaves } | null | undefined;
+  data: { hp?: { current?: number; maximum?: number }; deathSaves?: DeathSaves; exhaustionLevel?: number } | null | undefined;
   /** The owner or the GM, at a joined table. */
   mayRoll: boolean;
 }): DeathSaveTurn {
@@ -78,7 +78,7 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
   // Once made this turn (the server marks it in the order), not offered again until the turn moves.
-  const due = !!acting && acting.characterId === characterId && !combat.deathSaveRolled && makesDeathSave(data?.hp, data?.deathSaves);
+  const due = !!acting && acting.characterId === characterId && !combat.deathSaveRolled && makesDeathSave(data?.hp, data?.deathSaves, data?.exhaustionLevel);
 
   useEffect(() => {
     if (!socket || !characterId) return;

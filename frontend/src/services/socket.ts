@@ -3,7 +3,12 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { EffectHookEvent, EffectsStateEvent, TimePassRequest } from '@/types/effects';
+import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type {
+  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
+  ReactionOffer, ReactionResolved, ReadyFireAck,
+} from '@/types/economy';
+import type { DifficultCellsUpdatedEvent, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
   CampaignMap,
   TokenMoveStartEvent,
@@ -69,7 +74,8 @@ import type {
 } from '@/types/drawings';
 import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
-  AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast,
+  AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
+  TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
 
 // ============================================
@@ -820,6 +826,21 @@ class SocketClient {
   // Effects at the table
   // ============================================
 
+  /** Put an effect on characters or tokens (the Apply effect dialog): answered with the rows in force and those held for the GM; the state follows as `effects.state`. */
+  emitEffectApply(request: EffectApplyRequest): Promise<EffectApplyAck> {
+    return this.askFor<EffectApplyAck>('effect.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Hand back a creature an effect gave this member control of (or, for the GM, any); the effect stays. */
+  emitEffectGiveBack(id: string): Promise<EffectGiveBackAck> {
+    return this.askFor<EffectGiveBackAck>('effect.giveBack', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Dispel Magic on one spell effect: answered with whether it ended and the check rolled; the new state comes as `effects.state`. */
+  emitEffectDispel(data: EffectDispelRequest): Promise<EffectDispelAck> {
+    return this.askFor<EffectDispelAck>('effect.dispel', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
   /** End an effect, or decline a proposal; the answer comes as `effects.state`. */
   emitEffectEnd(id: string) {
     this.socket?.emit('effect.end', { id });
@@ -833,6 +854,26 @@ class SocketClient {
   /** The GM marks an effect DM only, or shows it to the table again. */
   emitEffectHide(id: string, hidden: boolean) {
     this.socket?.emit('effect.hide', { id, hidden });
+  }
+
+  /** Move an effect's mark (Hunter's Mark) to another creature; the new state comes as `effects.state`. */
+  emitEffectMark(id: string, target: CreatureRef): Promise<EffectMarkAck> {
+    return this.askFor<EffectMarkAck>('effect.mark', { id, target }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The GM deals typed damage to a token without a sheet: answered with its hit points and what its defenses did. */
+  emitTokenDamage(data: TokenDamageRequest): Promise<TokenDamageAck> {
+    return this.askFor<TokenDamageAck>('token.damage', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** A hit on a token: the GM is told its defenses; a player only the damage, unless the campaign shows them defenses. */
+  onTokenDamaged(callback: EventCallback<TokenDamagedEvent>) {
+    this.addListener('token.damaged', callback);
+  }
+
+  /** A character's hit brought a creature to 0 hit points (the GM and the attacker's owner are told). */
+  onCreatureReducedToZero(callback: EventCallback<ReducedToZeroEvent>) {
+    this.addListener('creature.reducedToZero', callback);
   }
 
     /** The GM lets time pass: minutes, or a rest. */
@@ -925,6 +966,71 @@ class SocketClient {
 
   onInitiativeState(callback: EventCallback<CombatState>) {
     this.addListener('initiative.state', callback);
+  }
+
+  // ============================================
+  // Turn economy, contests and reactions (types/economy.ts)
+  // ============================================
+
+  /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
+  takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
+    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Change a token's economy by hand (a chip tapped back). */
+  setEconomy(data: EconomySetRequest): Promise<EconomyAck> {
+    return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
+  startContest(data: ContestStartRequest): Promise<ContestAck> {
+    return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** One side's check, rolled on the server and logged as any roll. */
+  rollContest(data: ContestRollRequest): Promise<ContestAck> {
+    return this.askFor<ContestAck>('contest.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+  }
+
+  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. */
+  resolveReaction(id: string, choice: 'use' | 'skip'): Promise<DoneAck> {
+    return this.askFor<DoneAck>('reaction.resolve', { id, choice }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The DM says a token's readied trigger happened: its player gets the reaction card. */
+  fireReady(tokenId: string): Promise<ReadyFireAck> {
+    return this.askFor<ReadyFireAck>('ready.fire', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Ask again for the open cards and contests after a (re)join: they come as `reaction.offer` and `contest.state`. */
+  emitReactionsRequestState() {
+    this.socket?.emit('reactions.request_state');
+  }
+
+  onContestState(callback: EventCallback<Contest>) {
+    this.addListener('contest.state', callback);
+  }
+
+  onReactionOffer(callback: EventCallback<ReactionOffer>) {
+    this.addListener('reaction.offer', callback);
+  }
+
+  onReactionResolved(callback: EventCallback<ReactionResolved>) {
+    this.addListener('reaction.resolved', callback);
+  }
+
+  // ============================================
+  // Movement and teleport (types/movement.ts)
+  // ============================================
+
+  /** Teleport a token by a spell; `preview: true` only checks range and line of sight. The map comes again as `map.changed`. */
+  teleportToken(data: TeleportRequest): Promise<TeleportAck> {
+    return this.askFor<TeleportAck>('token.teleport', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The GM painted the map's difficult squares (PUT /maps/:id `difficultCells`). */
+  onDifficultCellsUpdated(callback: EventCallback<DifficultCellsUpdatedEvent>) {
+    this.addListener('map:difficult:updated', callback);
   }
 
   // ============================================
@@ -1035,6 +1141,26 @@ class SocketClient {
 
   onAreasState(callback: EventCallback<AreasStateBroadcast>) {
     this.addListener('areas:state', callback);
+  }
+
+  /** GM: a zone's dice met a creature (said, proposed or applied, as `mode` says). */
+  onAreaDamage(callback: EventCallback<AreaDamageEvent>) {
+    this.addListener('area.damage', callback);
+  }
+
+  /** GM: a creature moved into a trigger; the card's Resolve or Skip goes back with resolveTrigger. Sent again with `areas:request`. */
+  onTriggerFired(callback: EventCallback<TriggerFiredEvent>) {
+    this.addListener('trigger.fired', callback);
+  }
+
+  /** GM: answer a trigger's card. Resolve's outcome comes as `area.damage` (`when: 'trigger'`). */
+  resolveTrigger(data: TriggerResolveEvent): Promise<TriggerResolveAck> {
+    return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** GM: a card was answered, here or on another DM page: close it. */
+  onTriggerResolved(callback: EventCallback<TriggerResolvedEvent>) {
+    this.addListener('trigger.resolved', callback);
   }
 
   // ============================================

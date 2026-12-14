@@ -15,6 +15,10 @@
  *   accept, `manual` refuses it.
  * - End: the GM, whoever applied it, the owner of its source, or the
  *   controller or owner of its target. A pending row is declined the same way.
+ * - Mark: an effect whose rider holds only against one creature (Hunter's
+ *   Mark) carries it as `effect.markTargetId`, set from `markTarget` at the
+ *   apply and moved by `effect.mark`, by those who may end it, onto a
+ *   creature they may name.
  * - Read: `effects.state { effects }` is built per recipient from an
  *   allowlist (projectEffects), so a player never gets a hidden row, an
  *   effect on a token they are not sent, or who applied what.
@@ -27,7 +31,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
-import type { ActiveEffect, Prisma } from '@prisma/client';
+import { Prisma, type ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -35,6 +39,7 @@ import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTok
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
+import { withMagicalDarkness } from './areaZones';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
@@ -42,7 +47,9 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { followEffects } from './effectFollow';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { clearEffectConditions, ENDED_ROW_SELECT, setEffectConditions, type EndedRow } from './effectConditions';
+import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
+import { readControl, takeControl } from './effectControl';
+import { canHoldTokens } from './permissions';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -98,6 +105,14 @@ export interface EffectView {
   sourceTokenId?: string;
   concentrationOf?: string;
   clockTokenId?: string;
+  /**
+   * The control it hands over (services/effectControl.ts): who controls the
+   * creature (null: the DM), the rounds the control has left (null: as long as
+   * the effect), and whether damage owes the save. `returnsTo` GM only.
+   */
+  control?: { controlledBy: string | null; remainingRounds: number | null; endsOnDamage: boolean; returnsTo?: string | null };
+  /** This recipient may hand the creature back (effect.giveBack): its controller, or the GM. */
+  canGiveBack?: true;
 }
 
 /** What one player is sent of the table, as the map sends it (seenBy). */
@@ -129,6 +144,7 @@ export interface Viewer {
  *   name replaced by "Unknown" (and its id dropped) when the creature it
  *   came from is not one they are sent;
  * - none of who applied it, what holds it, or whose clock it runs on;
+ * - its mark (`markTargetId`) only where the marked creature is one they are sent;
  * - the source's token or character id only where the source is one they
  *   are sent (Mistwarden, 2026-12-13: the map links a caster to its target
  *   and marks the caster concentrating).
@@ -140,6 +156,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
   for (const row of rows) {
     const effect = readEffects([row.effect])?.[0];
     if (!effect) continue;
+    const control = readControl(row.control);
+    const controlView = control && { controlledBy: control.controlledBy, remainingRounds: row.controlRounds, endsOnDamage: control.endsOnDamage };
     const base = {
       id: row.id,
       remainingRounds: row.remainingRounds,
@@ -147,9 +165,13 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       concentration: row.concentrationOf !== null,
       ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId ?? '' }),
     };
+    // A zone's or an aura's row ends when its creature leaves the area, never by hand (services/areaZones.ts).
+    const byArea = effect.source.kind === 'area';
     if (viewer.isGm) {
       out.push({
-        ...base, canEnd: true, canAccept: row.pending, effect,
+        ...base, canEnd: !byArea, canAccept: row.pending, effect,
+        ...(controlView && { control: { ...controlView, returnsTo: control.returnsTo ?? null } }),
+        ...(control?.held && { canGiveBack: true as const }),
         ...(row.hidden && { hidden: true as const }),
         ...(row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
         ...(row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
@@ -168,13 +190,17 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const sourceKnown = (!row.sourceTokenId && !row.sourceCharacterId)
       || (!!row.sourceTokenId && seen.tokenIds.has(row.sourceTokenId))
       || (!!row.sourceCharacterId && (owns(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
-    const canEnd = player && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
-    const { hooks: _hooks, trigger: _trigger, ...shown } = effect;
+    const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    const { hooks: _hooks, trigger: _trigger, markTargetId, ...shown } = effect;
+    // The mark only where its creature is one they are sent.
+    const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     out.push({
       ...base, canEnd, canAccept: false,
-      effect: { ...shown, source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' } },
+      effect: { ...shown, source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
       ...(sourceKnown && row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
       ...(sourceKnown && row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
+      ...(controlView && { control: controlView }),
+      ...(control?.held && player && control.controlledBy === viewer.userId && { canGiveBack: true as const }),
     });
   }
   return out;
@@ -194,10 +220,11 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const map = campaign?.currentMapId
     ? await prisma.map.findFirst({
       where: { id: campaign.currentMapId, campaignId },
-      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, ...GRID_FRAME_SELECT },
+      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT },
     })
     : null;
-  const shown: MapTokenSight | null = map && { ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) };
+  // Magical darkness counts for what a player is sent (services/areaZones.ts).
+  const shown: MapTokenSight | null = map && await withMagicalDarkness({ ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) });
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
   for (const { userId, role } of players) {
@@ -326,7 +353,7 @@ async function campaignCharacters(campaignId: string, ids: string[]): Promise<Ma
  * must be a token they see whole or a character they own or see a token of.
  * `controlled` is whether the person acting controls it.
  */
-async function resolveTargets(member: EffectMember, targets: EffectApply['targets']): Promise<EffectOutcome<{ targets: Target[] }>> {
+export async function resolveTargets(member: EffectMember, targets: EffectApply['targets']): Promise<EffectOutcome<{ targets: Target[] }>> {
   const gm = member.role === 'GM';
   const characterIds = [...new Set(targets.flatMap((t) => ('characterId' in t ? [t.characterId] : [])))];
   const tokenIds = targets.flatMap((t) => ('tokenId' in t ? [t.tokenId] : []));
@@ -376,6 +403,11 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
   if (!gm && (data.sourceTokenId || data.clockTokenId)) return refuse('Only the DM can name a source token or a clock');
+  // Control goes only from the DM, to a player of the campaign or the DM (services/effectControl.ts).
+  if (data.control && !gm) return refuse('Only the DM can hand over control of a creature');
+  for (const user of [data.control?.controlledBy, data.control?.returnsTo]) {
+    if (user && !(await canHoldTokens(member.campaignId, user))) return refuse('Control goes only to a player of this campaign, or the DM');
+  }
 
   // The source, where the GM may name any creature of the campaign and a player only a character of their own.
   let sourceCharacterId = data.sourceCharacterId ?? null;
@@ -398,6 +430,18 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 
   const resolved = await resolveTargets(member, data.targets);
   if (!resolved.ok) return resolved;
+  // One controlling effect at a time on a creature, so its tokens go back to the one they came from.
+  if (data.control && (await prisma.activeEffect.count({
+    where: { ...inForce(member.campaignId), control: { not: Prisma.DbNull }, OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })) },
+  })) > 0) return refuse('An effect already controls that creature. End it or give it back first.');
+  // The mark is the server's to set, from a creature this member may name.
+  const { markTargetId: _sent, ...effect } = data.effect;
+  if (data.markTarget) {
+    if (!marks(effect)) return refuse('That effect marks no target');
+    const mark = await resolveTargets(member, [data.markTarget]);
+    if (!mark.ok) return mark;
+    (effect as Effect).markTargetId = targetId(mark.targets[0]);
+  }
 
   const holder = data.concentration || data.effect.concentration || (data.effect.duration && 'until' in data.effect.duration && data.effect.duration.until === 'concentration')
     ? sourceCharacterId ?? sourceTokenId
@@ -446,7 +490,11 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
         remainingRounds: rounds,
         hidden: gm && data.hidden === true,
         pending: isPending,
-        effect: data.effect as unknown as Prisma.InputJsonValue,
+        effect: effect as unknown as Prisma.InputJsonValue,
+        ...(data.control && {
+          control: { controlledBy: data.control.controlledBy, ...(data.control.returnsTo !== undefined && { returnsTo: data.control.returnsTo }), endsOnDamage: data.control.endsOnDamage === true },
+          controlRounds: data.control.rounds ?? null,
+        }),
       };
     });
     await tx.activeEffect.createMany({ data: rows });
@@ -454,10 +502,38 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   });
   // A refusal commits the drop too: tell the campaign.
   if (!outcome.ok && dropped === 0) return outcome;
+  // The tokens change hands before the state goes out: who controls them decides what each is sent.
+  if (outcome.ok) await takeControl(member.campaignId, applied);
   await resendEffects(member.campaignId, io);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
   if (outcome.ok) await setEffectConditions(io, member.campaignId, applied);
   return outcome.ok ? { ok: true, applied, pending } : outcome;
+}
+
+// ── Mark ──
+
+/** Whether an effect carries a rider that holds only against its mark (Hunter's Mark). */
+const marks = (effect: Pick<Effect, 'modifiers'>): boolean => effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked === true);
+const targetId = (t: Target): string => ('characterId' in t ? t.characterId : t.tokenId);
+
+/**
+ * Move an effect's mark to another creature (Hunter's Mark: a bonus action
+ * once the marked one drops to 0 hit points; when is the player's to judge).
+ * Whoever may end the effect may move it, onto a creature they may name.
+ */
+export async function markEffect(io: Server, member: EffectMember, id: string, target: EffectApply['targets'][number]): Promise<EffectOutcome<{ markTargetId: string }>> {
+  const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId } });
+  if (!row || (row.hidden && member.role !== 'GM')) return refuse('Effect not found');
+  if (!(await mayEnd(member, row))) return refuse('You cannot move that mark');
+  const effect = readEffects([row.effect])?.[0];
+  if (!effect || !marks(effect)) return refuse('That effect marks no target');
+  const resolved = await resolveTargets(member, [target]);
+  if (!resolved.ok) return resolved;
+  const markTargetId = targetId(resolved.targets[0]);
+  const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { effect: { ...(row.effect as object), markTargetId } as Prisma.InputJsonValue } });
+  if (count === 0) return refuse('Effect not found');
+  await resendEffects(member.campaignId, io);
+  return { ok: true, markTargetId };
 }
 
 // ── End ──
@@ -476,6 +552,7 @@ export async function mayEnd(member: EffectMember, row: ActiveEffect): Promise<b
 export async function endEffect(io: Server, member: EffectMember, id: string): Promise<EffectOutcome> {
   const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId } });
   if (!row) return refuse('Effect not found');
+  if (readEffects([row.effect])?.[0]?.source.kind === 'area') return refuse('It ends when the creature leaves the area, or the area ends');
   if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
@@ -515,7 +592,7 @@ export async function endRows(tx: Prisma.TransactionClient | typeof prisma, wher
   const rows = await tx.activeEffect.findMany({ where, select: ENDED_ROW_SELECT });
   if (rows.length === 0) return 0;
   const { count } = await tx.activeEffect.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
-  ended?.push(...rows.filter((r) => r.setConditions.length > 0));
+  ended?.push(...rows.filter(endsWithWork));
   return count;
 }
 

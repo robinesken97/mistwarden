@@ -39,11 +39,11 @@ import RemoveTokenDialog from './RemoveTokenDialog';
 import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { assetNameFrom } from '@/utils/assetName';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import FramedPicture from '@/components/assets/FramedPicture';
 import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Constants
@@ -624,13 +624,9 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   className="input-field input-field-number w-full text-sm"
                 />
                 {hpMax > 0 && (
-                  <ChoiceSegments
-                    className="mt-u8"
-                    label="Show HP bar to players"
-                    value={showHpBar ? 'on' : 'off'}
-                    onChange={(v) => setShowHpBar(v === 'on')}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                  />
+                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone">
+                    <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
+                  </SettingsRow>
                 )}
               </div>
 
@@ -667,16 +663,9 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
           {gmTokenControls(tokenType).placeHidden && (
             <div className="mb-u12">
-              <ChoiceSegments
-                label="Hidden from players on placement"
-                value={placeHidden ? 'on' : 'off'}
-                onChange={(v) => setPlaceHidden(v === 'on')}
-                options={[['off', 'Off'], ['on', 'On']]}
-                describedBy="token-place-hidden-help"
-              />
-              <p id="token-place-hidden-help" className="text-xs text-stone-gray mt-u4">
-                Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest.
-              </p>
+              <SettingsRow bare label="Hidden from players on placement" hint="Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest." hintId="token-place-hidden-help">
+                <OnOff label="Hidden from players on placement" checked={placeHidden} onChange={setPlaceHidden} describedBy="token-place-hidden-help" />
+              </SettingsRow>
             </div>
           )}
 
@@ -758,7 +747,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Darkvision (NPC and Player only; objects do not see) */}
           {tokenType !== TokenType.OBJECT && (
-            <TokenVisionField value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} />
+            <div className="mb-u12"><TokenVisionField form value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} /></div>
           )}
 
           {/* A carried torch or lantern; an object can carry one too (a brazier on a cart) */}

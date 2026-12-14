@@ -103,7 +103,7 @@ describe('Roll mode on a 5E sheet', () => {
     fireEvent.click(screen.getByTitle(/^Spend one hit die/));
 
     // The hit die is rolled by the server, as its pool writes it: no roll mode, and no roll of the sheet's own.
-    expect(rolled()).toEqual([['1d6+2', 'Spear Damage']]);
+    expect(rolled()).toEqual([['1d6+2', 'Spear Damage (piercing)']]);
     expect(emitHitDiceSpend).toHaveBeenLastCalledWith(expect.objectContaining({ index: 0, heal: true }));
   });
 
@@ -124,7 +124,9 @@ describe('Roll mode on a 5E sheet', () => {
 
     choose('Advantage');
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), { clientX: 40, clientY: 40 });
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Normal' }));
+    // The popup opens on Normal whatever the sheet's Roll mode; its die rolls the mode selected there.
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
 
     expect(rolled()).toEqual([['1d20+0', 'Dexterity Save']]);
   });

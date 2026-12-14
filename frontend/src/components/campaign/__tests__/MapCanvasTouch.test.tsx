@@ -73,6 +73,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get characters() { return h.state.characters; },
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -137,7 +139,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, radio } from '@/test/railCards';
+import { choose, gmCard, gmMode, radio, turn } from '@/test/railCards';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -1854,7 +1856,7 @@ describe('the details of the selected token', () => {
       expect(card()).not.toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
-      choose('Spirit tokens', 'Hidden');
+      turn('Spirit tokens', false);
 
       // The Spirit Layer card names the spirit tokens too; the details are what must go.
       const spiritCard = screen.getByRole('region', { name: 'Spirit Layer' });
@@ -2557,7 +2559,7 @@ describe('the AoE template by touch', () => {
       addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
     }));
     await shown();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), { target: { value: 'cone' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));
     expect(screen.getByText(/Snap Off places it freely, off the grid\./)).toBeInTheDocument();
 
     tap(1, px(125, 125));
@@ -2572,7 +2574,7 @@ describe('the AoE template by touch', () => {
     ['west', -75, (x: number) => x < 100],
   ])('aims a cone by the drag, %s, and keeps the aim after the lift', async (_way, toX, onThatSide) => {
     await shown();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), { target: { value: 'cone' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));
 
     swipe(1, px(125, 125), px(125 + (toX - 125) / 2, 125), px(toX, 125));
 

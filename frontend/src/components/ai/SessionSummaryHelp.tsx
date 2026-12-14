@@ -7,7 +7,6 @@ import { useId, useState } from 'react';
 import { FileText, MessagesSquare } from 'lucide-react';
 import api from '@/services/api';
 import { OnOff, ROW, RowLabel } from '@/components/ui/SettingsBlocks';
-import { cn } from '@/utils/cn';
 import { AiHelpPanel, AiOffNotice, AiTrigger, useAiHelpStatus } from './AiHelp';
 
 interface Props {
@@ -49,11 +48,11 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
         >
           <p className="text-sm text-ink-muted">What goes in</p>
           <div className="-mt-3">
-            <div className={cn(ROW, 'py-3')}>
+            <div className={ROW}>
               <RowLabel label={<span className="flex items-center gap-2"><FileText className="size-4 text-ink-muted" aria-hidden="true" />Your notes for this session</span>} hint="What you wrote in this note" />
               <OnOff label="Your notes for this session" checked={useNotes} onChange={setUseNotes} />
             </div>
-            <div className={cn(ROW, 'py-3')}>
+            <div className={ROW}>
               <RowLabel label={<span className="flex items-center gap-2"><MessagesSquare className="size-4 text-ink-muted" aria-hidden="true" />Chat and dice log you could see</span>} hint="Only what was visible to you, no DM secrets" />
               <OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />
             </div>

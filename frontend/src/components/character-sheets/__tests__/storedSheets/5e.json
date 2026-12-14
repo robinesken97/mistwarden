@@ -276,6 +276,9 @@
       "libraryItemId": "0a1b2c3d-0000-4000-8000-000000003170",
       "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003171",
       "librarySyncedAt": "2026-12-05T10:00:00.000Z",
+      "libraryBonus": 2,
+      "libraryBaseItemId": "0a1b2c3d-0000-4000-8000-000000003174",
+      "rarity": "very rare",
       "charges": {
         "max": 7,
         "used": 2,
@@ -283,16 +286,28 @@
         "rechargeRoll": "1d6+1"
       },
       "useRoll": "2d4+2",
+      "useRollPerCharge": "1d4+1",
+      "useRollType": "necrotic",
       "consumable": false,
       "heals": true,
       "armor": {
         "kind": "heavy",
         "base": 16,
         "bonus": 1,
-        "strengthReq": 13
+        "strengthReq": 13,
+        "stealthDisadvantage": true,
+        "adamantine": true
       },
       "acBonus": 3,
-      "effectsOff": true
+      "effectsOff": true,
+      "kind": "armor",
+      "subtype": "subtype 3180",
+      "damage": "damage 3181",
+      "properties": [
+        "properties 3182"
+      ],
+      "bonus": 3,
+      "hands": 2
     }
   ],
   "proficiencies": {
@@ -417,7 +432,10 @@
           ],
           "dice": 1
         },
-        "oncePer": "turn"
+        "oncePer": "turn",
+        "type": "radiant",
+        "onlyMarked": true,
+        "oneHit": true
       },
       "die": {
         "do": "add",
@@ -445,6 +463,26 @@
         "whose": "other",
         "from": "from 3309",
         "amount": 2
+      },
+      "cost": {
+        "from": "from 3310",
+        "amount": {
+          "class": "class 3311",
+          "times": 5,
+          "divideUp": 2,
+          "plus": 1,
+          "fromLevel": 2,
+          "steps": [
+            {
+              "level": 1,
+              "value": 6
+            },
+            {
+              "level": 5,
+              "value": 8
+            }
+          ]
+        }
       },
       "effects": [
         {
@@ -482,6 +520,26 @@
       "name": "name 9902",
       "description": "description 9903",
       "rider": {
+        "dice": {
+          "count": 1,
+          "sides": {
+            "class": "class 3312",
+            "times": 5,
+            "divideUp": 2,
+            "plus": 1,
+            "fromLevel": 2,
+            "steps": [
+              {
+                "level": 1,
+                "value": 6
+              },
+              {
+                "level": 5,
+                "value": 8
+              }
+            ]
+          }
+        },
         "bonus": {
           "ability": "wis"
         }

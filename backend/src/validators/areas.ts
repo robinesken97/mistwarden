@@ -4,12 +4,14 @@
  */
 
 import { z } from 'zod';
-import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES } from './areaLimits';
+import { AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
+import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { DRAWING_AUDIENCES } from './drawingLimits';
 import { cleanLabel } from './drawings';
 import { geometryRegion, type MapExtent } from './maps';
 
-export { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES } from './areaLimits';
+export { AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
 
 export const AREA_SHAPE_REFUSAL = `An area must be one of: ${AREA_SHAPES.join(', ')}`;
 export const AREA_ELEMENT_REFUSAL = `An area's element must be one of: ${AREA_ELEMENTS.join(', ')}`;
@@ -20,11 +22,29 @@ export const AREA_ANCHOR_REFUSAL = "An area's anchor is a point in map pixels";
 export const AREA_ANGLE_REFUSAL = "An area's angle is radians from -2π to 2π";
 export const AREA_LABEL_REFUSAL = `An area's label is at most ${AREA_LIMITS.maxLabelLength} characters`;
 export const AREA_SPELL_REFUSAL = `An area's spell is at most ${AREA_LIMITS.maxSpellIdLength} characters`;
+export const AREA_FOLLOW_REFUSAL = 'An area follows a token by its id';
+export const AREA_ROUNDS_REFUSAL = `An area lasts a whole number of rounds from 1 to ${AREA_LIMITS.maxRounds}`;
+export const AREA_EFFECT_REFUSAL = `An area's effect must be one of: ${AREA_EFFECTS.join(', ')}`;
+export const AREA_DAMAGE_REFUSAL = 'An area\'s damage is dice such as 3d8 or 2d10+2';
+export const AREA_DAMAGE_TYPE_REFUSAL = `An area's damage type must be one of: ${DAMAGE_TYPES.join(', ')}`;
+export const AREA_SAVE_REFUSAL = `An area's saving throw is one of: ${ABILITY_KEYS.join(', ')}`;
+export const AREA_DC_REFUSAL = `An area's save DC is a whole number from ${AREA_LIMITS.minSaveDc} to ${AREA_LIMITS.maxSaveDc}`;
+export const AREA_DC_WITHOUT_SAVE_REFUSAL = 'A save DC needs the saving throw it is for';
+export const AREA_WALL_SHAPE_REFUSAL = 'Only a line blocks sight or movement';
+export const AREA_KIND_REFUSAL = `An area's kind must be one of: ${AREA_KINDS.join(', ')}`;
+export const TRIGGER_FIRES_ON_REFUSAL = `A trigger fires on one of: ${TRIGGER_FIRES_ON.join(', ')}`;
+export const TRIGGER_CREATURE_TYPE_REFUSAL = `A trigger's creature type is one of: ${CREATURE_TYPES.join(', ')}`;
+export const TRIGGER_FIELDS_REFUSAL = 'Only a trigger has trigger fields';
+export const TRIGGER_KIND_NEEDS_TYPE_REFUSAL = 'A trigger for one kind of creature needs its creature type';
+export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
   GM: `This map holds ${AREA_LIMITS.perShare} areas of the DM's already. Erase one, then place it again.`,
   PLAYERS: `The players have placed ${AREA_LIMITS.perShare} areas on this map already. Erase one, then place it again.`,
 } as const;
+
+/** Dice an area deals: up to 99 dice of one kind, and a flat part. */
+export const AREA_DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
 
 const coordinate = z.number({ error: AREA_ANCHOR_REFUSAL }).finite({ error: AREA_ANCHOR_REFUSAL });
 
@@ -52,10 +72,35 @@ export const NewAreaSchema = z
       spellId: z.string({ error: AREA_SPELL_REFUSAL }).min(1, { error: AREA_SPELL_REFUSAL })
         .max(AREA_LIMITS.maxSpellIdLength, { error: AREA_SPELL_REFUSAL }).nullable().default(null),
       audience: z.enum(DRAWING_AUDIENCES).default('ALL'),
+      // Areas, auras and zones (services/areaZones.ts).
+      followTokenId: z.string({ error: AREA_FOLLOW_REFUSAL }).min(1, { error: AREA_FOLLOW_REFUSAL }).max(100, { error: AREA_FOLLOW_REFUSAL }).nullable().default(null),
+      remainingRounds: z.number({ error: AREA_ROUNDS_REFUSAL }).int({ error: AREA_ROUNDS_REFUSAL })
+        .min(1, { error: AREA_ROUNDS_REFUSAL }).max(AREA_LIMITS.maxRounds, { error: AREA_ROUNDS_REFUSAL }).nullable().default(null),
+      effect: z.enum(AREA_EFFECTS, { error: AREA_EFFECT_REFUSAL }).default('none'),
+      damage: z.string({ error: AREA_DAMAGE_REFUSAL }).regex(AREA_DICE, { error: AREA_DAMAGE_REFUSAL }).nullable().default(null),
+      damageType: z.enum(DAMAGE_TYPES, { error: AREA_DAMAGE_TYPE_REFUSAL }).nullable().default(null),
+      saveAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
+      saveDc: z.number({ error: AREA_DC_REFUSAL }).int({ error: AREA_DC_REFUSAL })
+        .min(AREA_LIMITS.minSaveDc, { error: AREA_DC_REFUSAL }).max(AREA_LIMITS.maxSaveDc, { error: AREA_DC_REFUSAL }).nullable().default(null),
+      blocksSight: z.boolean().default(false),
+      blocksMovement: z.boolean().default(false),
+      // Its squares are difficult terrain (services/movement.ts), whatever `effect` says.
+      difficultTerrain: z.boolean().default(false),
+      // Triggers (p10, services/areaTriggers.ts): the GM's alone.
+      kind: z.enum(AREA_KINDS, { error: AREA_KIND_REFUSAL }).default('area'),
+      triggerFiresOn: z.enum(TRIGGER_FIRES_ON, { error: TRIGGER_FIRES_ON_REFUSAL }).nullable().default(null),
+      triggerCreatureType: z.enum(CREATURE_TYPES as [string, ...string[]], { error: TRIGGER_CREATURE_TYPE_REFUSAL }).nullable().default(null),
+      onceOnly: z.boolean().default(true),
+      hiddenFromPlayers: z.boolean().default(false),
     },
     { error: 'Invalid area' }
   )
-  .refine((a) => a.shape === 'line' || a.widthFt === null, { error: AREA_WIDTH_ON_SHAPE_REFUSAL });
+  .refine((a) => a.shape === 'line' || a.widthFt === null, { error: AREA_WIDTH_ON_SHAPE_REFUSAL })
+  .refine((a) => a.saveDc === null || a.saveAbility !== null, { error: AREA_DC_WITHOUT_SAVE_REFUSAL })
+  .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
+  .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers), { error: TRIGGER_FIELDS_REFUSAL })
+  .refine((a) => a.triggerFiresOn !== 'kind' || a.triggerCreatureType !== null, { error: TRIGGER_KIND_NEEDS_TYPE_REFUSAL })
+  .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && !a.difficultTerrain && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
 
 export type NewArea = z.infer<typeof NewAreaSchema>;
 
@@ -81,3 +126,9 @@ export const AreaClearEventSchema = z.object({ mapId: MapIdSchema }, { error: 'M
 
 /** `areas:request`: a map's areas, as the sender may be sent them. */
 export const AreasRequestEventSchema = z.object({ mapId: MapIdSchema });
+
+/** `trigger.resolve`: the DM answers a fired trigger's card (services/areaTriggers.ts). */
+export const TriggerResolveSchema = z.object(
+  { id: z.uuid({ error: 'That trigger is no longer waiting' }), choice: z.enum(['resolve', 'skip'], { error: 'Resolve or skip' }) },
+  { error: 'That trigger is no longer waiting' }
+);

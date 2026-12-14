@@ -90,7 +90,7 @@ describe('the queue', () => {
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'move', itemId: 'i2', toIndex: 0 });
     fireEvent.click(screen.getByRole('button', { name: 'Take Storm out of the queue' }));
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'remove', itemId: 'i1' });
-    fireEvent.click(screen.getByRole('checkbox', { name: /Players may add/ }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Players may add' }));
     expect(emitAtmosphereQueue).toHaveBeenCalledWith({ action: 'players', value: true });
   });
 

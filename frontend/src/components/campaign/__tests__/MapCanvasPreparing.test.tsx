@@ -81,6 +81,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const noop = () => undefined;
   const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', spiritLayerEnabled: false, memberships: [], characters: [], gameSystem: 'FIFTH_EDITION' };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -158,7 +160,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmMode, openGmTab } from '@/test/railCards';
+import { gmMode, openGmTab, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useStatBlockCards } from '../map/statCardSlots';
@@ -378,7 +380,7 @@ describe('on a map being prepared', () => {
     h.set({ viewedMap: mapOf('map-prepared', { fogEnabled: false }) });
     render(<MapCanvas />);
     openGmTab('Fog');
-    await act(async () => { choose('Fog', 'On'); });
+    await act(async () => { turn('Fog', true); });
     expect(h.updateMapRequest).toHaveBeenCalledWith('campaign-1', 'map-prepared', { fogEnabled: true });
     expect((h.state.viewedMap as CampaignMap).fogEnabled).toBe(true);
     expect(h.state.tableMap).toBe(TABLE);
@@ -388,7 +390,7 @@ describe('on a map being prepared', () => {
   it("switching Global Illumination changes that map and leaves the table's", async () => {
     render(<MapCanvas />);
     openGmTab('Lights');
-    await act(async () => { choose('Global light', 'Off'); });
+    await act(async () => { turn('Global light', false); });
     expect(h.updateMapRequest).toHaveBeenCalledWith('campaign-1', 'map-prepared', { globalIllumination: false });
     expect(h.state.tableMap).toBe(TABLE);
     expect(h.setCurrentMap).not.toHaveBeenCalled();
@@ -439,7 +441,7 @@ describe('on a map being prepared', () => {
     for (const row of within(list).getAllByRole('button').filter((b) => b.hasAttribute('data-menu-row') && b.getAttribute('aria-label') !== 'Nobody (DM view)')) {
       expect(row).toBeDisabled();
     }
-    expect(within(within(list).getByRole('radiogroup', { name: 'Hidden tokens' })).getByRole('radio', { name: 'Hidden' })).toBeEnabled();
+    expect(within(list).getByRole('switch', { name: 'Hidden tokens' })).toBeEnabled();
   });
 
   it("rolls from a token's Roll... for the DM alone", async () => {

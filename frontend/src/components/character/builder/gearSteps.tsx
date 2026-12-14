@@ -9,6 +9,8 @@ import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { spellsByLevel, type BuilderState } from '@/utils/characterBuilder';
+import { armorOf } from '@/utils/rules/fifthEdition';
+import { libraryRowData } from '@/utils/libraryRows';
 import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { CARD, CARD_TITLE, DotList } from './ui';
@@ -35,7 +37,7 @@ function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string
   );
 }
 
-export function EquipmentStep({ state, set, campaignId, prog, className, background }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined }) {
+export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   const [picking, setPicking] = useState(false);
   const lines = prog?.startingEquipment ?? [];
   const gold = state.gold ?? background?.data.gold ?? 0;
@@ -63,7 +65,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           })}
           {lines.some((options) => options.length === 1) && (
             <EntryList campaignId={campaignId} kind="items">
-              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" />)}
+              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" showWeight={showWeight} />)}
             </EntryList>
           )}
         </div>
@@ -71,7 +73,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
             <div className={CARD_TITLE}>From the background · {background.name}</div>
             <EntryList campaignId={campaignId} kind="items">
-              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" />)}
+              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" showWeight={showWeight} />)}
             </EntryList>
           </div>
         )}
@@ -84,7 +86,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <div className="shrink-0">
             <EntryList campaignId={campaignId} kind="items">
               {state.items.map((item, i) => (
-                <AddedItem key={i} campaignId={campaignId} item={item}
+                <AddedItem key={i} campaignId={campaignId} item={item} showWeight={showWeight}
                   onQuantity={(quantity) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity } : x)) })}
                   onRemove={() => set({ items: state.items.filter((_, j) => j !== i) })} />
               ))}
@@ -99,7 +101,8 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
       </Aside>
       {picking && (
         <ItemPicker campaignId={campaignId} onClose={() => setPicking(false)} onPick={(row) => {
-          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id }] });
+          const armor = armorOf(row);
+          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
           return `Added ${row.name}`;
         }} />
       )}
@@ -151,7 +154,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
         <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
         <OwnEntry label="Spell of your own" onAdd={(name) => { if (add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }).startsWith('Added')) setDescription(''); }}
           extra={(<>
-            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="h-11! w-28! rounded-[10px]">
+            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11! w-28! rounded-[10px]">
               {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
             </Select>
             <Textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className="rounded-[10px]" />
@@ -194,7 +197,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
               <Input value={state.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} placeholder="Your character's name" className="h-11 rounded-[10px] text-base" />
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Alignment
-              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="h-11 rounded-[10px]">
+              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="min-h-11! rounded-[10px]">
                 <option value="">Not set</option>
                 {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>

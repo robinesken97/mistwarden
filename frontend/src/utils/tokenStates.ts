@@ -64,6 +64,7 @@ const KNOWN: ReadonlyMap<string, { icon: StateIcon; kind: StateKind }> = new Map
   baned: { icon: 'baned', kind: 'harmful' },
   bane: { icon: 'baned', kind: 'harmful' },
   "hunter's mark": { icon: 'mark', kind: 'harmful' },
+  'divine favor': { icon: 'sun', kind: 'beneficial' },
   concentrating: { icon: 'concentrating', kind: 'neutral' },
   concentration: { icon: 'concentrating', kind: 'neutral' },
   flying: { icon: 'wing', kind: 'neutral' },

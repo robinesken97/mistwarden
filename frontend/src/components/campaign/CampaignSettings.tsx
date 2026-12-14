@@ -26,13 +26,13 @@ import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, Campaig
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import { CAP, EX, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
+import { CAP, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
-import { RowPill, StaticLibraryRow } from './LibraryRow';
+import { Avatar, RowPill, StaticLibraryRow } from './LibraryRow';
 import ScenesMenu from './ScenesMenu';
 import RulesSettings from './RulesSettings';
 import { useCampaignSave } from './useCampaignSave';
@@ -41,6 +41,8 @@ import { useServerConfigQuery } from '@/hooks/queries';
 interface CampaignSettingsProps {
   /** Back to the table. */
   onClose: () => void;
+  /** The tab it opens on (an Automation hint opens Rules); Campaign by default. */
+  initialTab?: SettingsTabId;
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -71,15 +73,7 @@ function memberLine(membership: CampaignMembership, isSelf: boolean): string {
   return count === 0 ? 'No sheet' : count === 1 ? '1 sheet' : `${count} sheets`;
 }
 
-function Avatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-brand/18 font-bold text-brand-ink">
-      <span className={cn(CAP, 'uppercase')}>{name[0] ?? '?'}</span>
-    </span>
-  );
-}
-
-export default function CampaignSettings({ onClose, onDeleted }: CampaignSettingsProps) {
+export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
 
   /**
@@ -101,7 +95,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
   const mayDelete = isOwner || user?.platformRole === 'ADMIN';
 
   // ── Tab ─────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('campaign');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 
   // ── General: what is typed, saved when the box is left ──
   const [name, setName] = useState('');
@@ -505,7 +499,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                 <div className="flex flex-col gap-6">
                   {/* ════ CHAT ════ */}
                   <SettingsCard title="Chat" note="A cooldown stops players from sending messages too quickly.">
-                    <SettingsRow label="Message cooldown">
+                    <SettingsRow label="Message cooldown" hint="Players wait between messages">
                       <OnOff
                         label="Message cooldown"
                         checked={chatCooldownEnabled}
@@ -513,7 +507,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                       />
                     </SettingsRow>
                     <div className={cn(ROW, !chatCooldownEnabled && 'opacity-50')}>
-                      <label htmlFor="cs-cooldown-seconds" className={EX}>Seconds between messages</label>
+                      <RowLabel label={<label htmlFor="cs-cooldown-seconds">Seconds between messages</label>} />
                       <Input
                         id="cs-cooldown-seconds"
                         type="number"
@@ -531,7 +525,8 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                   </SettingsCard>
 
                   {/* ════ PLAYERS ════ */}
-                  <SettingsCard title="Players">
+                  {/* The note explains the whole card: under its title, not as a line after the last row (ROWS: no other hairlines). */}
+                  <SettingsCard title="Players" note="You see every player draft under Drafts in the Notes panel.">
                     <SettingsRow
                       label="Players may use AI writing help"
                       hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider." : 'Not set up on this server.'}
@@ -561,7 +556,6 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                         className="min-h-11 w-22! shrink-0 bg-canvas! px-2! text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                     </div>
-                    <p className={cn(SUB_LINE, 'border-t border-ink/10 pt-4')}>You see every player draft under Drafts in the Notes panel.</p>
                   </SettingsCard>
 
                   {/* ════ EXPORT ════ */}
@@ -570,15 +564,14 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                     className="flex-1"
                     note={<>A <span className="font-mono">.mistwarden</span> archive with maps, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
                   >
-                    <SettingsRow label="Include audio">
+                    <SettingsRow label="Include audio" hint="The atmosphere music, a larger file">
                       <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
                     </SettingsRow>
-                    <div className={ROW}>
-                      <Button type="button" variant="secondary" onClick={handleExport} loading={exporting} className="h-11 w-full">
-                        {!exporting && <Download className="mr-2 inline-block size-4" aria-hidden="true" />}
-                        <span className={CAP}>{exporting ? 'Exporting' : 'Export campaign'}</span>
-                      </Button>
-                    </div>
+                    {/* The card's action under its rows, the last row's 12 px of air above it and no hairline (ROWS). */}
+                    {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
+                    <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} className="w-full">
+                      {exporting ? 'Exporting' : 'Export campaign'}
+                    </Button>
                   </SettingsCard>
                 </div>
               </>
@@ -618,16 +611,14 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                               const role = roleChoice(e.target.value);
                               if (role) void handleChangeRole(membership, role);
                             }}
-                            // The closed picker shows the short form (the span over it); its list reads the full words.
-                            className="library-row-pill h-11 w-full rounded-full text-sm text-transparent aria-disabled:opacity-60 [&_option]:text-ink"
+                            // The closed picker shows the short form; its menu reads the full words.
+                            display={ROLE_SHORT[pendingRole ?? membership.role]}
+                            className="library-row-pill h-11! w-full rounded-full border border-ink-muted/30 text-center! text-sm aria-disabled:opacity-60"
                           >
                             {ROLE_CHOICES.map((role) => (
                               <option key={role} value={role}>{ROLE_FULL[role]}</option>
                             ))}
                           </Select>
-                          <span aria-hidden="true" className="library-row-role-label pointer-events-none">
-                            <span className="text-sm pointer-coarse:text-base text-ink">{ROLE_SHORT[pendingRole ?? membership.role]}</span>
-                          </span>
                         </div>
                       ) : (
                         <RowPill role on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>

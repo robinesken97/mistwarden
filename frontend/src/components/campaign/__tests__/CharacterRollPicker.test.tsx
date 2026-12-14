@@ -184,11 +184,11 @@ describe('a 5E character\'s worked-out attacks', () => {
     render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
     expect(screen.getByRole('button', { name: /^Shortsword \(Attack \+6\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
-    expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage', 'Brann');
+    expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage (piercing)', 'Brann');
   });
 });
 
-describe('what only the table knows, one tap each, and automatic failures', () => {
+describe('what only the table knows, a switch each, and automatic failures', () => {
   const wrenWith = (conditions: string[], automation?: unknown) => {
     const onRoll = vi.fn();
     const character: Character = {
@@ -209,25 +209,25 @@ describe('what only the table knows, one tap each, and automatic failures', () =
     const onRoll = wrenWith(['frightened']);
     fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
     expect(onRoll).toHaveBeenLastCalledWith('1d20+5', 'Sword Attack', 'Wren');
-    fireEvent.click(screen.getByRole('button', { name: 'Fear source in sight' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Fear source in sight' }));
     fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage: Frightened)', 'Wren');
   });
 
   it('Prone target: within 5 feet is advantage, farther disadvantage; a prone roller is at disadvantage with no tap', () => {
     const onRoll = wrenWith([]);
-    expect(screen.queryByRole('button', { name: 'Fear source in sight' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Within 5 ft' }));
+    expect(screen.queryByRole('switch', { name: 'Fear source in sight' })).toBeNull();
+    fireEvent.click(screen.getByRole('switch', { name: /^Prone target within 5/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+5', 'Sword Attack (Advantage: Target prone)', 'Wren');
-    fireEvent.click(screen.getByRole('button', { name: 'Farther' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Prone target farther' }));
     fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage: Target prone)', 'Wren');
   });
 
   it('suggest: a tap sets the mode rolled, as the player\'s own choice', () => {
     const onRoll = wrenWith(['frightened'], { conditionsOnRolls: 'suggest' });
-    fireEvent.click(screen.getByRole('button', { name: 'Fear source in sight' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Fear source in sight' }));
     fireEvent.click(screen.getByRole('button', { name: /^Sword/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+5', 'Sword Attack (Disadvantage)', 'Wren');
   });
@@ -241,7 +241,7 @@ describe('what only the table knows, one tap each, and automatic failures', () =
   it('auto: a Stunned roller\'s Dexterity save says it fails, and is logged as an automatic failure', () => {
     const onRoll = wrenWith(['stunned']);
     const row = screen.getByRole('button', { name: /^Dexterity Save/ });
-    expect(row).toHaveTextContent('fails · Stunned');
+    expect(row).toHaveTextContent('fails: Stunned');
     fireEvent.click(row);
     expect(onRoll).toHaveBeenLastCalledWith('0', 'Dexterity Saving Throw (Automatic failure: Stunned)', 'Wren');
   });
@@ -256,8 +256,8 @@ describe('what only the table knows, one tap each, and automatic failures', () =
 
   it('manual: offers none of it', () => {
     wrenWith(['frightened', 'stunned'], { conditionsOnRolls: 'manual' });
-    expect(screen.queryByRole('button', { name: 'Fear source in sight' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Within 5 ft' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Fear source in sight' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /^Prone target/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Fail' })).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ import { toJson } from '../../utils/prisma-json';
 import { sheetAsRead } from '../../legacy/sheetConversion';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { withinCeiling } from '../shared';
-import { campaignSockets, emitCharacterUpdated, stillInCampaign } from '../utils';
+import { campaignSockets, emitCharacterUpdated, notifyCharacterChanged, stillInCampaign } from '../utils';
 import type { AuthenticatedFields } from '../auth';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import {
@@ -38,16 +38,20 @@ import { markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
-import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
+import { fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
 import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
+import { controlSavesOnDamage } from '../../services/effectControl';
+import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
 import { collectModifiers, defendedDamage, hpMaxBonus } from '../../utils/rules/effects/evaluate';
 import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
+import { defenseLines } from '../../utils/rules/effects/res';
+import { hitByItem, withTraits } from './damage';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -290,7 +294,7 @@ function noDeathSaveNeeded(stored: unknown): string | null {
   const sheet = stored as CharacterHpData;
   if (typeof sheet?.hp?.maximum !== 'number') return 'Character does not have HP tracking';
   if ((typeof sheet.hp.current === 'number' ? sheet.hp.current : sheet.hp.maximum) > 0) return 'No death save: the character has hit points';
-  const { dead, stable } = deathSaveStatus(sheet.deathSaves);
+  const { dead, stable } = deathSaveStatus(sheet.deathSaves, (sheet as { exhaustionLevel?: unknown }).exhaustionLevel);
   if (dead) return 'No death save: the character is dead';
   if (stable) return 'No death save: the character is stable';
   return null;
@@ -349,6 +353,10 @@ export interface HitDefense {
   to: number;
   /** Who gives it. */
   sources: string[];
+  /** The result line: "Resisted: piercing ×½ (10 → 5)" (res.ts defenseLines). */
+  line: string;
+  /** The defense held only against nonmagical damage (and not a silvered or adamantine weapon, `except`). */
+  nonmagical?: { except?: 'silvered' | 'adamantine' };
 }
 
 /**
@@ -376,7 +384,11 @@ async function defendHit(
   // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
   const hidden = new Set(rows.filter((row) => row.hidden).flatMap((row) => readEffects([row.effect]) ?? []).map((e) => e.source.name));
   const secret = result.sources.some((name) => hidden.has(name));
-  const defense: HitDefense = { type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources };
+  const defense: HitDefense = {
+    type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources,
+    line: defenseLines([{ type: hit.type, level: result.level, amount: result.amount, from: amount }])[0],
+    ...(result.nonmagical && { nonmagical: result.nonmagical }),
+  };
   return { amount: acts ? result.amount : amount, defense, secret };
 }
 
@@ -389,6 +401,8 @@ async function defendHit(
  * player owner (an NPC or creature) is thus the GM's to read.
  */
 async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, payload: { characterId: string; hp: unknown; [key: string]: unknown }, defense: HitDefense | null | undefined): Promise<void> {
+  // What follows the hit points (a paladin's aura is gone at 0, services/areaZones.ts) runs beside the send.
+  void notifyCharacterChanged(campaignId, payload.characterId);
   if (!defense) {
     io.to(campaignId).emit('character.hp.updated', payload);
     return;
@@ -414,6 +428,18 @@ export async function liveHpMaxBonus(tx: Prisma.TransactionClient | typeof prism
   return hpMaxBonus(sheet, collectModifiers({ sheet, applied }));
 }
 
+/** A sheet's current hit points as read before a change, or null where it keeps none. */
+const hpCurrentOf = (sheet: unknown): number | null => {
+  const current = (sheet as { hp?: { current?: unknown } } | null | undefined)?.hp?.current;
+  return typeof current === 'number' ? current : null;
+};
+
+/**
+ * A character brought to 0, as a kill is told. Never hostile: a character's damage names no token, so its disposition is unknown.
+ * shortcut: a player character is never a hostile creature here; read its token's disposition once a hit on a character names its token.
+ */
+const killedCharacter = (character: Pick<Character, 'id' | 'name'>): KilledCreature => ({ characterId: character.id, name: character.name, hostile: false });
+
 /**
  * A character's hit points changed by `delta` with no one acting at the table
  * (a turn hook of an effect, services/effectClock.ts): the same change as
@@ -421,7 +447,7 @@ export async function liveHpMaxBonus(tx: Prisma.TransactionClient | typeof prism
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
@@ -438,7 +464,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
+    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before: hpCurrentOf(read) };
   });
   if (!outcome) return false;
   await sendHpUpdated(io, campaignId, character.userId, {
@@ -451,6 +477,10 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     await sendProposals(io, campaignId, characterId);
   }
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
+  if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
+  if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
+    await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
+  }
   return { taken: outcome.taken, defense: outcome.defense, secret: outcome.secret };
 }
 
@@ -563,7 +593,13 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // points first; `current` in its place sets them to that number. `critical`
   // marks damage as a critical hit: at 0 hit points two death save failures
   // instead of one (5E, `delta` only).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown }) => {
+  // `damageType` with `magical`, `silvered` and `adamantine` lets a 5E
+  // character's defenses act on damage; `itemId` names the weapon from the
+  // Item Library (as the sender may see it), which gives the type where none
+  // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
+  // `attackerCharacterId` names the character whose hit it is (its sheet's attack, or the GM's damage on its turn):
+  // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -605,8 +641,29 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           return;
         }
       }
-      const hit: TypedHit | null = !setting && delta < 0 && typeof data.damageType === 'string'
-        ? { type: data.damageType as DamageType, magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true }
+      if (data.itemId !== undefined && (typeof data.itemId !== 'string' || !data.itemId || data.itemId.length > 100)) {
+        socket.emit('error', { message: 'itemId must be an item id' });
+        return;
+      }
+      if (data.attackerCharacterId !== undefined && (typeof data.attackerCharacterId !== 'string' || !data.attackerCharacterId || data.attackerCharacterId.length > 100)) {
+        socket.emit('error', { message: 'attackerCharacterId must be a character id' });
+        return;
+      }
+      const attackerCharacterId = typeof data.attackerCharacterId === 'string' && !setting && delta < 0 ? data.attackerCharacterId : null;
+      if (attackerCharacterId && !(await mayNameAttacker(socket.campaignId, socket, attackerCharacterId))) {
+        socket.emit('error', { message: 'Attacker not found' });
+        return;
+      }
+      const item = typeof data.itemId === 'string' && !setting && delta < 0
+        ? await hitByItem(socket.campaignId, { userId: socket.userId!, isGm: socket.role === 'GM' }, data.itemId)
+        : null;
+      if (typeof data.itemId === 'string' && !setting && delta < 0 && !item) {
+        socket.emit('error', { message: 'Item not found' });
+        return;
+      }
+      const type = typeof data.damageType === 'string' ? data.damageType as DamageType : item?.type ?? null;
+      const hit: TypedHit | null = !setting && delta < 0 && type
+        ? { type, ...withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true }) } as TypedHit
         : null;
 
       // The character's owner, or the GM.
@@ -628,12 +685,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers) : null;
         const change = hitBy ? 0 - hitBy.amount : delta;
         const maxBonus = await liveHpMaxBonus(tx, socket.campaignId!, characterId, character.gameSystem, read);
-        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode, maxBonus) : applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, maxBonus);
+        // Adamantine armor turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
+        // shortcut: the attacker's roll has doubled the dice already (it does not know the target's armor); the doubled amount stands. Read the target's armor in the roll popup's target context to undo it.
+        const crit = critical && !(character.gameSystem === 'FIFTH_EDITION' && wearsAdamantine(read));
+        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode, maxBonus) : applyHpDelta(character.gameSystem, read, change, mode, crit, buffers, maxBonus);
         if ('error' in applied) return applied;
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: hpCurrentOf(read) };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -656,6 +716,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       // The save owed is on the sheet: sent as a sheet change, which every open sheet and prompt reads.
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
+      // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
+      if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
+      if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, current)) {
+        await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
+      }
 
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
@@ -858,6 +923,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       return;
     }
     const { applied } = outcome;
+    void notifyCharacterChanged(campaignId, character.id);
     io.to(campaignId).emit('character.hp.updated', {
       characterId: character.id,
       hp: applied.hp,
@@ -1016,6 +1082,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       io.to(socket.campaignId).emit('deathSave.result', { characterId, d20, byHand: byHandRoll, mode, ...outcome.deathSave });
+      void notifyCharacterChanged(socket.campaignId, characterId);
       io.to(socket.campaignId).emit('character.hp.updated', {
         characterId,
         hp: outcome.hp,

@@ -16,6 +16,7 @@ import {
   ABILITY_KEYS,
   ABILITY_LABELS,
   FIFTH_EDITION_ABILITY_NAMES,
+  armorDrawbacks,
   fifthEditionWornArmor,
   readLevelFormula,
   sheetClassLevel,
@@ -26,21 +27,23 @@ import {
   type BreakdownTerm,
   type RollModeReason,
 } from '../fifthEdition';
-import { srdWeaponByName } from './attacks';
+import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { SENSES, readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
-/** One modifier with the effect and source it comes from. */
-export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier }
+/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
+export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const named = (value: unknown, fallback: string): string => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
 
 function sourced(effects: readonly Effect[] | undefined, skip?: (m: Modifier) => boolean): SourcedModifier[] {
-  return (effects ?? []).flatMap((effect) => (effect.off ? [] : effect.modifiers.filter((m) => !skip?.(m)).map((modifier) => ({ source: effect.source, effectName: effect.name, modifier }))));
+  return (effects ?? []).flatMap((effect) => (effect.off ? [] : effect.modifiers.filter((m) => !skip?.(m)).map((modifier) => ({
+    source: effect.source, effectName: effect.name, modifier, ...(effect.markTargetId && { markTargetId: effect.markTargetId }),
+  }))));
 }
 
 /**
@@ -73,6 +76,32 @@ const byClass = (key: string): boolean => {
 /** The inventory rows in use: equipped, and attuned where the item asks for it. */
 function rowsInUse(data: unknown): Array<Record<string, unknown>> {
   return list(rec(data).inventory).map(rec).filter((row) => row.equipped && !(row.requiresAttunement && !row.attuned));
+}
+
+const STR_DEX: AbilityKey[] = ['str', 'dex'];
+/**
+ * Worn armor without proficiency: disadvantage on Strength and Dexterity checks, saves and attacks.
+ * shortcut: every attack roll, as the sheet's attack rolls name no ability; a weapon attack is Strength or Dexterity and no spell can be
+ * cast meanwhile, so only a feature attack with another ability is wrongly hindered. Name the ability once attack rolls carry it.
+ */
+const UNPROFICIENT_ARMOR: Modifier[] = [
+  ...STR_DEX.flatMap((ability) => (['check', 'save'] as const).map((kind): Modifier => ({ kind: 'roll', on: { kind, ability }, mode: 'dis' }))),
+  { kind: 'roll', on: { kind: 'attack' }, mode: 'dis' },
+];
+const STEALTH_DISADVANTAGE: Modifier = { kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'dis' };
+
+/**
+ * What a worn armor row does to rolls (SRD 5.1, "Armor"; fifthEdition.ts armorDrawbacks): disadvantage on Strength and
+ * Dexterity checks, saves and attacks without proficiency in it, labelled "<armor> (not proficient)", and on Stealth
+ * where the armor has it. Counted as the campaign's Conditions on rolls says (rollModes.ts applyRollMode).
+ */
+function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName: string): SourcedModifier[] {
+  const { unproficient, stealth } = armorDrawbacks(data, row);
+  const source: EffectSource = { kind: 'item', name: rowName };
+  return [
+    ...(unproficient ? UNPROFICIENT_ARMOR.map((modifier) => ({ source: { ...source, name: `${rowName} (not proficient)` }, effectName: rowName, modifier })) : []),
+    ...(stealth ? [{ source, effectName: rowName, modifier: STEALTH_DISADVANTAGE }] : []),
+  ];
 }
 
 /**
@@ -116,6 +145,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
+    out.push(...armorRollModifiers(data, row, rowName));
     // By base name, so the SRD's "Stone of Good Luck (Luckstone)" finds its key.
     const mapping = SRD_FEATURES[itemMappingKey(rowName)];
     out.push(...sourced(mapping?.effects, (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
@@ -158,10 +188,11 @@ export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModif
 export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const { body, shield } = fifthEditionWornArmor(data);
   const weapons = rowsInUse(data).flatMap((row) => {
-    const stats = typeof row.name === 'string' ? srdWeaponByName(row.name) : undefined;
-    return stats ? [stats] : [];
+    const stats = rowWeaponStats(row) ?? (typeof row.name === 'string' && typeof row.kind !== 'string' ? srdWeaponByName(row.name) : undefined);
+    // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon.
+    return stats ? [{ ranged: stats.ranged, twoHands: row.hands === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
   });
-  const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].properties.includes('two-handed');
+  const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
   return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
 }
 
@@ -185,18 +216,62 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
 }
 
 /**
+ * The dice effects add to or take off a roll of these targets, labelled by
+ * source: Bless "1d4", Bane "-1d4". Rolled with the d20, never a number on
+ * the sheet; a count of 0 or less adds nothing.
+ */
+export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> {
+  return mods.flatMap(({ source, modifier: m }) => {
+    if ((m.kind !== 'bonus' && m.kind !== 'minusDice') || !targets.includes(m.target) || !m.dice) return [];
+    const count = formulaValue(m.dice.count, data);
+    return count > 0 ? [{ label: source.name, dice: `${m.kind === 'minusDice' ? '-' : ''}${count}d${m.dice.sides}` }] : [];
+  });
+}
+
+/** The dice terms as they follow a roll's expression: "+1d4-1d4", or "" for none. */
+export const rollDiceExpression = (terms: ReadonlyArray<{ dice: string }>): string => terms.map((t) => (t.dice.startsWith('-') ? t.dice : `+${t.dice}`)).join('');
+
+/** The highest Armor Class floor (Barkskin: 16) and its source, or undefined for none. */
+export function acFloor(mods: readonly SourcedModifier[], data: unknown): { label: string; value: number } | undefined {
+  let best: { label: string; value: number } | undefined;
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'acFloor') continue;
+    const value = formulaValue(m.value, data);
+    if (!best || value > best.value) best = { label: source.name, value };
+  }
+  return best;
+}
+
+/** What `speedScale` modifiers multiply every speed by (Haste 2, Slow 0.5, both 1), with the sources; 1 for none. */
+export function speedFactor(mods: readonly SourcedModifier[]): { factor: number; labels: string[] } {
+  return mods.reduce((acc, { source, modifier: m }) => (m.kind === 'speedScale' && Number.isFinite(m.factor) ? { factor: acc.factor * m.factor, labels: [...acc.labels, source.name] } : acc), { factor: 1, labels: [] as string[] });
+}
+
+/** The auras the modifiers give (Aura of Protection), each with its reach in feet on this sheet; the widest of an effect counts. */
+export function featureAuras(mods: readonly SourcedModifier[], data: unknown): Array<{ effect: 'protection' | 'courage'; feet: number; name: string }> {
+  const out = new Map<string, { effect: 'protection' | 'courage'; feet: number; name: string }>();
+  for (const { effectName, modifier: m } of mods) {
+    if (m.kind !== 'aura') continue;
+    const feet = formulaValue(m.feet, data);
+    const had = out.get(m.effect);
+    if (feet > 0 && (!had || feet > had.feet)) out.set(m.effect, { effect: m.effect, feet, name: effectName });
+  }
+  return [...out.values()];
+}
+
+/**
  * The bases a stat may take from `set` modifiers that hold, each as its terms:
  * the formula's (formulaTerms), the added ability right after the first
  * ("Base 10, Dexterity, Unarmored Defense (Constitution)"; "Mage Armor 13,
  * Dexterity"). `ifHigher` says whether the stat's usual base may still win.
  */
-export function baseCandidates(target: StatTarget, mods: readonly SourcedModifier[], data: unknown): Array<{ terms: BreakdownTerm[]; ifHigher: boolean }> {
+export function baseCandidates(target: StatTarget, mods: readonly SourcedModifier[], data: unknown): Array<{ terms: BreakdownTerm[]; ifHigher: boolean; label: string; asWalk?: true }> {
   const tags = sheetTags(data);
   return mods.flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'set' || m.target !== target || !holds(m.when, tags)) return [];
     const terms = formulaTerms(m.value, data, source.name);
     if (isAbilityKey(m.plusAbility)) terms.splice(1, 0, { label: ABILITY_LABELS[m.plusAbility], amount: abilityKeyModifier(data, m.plusAbility) });
-    return [{ terms, ifHigher: m.ifHigher === true }];
+    return [{ terms, ifHigher: m.ifHigher === true, label: source.name, ...(m.asWalk === true && { asWalk: true as const }) }];
   });
 }
 
@@ -212,6 +287,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   allyNearTarget: 'when an ally is near the target',
   movedHalfSpeed: 'when you moved no more than half your speed',
   withProficiency: 'when the check includes your proficiency bonus',
+  inSunlight: 'in direct sunlight',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
@@ -385,4 +461,25 @@ export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = she
  */
 export function strongestSense(effects: readonly Effect[] | undefined, sense: Extract<Modifier, { kind: 'sense' }>['sense']): number {
   return sourced(effects).reduce((best, { modifier: m }) => (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best ? m.feet : best), 0);
+}
+
+/**
+ * The farthest reach in feet of each sense a sheet gives: its features, items
+ * in use and active effects (`sense` modifiers), the effects `applied` from
+ * outside, and for darkvision the sheet's own `darkvisionFeet` (the species'
+ * number, or typed). Senses do not add up: the farthest counts. 0 for none.
+ */
+export function sheetSenses(sheet: unknown, applied?: readonly Effect[]): Record<(typeof SENSES)[number], number> {
+  const own = rec(sheet).darkvisionFeet;
+  const out = Object.fromEntries(SENSES.map((s) => [s, 0])) as Record<(typeof SENSES)[number], number>;
+  if (typeof own === 'number' && Number.isFinite(own) && own > 0) out.darkvision = own;
+  for (const { modifier: m } of collectModifiers({ sheet, applied })) {
+    if (m.kind === 'sense' && (SENSES as readonly string[]).includes(m.sense) && Number.isFinite(m.feet) && m.feet > out[m.sense]) out[m.sense] = m.feet;
+  }
+  return out;
+}
+
+/** Whether a sheet carries a roll reason that waits on the context tag (Sunlight Sensitivity on `inSunlight`): the roll popup offers its switch. */
+export function waitsOnContext(mods: readonly SourcedModifier[], tag: ContextTag): boolean {
+  return mods.some(({ modifier: m }) => (m.kind === 'roll' || m.kind === 'minRoll') && (m.when ?? []).includes(tag));
 }

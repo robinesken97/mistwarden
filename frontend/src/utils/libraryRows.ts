@@ -7,7 +7,10 @@
 // ============================================
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
+import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
+import { magicNameBonus } from '@/utils/rules/effects/attacks';
+import { itemMeta } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -46,29 +49,74 @@ export function canEquip(row: Pick<FifthEditionInventoryItem, 'name' | 'equippab
     || DAMAGE.test(row.notes ?? '') || ARMOR_CLASS.test(row.notes ?? '') || (attunes && WORN.test(row.name)));
 }
 
-/** UI text has no semicolons: the library writes "1d8 slashing; Versatile (1d10)". */
-export const noSemicolons = (text: string) => text.replace(/\s*;\s*/g, ' · ');
+/** UI text has no semicolons (and no middle dots): the library writes "1d8 slashing; Versatile (1d10)", the sheet "1d8 slashing, Versatile (1d10)". */
+export const noSemicolons = (text: string) => text.replace(/\s*;\s*/g, ', ');
 
 /**
- * The grey line of a row: a weapon's damage and range ("1d8 piercing · 150/600 ft"), or an armor's AC. The other properties (ammunition,
- * heavy, two-handed) are for the row's details. Text with neither (an item typed by hand, a plain item) is given back as written.
+ * The grey line of a row as whole parts: a weapon's damage and range (["1d8 piercing", "150/600 ft"]), or an armor's AC. The other
+ * properties (ammunition, heavy, two-handed) are for the row's details. Text with neither (an item typed by hand, a plain item) is one part,
+ * as written.
  */
-export function shortLine(text: string): string {
+export function shortParts(text: string): string[] {
   const damage = DAMAGE.exec(text)?.[0];
   const range = RANGE.exec(text)?.[1];
   const ac = ARMOR_CLASS.exec(text)?.[0];
-  if (!damage && !ac) return noSemicolons(text);
-  return [damage ?? ac, damage && range ? `${range} ft` : null].filter(Boolean).join(' · ');
+  if (!damage && !ac) return text.trim() ? [noSemicolons(text.trim())] : [];
+  return [damage ?? ac!, damage && range ? `${range} ft` : null].filter((part): part is string => !!part);
 }
+
+/** An armor row's AC in brief, its magic bonus added (mock itemvar 5, 18): "AC 17", "AC 15 + Dex" (medium armor's cap of 2 is in its details), a shield's "AC +3". */
+export function armorClassPart(armor: NonNullable<FifthEditionInventoryItem['armor']>): string {
+  const ac = armor.base + (armor.bonus ?? 0);
+  if (armor.kind === 'shield') return `AC +${ac}`;
+  return `AC ${ac}${armor.kind === 'heavy' ? '' : ' + Dex'}`;
+}
+
+/** The key values of an armor in brief: its weight class and AC ("Medium", "AC 14 + Dex"), a shield its AC; null for no armor. */
+export function armorParts(armor: FifthEditionInventoryItem['armor']): string[] | null {
+  if (!armor) return null;
+  return armor.kind === 'shield' ? [armorClassPart(armor)] : [capitalWord(armor.kind), armorClassPart(armor)];
+}
+
+/**
+ * An inventory row's meta line (mock itemvar 18): only its key values, the row's own and not its library row's, so "+1 Chain Mail"
+ * reads AC 17 where its link (Chain Mail) says 16. Armor: its weight class and AC; a shield its AC; a weapon its kind (Martial) and
+ * its "+N to hit", else its damage and range; anything else the Library's kind words and the dice it rolls (a potion's 2d4+2). A row
+ * typed by hand: what its notes say (shortParts).
+ */
+export function inventoryParts(row: FifthEditionInventoryItem, linked: ItemSummary | null): string[] {
+  // A "+N" in the name counts where the row sets no bonus of its own, as the sheet's AC reads it (fifthEdition.ts armorOfRow).
+  const own = !!row.armor?.bonus || !!row.acBonus;
+  const armor = armorParts(row.armor && { ...row.armor, bonus: own ? row.armor.bonus : magicNameBonus(row.name) || undefined });
+  if (armor) return armor;
+  const text = (linked && itemSummary(linked)) || row.notes || '';
+  const bonus = row.libraryBonus ?? magicNameBonus(row.name);
+  if (linked?.kind === 'weapon' || (!linked && DAMAGE.test(text))) {
+    const [damage, range] = shortParts(text);
+    // "Martial", "Simple": the kind, without melee or ranged (mock itemvar 18).
+    const kind = /^(simple|martial)\b/i.exec(linked?.subtype ?? '')?.[1];
+    return [kind ? capitalWord(kind.toLowerCase()) : null, ...(bonus ? [`+${bonus} to hit`] : [damage, range])].filter((part): part is string => !!part);
+  }
+  if (!linked) return shortParts(text);
+  return [...itemMeta(linked), row.useRoll ?? ''].filter(Boolean);
+}
+
+const capitalWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the row says without the library. */
 export function itemSummary(item: ItemSummary): string {
+  // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+  const weapon = item.kind === 'weapon';
   return [
-    item.damage,
-    item.properties.length ? item.properties.join(', ') : null,
-    item.armorClass ? `AC ${item.armorClass}` : null,
+    weapon && item.damage,
+    weapon && item.properties.length ? item.properties.join(', ') : null,
+    (item.kind === 'armor' || item.kind === 'shield') && item.armorClass ? `AC ${item.armorClass}` : null,
   ].filter(Boolean).join('; ');
 }
+
+/** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData); its kind is one the server's validators/items.ts allows. */
+// An SRD wand or staff also takes its charges and per-charge roll by name (effects/chargedItems.ts), as a row the GM gives does (backend services/itemGive.ts).
+export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }) }) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
 
 /** The library's fields as the row holds them, and the link to the row they came from. */
 function itemFields(item: ItemSummary) {
@@ -80,6 +128,7 @@ function itemFields(item: ItemSummary) {
     equippable: canEquip({ name: item.name, requiresAttunement: item.requiresAttunement, armor: armorOf(item) }, item),
     requiresAttunement: item.requiresAttunement,
     ...(armorOf(item) ? { armor: armorOf(item) } : {}),
+    ...libraryRowData(item),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt,
@@ -89,7 +138,8 @@ function itemFields(item: ItemSummary) {
 /** The inventory with one of the item added: one more on the row already linked to it, or a new row. */
 export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[], item: ItemSummary): FifthEditionInventoryItem[] {
   const root = item.baseItemId ?? item.id;
-  const at = inventory.findIndex((row) => row.libraryItemId === root);
+  // A magic variant the GM gave ("+2 Chain Mail", Adamantine Armor on a base) is another item than the plain one it links to.
+  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId);
   if (at >= 0) return inventory.map((row, i) => (i === at ? { ...row, quantity: (row.quantity ?? 1) + 1 } : row));
   return [...inventory, { ...itemFields(item), quantity: 1, notes: itemSummary(item), equipped: false, attuned: false }];
 }
@@ -97,8 +147,12 @@ export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[],
 /** The row with the library's fields copied again; quantity, equipped, attuned and notes stay the player's. */
 export const appliedItem = (row: FifthEditionInventoryItem, item: ItemSummary): FifthEditionInventoryItem => {
   const fields = itemFields(item);
+  // A magic variant (libraryBonus, libraryBaseItemId) keeps what makes it one: its name, price, weight and attunement are not the linked row's.
+  const variant = row.libraryBonus || row.libraryBaseItemId
+    ? { name: row.name, value: row.value, weight: row.weight, requiresAttunement: row.requiresAttunement, equippable: row.equippable, ...(row.armor && !fields.armor ? { armor: row.armor } : {}) }
+    : {};
   // A magic bonus the player set stays theirs; else the library item's own (armorOf).
-  return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}) };
+  return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}), ...variant };
 };
 
 /**

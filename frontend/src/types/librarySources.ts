@@ -68,14 +68,16 @@ export interface AdminLibrary {
 }
 
 export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges'
-  | 'effectClock' | 'damageDefenses' | 'opportunityAttacks' | 'reactions' | 'effects';
+  | 'effectClock' | 'damageDefenses' | 'standardActions' | 'opportunityAttacks' | 'reactions' | 'effects' | 'equipSlots';
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
 /** Where dice are rolled: in the app, or at the table (players type the result). */
 export type AutomationDice = 'app' | 'table';
+/** How long a reaction card waits (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
+export type ReactionTimeout = 'none' | '30s' | '60s';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
-export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice };
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout };
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
 export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';

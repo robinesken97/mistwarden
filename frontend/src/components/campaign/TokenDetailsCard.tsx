@@ -9,20 +9,37 @@
 // The badges drawn on the token are only two letters each, which is enough to
 // tell them apart at a glance but not to learn them, and a player who cannot
 // read what is afflicting a creature cannot play around it.
+//
+// Under the head the card is a stack of sections (approved token mock, cards
+// 7 and 8), each its own file in ./tokenCard: the conditions and the effects
+// as effect rows, then one slot per later page (hit points and damage by
+// hand, movement, senses, control, zones). A section with nothing to say
+// renders nothing; a page fills its own slot file and leaves this one alone.
 // ============================================
 
-import type { ReactNode } from 'react';
-import { EyeOff, ScrollText, X } from 'lucide-react';
-import { conditionKey } from '@/utils/conditions';
+import { useState, type ReactNode } from 'react';
+import { ScrollText, Sparkles, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
+import { bloodiedShown } from '@/utils/rules/hitPoints';
 import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
-import { effectMeta } from '@/utils/effectView';
 import TokenSymbol from './TokenSymbol';
 import { tokenIcon } from './map/tokenSymbols';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { placeholderColor } from './map/layers/drawTokens';
 import FramedPicture from '@/components/assets/FramedPicture';
+import Button from '@/components/ui/Button';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import ApplyEffectDialog from './ApplyEffectDialog';
+import { BlockStack } from '@/components/ui/Block';
+import ConditionsSection from './tokenCard/ConditionsSection';
+import EffectsSection from './tokenCard/EffectsSection';
+import HpDamageSlot from './tokenCard/HpDamageSlot';
+import MovementSlot from './tokenCard/MovementSlot';
+import SensesSlot from './tokenCard/SensesSlot';
+import ControlSlot from './tokenCard/ControlSlot';
+import ZonesSlot from './tokenCard/ZonesSlot';
+import type { TokenCardSlotProps } from './tokenCard/slotProps';
 
 /**
  * A condition's pill, amber as its badge on the map, with its name as the
@@ -46,10 +63,12 @@ interface TokenDetailsCardProps {
   /** Whether this viewer may move the token; if not, the card says so. */
   mayMove: boolean;
   /**
-   * Given, the card has a close button that calls it, and lets every other
-   * press through to the map under it: the selection's card stays over the
-   * map until it is closed, where a player may want to put a token down.
-   * The hover card goes with the pointer and has neither.
+   * Given, the card has a close button that calls it, and lets presses on
+   * its head through to the map under it: the selection's card stays over
+   * the map until it is closed, where a player may want to put a token down.
+   * Its conditions and effects take the presses on them, so they scroll
+   * where the map is short. The hover card goes with the pointer and has
+   * neither.
    */
   onClose?: () => void;
   /**
@@ -63,12 +82,17 @@ interface TokenDetailsCardProps {
    * line under the name (Carried, only once the token has moved).
    */
   above?: ReactNode;
+  /** Where the token stands on difficult terrain, what makes it so: "In Spike Growth, difficult terrain" (terrain mock 7). */
+  terrain?: string | null;
   /**
    * The GM's way to the token's stat block (or its character's sheet): a
-   * button before Close, named `statBlockLabel`, an icon alone on a phone.
+   * soft button under the head, named `statBlockLabel`, sharing its row with
+   * Apply effect (ctrl mock 1). `statBlockIconOnly` no longer applies: the
+   * row has room for the words at every width.
    */
   onStatBlock?: () => void;
   statBlockLabel?: string;
+  /** shortcut: kept because MapCanvas still passes it (p08 owns MapCanvas this wave); drop it with that line. */
   statBlockIconOnly?: boolean;
   /**
    * What the buttons of the effects list do (the card that stays open only):
@@ -79,6 +103,8 @@ interface TokenDetailsCardProps {
   onAcceptEffect?: (id: string) => void;
   /** The GM's DM-only switch on each effect: a DM-only effect is sent to no player. */
   onHideEffect?: (id: string, hidden: boolean) => void;
+  /** The viewer sees the token as the GM (not while looking through a player); for the sections (./tokenCard). */
+  gmView?: boolean;
 }
 
 /** The card's box in the compact layout's dock. */
@@ -96,92 +122,66 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The eye-off mark of what the GM keeps from the players (DM only). */
-function DmOnlyMark() {
-  return (
-    <span className="ml-1 inline-flex align-[-0.125em] text-ink-muted" title="DM only">
-      <EyeOff className="size-[0.9em]" aria-hidden="true" />
-      <span className="sr-only">(DM only)</span>
-    </span>
-  );
-}
-
-/** A condition on the token; one the GM keeps from the players carries the eye-off mark. */
-function ConditionPill({ condition, dmOnly }: { condition: string; dmOnly: boolean }) {
-  return (
-    <span className={CONDITION_PILL}>
-      {condition}
-      {dmOnly && <DmOnlyMark />}
-    </span>
-  );
-}
-
-/** The most effects the card lists; the rest are counted in a line under them. */
-const EFFECTS_SHOWN = 6;
-/** A label set on its cap height, as the sheet's buttons are. */
-const CAP = '[text-box:trim-both_cap_alphabetic]';
-const EFFECT_BUTTON = 'pointer-events-auto inline-flex h-8.5 pointer-coarse:h-11 w-full items-center justify-center rounded-ui border border-ink/20 bg-ink/[.03] px-1 text-[0.875rem] pointer-coarse:text-base font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
-
 /**
- * The effects on what the token stands for (the table's ActiveEffect rows):
- * the name over its grey line (rounds left, source), and, in the card that
- * stays open, an End where this viewer may end it and an Accept where a
- * player's proposal waits for the GM. A name is never cut off.
+ * The sections under the card's head, 24 px apart: in the corner 24rem wide
+ * (rows size to the card, not their words, so the corner card takes this
+ * width once it has any), docked the dock's width. None at all for a token
+ * with nothing to show.
  */
-function TokenEffects({ token, onEnd, onAccept, onHide }: { token: Token; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
-  const effects = useEffectsOfToken(token);
-  if (effects.length === 0) return null;
-  const shown = effects.slice(0, EFFECTS_SHOWN);
-  const accept = !!onAccept && shown.some((v) => v.canAccept);
-  const end = !!onEnd && shown.some((v) => v.canEnd);
-  // One fixed slot per kind of control, so each lines up across the rows.
-  const columns = ['minmax(0,1fr)', accept && '4.5rem', end && '4rem', onHide && '2.75rem'].filter(Boolean).join(' ');
+function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCardSlotProps; className: string; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
+  const effects = useEffectsOfToken(slot.token);
   return (
-    <ul aria-label="Effects" className="mt-1.5 w-full">
-      {shown.map((view) => (
-        <li key={view.id} className="grid min-h-11 items-center gap-x-2 border-t border-ink/10 py-1 first:border-t-0" style={{ gridTemplateColumns: columns }}>
-          <span className="min-w-0">
-            <span className="block text-sm leading-tight font-semibold text-brand-ink wrap-break-word">
-              {view.effect.name}
-              {view.hidden && <DmOnlyMark />}
-            </span>
-            <span className="mt-1 block text-xs leading-tight text-ink-muted wrap-break-word">{effectMeta(view)}</span>
-          </span>
-          {accept && (view.canAccept
-            ? <button type="button" className={EFFECT_BUTTON} aria-label={`Accept ${view.effect.name}`} onClick={() => onAccept?.(view.id)}><span className={CAP}>Accept</span></button>
-            : <span />)}
-          {end && (view.canEnd
-            ? <button type="button" className={EFFECT_BUTTON} aria-label={`${view.pending ? 'Decline' : 'End'} ${view.effect.name}`} onClick={() => onEnd?.(view.id)}><span className={CAP}>End</span></button>
-            : <span />)}
-          {onHide && (
-            <button
-              type="button"
-              aria-pressed={view.hidden === true}
-              aria-label={`DM only: ${view.effect.name}`}
-              title={view.hidden ? 'DM only. Show it to the players' : 'Hide it from the players'}
-              onClick={() => onHide(view.id, !view.hidden)}
-              className={`${EFFECT_BUTTON} ${view.hidden ? 'border-brand/60 bg-brand/10' : ''}`}
-            >
-              <EyeOff className="size-4" aria-hidden="true" />
-            </button>
-          )}
-        </li>
-      ))}
-      {effects.length > shown.length && <li className="pt-1 text-xs text-ink-muted">and {effects.length - shown.length} more</li>}
-    </ul>
+    // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card lets them through to the map).
+    // 4 px of room each side, so the scroller does not clip the discs' rings and the buttons' focus rings.
+    <BlockStack className={`mt-4 -mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 pointer-events-auto empty:hidden ${className}`}>
+      <ConditionsSection {...slot} />
+      <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
+      <HpDamageSlot {...slot} />
+      <MovementSlot {...slot} />
+      <SensesSlot {...slot} />
+      <ControlSlot {...slot} />
+      <ZonesSlot {...slot} />
+    </BlockStack>
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false, onEndEffect, onAcceptEffect, onHideEffect }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
   const classIcons = useCharacterIcons();
   const inTurnOrder = initiative !== undefined;
-  const conditions = token.conditions ?? [];
-  const dmOnly = new Set((token.hiddenConditions ?? []).map(conditionKey));
+  // Apply effect: the GM's, on the card that stays open, at a table (it names the campaign's players).
+  const tableCampaign = useOptionalCampaign()?.campaign;
+  const atTable = !!tableCampaign;
+  const mayApply = gmView && !!onClose && atTable;
+  const [applying, setApplying] = useState(false);
+  // Stat block and Apply effect share one row under the head, in equal halves (ctrl mock 1).
+  const actions = (onStatBlock || mayApply) && (
+    <div className="pointer-events-auto mt-4 grid auto-cols-fr grid-flow-col gap-3">
+      {onStatBlock && <Button type="button" variant="soft" icon={ScrollText} onClick={onStatBlock} aria-label={statBlockLabel}>{statBlockLabel}</Button>}
+      {mayApply && <Button type="button" variant="soft" icon={Sparkles} onClick={() => setApplying(true)} aria-haspopup="dialog">Apply effect</Button>}
+    </div>
+  );
+  const dialog = applying && <ApplyEffectDialog source={token} onClose={() => setApplying(false)} />;
+  const sections = (className: string) => (
+    <Sections
+      className={className}
+      slot={{ token, gmView, interactive: !!onClose, docked, mayMove }}
+      onEnd={onEndEffect}
+      onAccept={onAcceptEffect}
+      onHide={onHideEffect}
+    />
+  );
   // From the hit points this viewer sees, else from what the server says in their place.
   const down = hp ? hp.current <= 0 : token.down === true;
+  // The campaign's Bloodied marker (rules.bloodied): at half its hit points or fewer, above 0.
+  const bloodied = !down && bloodiedShown(tableCampaign?.rules, hp);
+  const bloodiedPill = (
+    <span data-bloodied className="whitespace-nowrap px-1.5 py-0.5 rounded-ui bg-warning/10 border border-warning/30 text-xs font-semibold text-warning-ink">
+      Bloodied
+    </span>
+  );
   const downPill = (
     <span className="whitespace-nowrap px-1.5 py-0.5 rounded-ui bg-danger/10 border border-danger/30 text-xs font-semibold text-danger-ink">
       Down
@@ -206,62 +206,51 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     </div>
   );
 
-  // The wide layout: one row at the map's bottom left, as wide as it needs:
-  // the symbol, the name over its hit points (and initiative, conditions,
-  // Carried while a held token has moved), and Close.
+  // The wide layout: at the map's bottom left, as wide as it needs: a row
+  // of the symbol, the name over its hit points (and initiative, Carried
+  // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] items-center gap-3 px-3 py-2 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
-        {symbol('w-11 h-11')}
-        <div className="min-w-0">
-          <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
-          <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
-            {hp && (
-              <span className="whitespace-nowrap">
-                HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
-                {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
-              </span>
-            )}
-            {down && downPill}
-            {inTurnOrder && (
-              <span className="whitespace-nowrap">
-                Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
-              </span>
-            )}
-            {above}
-            {!mayMove && <span className="italic">Not yours to move</span>}
-          </div>
-          {conditions.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1" aria-label="Conditions">
-              {conditions.map((condition) => <ConditionPill key={condition} condition={condition} dmOnly={dmOnly.has(conditionKey(condition))} />)}
+      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+        <div className="flex items-center gap-3">
+          {symbol('w-11 h-11')}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
+            <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
+              {hp && (
+                <span className="whitespace-nowrap">
+                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
+                  {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
+                </span>
+              )}
+              {down && downPill}
+              {bloodied && bloodiedPill}
+              {inTurnOrder && (
+                <span className="whitespace-nowrap">
+                  Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
+                </span>
+              )}
+              {above}
+              {terrain && <span>{terrain}</span>}
+              {!mayMove && <span>Not yours to move</span>}
             </div>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              title="Close details"
+              // Its edge as far from the card's as the symbol's.
+              className="pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
           )}
-          <TokenEffects token={token} onEnd={onClose ? onEndEffect : undefined} onAccept={onClose ? onAcceptEffect : undefined} onHide={onClose ? onHideEffect : undefined} />
         </div>
-        {onStatBlock && (
-          <button
-            type="button"
-            onClick={onStatBlock}
-            aria-label={statBlockLabel}
-            title={statBlockLabel}
-            className={`pointer-events-auto inline-flex h-10 pointer-coarse:h-11 min-w-10 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand ${statBlockIconOnly ? 'px-0' : 'px-3'}`}
-          >
-            <ScrollText className="size-4 shrink-0" aria-hidden="true" />
-            {!statBlockIconOnly && statBlockLabel}
-          </button>
-        )}
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close details"
-            title="Close details"
-            // A box like Stat block's, 8 px after it, its edge as far from the card's as the symbol's.
-            className={`pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand${onStatBlock ? ' -ml-1' : ''}`}
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        )}
+        {actions}
+        {sections('w-[24rem] max-w-[calc(100%+0.5rem)]')}
+        {dialog}
       </div>
     );
   }
@@ -298,14 +287,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               )}
 
               {down && <Row label="Status">{downPill}</Row>}
-
-              {conditions.length > 0 && (
-                <Row label="Conditions">
-                  <span className="flex flex-wrap gap-1">
-                    {conditions.map((condition) => <ConditionPill key={condition} condition={condition} dmOnly={dmOnly.has(conditionKey(condition))} />)}
-                  </span>
-                </Row>
-              )}
+              {bloodied && <Row label="Status">{bloodiedPill}</Row>}
 
               {inTurnOrder && (
                 <Row label="Initiative">
@@ -316,10 +298,9 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               )}
             </div>
 
-            <TokenEffects token={token} onEnd={onClose ? onEndEffect : undefined} onAccept={onClose ? onAcceptEffect : undefined} onHide={onClose ? onHideEffect : undefined} />
-
+            {terrain && <div className="mt-1.5 text-xs text-warm-gray">{terrain}</div>}
             {!mayMove && (
-              <div className="mt-1.5 text-xs text-warm-gray italic">
+              <div className="mt-1.5 text-xs text-warm-gray">
                 Not yours to move
               </div>
             )}
@@ -338,6 +319,9 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
 
         </div>
+        {actions}
+        {sections('')}
+        {dialog}
       </div>
     </>
   );

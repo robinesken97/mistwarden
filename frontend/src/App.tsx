@@ -38,6 +38,22 @@ const DocumentsPage    = lazy(() => import('@/pages/DocumentsPage'));
 const CharacterTemplatesPage = lazy(() => import('@/pages/CharacterTemplatesPage'));
 const ProfilePage      = lazy(() => import('@/pages/ProfilePage'));
 const AdminPage        = lazy(() => import('@/pages/AdminPage'));
+// The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
+const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
+const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
+const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
+const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
+const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
+const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
+const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
+const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
+const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
+const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
+const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
+const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
+const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/InventorySort')) : null;
+const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
+const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -186,6 +202,23 @@ function App() {
               </ProtectedRoute>
             }
           />
+
+          {/* Dev builds only: the shared blocks for ui-check, no sign-in (publicRoutes.ts needs no entry, the 401 redirect never runs there). */}
+          {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
+          {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
+          {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
+          {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
+          {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
+          {InventorySort && <Route path="/dev/inventory-sort" element={<InventorySort />} />}
+          {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
+          {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
+          {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
+          {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
+          {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}
+          {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
+          {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
+          {Terrain && <Route path="/dev/terrain" element={<Terrain />} />}
+          {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

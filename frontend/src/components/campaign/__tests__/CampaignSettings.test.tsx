@@ -60,6 +60,7 @@ beforeEach(() => {
 });
 
 import CampaignSettings from '../CampaignSettings';
+import { chooseOption, optionLabels } from '@/test/select';
 
 // The Rules tab reads the campaign's books through react-query.
 const render = (ui: React.ReactElement) => {
@@ -453,7 +454,7 @@ describe('the Role picker under Members', () => {
       { userId: 'sam', role: 'SPECTATOR', user: { displayName: 'Sam' } },
     ],
   }) as unknown as Campaign;
-  const picker = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name: `Role of ${name}` });
+  const picker = (name: string) => screen.getByRole<HTMLButtonElement>('combobox', { name: `Role of ${name}` });
 
   function openMembers() {
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
@@ -470,7 +471,7 @@ describe('the Role picker under Members', () => {
     expect(picker('Pia').value).toBe(CampaignRole.PLAYER);
     expect(picker('Sam').value).toBe(CampaignRole.SPECTATOR);
     expect(picker('Olwen').value).toBe(CampaignRole.PLAYER);
-    expect(within(picker('Pia')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Player', 'Spectator']);
+    expect(optionLabels(picker('Pia'))).toEqual(['Player', 'Spectator']);
     expect(screen.queryByRole('combobox', { name: 'Role of Tolver' })).toBeNull();
   });
 
@@ -495,7 +496,7 @@ describe('the Role picker under Members', () => {
     });
     openMembers();
 
-    fireEvent.change(picker('Pia'), { target: { value: CampaignRole.SPECTATOR } });
+    chooseOption(picker('Pia'), CampaignRole.SPECTATOR);
 
     expect(invitationsApi.changeCampaignMemberRole).toHaveBeenCalledWith('c1', 'pia', CampaignRole.SPECTATOR);
     expect(picker('Pia').value).toBe(CampaignRole.SPECTATOR);
@@ -516,7 +517,7 @@ describe('the Role picker under Members', () => {
     );
     openMembers();
 
-    fireEvent.change(picker('Pia'), { target: { value: CampaignRole.SPECTATOR } });
+    chooseOption(picker('Pia'), CampaignRole.SPECTATOR);
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('User is not a member of this campaign', 'error'));
     expect(picker('Pia').value).toBe(CampaignRole.PLAYER);
@@ -535,13 +536,13 @@ describe('the Role picker under Members', () => {
     const pia = picker('Pia');
     pia.focus();
 
-    fireEvent.change(pia, { target: { value: CampaignRole.SPECTATOR } });
+    chooseOption(pia, CampaignRole.SPECTATOR);
 
     expect(pia).not.toBeDisabled();
     expect(pia).toHaveAttribute('aria-busy', 'true');
     expect(pia).toHaveFocus();
 
-    fireEvent.change(pia, { target: { value: CampaignRole.PLAYER } });
+    chooseOption(pia, CampaignRole.PLAYER);
 
     expect(invitationsApi.changeCampaignMemberRole).toHaveBeenCalledTimes(1);
     expect(pia.value).toBe(CampaignRole.SPECTATOR);
@@ -565,7 +566,7 @@ describe('the Role picker under Members', () => {
     expect(pia).not.toBeDisabled();
     expect(pia).toHaveAttribute('aria-disabled', 'true');
 
-    fireEvent.change(pia, { target: { value: CampaignRole.SPECTATOR } });
+    chooseOption(pia, CampaignRole.SPECTATOR);
 
     expect(invitationsApi.changeCampaignMemberRole).not.toHaveBeenCalled();
     expect(pia.value).toBe(CampaignRole.PLAYER);
@@ -643,7 +644,7 @@ describe('the Role picker under Members', () => {
       await screen.findByRole('button', { name: 'Withdraw the invitation to Gwen' }),
     ];
     // 44 px boxes: the picker's own rule (index.css) and the icon buttons' size-11.
-    expect(controls[0].className.split(/\s+/)).toContain('h-11');
+    expect(controls[0].className.split(/\s+/)).toContain('h-11!');
     for (const control of controls.slice(1)) expect(control.className).toMatch(/(^|\s)size-11!?(\s|$)/);
   });
 });

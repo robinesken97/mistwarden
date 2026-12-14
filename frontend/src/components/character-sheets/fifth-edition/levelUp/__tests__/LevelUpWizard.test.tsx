@@ -13,6 +13,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { ClassDetail, ClassListRow } from '@/types/classes';
 import minimal from '../../../__tests__/storedSheets/minimal/5e.json';
 import LevelUpWizard from '../LevelUpWizard';
+import { chooseOption, optionLabels } from '@/test/select';
 
 const api = vi.hoisted(() => ({
   listCampaignClasses: vi.fn(),
@@ -157,8 +158,8 @@ describe('the level-up wizard', () => {
     open(character({ class: 'Druid', classes: [{ name: 'Druid', level: 1 }] }));
     await screen.findByRole('heading', { name: 'Class' });
     const select = await screen.findByRole('combobox');
-    await waitFor(() => expect(within(select).getByRole('option', { name: 'Circle of the Land' })).toBeInTheDocument());
-    fireEvent.change(select, { target: { value: 'Circle of the Land' } });
+    await waitFor(() => expect(optionLabels(select)).toContain('Circle of the Land'));
+    chooseOption(select, 'Circle of the Land');
     await nextUntil('Spells');
     expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
@@ -227,5 +228,45 @@ describe('the level-up wizard', () => {
 
     expect(await screen.findByText('See Lamplighter in the class library.')).toBeInTheDocument();
     expect(screen.queryByText('Made-up imported text.')).not.toBeInTheDocument();
+  });
+  // Mistwarden, 2026-12-14: the campaign's optional rules (Campaign.optionalRules).
+  it('offers no feat in place of the improvement while the campaign plays without feats', async () => {
+    const asiFighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [asiFighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(asiFighter, {}));
+    const c = { ...character({ level: 3, classes: [{ name: 'Fighter', level: 3 }] }), campaign: { id: 'camp-1', name: 'Keep', optionalRules: { feats: false } } } as Character;
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+    expect(screen.getByRole('radio', { name: '+2 to one score' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'A feat instead' })).toBeNull();
+  });
+
+  it('offers a feat with the rule on, as it always did', async () => {
+    const asiFighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [asiFighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(asiFighter, {}));
+    open(character({ level: 3, classes: [{ name: 'Fighter', level: 3 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+    expect(screen.getByRole('radio', { name: 'A feat instead' })).toBeInTheDocument();
+  });
+
+  it('lists only the character\'s own classes while the campaign plays without multiclassing', async () => {
+    const WIZARD = row('c-wizard', 'Wizard', 'srd', { 1: ['Arcane Recovery'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+    const c = { ...character({ classes: [{ name: 'Fighter', level: 1 }] }), campaign: { id: 'camp-1', name: 'Keep', optionalRules: { multiclassing: false } } } as Character;
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    expect(await screen.findByRole('button', { name: /Fighter/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Wizard/ })).toBeNull();
+  });
+
+  it('lists every class with multiclassing on', async () => {
+    const WIZARD = row('c-wizard', 'Wizard', 'srd', { 1: ['Arcane Recovery'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    expect(await screen.findByRole('button', { name: /Wizard/ })).toBeInTheDocument();
   });
 });

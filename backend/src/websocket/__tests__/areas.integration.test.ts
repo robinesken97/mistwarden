@@ -113,9 +113,21 @@ describe('area:add', () => {
         area: {
           id, authorId: ids.p1, audience: 'ALL', shape: 'cone', anchorX: 125, anchorY: 75, angle: 0.5, sizeFt: 15, widthFt: null,
           exact: false, element: 'fire', animated: true, label: 'Burning hands', spellId: null, createdAt: expect.any(String),
+          followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+          kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
         },
       });
     }
+    leave(table);
+  });
+
+  it("keeps an area's difficult terrain and sends it to the players", async () => {
+    // Mistwarden, 2026-12-14 (terrain): Spike Growth's squares cost double (services/movement.ts).
+    const table = await seat();
+    const heard = waitForEvent<{ area: { difficultTerrain: boolean } }>(table.p2, 'area:added');
+    const answer = await ask(table.p1, 'area:add', { mapId: shownId, area: cone({ shape: 'sphere', angle: 0, label: 'Spike Growth', sizeFt: 20, difficultTerrain: true }) });
+    expect((await heard).area.difficultTerrain).toBe(true);
+    expect((await prisma.mapArea.findUniqueOrThrow({ where: { id: idOf(answer) } })).difficultTerrain).toBe(true);
     leave(table);
   });
 

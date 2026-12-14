@@ -28,8 +28,10 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
-import { RADIO_MARK } from '@/components/ui/CheckChip';
 import type { GridType } from '@/utils/tokenCentre';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+
+const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 
 interface CreateMapModalProps {
   isOpen: boolean;
@@ -404,7 +406,7 @@ export default function CreateMapModal({
 
               {/* Map Name */}
               <div>
-                <label className="block text-sm font-medium text-stone-gray mb-1">
+                <label className="block text-sm font-medium text-stone-gray mb-1.5">
                   Map Name <span className="text-danger-ink">*</span>
                 </label>
                 <input
@@ -425,9 +427,7 @@ export default function CreateMapModal({
 
                   {/* Map Dimensions */}
                   <div>
-                    <label className="block text-sm font-medium text-stone-gray mb-3">
-                      Map Dimensions
-                    </label>
+                    <h3 className="font-body text-base font-semibold leading-6 text-ink mb-4">Map Dimensions</h3>
                     <div className="space-y-3">
                       <MapDimensionField
                         label="Width (grid squares)"
@@ -521,8 +521,8 @@ export default function CreateMapModal({
                   )}
 
                   {/* Grid Settings */}
-                  <div className="border border-moss-green/20 rounded-lg p-4 space-y-4 bg-moss-green/5">
-                    <h3 className="text-sm font-medium text-brand-ink">Grid Settings</h3>
+                  <div className="space-y-4">
+                    <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
 
                     {/* A drawn map is painted on its own squares, so only a picture's grid has a type and offset. */}
                     {!drawing && (
@@ -546,22 +546,15 @@ export default function CreateMapModal({
 
                     {!drawing && (
                       <div>
-                        <ChoiceSegments
-                          label="Map has its own grid"
-                          value={gridLinesHidden ? 'on' : 'off'}
-                          onChange={(v) => setGridLinesHidden(v === 'on')}
-                          options={[['off', 'No'], ['on', 'Yes']]}
-                          describedBy="grid-lines-note-create"
-                        />
-                        <p id="grid-lines-note-create" className="text-xs text-stone-gray mt-1">
-                          Yes hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid.
-                        </p>
+                        <SettingsRow bare label="Map has its own grid" hint="On hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-create">
+                          <OnOff label="Map has its own grid" checked={gridLinesHidden} onChange={setGridLinesHidden} describedBy="grid-lines-note-create" />
+                        </SettingsRow>
                       </div>
                     )}
 
                     {/* Grid Scale */}
                     <div>
-                      <label className="block text-xs font-medium text-stone-gray mb-2">Grid Scale</label>
+                      <label className="block text-sm font-medium text-stone-gray mb-1.5">Grid Scale</label>
                       <div className="flex gap-2 items-center">
                         <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
                           {(['5', '10', 'custom'] as const).map((v) => (
@@ -594,62 +587,27 @@ export default function CreateMapModal({
                     {/* Diagonal Movement: hexes have no diagonals */}
                     {(drawing || gridType === 'square') && (
                     <div>
-                      <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
-                      <div className="space-y-2">
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
-                          <input
-                            type="radio"
-                            name="diagonalRule-create"
-                            value="flat"
-                            checked={diagonalRule === 'flat'}
-                            onChange={() => setDiagonalRule('flat')}
-                            className="sr-only"
-                          />
-                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
-                          <div className="flex-1">
-                            <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                              Flat — every square costs the same
-                            </span>
-                            <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
-                          </div>
-                        </label>
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
-                          <input
-                            type="radio"
-                            name="diagonalRule-create"
-                            value="alternating"
-                            checked={diagonalRule === 'alternating'}
-                            onChange={() => setDiagonalRule('alternating')}
-                            className="sr-only"
-                          />
-                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
-                          <div className="flex-1">
-                            {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
-                            <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                              Alternating — {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals
-                            </span>
-                            <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default</p>
-                          </div>
-                        </label>
-                      </div>
+                      {/* Two short choices in a filled segment (style B); the hint names both, the costs at the Grid Scale chosen. */}
+                      <ChoiceSegments
+                        label="Diagonal Movement"
+                        value={diagonalRule}
+                        options={DIAGONAL_CHOICES}
+                        onChange={setDiagonalRule}
+                        describedBy="diagonal-note-create"
+                      />
+                      <p id="diagonal-note-create" className="text-xs text-stone-gray mt-1">
+                        Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
+                      </p>
                     </div>
                     )}
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <ChoiceSegments
-                        label="Tokens snap to grid"
-                        value={!squareGrid || snapTokens ? 'on' : 'off'}
-                        disabled={!squareGrid}
-                        onChange={(v) => setSnapTokens(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="snap-tokens-note-create"
-                      />
-                      <p id="snap-tokens-note-create" className="text-xs text-stone-gray mt-1">
-                        {!squareGrid
+                      <SettingsRow bare label="Tokens snap to grid" hint={!squareGrid
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'}
-                      </p>
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
+                        <OnOff label="Tokens snap to grid" checked={!squareGrid || snapTokens} disabled={!squareGrid} onChange={setSnapTokens} describedBy="snap-tokens-note-create" />
+                      </SettingsRow>
                     </div>
                   </div>
                 </div>

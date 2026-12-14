@@ -56,7 +56,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
-        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="h-11! min-w-0 sm:flex-1 rounded-[10px]">
+        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px]">
           <option value="">+{bonus.value} to…</option>
           {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
         </Select>
@@ -90,9 +90,12 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
   );
 }
 
-export function ImprovementsCard({ state, set, numbers, prog, feats }: {
+export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowed = true }: {
   state: BuilderState; set: (patch: Partial<BuilderState>) => void; numbers: SpeciesNumbers; prog: ClassProgression | undefined; feats: FeatRow[];
+  /** The campaign's Feats rule: off, an improvement is scores only and no extra feat is offered. A species feat stays: it is the species'. */
+  featsAllowed?: boolean;
 }) {
+  const modes = featsAllowed ? MODES : MODES.filter((m) => m.value !== 'feat');
   const levels = asiLevels(prog, state.cls?.level ?? 0);
   const first = asiLevels(prog, 20)[0];
   const setExtra = (i: number, f: BuilderFeat | null) => set({ extraFeats: state.extraFeats.map((x, j) => (j === i ? f : x)) });
@@ -100,13 +103,15 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
   const setSpecies = (i: number, f: BuilderFeat | null) => { const next = [...state.speciesFeats]; next[i] = f; set({ speciesFeats: next }); };
 
   const slot = (level: number) => {
-    const chosen: Improvement = state.improvements[level] ?? { mode: 'one', abilities: [], feat: null };
+    const stored: Improvement = state.improvements[level] ?? { mode: 'one', abilities: [], feat: null };
+    // A feat chosen before the campaign turned Feats off reads as +2 to one, to choose again.
+    const chosen: Improvement = stored.mode === 'feat' && !featsAllowed ? { mode: 'one', abilities: [], feat: null } : stored;
     const change = (patch: Partial<Improvement>) => set({ improvements: { ...state.improvements, [level]: { ...chosen, ...patch } } });
     // The scores without this slot: one at 20 takes no more.
     const { [level]: _own, ...others } = state.improvements;
     const scores = finalScores({ ...state, improvements: others }, numbers, prog, feats);
     const abilitySelect = (i: 0 | 1, bonus: string, label: string) => (
-      <Select aria-label={`Level ${level}: ${label}`} value={chosen.abilities[i] ?? ''} className="h-11! min-w-0 flex-1 rounded-[10px]"
+      <Select aria-label={`Level ${level}: ${label}`} value={chosen.abilities[i] ?? ''} className="min-h-11! min-w-0 flex-1 rounded-[10px]"
         onChange={(e) => { const next: Improvement['abilities'] = chosen.mode === 'one' ? [] : [chosen.abilities[0] ?? '', chosen.abilities[1] ?? '']; next[i] = e.target.value as Ability | ''; change({ abilities: next }); }}>
         <option value="">{bonus} to…</option>
         {ABILITIES.filter((a) => chosen.mode === 'one' || a !== chosen.abilities[1 - i])
@@ -118,7 +123,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
         <div className={LABEL}>Level {level}</div>
         {/* As tall as the fields beside it. */}
         <div className={cn(COL_A, 'sm:row-start-1')}>
-          <Segmented label={`Level ${level} improvement`} options={MODES} value={chosen.mode} onChange={(mode) => change({ mode })} className="p-0.5! [&>button]:h-[38px]" />
+          <Segmented label={`Level ${level} improvement`} options={modes} value={chosen.mode} onChange={(mode) => change({ mode })} className="p-0.5! [&>button]:h-[38px]" />
         </div>
         {chosen.mode === 'feat' ? (
           <>
@@ -167,9 +172,9 @@ export function ImprovementsCard({ state, set, numbers, prog, feats }: {
             <FeatDetails feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} />
           </div>
         ))}
-        <div className="flex">
+        {featsAllowed && <div className="flex">
           <AddButton onClick={() => set({ extraFeats: [...state.extraFeats, null] })} className="flex-1 sm:rounded-none! sm:border-0! sm:text-ink! focus-visible:-outline-offset-2">Extra feat</AddButton>
-        </div>
+        </div>}
       </div>
     </div>
   );

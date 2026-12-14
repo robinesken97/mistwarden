@@ -24,6 +24,7 @@ import Button from '@/components/ui/Button';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
 import { BACKUP_CODE_COUNT } from '@/constants/accountLimits';
+import { BlockHeader } from '@/components/ui/Block';
 
 // ============================================
 // Inline Disable Form
@@ -183,7 +184,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
         </div>
         <div>
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">New Backup Codes</p>
+            <BlockHeader as="div" tone="sub">New backup codes</BlockHeader>
             <button onClick={copyAll} className="flex items-center gap-1 text-xs text-brand-ink hover:underline">
               {copyState === 'copied' ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copyState === 'copied' ? 'Copied!' : 'Copy all'}
@@ -258,16 +259,16 @@ export default function MFASection() {
   return (
     <div className="space-y-4">
       {/* Status Row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
           {isEnabled ? (
-            <ShieldCheck className="w-5 h-5 text-brand-ink" />
+            <ShieldCheck className="w-5 h-5 shrink-0 text-brand-ink" />
           ) : (
-            <Shield className="w-5 h-5 text-stone-gray" />
+            <Shield className="w-5 h-5 shrink-0 text-stone-gray" />
           )}
           <div>
-            <h3 className="text-sm font-semibold text-brand-ink">Two-Factor Authentication</h3>
-            <p className="text-xs text-warm-gray">
+            <h3 className="font-body text-[1rem] leading-5 text-ink">Two-Factor Authentication</h3>
+            <p className="mt-1 text-sm leading-5 text-ink-muted">
               {isEnabled ? (
                 <>
                   <span className="text-brand-ink font-medium">Enabled</span>

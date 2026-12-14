@@ -549,6 +549,7 @@ describe('filterMapData on a whole map', () => {
   const lantern = { id: 'lantern', x: 800, y: 250, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: false };
 
   const row: MapRow = {
+    difficultCells: [],
     id: 'map-1',
     campaignId: 'campaign-1',
     name: 'The Crypt',

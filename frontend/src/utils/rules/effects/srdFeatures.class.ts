@@ -58,10 +58,20 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
     rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
   },
+  // Brutal Critical, from 9th level: one weapon damage die more on a critical hit with a melee attack, two from 13th, three from 17th (attacks.ts critDiceOf).
+  'class:barbarian:brutal critical': {
+    level: 9,
+    effects: [{ name: 'Brutal Critical', source: { kind: 'feature', name: 'Brutal Critical' }, modifiers: [{ kind: 'critDice', count: { class: 'barbarian', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, on: 'melee' }] }],
+  },
   // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
   'class:barbarian:persistent rage': {
     level: 15,
     effects: [{ name: 'Persistent Rage', source: { kind: 'feature', name: 'Persistent Rage' }, modifiers: [{ kind: 'turn', hook: { at: 'turnEnd', do: 'rage', persistent: true } }] }],
+  },
+  // Reckless Attack, from 2nd level: offered as a switch on a melee attack with Strength (attacks.ts attackOptions); on, it puts Reckless on the barbarian.
+  'class:barbarian:reckless attack': {
+    level: 2,
+    effects: [{ name: 'Reckless Attack', source: { kind: 'feature', name: 'Reckless Attack' }, modifiers: [{ kind: 'attackOption', on: 'strengthMelee', reckless: true }] }],
   },
   // Unarmored Defense: 10 + DEX + CON "while you are not wearing any armor"; a shield still adds.
   'class:barbarian:unarmored defense': {
@@ -176,6 +186,17 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
   // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
   'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
+  // Aura of Protection, from 6th level: the paladin and friendly creatures within 10 feet (30 from 18th) add the paladin's Charisma
+  // modifier (at least +1) to saving throws, while the paladin is conscious. The map's zones work it out (services/areaZones.ts featureAuras).
+  'class:paladin:aura of protection': {
+    level: 6,
+    effects: [{ name: 'Aura of Protection', source: { kind: 'feature', name: 'Aura of Protection' }, modifiers: [{ kind: 'aura', effect: 'protection', feet: { class: 'paladin', steps: [{ level: 6, value: 10 }, { level: 18, value: 30 }] } }] }],
+  },
+  // Aura of Courage, from 10th level: the paladin and friendly creatures within 10 feet (30 from 18th) can't be frightened, while the paladin is conscious.
+  'class:paladin:aura of courage': {
+    level: 10,
+    effects: [{ name: 'Aura of Courage', source: { kind: 'feature', name: 'Aura of Courage' }, modifiers: [{ kind: 'aura', effect: 'courage', feet: { class: 'paladin', steps: [{ level: 10, value: 10 }, { level: 18, value: 30 }] } }] }],
+  },
   'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
   'class:ranger:extra attack': {

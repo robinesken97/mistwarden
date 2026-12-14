@@ -33,6 +33,7 @@ import { whisperTargets, readSlashWhisper, isSlashWhisper, slashWhisperRefusal, 
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { Select } from '@/components/ui/Input';
 
 /** Messages per page. The server caps this at MAX_CHAT_HISTORY_PAGE (constants/chatLimits.ts). */
 const PAGE_SIZE = 50;
@@ -793,13 +794,13 @@ export default function ChatPanel() {
   // Send, all as tall as one line of the box (40 px, 44 on a touch screen).
   // Who the message goes to, keyed by user id: display names are not unique.
   const toList = (
-    <select
+    <Select
       key="to"
       id="chat-recipient"
       aria-label="Send to"
       value={recipient?.id ?? ''}
       onChange={chooseRecipient}
-      className="input-field w-32 min-w-0 shrink-0 px-3 text-sm"
+      className="w-32 min-w-0 shrink-0 text-sm"
     >
       <option value="">Everyone</option>
       {recipientGone && recipient && <option value={recipient.id}>{recipient.name} (no longer in the campaign)</option>}
@@ -819,7 +820,7 @@ export default function ChatPanel() {
           {players.filter((t) => !onlineUserIds.has(t.userId)).map((t) => <option key={t.userId} value={t.userId}>{t.label}</option>)}
         </optgroup>
       )}
-    </select>
+    </Select>
   );
   const messageBox = (
     <textarea

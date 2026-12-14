@@ -22,6 +22,7 @@ import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '
 import { computeVisionState, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
+import type { AreaOutline } from '@/utils/areaGeometry';
 import type { Token } from '@/types';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 import type { FogState, LightSource, WallSegment } from '@/types/walls';
@@ -1107,6 +1108,10 @@ describe('drawDynamicLighting', () => {
     noSight?: boolean;
     /** The screen's pixel ratio, and the view; 1 and the plain view by default. */
     dpr?: number; view?: Pick<Viewport, 'zoom' | 'panOffset'>;
+    /** Magical darkness on the map. */
+    darkness?: AreaOutline[];
+    /** The viewer's senses beyond darkvision (utils/visibilityRule.ts sensesOf). */
+    senses?: Partial<Token>;
   }) {
     const at: Viewport = { ...viewport, ...opts.view };
     const main = makeOpRecorder();
@@ -1118,12 +1123,13 @@ describe('drawDynamicLighting', () => {
     const explored = opts.withMemory ? ({ width: 3, height: 3 } as unknown as HTMLCanvasElement) : null;
     const terrainCanvas = { width: W, height: H } as unknown as HTMLCanvasElement;
 
-    const token = makeToken('a', { sightRadius: opts.sightRadius ?? 0 } as Partial<Token>);
+    const token = makeToken('a', { sightRadius: opts.sightRadius ?? 0, ...opts.senses } as Partial<Token>);
     const myTokens = opts.noTokens || opts.wholeMap || opts.wholeMapUnflagged ? [] : [token];
     const gi = opts.globalIllumination ?? false;
     const vision = computeVisionState(myTokens, opts.withLight ? [light] : [], [], at, { globalIllumination: gi });
 
     const lightHolder = holderFor(lightOnly.ctx, W, H);
+    const lightingHolder = holderFor(lighting.ctx, W, H);
     const coverageHolder = holderFor(coverage.ctx, W, H);
     drawDynamicLighting(main.ctx, {
       myTokens,
@@ -1132,7 +1138,8 @@ describe('drawDynamicLighting', () => {
       tokenSight: opts.wholeMap || opts.wholeMapUnflagged ? [wholeMapSight(W, H)] : opts.noSight ? [] : vision.tokenSight,
       lightVision: vision.lightVision,
       globalIllumination: gi,
-      lightingCanvas: holderFor(lighting.ctx, W, H),
+      darkness: opts.darkness,
+      lightingCanvas: lightingHolder,
       coverageCanvas: coverageHolder,
       lightCanvas: lightHolder,
       explored,
@@ -1144,7 +1151,7 @@ describe('drawDynamicLighting', () => {
       gmPreview: opts.wholeMap,
     }, at);
 
-    return { main, lighting, lightOnly, coverage, memoryMask, memory, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current };
+    return { main, lighting, lightOnly, coverage, memoryMask, memory, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current, lightingCanvas: lightingHolder.current };
   }
 
   // Remembered ground out of sight is dimmed by the memory pass, so it comes
@@ -1160,6 +1167,76 @@ describe('drawDynamicLighting', () => {
     const scratch = lightOnly.ops.filter((c) => c.method === 'drawImage');
     expect(scratch.filter((c) => c.src === explored && c.op === 'source-over')).toHaveLength(1);
     expect(scratch.filter((c) => c.src === coverageCanvas && c.op === 'destination-out')).toHaveLength(3);
+  });
+
+  // Magical darkness (visibilityRule.ts): nothing but the viewer's own square
+  // is lit in it, and a light in it is smothered.
+  describe('with magical darkness', () => {
+    const around = (x: number, y: number): AreaOutline => ({ kind: 'circle', centre: { x, y }, radius: 20 });
+    const clips = (ops: { method: string; args: unknown[] }[]) => ops.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd');
+
+    it('a light inside it makes no glow, one outside does', () => {
+      expect(run({ withLight: true, darkness: [around(75, 75)] }).lightOnly.gradients).toHaveLength(0);
+      expect(run({ withLight: true, darkness: [around(10, 10)] }).lightOnly.gradients).toHaveLength(2);
+      expect(run({ withLight: true }).lightOnly.gradients).toHaveLength(2);
+    });
+
+    it('keeps global light and the light layer out of it by clipping, and only then', () => {
+      expect(clips(run({ withLight: false, globalIllumination: true }).coverage.ops)).toHaveLength(0);
+      // The sight fill and the light layer each draw clear of the one area.
+      expect(clips(run({ withLight: false, globalIllumination: true, darkness: [around(75, 75)] }).coverage.ops)).toHaveLength(2);
+    });
+
+    it('darkvision is clipped clear of the area and of the ground behind it', () => {
+      const { coverage } = run({ withLight: false, sightRadius: 3, darkness: [around(100, 75)] });
+      // Per sight fill: the area and its shadow; the light layer: the area.
+      expect(clips(coverage.ops)).toHaveLength(3);
+    });
+  });
+
+  // Senses beyond darkvision (visibilityRule.ts): one union of what each reaches, drawn at dim,
+  // so a creature's overlapping senses stay dim and do not add up to bright.
+  describe('with senses beyond darkvision', () => {
+    const around = (x: number, y: number): AreaOutline => ({ kind: 'circle', centre: { x, y }, radius: 20 });
+    const clips = (ops: { method: string; args: unknown[] }[]) => ops.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd');
+    // What is added to the coverage at dim: a drawImage of the scratch canvas (the fog canvas, before the fog is built on it).
+    const dimUnions = (r: ReturnType<typeof run>) => r.coverage.ops.filter((c) => c.method === 'drawImage' && c.op === 'lighter' && c.src === r.lightingCanvas);
+
+    it('draws nothing of its own for a viewer with darkvision alone', () => {
+      expect(dimUnions(run({ withLight: false, sightRadius: 3 }))).toHaveLength(0);
+    });
+
+    it('draws one union per viewer with truesight, blindsight or darkvision that ignores magical darkness', () => {
+      for (const senses of [{ truesightRadius: 2 }, { blindsightRadius: 2 }, { ignoresMagicalDarkness: true }] as Partial<Token>[]) {
+        expect(dimUnions(run({ withLight: false, sightRadius: 3, senses }))).toHaveLength(1);
+      }
+    });
+
+    it('blindsight is a disc with no clip: not by line of sight, not clear of darkness', () => {
+      const { lighting } = run({ withLight: false, senses: { blindsightRadius: 2 }, darkness: [around(75, 75)] });
+      expect(lighting.ops.filter((c) => c.method === 'arc' && c.args[2] === 100)).toHaveLength(1);
+      // Only the darkvision pass (none here, no radius) would clip clear of the darkness.
+      expect(clips(lighting.ops)).toHaveLength(0);
+    });
+
+    it('truesight is drawn clipped to its radius, not clear of the darkness', () => {
+      const { lighting } = run({ withLight: false, senses: { truesightRadius: 2 }, darkness: [around(75, 75)] });
+      expect(clips(lighting.ops)).toHaveLength(0);
+      expect(lighting.ops.some((c) => c.method === 'clip' && c.args.length === 0)).toBe(true);
+    });
+
+    it('darkvision that ignores magical darkness is not clipped clear of it, one that does not is', () => {
+      const dark = [around(100, 75)];
+      expect(clips(run({ withLight: false, sightRadius: 3, senses: { ignoresMagicalDarkness: true }, darkness: dark }).lighting.ops)).toHaveLength(0);
+      // The plain darkvision draws on the coverage canvas itself, clear of the area and its shadow.
+      expect(clips(run({ withLight: false, sightRadius: 3, darkness: dark }).coverage.ops)).toHaveLength(3);
+      // A truesight viewer with plain darkvision keeps its darkvision clear of the darkness, in the union.
+      expect(clips(run({ withLight: false, sightRadius: 3, senses: { truesightRadius: 1 }, darkness: dark }).lighting.ops).length).toBeGreaterThan(0);
+    });
+
+    it('under global illumination, a viewer with truesight is still drawn', () => {
+      expect(dimUnions(run({ withLight: false, globalIllumination: true, senses: { truesightRadius: 2 }, darkness: [around(75, 75)] }))).toHaveLength(1);
+    });
   });
 
   // Hard circles read as stickers on the map; each zone's edge now fades over

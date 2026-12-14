@@ -8,10 +8,12 @@
  */
 
 import { useState } from 'react';
-import { Square, Save, Clock, Hash } from 'lucide-react';
-import { Button, CheckChip, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { Square, Clock, Hash } from 'lucide-react';
+import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { formatDuration } from '@/utils/format';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { BlockHeader } from '@/components/ui/Block';
 
 /** How long ago, in milliseconds, the session started. */
 function timeSince(startedAt: string): number {
@@ -59,8 +61,8 @@ export default function EndSessionModal({
         <p className="text-xs text-ink-muted -mt-4">Campaign will become inactive until the next session.</p>
 
         {/* Session Summary */}
-        <div className="rounded-lg bg-parchment border border-moss-green/20 p-4 space-y-3">
-          <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">Session Summary</p>
+        <div className="space-y-3">
+          <BlockHeader as="div" tone="sub">Session summary</BlockHeader>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex items-center gap-2">
@@ -82,20 +84,9 @@ export default function EndSessionModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Save State Toggle */}
-          <div>
-            <CheckChip
-              checked={saveState}
-              onChange={(e) => setSaveState(e.target.checked)}
-              disabled={isSubmitting}
-              aria-describedby="end-session-save-hint"
-            >
-              <Save className="w-3.5 h-3.5" aria-hidden="true" />
-              Save game state
-            </CheckChip>
-            <p id="end-session-save-hint" className="text-xs text-warm-gray mt-1">
-              Keeps a snapshot of the current map's tokens, the time of day and the spirit layer with this session's record. Play always continues from the live table.
-            </p>
-          </div>
+          <SettingsRow bare label="Save game state" hint="Keeps a snapshot of the current map's tokens, the time of day and the spirit layer with this session's record. Play always continues from the live table." hintId="end-session-save-hint">
+            <OnOff label="Save game state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
+          </SettingsRow>
 
           {/* Session Notes */}
           <div>

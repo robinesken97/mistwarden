@@ -9,6 +9,7 @@ import { render, screen } from '@testing-library/react';
 import { Skull } from 'lucide-react';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from '../LibraryControls';
 import { FilterSelect, LibrarySortButton } from '../LibraryRow';
+import { optionLabels } from '@/test/select';
 import type { MenuAction } from '@/components/ui/menu';
 
 const command = (id: string, label: string): MenuAction => ({ kind: 'command', id, label, run: vi.fn() });
@@ -64,16 +65,14 @@ describe('LibraryFilterRow and FilterSelect', () => {
     expect(container.firstElementChild).toHaveClass('grid', 'auto-cols-fr', 'grid-flow-col', 'gap-2', 'px-4', 'py-3');
   });
 
-  it('shows the short label centred between the left edge and the chevron, the select keeping its words', () => {
+  it('shows the short label as wide as its words, the select keeping its words', () => {
     render(<FilterSelect short="CR" aria-label="Challenge rating"><option value="">All CRs</option></FilterSelect>);
     const select = screen.getByRole('combobox', { name: 'Challenge rating' });
-    // No padding on the left, the chevron's room on the right, text centred (also the last line, for a select).
-    expect(select).toHaveClass('pl-0!', 'text-center', '[text-align-last:center]');
-    const label = select.nextElementSibling as HTMLElement;
-    expect(label).toHaveTextContent('CR');
-    expect(label).toHaveAttribute('aria-hidden', 'true');
-    expect(label).toHaveClass('left-0', 'right-9', 'justify-center');
-    expect(select).toHaveDisplayValue('All CRs');
+    // The button shows the short label, as wide as its words (the row places it); the words stay in the hidden native select.
+    expect(select).toHaveClass('w-auto');
+    expect(select).toHaveTextContent('CR');
+    expect(select).toHaveAttribute('aria-label', 'Challenge rating');
+    expect(optionLabels(select)).toEqual(['All CRs']);
   });
 });
 

@@ -3,7 +3,7 @@
  * What a character's features do as the turn passes (utils/rules/effects/turn.ts),
  * run beside the effect rows' own turn hooks (services/effectClock.ts):
  *
- * - at a turn's start, hit points back (Survivor);
+ * - at a turn's start, hit points back (Survivor), and the temporary hit points a feature gives then (effects/featureTempHp.ts: the best, never added to what is held);
  * - at a turn's end, the hint that a rage ends unless it was kept up (Persistent Rage ends the hint);
  * - where a combat starts, a line for a feature that gives an extra turn (Thief's Reflexes);
  * - where a character rolls initiative, points back to an empty pool or count of uses (Superior Inspiration, Perfect Self).
@@ -22,9 +22,14 @@ import { toJson } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { combatStartPrompts, rageEndHint, regainAtInitiative, turnStartHealing } from '../utils/rules/effects/turn';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
+import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
+import { rollDice } from '../utils/dice-parser';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+
+/** One die, rolled as every other roll on the server is (as effectClock.ts rollOneDie; not imported, which would be a cycle). */
+const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
 
 /** Whether the campaign lets the turn clock change sheets: its `effectClock` setting is not `manual`. */
 export async function clockWritesSheets(campaignId: string): Promise<boolean> {
@@ -63,6 +68,13 @@ export async function onFeatureTurn(io: Server, campaignId: string, change: { pr
     for (const { name, amount } of turnStartHealing(begun.sheet)) {
       const done = auto && (await changeCharacterHitPoints(io, campaignId, begun.id, amount));
       await say(io, campaignId, begun, name, `heals ${amount}${done ? '' : ' (apply it by hand)'}`);
+    }
+    const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie);
+    if (temp) {
+      const got = auto ? await grantCharacterTemporaryHp(io, campaignId, begun.id, temp.amount) : null;
+      await say(io, campaignId, begun, temp.name, got
+        ? `gains ${temp.amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`
+        : `gains ${temp.amount} temporary hit points (apply it by hand)`);
     }
   });
 }

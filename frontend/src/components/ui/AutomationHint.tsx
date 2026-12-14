@@ -1,0 +1,57 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// AutomationHint: the line under anything the app does by itself (mock
+// `.auto`): a spark, what the app did ("Set by the app."), then the rule's
+// tile, "Automation, Opportunity attacks". For the DM the tile's name opens
+// campaign settings on the Rules tab, where the tile is; a player, who has no
+// Rules tab, reads it as plain words. 13/18 muted, the spark on the first line.
+// ============================================
+
+import type { ReactNode } from 'react';
+import { useInRouterContext, useNavigate } from 'react-router';
+import { AUTOMATION_GROUPS, type AutomationKey } from '@/constants/automation';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import GlyphIcon from './GlyphIcon';
+
+/** The mock's spark (icons.svg `spark`). */
+const SPARK = { x: 0, y: 0, parts: [{ d: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6' }] };
+
+const tileLabel = (key: AutomationKey) => AUTOMATION_GROUPS.flatMap((g) => g.rules).find((r) => r.key === key)?.label ?? key;
+
+export interface AutomationHintProps {
+  /** The Automation tile that decides it. */
+  ruleKey: AutomationKey;
+  /** What the app did, one short sentence; "Set by the app." by default. */
+  children?: ReactNode;
+}
+
+export default function AutomationHint({ ruleKey, children = 'Set by the app.' }: AutomationHintProps) {
+  const words = `Automation, ${tileLabel(ruleKey)}`;
+  const routed = useInRouterContext();
+  return (
+    <p className="flex items-start gap-1.5 text-[13px] leading-[18px] text-ink-muted">
+      {/* On the first line's middle when the words wrap: (18 - 14) / 2. */}
+      <GlyphIcon glyph={SPARK} size={14} className="mt-0.5 text-accent-ink" />
+      <span>
+        {children}{' '}
+        {routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>}
+      </span>
+    </p>
+  );
+}
+
+function RulesLink({ words }: { words: string }) {
+  const navigate = useNavigate();
+  const ctx = useOptionalCampaign();
+  const campaignId = ctx?.campaign?.id;
+  if (!campaignId || ctx?.userRole !== 'GM') return <span className="font-semibold text-accent-ink">{words}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => navigate(`/campaigns/${campaignId}/settings`, { state: { fromTable: true, tab: 'rules' } })}
+      className="touch-hit font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+    >
+      {words}
+    </button>
+  );
+}

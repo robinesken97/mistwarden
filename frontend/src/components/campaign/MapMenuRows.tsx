@@ -1,4 +1,5 @@
 import { MENU_ROW_CLASSES, commandLook, type MenuAction, type MenuCommand, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
+import { Select } from '@/components/ui/Input';
 
 /**
  * The rows of a menu opened on the map, the token menu and the door menu, as
@@ -48,9 +49,9 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
             return (
               <label key={item.id} className="block px-4 py-2">
                 <span className="mb-1 block text-xs font-medium text-ink-muted">{item.label}</span>
-                <select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="input-field w-full text-sm pointer-coarse:text-base">
+                <Select aria-label={item.label} value={item.value} onChange={(e) => item.onChange(e.target.value)} className="w-full text-sm pointer-coarse:text-base">
                   {item.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
+                </Select>
               </label>
             );
           case 'command': {

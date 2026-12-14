@@ -7,10 +7,12 @@
  * what onChange hands over.
  */
 
+import { Fragment } from 'react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { BlockHeader } from '@/components/ui/Block';
 import { RowLabel, SEG_ROW, Tag, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import {
-  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, deriveAutomationPreset,
+  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
 import type { AutomationKey, AutomationValues } from '@/constants/automation';
 import { cn } from '@/utils/cn';
@@ -31,7 +33,7 @@ export function AutomationPresetControl({ values, onPick }: { values: Automation
         label="Preset"
         hideLabel
         value={preset}
-        onChange={(p) => { if (p !== 'custom') onPick(AUTOMATION_PRESETS[p]); }}
+        onChange={(p) => { if (p !== 'custom') onPick({ ...values, ...AUTOMATION_PRESETS[p] }); }}
         options={AUTOMATION_PRESET_OPTIONS}
         disabledValues={preset === 'custom' ? [] : ['custom']}
         className={cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG)}
@@ -62,15 +64,32 @@ export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
   );
 }
 
-/** Every group of the automation, a heading over its rows. */
+/** How long a reaction card waits (act mock 18): no limit, 30 s or 1 min. No preset changes it. */
+export function ReactionTimeoutRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
+  return (
+    <div className={SEG_ROW}>
+      <RowLabel label="Time to react" hint="How long a reaction card waits. With a limit it counts down and running out means Skip. The DM can resolve any open reaction. The presets leave it as set." />
+      <ChoiceSegments label="Time to react" hideLabel value={values.reactionTimeout} options={REACTION_TIMEOUT_OPTIONS} className={RULE_SEG}
+        onChange={(reactionTimeout) => onChange({ ...values, reactionTimeout })} />
+    </div>
+  );
+}
+
+/** Every group of the automation, a section header (16/600, round 7) over its rows; the time to react after Opportunity attacks. */
 export function AutomationGroups({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (
     <>
       {AUTOMATION_GROUPS.map(({ title, rules }) => (
         <div key={title} role="group" aria-label={title}>
-          <h3 className="mb-1 mt-6 font-body text-sm font-semibold text-ink-muted">{title}</h3>
+          {/* 24 px over the header, 12 px ink to ink under it: the row's 16 px padding and the 4 px of air over its label's capitals, less 8. */}
+          <BlockHeader tone="sub" className="mt-6 -mb-2">{title}</BlockHeader>
           <div>
-            {rules.map(({ key, label, note }) => <AutomationRuleRow key={key} ruleKey={key} label={label} note={note} values={values} onChange={onChange} />)}
+            {rules.map(({ key, label, note }) => (
+              <Fragment key={key}>
+                <AutomationRuleRow ruleKey={key} label={label} note={note} values={values} onChange={onChange} />
+                {key === 'opportunityAttacks' && <ReactionTimeoutRow values={values} onChange={onChange} />}
+              </Fragment>
+            ))}
           </div>
         </div>
       ))}

@@ -15,6 +15,8 @@ import ItemLibrary from '../ItemLibrary';
 import type { SpellSummary } from '@/types/spells';
 import type { ItemSummary } from '@/types/items';
 import { librarySortKey } from '../LibraryRow';
+import { chooseOption, nativeSelect } from '@/test/select';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: 'GM', currentMap: null, viewedMap: null }),
@@ -38,14 +40,14 @@ const withQueries = (ui: React.ReactElement) =>
 
 /** A select's entries as "group/label", in order. */
 const entries = (select: HTMLElement) =>
-  within(select).getAllByRole('option').map((o) => (o.parentElement?.tagName === 'OPTGROUP' ? `${(o.parentElement as HTMLOptGroupElement).label}/` : '') + o.textContent);
+  Array.from(nativeSelect(select).options, (o) => (o.parentElement instanceof HTMLOptGroupElement ? `${o.parentElement.label}/` : '') + o.text);
 
 /** Items' filter bar: the segment's closed words, and the list a segment opens (one choice per row, the chosen one marked). */
 const segment = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 const choices = async (name: string) => { await userEvent.click(segment(name)); return within(screen.getByRole('listbox', { name })).getAllByRole('option').map((o) => o.textContent); };
 const choose = async (name: string, choice: string) => { await userEvent.click(segment(name)); await userEvent.click(within(screen.getByRole('listbox', { name })).getByRole('option', { name: choice })); };
 
-const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'Imported/All imported', 'Imported/GRIMOIRE', 'Imported/TOME'];
+const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'All imported', 'Books/grimoire', 'Books/tome'];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,11 +75,11 @@ describe('Library › Creatures filters', () => {
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:tome'] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     const source = await screen.findByRole('combobox', { name: 'Source' });
-    await waitFor(() => expect(entries(source)).toContain('Imported/TOME'));
+    await waitFor(() => expect(entries(source)).toContain('Books/tome'));
 
-    await userEvent.selectOptions(source, 'custom:tome');
+    chooseOption(source, 'custom:tome');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'custom:tome' })));
-    await userEvent.selectOptions(source, 'imported');
+    chooseOption(source, 'imported');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'imported' })));
   });
 });
@@ -102,12 +104,12 @@ describe('Library › Spells filters', () => {
 
     const source = screen.getByRole('combobox', { name: 'Source' });
     expect(entries(source)).toEqual(SOURCE_ENTRIES);
-    await userEvent.selectOptions(source, 'custom:tome');
+    chooseOption(source, 'custom:tome');
     expect(screen.getByText('Thorn Lattice')).toBeInTheDocument();
     expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
     expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(source, 'imported');
+    chooseOption(source, 'imported');
     expect(screen.getByText('Hollow Echo')).toBeInTheDocument();
     expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
   });
@@ -127,11 +129,11 @@ describe('Library › Spells filters', () => {
     expect(row(range)).not.toBeNull();
     expect(row(range)).toBe(row(screen.getByRole('combobox', { name: 'Level' })));
     expect(row(range)).toBe(row(screen.getByRole('combobox', { name: 'Source' })));
-    await userEvent.selectOptions(range, 'touch');
+    chooseOption(range, 'touch');
     expect(screen.getByText('Ember Rain')).toBeInTheDocument();
     expect(screen.queryByText('Thorn Lattice')).not.toBeInTheDocument();
     expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
-    await userEvent.selectOptions(range, 'ranged');
+    chooseOption(range, 'ranged');
     expect(screen.getByText('Thorn Lattice')).toBeInTheDocument();
     expect(screen.queryByText('Ember Rain')).not.toBeInTheDocument();
     expect(screen.queryByText('Hollow Echo')).not.toBeInTheDocument();
@@ -142,22 +144,22 @@ describe('Library › Spells filters', () => {
     withQueries(<SpellLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Hollow Echo')).toBeInTheDocument();
 
-    const short = (name: string) => screen.getByRole('combobox', { name }).nextElementSibling as HTMLElement;
+    // The button shows the short label; its aria-label (the name looked up here) stays the full words.
+    const short = (name: string) => screen.getByRole('combobox', { name });
     expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Level', 'Range', 'Source']);
-    expect(short('Level')).toHaveAttribute('aria-hidden', 'true');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Level' }), '3');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Range' }), 'touch');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'custom:tome');
-    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'TOME']);
-    expect(screen.getByRole('combobox', { name: 'Level' })).toHaveDisplayValue('Level 3');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Level' }), '0');
+    chooseOption(screen.getByRole('combobox', { name: 'Level' }), '3');
+    chooseOption(screen.getByRole('combobox', { name: 'Range' }), 'touch');
+    chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'custom:tome');
+    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'tome']);
+    expect(nativeSelect(screen.getByRole('combobox', { name: 'Level' })).selectedOptions[0].text).toBe('Level 3');
+    chooseOption(screen.getByRole('combobox', { name: 'Level' }), '0');
     expect(short('Level')).toHaveTextContent('Cantrip');
   });
 });
 
 function item(over: Partial<ItemSummary>): ItemSummary {
   return {
-    id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
+    ...EMPTY_STRUCTURE, id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
     rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, damage: null, properties: [],
     armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
     updatedAt: '2026-12-01T00:00:00.000Z', ...over,
@@ -175,11 +177,11 @@ describe('Library › Items filters', () => {
     expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
 
     const bar = screen.getByRole('group', { name: 'Filters' });
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
-    expect(await choices('Source')).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'All imported', 'VAULT']);
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Kind', 'Rarity', 'Source']);
+    expect(await choices('Source')).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'All imported', 'vault']);
 
-    await userEvent.click(screen.getByRole('option', { name: 'VAULT' }));
-    expect(segment('Source')).toHaveTextContent('SourceVAULT');
+    await userEvent.click(screen.getByRole('option', { name: 'vault' }));
+    expect(segment('Source')).toHaveTextContent('Source: vault');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
@@ -194,7 +196,7 @@ describe('Library › Items filters', () => {
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
     expect(screen.getByText('Oak Staff')).toBeInTheDocument();
     // A set filter shows its value; the first row clears it.
-    expect(segment('Kind')).toHaveTextContent('KindStaff');
+    expect(segment('Kind')).toHaveTextContent('Kind: Staff');
     await choose('Kind', 'All kinds');
     expect(screen.getByText('Tin Whistle')).toBeInTheDocument();
   });
@@ -212,7 +214,7 @@ describe('Library › Creatures type filter', () => {
     const type = await screen.findByRole('combobox', { name: 'Creature type' });
     // Dragon and Humanoid are on pages not loaded yet; they are still there to choose.
     await waitFor(() => expect(entries(type)).toEqual(['All types', 'Beast', 'Dragon', 'Humanoid']));
-    await userEvent.selectOptions(type, 'Humanoid');
+    chooseOption(type, 'Humanoid');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ type: 'Humanoid', offset: 0 })));
     expect(await screen.findByText('Goblin')).toBeInTheDocument();
     expect(screen.queryByText('Wolf')).not.toBeInTheDocument();
@@ -221,7 +223,7 @@ describe('Library › Creatures type filter', () => {
 
 describe('Library › one search row and one filter row', () => {
   const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n));
-  const labels = (...filters: string[]) => filters.map((name) => (screen.getByRole('combobox', { name }).nextElementSibling as HTMLElement).textContent);
+  const labels = (...filters: string[]) => filters.map((name) => screen.getByRole('combobox', { name }).textContent);
 
   it('Creatures: Sort and New in the search row, CR and Source in one row of equal columns', async () => {
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
@@ -246,7 +248,7 @@ describe('Library › one search row and one filter row', () => {
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     await screen.findByRole('searchbox', { name: 'Search items' });
     expect(names()).toEqual(['New item']);
-    expect(screen.getAllByRole('button').filter((b) => b.closest('[role=group]')).map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
+    expect(screen.getAllByRole('button').filter((b) => b.closest('[role=group]')).map((b) => b.textContent)).toEqual(['Kind', 'Rarity', 'Source']);
   });
 
   it('draws the empty state the same on every tab: an icon over a centred line', async () => {

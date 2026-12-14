@@ -5,20 +5,23 @@
  * is a public repository, a book's spells belong to an instance's data.
  * Only spells with a mechanic the effect model carries are listed.
  *
- * shortcut: no upcasting (False Life's +5 per slot level above 1st, Aid's +5
- * per slot level above 2nd), and Aid's +5 to current hit points on the cast
- * is the caster's to heal by hand (only the maximum is read through). The
- * temporary hit points an effect granted go when it ends, while they are
- * still its own (tempHp.ts tempHpAfterEffectEnds, services/effects.ts).
+ * A higher slot scales an effect by its `upcast` (upcast.ts castSpellEffect):
+ * False Life's +5 per slot level above 1st, Aid's +5 per slot level above 2nd,
+ * Branding Smite's +1d6 per slot level above 2nd, Spiritual Weapon's +1d8 per
+ * two slot levels above 2nd, Hunter's Mark's longer duration. More targets for
+ * a higher slot (Bane, Bless, Heroism) are the caster's to pick. Aid's +5 to
+ * current hit points on the cast is the caster's to heal by hand (only the
+ * maximum is read through). The temporary hit points an effect granted go
+ * when it ends, while they are still its own (tempHp.ts tempHpAfterEffectEnds,
+ * services/effects.ts).
  *
- * Left out, as the effect model has no kind for them: Bane (a die taken off
- * a roll), Barkskin (a floor on the Armor Class whatever the armor), Haste's
- * doubled speed, extra action and lethargy (its +2 AC and advantage on
- * Dexterity saves are here). The
- * caller edits the effect it applies, as it does for any hand-made one.
+ * An instance's own spell mappings (the FeatureMapping table, kind `spell`)
+ * come before this table (spellEffectFor): that is where a book's spells go.
  */
 
 import type { DamageType, Effect } from './model';
+import { baseFeatureName, type FeatureMapping } from './srdFeatures';
+import { castSpellEffect } from './upcast';
 
 /** "Resistance to one damage type of your choice: acid, cold, fire, lightning, or thunder": one effect per choice, named "Protection from Energy (fire)". */
 const ENERGY_TYPES: readonly DamageType[] = ['acid', 'cold', 'fire', 'lightning', 'thunder'];
@@ -33,6 +36,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   'false life': {
     name: 'False Life', source: { kind: 'spell', name: 'False Life' }, duration: { rounds: 600 },
     modifiers: [{ kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
+    upcast: { base: 1, amount: 5 },
   },
   // "Immune to psychic damage ... and the charmed condition" for 24 hours.
   'mind blank': {
@@ -84,6 +88,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   aid: {
     name: 'Aid', source: { kind: 'spell', name: 'Aid' }, duration: { rounds: 4800 },
     modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }],
+    upcast: { base: 2, amount: 5 },
   },
   // "Roll a d4 and add the number rolled to the attack roll or saving throw". Up to 1 minute, concentration.
   bless: {
@@ -95,10 +100,45 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Darkvision', source: { kind: 'spell', name: 'Darkvision' }, duration: { rounds: 4800 },
     modifiers: [{ kind: 'sense', sense: 'darkvision', feet: 60 }],
   },
-  // "+2 bonus to AC", advantage on Dexterity saving throws. Up to 1 minute, concentration. Its doubled speed and extra action are the player's to take.
+  // "Speed is doubled, it gains a +2 bonus to AC, it has advantage on Dexterity saving throws". Up to 1 minute, concentration. Its extra action is the player's to take.
+  // "When the spell ends, the target can't move or take actions until after its next turn": the lethargy, its end hook.
   haste: {
-    name: 'Haste', source: { kind: 'spell', name: 'Haste' }, duration: { rounds: 10 }, concentration: true,
-    modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' }],
+    name: 'Haste', source: { kind: 'spell', name: 'Haste' }, duration: { rounds: 10 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'speedScale', factor: 2 }, { kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' }],
+    onEnd: {
+      // Two rounds on the creature's own clock: it ends as the turn after its next one starts.
+      name: 'Haste (lethargy)', source: { kind: 'spell', name: 'Haste' }, duration: { rounds: 2 }, tone: 'harmful',
+      modifiers: [{ kind: 'speedScale', factor: 0 }],
+      hooks: [{ at: 'turnStart', of: 'target', action: { prompt: 'Haste\'s lethargy: you can\'t move or take actions this turn' } }],
+    },
+  },
+  // "Speed is halved, it takes a -2 penalty to AC and Dexterity saving throws, and it can't use reactions", one action or bonus action
+  // and one attack a turn; "at the end of each of its turns, the target can make another Wisdom saving throw". Up to 1 minute, concentration.
+  slow: {
+    name: 'Slow', source: { kind: 'spell', name: 'Slow' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }],
+    hooks: [
+      { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions; an action or a bonus action, not both; one attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
+      { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } },
+    ],
+  },
+  // "Roll a d4 and subtract the number rolled from the attack roll or saving throw". Up to 1 minute, concentration.
+  bane: {
+    name: 'Bane', source: { kind: 'spell', name: 'Bane' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'minusDice', target: 'attack.all', dice: { count: 1, sides: 4 } }, { kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 4 } }],
+  },
+  // "The target's AC can't be less than 16, regardless of what kind of armor it is wearing". Up to 1 hour, concentration.
+  barkskin: {
+    name: 'Barkskin', source: { kind: 'spell', name: 'Barkskin' }, duration: { rounds: 600 }, concentration: true,
+    modifiers: [{ kind: 'acFloor', value: 16 }],
+  },
+  // "Make a melee spell attack ... 1d8 + your spellcasting ability modifier" force, as a bonus action, for 1 minute; +1d8 for every two slot levels above 2nd.
+  // Put it on the caster: an attack row of its own (attacks.ts deriveAttacks).
+  // shortcut: an attack an effect gives reads one ability; Wisdom, as the spell is on the Cleric's list. Map it on the instance (kind spell) for another caster.
+  'spiritual weapon': {
+    name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, duration: { rounds: 10 },
+    modifiers: [{ kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'force' } }],
+    upcast: { base: 2, every: 2, dice: 1 },
   },
   // "Speed increases by 10 feet" for 1 hour.
   longstrider: {
@@ -109,6 +149,45 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   'mage armor': {
     name: 'Mage Armor', source: { kind: 'spell', name: 'Mage Armor' }, duration: { rounds: 4800 },
     modifiers: [{ kind: 'set', target: 'ac', value: 13, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }],
+  },
+  // Riders: put on the caster, whose weapon attacks they add to (attacks.ts AttackRider).
+  // "Extra 1d6 damage to the target whenever you hit it with a weapon attack". Up to 1 hour, concentration; the mark is the instance's markTargetId.
+  "hunter's mark": {
+    name: "Hunter's Mark", source: { kind: 'spell', name: "Hunter's Mark" }, duration: { rounds: 600 }, concentration: true,
+    modifiers: [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }],
+    // "Up to 8 hours" with a 3rd- or 4th-level slot, "up to 24 hours" with a 5th-level slot or higher.
+    upcast: { base: 1, rounds: [{ from: 3, rounds: 4800 }, { from: 5, rounds: 14400 }] },
+  },
+  // "Your weapon attacks deal an extra 1d4 radiant damage on a hit". Up to 1 minute, concentration.
+  'divine favor': {
+    name: 'Divine Favor', source: { kind: 'spell', name: 'Divine Favor' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'rider', rider: { dice: { count: 1, sides: 4 }, type: 'radiant' } }],
+  },
+  // "The next time you hit a creature with a weapon attack ... an extra 2d6 radiant damage". Up to 1 minute, concentration.
+  // Spent on that hit, and the effect then ends (the table's choice; the target's light is the GM's to tell).
+  'branding smite': {
+    name: 'Branding Smite', source: { kind: 'spell', name: 'Branding Smite' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'rider', rider: { dice: { count: 2, sides: 6 }, type: 'radiant', oneHit: true } }],
+    upcast: { base: 2, dice: 1 },
+  },
+  // Charmed while it lasts (Apply effect's condition). Dominate's hand-over of the creature is the ActiveEffect row's control (services/effectControl.ts), never here.
+  // "Charmed by you" for 1 hour.
+  'charm person': {
+    name: 'Charm Person', source: { kind: 'spell', name: 'Charm Person' }, duration: { rounds: 600 },
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
+  // Charmed, up to 1 minute (Beast, Person) or 1 hour (Monster), concentration.
+  'dominate beast': {
+    name: 'Dominate Beast', source: { kind: 'spell', name: 'Dominate Beast' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
+  'dominate person': {
+    name: 'Dominate Person', source: { kind: 'spell', name: 'Dominate Person' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
+  'dominate monster': {
+    name: 'Dominate Monster', source: { kind: 'spell', name: 'Dominate Monster' }, duration: { rounds: 600 }, concentration: true,
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
   },
   // "+2 bonus to AC". Up to 10 minutes, concentration.
   'shield of faith': {
@@ -124,4 +203,20 @@ export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_E
 export function srdSpellEffect(name: string): Effect | undefined {
   const effect = SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
   return effect ? (JSON.parse(JSON.stringify(effect)) as Effect) : undefined;
+}
+
+/** One instance mapping row, as services/featureMappings.ts mappingRows gives it (resync.ts MappingRow). */
+export interface SpellMappingRow { kind: string; owner: string; name: string; mapping: Pick<FeatureMapping, 'effects'> }
+
+/**
+ * The effect a spell puts on its targets, as cast with a slot of `slotLevel`
+ * (upcast.ts): the instance's own mapping first (kind `spell`, key
+ * `spell:*:<name>`, its first effect), then the SRD table; undefined for
+ * neither. A fresh copy.
+ */
+export function spellEffectFor(name: string, rows: readonly SpellMappingRow[] = [], slotLevel?: number): Effect | undefined {
+  const key = baseFeatureName(name);
+  const own = rows.find((r) => r.kind === 'spell' && r.owner === '*' && r.name === key)?.mapping.effects?.[0];
+  const effect = own ?? SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
+  return effect ? castSpellEffect(effect, slotLevel) : undefined;
 }

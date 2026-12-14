@@ -1,6 +1,6 @@
 /**
- * Campaign.trackEncumbrance (Mistwarden, 2026-12-13): on by default, saved by
- * PUT /api/campaigns/:id, read by the sheet with the character's campaign, and
+ * Campaign.trackEncumbrance (Mistwarden, 2026-12-13): off for a new campaign
+ * since 2026-12-14 (C-p12), saved by PUT /api/campaigns/:id, read by the sheet with the character's campaign, and
  * carried through an export and an import.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -52,8 +52,20 @@ describe('Campaign.trackEncumbrance', () => {
     fs.rmSync(SCRATCH, { recursive: true, force: true });
   });
 
-  it('is on until the DM turns it off, then reads off on the campaign and on the sheet', async () => {
+  it('is off for a campaign made by POST /api/campaigns', async () => {
+    const made = await gmAgent.post('/api/campaigns').send({ name: 'Light Packs', gameSystem: 'FIFTH_EDITION' });
+    expect(made.status).toBe(201);
+    const id = made.body.campaign?.id ?? made.body.id;
+    campaigns.push(id);
+    expect((await gmAgent.get(`/api/campaigns/${id}`)).body.campaign.trackEncumbrance).toBe(false);
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id } })).trackEncumbrance).toBe(false);
+  });
+
+  it('is on once the DM turns it on, then reads off on the campaign and on the sheet once turned off', async () => {
+    const on = await gmAgent.put(`/api/campaigns/${campaignId}`).send({ trackEncumbrance: true });
+    expect(on.status).toBe(200);
     expect((await gmAgent.get(`/api/campaigns/${campaignId}`)).body.campaign.trackEncumbrance).toBe(true);
+    expect((await gmAgent.get(`/api/characters/${characterId}`)).body.character.campaign.trackEncumbrance).toBe(true);
 
     const off = await gmAgent.put(`/api/campaigns/${campaignId}`).send({ trackEncumbrance: false });
     expect(off.status).toBe(200);

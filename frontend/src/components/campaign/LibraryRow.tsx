@@ -21,9 +21,11 @@ import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { importedSourceOptions, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import { importedSourceOptions, itemSymbol, itemType, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
+import Tooltip from '@/components/ui/Tooltip';
+import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { LIBRARY_SQUARE } from './LibraryScroll';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -32,7 +34,7 @@ import { cn } from '@/utils/cn';
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
 const MAX_CELLS = 5;
 const CELL_GAP = 16;
-const LINE_2 = 'library-row-l2 text-[13px] leading-[18px]';
+const LINE_2 = 'library-row-l2 text-sm';
 const TYPE_PILL = 'library-row-type text-[11px] leading-4 font-semibold tracking-[.02em]';
 const SOURCE_PILL = 'library-row-source text-xs leading-[26px]';
 
@@ -42,6 +44,8 @@ export interface LibraryRowProps {
   source: RowSource;
   /** Spells' and Items' type pill; these lists carry the class `library-rows-typed`. */
   type?: RowType | null;
+  /** A type that has no pill (an item's rarity, shown by the symbol's ring), for a screen reader only. */
+  typeLabel?: string;
   line: RowLine;
   expanded: boolean;
   onToggle: () => void;
@@ -50,14 +54,15 @@ export interface LibraryRowProps {
   className?: string;
 }
 
-export default function LibraryRow({ symbol, name, source, type, line, expanded, onToggle, children, className }: LibraryRowProps) {
+export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className }: LibraryRowProps) {
   const cells = [line.value, ...line.facts];
   const lines = separators(cells);
   return (
-    <li className={cn('border-t border-ink/12 first:border-t-0', className)}>
+    <li data-row-item="" className={className}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row', source.own && 'library-row-own')}>
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         {source.own ? <span className="sr-only">{source.label}</span> : <span className={SOURCE_PILL}>{source.label}</span>}
         <span className={LINE_2}>
@@ -74,31 +79,41 @@ export interface ItemRowProps {
   name: string;
   /** Line 2 as whole parts, the kind first (itemMeta). */
   parts: string[];
-  /** Slot 1: the rarity pill. */
-  type: RowType;
-  /** Slot 2: the price as plain text; empty leaves the slot empty. */
-  price: string;
+  /** The rarity's word, for a screen reader only: the ring shows it. */
+  rarity: string;
+  /** The price as plain text, or a <Price>; empty leaves the slot empty. */
+  price: ReactNode;
   expanded: boolean;
   onToggle: () => void;
   /** Under the row while it is open. */
   children?: ReactNode;
 }
 
+/** An item's 40 px symbol, ringed in its rarity's colour: the ring is the rarity's only mark in a row, so it names it in a tooltip (the row names it to a screen reader, `rarity`). */
+export function RarityRing({ kind, rarity, className = 'size-10' }: { kind: string; rarity: string | null; className?: string }) {
+  const { label } = itemType(rarity);
+  return (
+    <Tooltip content={label}>
+      <SymbolDisc {...itemSymbol(kind, rarity)} className={className} />
+    </Tooltip>
+  );
+}
+
 /**
- * An Items row, as the approved mockup draws it: the 40 px symbol | the name over the meta line | slot 1, the rarity pill | slot 2, the price as
- * plain text, right-aligned in a column of one width. No source pill: the source is the last line of the open row. The meta line is whole
+ * An Items row, as the approved mockup draws it: the 40 px symbol (its ring the rarity) | the name over the meta line | the price as plain text,
+ * right-aligned in a column of one width. No rarity pill and no source pill: the source is the last line of the open row. The meta line is whole
  * parts of natural width, the kind first, a hairline between two; a part that does not fit moves with its hairline to a second line (index.css,
  * .library-row-parts). Layout: index.css, .library-row-item.
  */
-export function ItemRow({ symbol, name, parts, type, price, expanded, onToggle, children }: ItemRowProps) {
+export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle, children }: ItemRowProps) {
   return (
-    <li className="border-t border-ink/12 first:border-t-0">
+    <li data-row-item="">
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
-        <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>
-        <span className="library-row-price text-base @max-[362px]:text-sm">{price}</span>
-        <span className="library-row-parts text-[13px] leading-[18px]">
+        <span className="sr-only">{rarity}</span>
+        <span className="library-row-price text-base">{price}</span>
+        <span className="library-row-parts text-sm">
           {parts.map((part) => <span key={part}>{part}</span>)}
         </span>
       </button>
@@ -107,15 +122,31 @@ export function ItemRow({ symbol, name, parts, type, price, expanded, onToggle, 
   );
 }
 
+/** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */
+export interface RowSlot {
+  /** In px. */
+  width: number;
+  node?: ReactNode;
+}
+
 export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
   symbol: ReactNode;
-  name: string;
+  /** Text, or a node: a rider's die beside its name. */
+  name: ReactNode;
   /** Line 2, grey; one short cell. */
-  line: string;
+  line?: string;
+  /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (an accent word, a damage type's symbol before its dice). */
+  parts?: ReactNode[];
   /** The role slot: a RowPill or a Select (class `library-row-pill`). */
-  pill: ReactNode;
+  pill?: ReactNode;
   /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
   action?: ReactNode;
+  /** Trailing slots of fixed width, 12 px apart, centred on the text block, instead of `pill` and `action` (an effect row's Move and End, an inventory row's quantity and switch). */
+  slots?: RowSlot[];
+  /** A third line under line 2, 6 px below (an effect row's chips); symbol and slots centre on all three. With `slots` only. */
+  extra?: ReactNode;
+  /** Under the row, in the same list item: an opened row's details. */
+  children?: ReactNode;
 }
 
 /**
@@ -123,17 +154,37 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
  * the role slot and one action slot at the right (index.css, .library-row-static). For
  * lists whose rows carry actions: the campaign settings' members and invitations.
  */
-export function StaticLibraryRow({ symbol, name, line, pill, action, className, ...li }: StaticLibraryRowProps) {
+export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, extra, className, children, ...li }: StaticLibraryRowProps) {
   return (
-    <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
-      <div className="library-row library-row-static">
+    <li data-row-item="" className={cn('library-row-static-li', className)} {...li}>
+      <div
+        className={cn('library-row library-row-static', slots && 'library-row-slots')}
+        // In rem, so the slots grow with the text on a wide screen.
+        // No slots (a row with no control): the name and line 2 run on to the right edge.
+        style={slots?.length ? ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties) : undefined}
+      >
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
-        <span className={LINE_2}><span>{line}</span></span>
-        {pill}
-        {action && <span className="library-row-slot">{action}</span>}
+        {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
+        {parts
+          ? parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+          : <span className={LINE_2}><span>{line}</span></span>}
+        {slots && extra && <span className="library-row-extra">{extra}</span>}
+        {slots
+          ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3 }}>{slot.node}</span>)
+          : <>{pill}{action && <span className="library-row-slot">{action}</span>}</>}
       </div>
+      {children}
     </li>
+  );
+}
+
+/** A member's symbol in a library row: their initial in a brand-tinted circle (the campaign settings' members, the Gallery's players). */
+export function Avatar({ name }: { name: string }) {
+  return (
+    <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-brand/18 font-bold text-brand-ink">
+      <span className="uppercase [text-box:trim-both_cap_alphabetic]">{name[0] ?? '?'}</span>
+    </span>
   );
 }
 
@@ -182,22 +233,17 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
 }
 
 /**
- * A filter select of a tab's filter row (LibraryFilterRow). The closed select
- * shows `short`, centred between its left edge and the chevron: "CR", "Level",
- * the choice made ("Lv 3") in the same words. The select's own text is
- * transparent and centred as well (`text-align-last`, Safari 16 and up, for a
- * select), with the chevron's room kept on the right and nothing on the
- * left; the list, the value a screen reader reads and the aria-label stay
- * the full words.
+ * A filter select of a tab's filter row (LibraryFilterRow): a ghost select as
+ * wide as its words, placed by the row (first flush left, middle centred, last
+ * flush right). The closed select shows `short`: "CR", "Level", the choice
+ * made ("Lv 3") in the same words.
+ * The menu, the value a screen reader reads and the aria-label stay the full
+ * words.
  */
 export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
   return (
     <div className="relative min-w-0">
-      <Select {...props} className={cn('pl-0! text-center text-sm text-transparent [text-align-last:center] [&_optgroup]:text-ink [&_option]:text-ink', className)} />
-      {/* 2.25rem right: the select's padding for its chevron (index.css). */}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 right-9 flex items-center justify-center px-2 text-sm text-ink">
-        <span className="truncate">{short}</span>
-      </span>
+      <Select {...props} display={short} className={cn('w-auto text-sm', className)} />
     </div>
   );
 }
@@ -212,14 +258,16 @@ export function useSourceTitles(campaignId: string | null): ReadonlyMap<string, 
   return useMemo(() => new Map((query.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [query.data]);
 }
 
-/** A tab's source filter, its imports: all of them (`imported`), then each import's tag. */
+/** A tab's source filter, its imports: all of them (`imported`), then the books under "Books" by title, each with its tag. */
 export function ImportedSourceOptions({ sources }: { sources: Iterable<string> }) {
   const titles = useSourceTitles(useCampaign().campaign?.id ?? null);
   return (
-    <optgroup label="Imported">
+    <>
       <option value="imported">All imported</option>
-      {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </optgroup>
+      <optgroup label="Books">
+        {importedSourceOptions(sources, titles).map((o) => <option key={o.value} value={o.value} data-short={o.short} data-hint={o.label === o.short ? undefined : o.short}>{o.label}</option>)}
+      </optgroup>
+    </>
   );
 }
 

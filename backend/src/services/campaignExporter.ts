@@ -149,8 +149,8 @@ export async function prepareCampaignExport(
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
-    // Every read leaves the folder order out (config/prismaClient.ts); the archive carries it.
-    omit: { sceneFolderOrder: false },
+    // Every read leaves the folder orders out (config/prismaClient.ts); the archive carries them.
+    omit: { sceneFolderOrder: false, galleryFolderOrder: false },
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
@@ -282,6 +282,7 @@ export async function prepareCampaignExport(
       fogEnabled: map.fogEnabled,
       globalIllumination: map.globalIllumination,
       explorationEnabled: map.explorationEnabled,
+      difficultCells: map.difficultCells || [],
       lights: map.lights || [],
     });
   }
@@ -342,6 +343,7 @@ export async function prepareCampaignExport(
     saveAbility: spell.saveAbility,
     attackType: spell.attackType,
     higherLevel: spell.higherLevel,
+    healing: spell.healing,
     classes: spell.classes,
   }));
 
@@ -383,6 +385,18 @@ export async function prepareCampaignExport(
     strengthReq: item.strengthReq,
     bonus: item.bonus,
     stealthDisadvantage: item.stealthDisadvantage,
+    material: item.material,
+    weaponCategory: item.weaponCategory,
+    weaponRange: item.weaponRange,
+    rangeNormal: item.rangeNormal,
+    rangeLong: item.rangeLong,
+    damageDice: item.damageDice,
+    damageType: item.damageType,
+    hands: item.hands,
+    versatileDie: item.versatileDie,
+    armorCategory: item.armorCategory,
+    baseAc: item.baseAc,
+    shieldAc: item.shieldAc,
     description: item.description,
     hidden: item.hidden,
     base: item.baseItem,
@@ -447,7 +461,9 @@ export async function prepareCampaignExport(
     edition: campaign.edition,
     rules: campaign.rules,
     contentPolicy: campaign.contentPolicy,
+    optionalRules: campaign.optionalRules,
     sceneFolderOrder: campaign.sceneFolderOrder,
+    galleryFolderOrder: campaign.galleryFolderOrder,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
     // The id is only for the moods to name their playlist; an import makes new ones.
     playlists: campaign.playlists.map((p) => ({

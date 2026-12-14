@@ -148,6 +148,17 @@ More text after the marker.
     expect(familiar).toMatchObject({ status: 'skipped', reason: SKIPPED_NO_CASTING_TIME });
   });
 
+  it('leaves out other comments, joining the sentence one broke, and still ends at a page marker', () => {
+    const file = LEVELLED.replace('make a Dexterity saving throw', 'make a Dexterity\n\n<!-- Book p. 3 -->\n\nsaving throw')
+      .replace('**At Higher Levels.**', 'A crea-\nture that fails is pushed back.\n\n**At Higher Levels.**')
+      + '\n<!-- p. 3 -->\n\nLore after the marker.\n';
+    const spell = spellOf(file);
+    expect(spell.spell.description).toMatch(/must make a Dexterity saving throw, taking/);
+    expect(spell.spell.description).toMatch(/^A creature that fails is pushed back\.$/m);
+    expect(spell.spell.description).not.toMatch(/<!--|Lore after/);
+    expect(spell.warnings).toEqual([expect.stringMatching(/^Ends at the page marker on line \d+: 1 line\(s\) after it/)]);
+  });
+
   it('refuses a block with no level line or with two spells in it, and says why', () => {
     const noLevel = LEVELLED.replace('*3rd-level evocation*  \n', '');
     expect(readSpellMarkdown(noLevel).rows[0]).toMatchObject({ status: 'error', errors: [expect.stringMatching(/^No level and school line/)] });
@@ -169,6 +180,31 @@ More text after the marker.
     expect(result.castingTimeLines).toBe(2);
     expect(result.rows[0]).toMatchObject({ status: 'skipped', reason: SKIPPED_OUTSIDE_HEADING });
     expect(result.rows[1]).toMatchObject({ status: 'spell', warnings: [expect.stringMatching(/field "Glow" has no place in a spell/)] });
+  });
+});
+
+describe('a spell\'s fields set as paragraphs of their own', () => {
+  it('reads them as one header and the text after as the description', () => {
+    const markdown = `### Ash Gust
+
+*Evocation cantrip*
+
+**Casting Time:** 1 action
+
+**Range:** 30 feet
+
+**Components:** V, S
+
+**Duration:** Concentration, up to 1 minute
+
+A breath of ash rolls across the floor.
+`;
+    expect(spellOf(markdown)).toMatchObject({ spell: { castingTime: '1 action', range: '30 feet', components: 'V, S', duration: 'Concentration, up to 1 minute', concentration: true, description: 'A breath of ash rolls across the floor.' } });
+  });
+
+  it('ends the header at a blank line when no field follows', () => {
+    const row = spellOf(LEVELLED.replace('**Duration:** Instantaneous  ', '**Duration:** Instantaneous  \n\nA loose line of text.  '));
+    expect(row.spell.description).toMatch(/^A loose line of text\./);
   });
 });
 

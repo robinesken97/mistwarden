@@ -30,7 +30,7 @@ function slots(level1: { total: number; expended: number }) {
 describe('the Spells tab', () => {
   it('draws a spellcasting block with an ability and nothing else', () => {
     render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', cantrips: [] })} />);
-    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toHaveTextContent('Wisdom · 0 prepared');
+    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toHaveTextContent('Wisdom 0 prepared');
     expect(screen.getByText('No spells recorded')).toBeInTheDocument();
   });
 

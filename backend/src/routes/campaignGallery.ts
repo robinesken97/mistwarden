@@ -15,7 +15,8 @@ import type { GalleryPicture } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember, campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { AddGalleryPictureSchema, UpdateGalleryPictureSchema } from '../validators/gallery';
+import { AddGalleryPictureSchema, UpdateGalleryPictureSchema, GalleryFolderOrderSchema, RenameGalleryFolderSchema } from '../validators/gallery';
+import { inPlaceOrder } from '../utils/folders';
 import { broadcastToCampaign, broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
@@ -72,12 +73,34 @@ async function announce(campaignId: string, before: GalleryPicture | null, after
   }
 }
 
+/**
+ * The gallery's folders in the GM's order: those in the stored order first,
+ * by it, and each one never ordered where its name falls among them, as the
+ * Scenes panel orders its folders. A gallery folder is one name, not a path:
+ * a "/" in it nests nothing. The top level ("") is not a folder.
+ */
+function orderedGalleryFolders(used: Iterable<string>, stored: unknown): string[] {
+  const order = Array.isArray(stored) ? stored.filter((f): f is string => typeof f === 'string') : [];
+  const names = [...new Set([...used].filter(Boolean))].map((name) => {
+    const at = order.indexOf(name);
+    return { name, sortIndex: at === -1 ? null : at };
+  });
+  return inPlaceOrder(names, (f) => f.name).map((f) => f.name);
+}
+
+/** The campaign's stored gallery folder order; every read leaves it out (config/prismaClient.ts). */
+async function storedFolderOrder(campaignId: string): Promise<unknown> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { galleryFolderOrder: true } });
+  return campaign?.galleryFolderOrder ?? [];
+}
+
 const invalid = (res: Response, message: string | undefined) =>
   res.status(400).json({ error: 'Validation Error', message: message ?? 'Invalid request' });
 
 /**
  * GET /api/campaigns/:campaignId/gallery
- * The GM gets every picture; a player only those shown to them.
+ * The GM gets every picture and the folders in order (`folders`); a player
+ * only the pictures shown to them, never a folder or the order.
  * Requires: Campaign membership (any role)
  */
 router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
@@ -86,7 +109,8 @@ router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequ
     const userId = req.session.userId!;
     if (req.campaignMembership?.role === 'GM') {
       const pictures = await prisma.galleryPicture.findMany({ where: { campaignId }, orderBy: [{ folder: 'asc' }, { name: 'asc' }] });
-      return res.json({ pictures: pictures.map(forGm) });
+      const folders = orderedGalleryFolders(pictures.map((p) => p.folder), await storedFolderOrder(campaignId));
+      return res.json({ pictures: pictures.map(forGm), folders });
     }
     const pictures = await prisma.galleryPicture.findMany({
       where: { campaignId, OR: [{ shownToAll: true }, { shownTo: { has: userId } }] },
@@ -125,6 +149,65 @@ router.post('/:campaignId/gallery', campaignGM, async (req: AuthenticatedRequest
   } catch (error) {
     logger.error('Error adding a picture to the gallery', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add the picture' });
+  }
+});
+
+/**
+ * PUT /api/campaigns/:campaignId/gallery/folders
+ * The order of the gallery's folders: every folder name, in the order wanted.
+ * Answers the folders as GET /gallery orders them: a folder no picture is in
+ * is kept in the order but not listed, and one left out goes where its name
+ * falls.
+ * Requires: Campaign GM role
+ */
+router.put('/:campaignId/gallery/folders', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = GalleryFolderOrderSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
+    const { campaignId } = req.params;
+    const folders = [...new Set(parsed.data.folders)];
+    await prisma.campaign.update({ where: { id: campaignId }, data: { galleryFolderOrder: folders }, select: { id: true } });
+    const pictures = await prisma.galleryPicture.findMany({ where: { campaignId }, select: { folder: true } });
+    await announce(campaignId, null, null);
+    return res.json({ folders: orderedGalleryFolders(pictures.map((p) => p.folder), folders) });
+  } catch (error) {
+    logger.error('Error ordering gallery folders', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+  }
+});
+
+/**
+ * PATCH /api/campaigns/:campaignId/gallery/folders/rename
+ * Rename a folder: every picture in `from` moves to `to` in one transaction,
+ * joining `to` if it already holds pictures. The folder keeps its place in
+ * the order. Who sees each picture does not change.
+ * Requires: Campaign GM role
+ */
+router.patch('/:campaignId/gallery/folders/rename', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = RenameGalleryFolderSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
+    const { campaignId } = req.params;
+    const { from, to } = parsed.data;
+    const result = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.galleryPicture.updateMany({ where: { campaignId, folder: from }, data: { folder: to } });
+      if (count === 0) return null;
+      const campaign = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { galleryFolderOrder: true } });
+      const stored = Array.isArray(campaign.galleryFolderOrder)
+        ? campaign.galleryFolderOrder.filter((f): f is string => typeof f === 'string')
+        : [];
+      // `to` takes `from`'s place; where `to` was already ordered, it keeps its own.
+      const order = stored.includes(to) ? stored.filter((f) => f !== from) : stored.map((f) => (f === from ? to : f));
+      await tx.campaign.update({ where: { id: campaignId }, data: { galleryFolderOrder: order }, select: { id: true } });
+      const pictures = await tx.galleryPicture.findMany({ where: { campaignId }, select: { folder: true } });
+      return { moved: count, folders: orderedGalleryFolders(pictures.map((p) => p.folder), order) };
+    });
+    if (!result) return res.status(404).json({ error: 'Not Found', message: 'No picture is in that folder' });
+    await announce(campaignId, null, null);
+    return res.json(result);
+  } catch (error) {
+    logger.error('Error renaming a gallery folder', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to rename the folder' });
   }
 });
 

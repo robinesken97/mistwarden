@@ -38,12 +38,17 @@ describe('item charges', () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
     expect(screen.getByText(/5 \/ 7 charges/)).toBeInTheDocument();
+    // Use waits in the open row (mock itemvar 18: the row holds only the quantity and the Equipped switch).
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Wand of Fire' }));
     await userEvent.click(screen.getByRole('button', { name: /^Use Wand of Fire, rolls 1d4\+1, 5 charges left/ }));
-    expect(l.useItem).toHaveBeenCalledWith(0, 'Wand of Fire');
+    // A sheet with no ammunition and charges rule spends, as the wand die does (sheetMechanics chargeSpendChoice).
+    expect(l.useItem).toHaveBeenCalledWith(0, 'Wand of Fire', 1, true);
   });
   it('disables Use when none is left, and offers Drink for a potion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Empty Rod' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Potion of Healing' }));
     expect(screen.getByRole('button', { name: /^Use Empty Rod/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Drink Potion of Healing' }));
     expect(l.drinkItem).toHaveBeenCalledWith(2, 'Potion of Healing');
@@ -80,13 +85,13 @@ describe('concentration', () => {
     render(<FifthEditionCharacterView character={holding()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level, 3 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('End concentration on Fly?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: true, concentration: { spell: 'Haste' } }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level, 3 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: false }));
   });
@@ -96,7 +101,7 @@ describe('concentration', () => {
       const { unmount } = render(<FifthEditionCharacterView character={sheet} live={l} />);
       await spellsTab();
       await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
-      await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level, 3 left' }));
+      await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
       expect(screen.queryByText(/End concentration on/)).toBeNull();
       expect(l.cast).toHaveBeenCalledTimes(1);
       unmount();
@@ -187,7 +192,9 @@ describe('active effects', () => {
     render(<FifthEditionCharacterView character={wizard({ activeEffects: [effect] })} live={l} />);
     const block = document.querySelector('[data-active-effects]') as HTMLElement;
     expect(block).toHaveTextContent('Mage Armor');
-    expect(block).toHaveTextContent('until a long rest · Self');
+    // The meta line's parts, split by hairlines (effect rows).
+    expect(block).toHaveTextContent('until a long rest');
+    expect(block).toHaveTextContent('Self');
     await userEvent.click(within(block).getByRole('button', { name: 'End Mage Armor' }));
     expect(l.endEffect).toHaveBeenCalledWith('e1');
   });
@@ -257,6 +264,7 @@ describe('charges by hand', () => {
   it('the count opens a spend and get-back stepper', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Wand of Fire' }));
     await userEvent.click(screen.getByRole('button', { name: /^Change charges of Wand of Fire, 5 \/ 7 charges/ }));
     const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
     // More than five: the number and a stepper, with the recharge as a tag.
@@ -272,6 +280,7 @@ describe('charges by hand', () => {
   it('disables each way at its end, and is plain text for a reader', async () => {
     const l = live();
     const { unmount } = render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Empty Rod' }));
     await userEvent.click(screen.getByRole('button', { name: /^Change charges of Empty Rod/ }));
     const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
     // Two charges, both spent: pips like a feature's uses, each a ring; one tapped gives it back.
@@ -286,17 +295,14 @@ describe('charges by hand', () => {
 });
 
 describe('cast picker with a spent level', () => {
-  it('reads as disabled: the count 0, a dashed edge, a title and the label saying no slot, and cannot be chosen', async () => {
+  it('reads as disabled: the level greyed and not choosable, the note saying none is left, the next level chosen', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 3, expended: 3 }, '4': { total: 2, expended: 0 } }, spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }] } })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fly' }));
-    const spent = screen.getByRole('button', { name: 'Cast at 3rd level, no slot left' });
-    expect(spent).toBeDisabled();
-    expect(spent).toHaveTextContent('0');
-    expect(spent).toHaveAttribute('title', 'No slot left');
-    expect(spent.className).toContain('disabled:border-dashed');
-    expect(spent.className).not.toMatch(/opacity/);
-    expect(screen.getByRole('button', { name: 'Cast at 4th level, 2 left' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: '3rd' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '4th' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/Left: none at 3rd, 2 at 4th\./)).toBeInTheDocument();
   });
 });

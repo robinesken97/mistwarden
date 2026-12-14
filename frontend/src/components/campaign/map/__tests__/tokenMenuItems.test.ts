@@ -25,7 +25,7 @@ function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => 
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
-    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(),
+    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(),
   };
 }
 
@@ -66,6 +66,16 @@ describe('what a viewer who is not the DM is offered', () => {
     expect(labels(tokenMenuItems(pc, context({ role, mayViewSheet: true, mayRoll: false, mayRotate: false }))))
       .toEqual(['View Character Sheet']);
     expect(tokenMenuItems(token(), context({ role, mayRotate: false }))).toEqual([]);
+  });
+
+  it('offers Teleport on a token they may move, and only then (p08)', () => {
+    const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
+    const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayTeleport: true });
+    const items = tokenMenuItems(pc, ctx);
+    expect(labels(items)).toEqual(['Teleport']);
+    commandOf(items, 'teleport').run?.();
+    expect(ctx.actions.teleport).toHaveBeenCalledWith(pc);
+    expect(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayRotate: false }))).toEqual([]);
   });
 
   it('offers no sheet or roll for a token with no character, whatever the context says', () => {

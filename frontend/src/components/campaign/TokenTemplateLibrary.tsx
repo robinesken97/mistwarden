@@ -34,7 +34,6 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import { FilterSelect } from './LibraryRow';
-import CheckChip from '@/components/ui/CheckChip';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
@@ -44,6 +43,8 @@ import NumberField from '@/components/ui/NumberField';
 import { toQuarter } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
   return {
@@ -300,8 +301,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         </div>
       )}
 
-      {/* Template List */}
-      <div className="border-t border-moss-green/10">
+      {/* Template List (no line over the first row: ROWS) */}
+      <div>
         {isLoading && templates.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
@@ -769,19 +770,19 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Token Type</label>
-          <select value={type} onChange={(e) => setType(e.target.value)} className="input-field w-full text-xs">
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-full text-xs">
             <option value="object">Object</option>
             <option value="npc">NPC</option>
             <option value="player">Player</option>
-          </select>
+          </Select>
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Display Mode</label>
-          <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="input-field w-full text-xs">
+          <Select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="w-full text-xs">
             <option value="pog">Pog (circular)</option>
             <option value="top-down">Top-Down</option>
             <option value="full-art">Full Art</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -797,12 +798,12 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
-          <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="input-field w-full text-xs">
+          <Select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="w-full text-xs">
             <option value="">None</option>
             <option value="friendly">Friendly</option>
             <option value="neutral">Neutral</option>
             <option value="hostile">Hostile</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -820,17 +821,16 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           className="input-field input-field-number w-16 text-xs text-center"
           placeholder="None"
         />
-        <CheckChip
-          className="ml-2"
+        <span className="ml-2 text-sm text-ink">Show HP Bar</span>
+        <OnOff
+          label="Show HP Bar"
           checked={showHpBar}
-          onChange={(e) => {
-            setShowHpBar(e.target.checked);
+          onChange={(on) => {
+            setShowHpBar(on);
             // A bar needs hit points to show; start from 10 as the form always has.
-            if (e.target.checked && hpMaxText.trim() === '') setHpMaxText('10');
+            if (on && hpMaxText.trim() === '') setHpMaxText('10');
           }}
-        >
-          Show HP Bar
-        </CheckChip>
+        />
       </div>
 
       {/* Stat Block (NPC only) */}

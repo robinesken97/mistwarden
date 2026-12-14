@@ -19,6 +19,7 @@ import { Profiler } from 'react';
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import { TokenType, type CampaignMap, type Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
+import { chooseOption } from '@/test/select';
 import { mouse } from '@/test/pointer';
 import { recordingContext } from '@/test/recordingCanvas';
 
@@ -76,6 +77,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
   };
   const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, memberships: [], characters: [] };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -109,6 +112,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMoveStart: record('token.move.start'),
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
+    addArea: (payload: unknown) => { h.sent.push(['area:add', payload]); return new Promise(() => undefined); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
       if (prop in target) return target[prop];
@@ -140,7 +144,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, openGmTab, radio } from '@/test/railCards';
+import { gmCard, gmMode, openGmTab, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import mapService from '@/services/map.service';
@@ -386,7 +390,7 @@ describe('the wall draw tool', () => {
   it('turns a door drawn along a wall into a section of that wall', () => {
     render(<MapCanvas />);
     gmMode('Walls', 'Draw');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Draw type' }), { target: { value: 'door-closed' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));
@@ -758,7 +762,7 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
     wallTool('Select');
 
     click(px(150, 100));
-    choose('Add to selection', 'On');
+    turn('Add to selection', true);
     click(px(350, 100));
     press('ArrowDown');
     expect(lastWalls()).toEqual([{ ...WALL_A, y1: 101, y2: 101 }, { ...WALL_B, y1: 101, y2: 101 }]);
@@ -775,7 +779,7 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
     wallTool('Select');
 
     click(px(150, 100));
-    choose('Add to selection', 'On');
+    turn('Add to selection', true);
     click(px(350, 100));
     click(px(150, 100));
     press('Delete');
@@ -1013,6 +1017,22 @@ describe('the ruler and the AoE template', () => {
     expect(sentOf('token.move.start')).toEqual([]);
   });
 
+  it('place a DM\'s trigger on the one square clicked, whatever the template was, after the card was put away (p10)', () => {
+    render(<MapCanvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Trigger' }));
+    // Put away and taken out again: still a trigger.
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+    expect(screen.getByRole('radio', { name: 'Trigger' })).toHaveAttribute('aria-checked', 'true');
+
+    click(square(3, 19), { altKey: true });
+
+    const sent = sentOf('area:add') as Array<{ area: Record<string, unknown> }>;
+    expect(sent).toHaveLength(1);
+    expect(sent[0].area).toMatchObject({ kind: 'trigger', shape: 'cube', sizeFt: 5, exact: false, audience: 'ALL', effect: 'none', hiddenFromPlayers: true, onceOnly: true });
+  });
+
   it('take the click with the AoE template up, before a held token is put down', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19));
@@ -1122,12 +1142,12 @@ describe("the DM's spirit token button", () => {
   it('says what a click will do', () => {
     render(<MapCanvas />);
     fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
-    expect(radio('Spirit tokens', 'Shown')).toBeChecked();
+    expect(switchOf('Spirit tokens')).toBeChecked();
 
-    choose('Spirit tokens', 'Hidden');
+    turn('Spirit tokens', false);
 
     // The card stays open, so the new state shows at once.
-    expect(within(screen.getByRole('region', { name: 'Spirit Layer' })).getByRole('radio', { name: 'Hidden' })).toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'Spirit Layer' })).getByRole('switch', { name: 'Spirit tokens' })).not.toBeChecked();
   });
 });
 
@@ -1241,7 +1261,7 @@ describe('Preview Player View', () => {
     await startPreview();
 
     openGmTab('Fog');
-    choose('Fog', 'Off');
+    turn('Fog', false);
 
     await asPlayer('Nobody (DM view)');
     expect(asPlayerButton()).not.toHaveAttribute('aria-pressed');
@@ -1727,10 +1747,10 @@ describe('the Global Illumination switch', () => {
     vi.mocked(mapService.updateMap).mockRejectedValueOnce({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } });
     render(<MapCanvas />);
     openGmTab('Lights');
-    await act(async () => { choose('Global light', 'Off'); });
+    await act(async () => { turn('Global light', false); });
 
     expect(await screen.findByText('Too many requests, please slow down')).toBeTruthy();
-    expect(radio('Global light', 'On')).toBeChecked();
+    expect(switchOf('Global light')).toBeChecked();
   });
 });
 

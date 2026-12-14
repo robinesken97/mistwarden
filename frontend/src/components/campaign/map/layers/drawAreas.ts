@@ -19,11 +19,15 @@
 
 import type { MapArea } from '@/types/areas';
 import type { AreaElement } from '@/constants/areaLimits';
-import { areaBounds, areaPath, traceArea, type AreaFrame } from '../aoeGeometry';
+import { areaBounds, areaPath, makesDifficult, pointInArea, traceArea, type AreaFrame } from '../aoeGeometry';
+import { hatchArea } from './drawDifficult';
+import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
 import { areaSizeLabel } from './drawOverlays';
-import { drawLabelPlate } from '../namePlates';
+import { drawMapTip } from '../mapTip';
+import { drawStateGlyph } from '../stateBadges';
+import { areaDrawn, type AreaShow } from '../areaDisplay';
 import type { Viewport } from './types';
 
 interface ElementStyle {
@@ -101,7 +105,46 @@ export interface AreasLayerState {
   visible: Box | null;
   /** The effects made for each area, and the time budget, kept by the caller across repaints (createAreaFxCache). */
   cache: AreaFxCache;
+  /** What this device draws (Display on this device › Show on map); everything when left out. */
+  show?: AreaShow;
+  /** The tokens this screen draws, by centre and radius: each gets a dot per area it stands in. */
+  dotTokens?: ReadonlyArray<{ x: number; y: number; r: number }>;
 }
+
+/** A trigger's accent (mapTip.ts TIP_EDGE accent, the default theme's), its tint and its glyph's ink. */
+const TRIGGER_EDGE = 'rgb(169, 155, 224)';
+const TRIGGER_TINT = 'rgba(169, 155, 224, 0.16)';
+const TRIGGER_INK = 'rgb(205, 196, 240)';
+
+/**
+ * A trigger (p10, mock trig-item 1): its square tinted and edged in the accent, dashed, the glyph in the middle, and
+ * its name in an accent tip under it, ", DM only" while the players are not sent it (then only the DM's own view draws it). No effects, no token dots: it
+ * marks a square, it is not a zone.
+ */
+function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnType<typeof areaPath>, names: boolean, zoom: number, visible: Box | null, selected: boolean): void {
+  const box = areaBounds(path.outline);
+  if (!overlaps(box, visible)) return;
+  ctx.save();
+  traceArea(ctx, path.outline);
+  ctx.fillStyle = TRIGGER_TINT;
+  ctx.fill();
+  ctx.strokeStyle = selected ? 'rgba(255, 255, 255, 0.95)' : TRIGGER_EDGE;
+  ctx.lineWidth = (selected ? 3 : 2) / zoom;
+  ctx.setLineDash([6 / zoom, 4 / zoom]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const side = Math.min(box.maxX - box.minX, box.maxY - box.minY);
+  drawStateGlyph(ctx, 'glyph', (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, side * 0.55, TRIGGER_INK, 1.75 / zoom);
+  if (names) {
+    const fontSize = Math.max(10, 12 / zoom);
+    const text = `${area.label ?? 'Trigger'}${area.hiddenFromPlayers ? ', DM only' : ''}`;
+    drawMapTip(ctx, text, (box.minX + box.maxX) / 2, box.maxY + fontSize * 1.4, fontSize, 1 / zoom, { tone: 'accent' });
+  }
+  ctx.restore();
+}
+
+/** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
+const DOT_RIM = 'rgb(38, 38, 36)';
 
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
@@ -120,12 +163,20 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const builds = fx.builds;
   let movingMs = 0;
   let moved = false;
+  const dotAreas: Array<{ outline: ReturnType<typeof areaPath>['outline']; colour: string }> = [];
   for (const area of state.areas) {
-    if (!state.showGmOnly && area.audience !== 'ALL') continue;
+    // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
+    if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) continue;
+    if (state.show && !areaDrawn(area, state.show)) continue;
     const path = areaPath(area, state.frame);
+    if (area.kind === 'trigger') {
+      drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
+      continue;
+    }
+    const style = areaStyle(area.element);
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.outline, colour: style.stroke });
     const box = areaBounds(path.outline);
     if (!overlaps(box, state.visible)) continue;
-    const style = areaStyle(area.element);
     ctx.save();
     const now = moves(area) && level < FX_STILL ? state.now : null;
     const started = performance.now();
@@ -133,6 +184,14 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       traceArea(ctx, path.outline);
       ctx.fillStyle = style.fill;
       ctx.fill();
+    }
+    // Difficult terrain inside it (terrain mock 7): the painted squares' hatch, clipped to its outline; only where movement counts it.
+    if (area.audience === 'ALL' && makesDifficult(area) && !isHexGrid(state.frame)) {
+      ctx.save();
+      traceArea(ctx, path.outline);
+      ctx.clip();
+      hatchArea(ctx, box, state.frame.gridSize, zoom);
+      ctx.restore();
     }
     if (now !== null) {
       movingMs += performance.now() - started;
@@ -154,20 +213,40 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.setLineDash([]);
     if (shake) ctx.translate(-shake.x, -shake.y);
 
-    // The label, or the size, over where it starts.
-    const text = area.label ?? areaSizeLabel(area);
-    const fontSize = Math.max(10, 12 / zoom);
-    const { x: ox, y: oy } = path.origin;
-    drawLabelPlate(ctx, text, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, {
-      ink: style.ink,
-      // A plain template's grey edge would vanish on the dark plate: it gets no dot.
-      accent: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke,
-    });
+    // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
+    // so it leaves the token an aura follows free; over where a cone or line starts.
+    if (state.show?.names !== false) {
+      const text = area.label ?? areaSizeLabel(area);
+      const fontSize = Math.max(10, 12 / zoom);
+      const { x: ox, y: oy } = path.origin;
+      const round = area.shape === 'sphere' || area.shape === 'cylinder' || area.shape === 'cube';
+      // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
+      drawMapTip(ctx, text, round ? (box.minX + box.maxX) / 2 : ox, round ? box.minY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
+    }
     ctx.restore();
   }
 
   // A frame that made an area's geometry or marks costs once, not every frame: it is left out.
   if (moved && fx.builds === builds) fx.budget.record(movingMs);
+
+  // A dot per area a token stands in, at its top right (at most three), in the area's colour.
+  if (dotAreas.length > 0) {
+    ctx.save();
+    for (const t of state.dotTokens ?? []) {
+      const colours = dotAreas.filter((a) => pointInArea(a.outline, t)).map((a) => a.colour).slice(0, 3);
+      const d = Math.max(7 / zoom, t.r * 0.5);
+      colours.forEach((colour, i) => {
+        ctx.beginPath();
+        ctx.arc(t.x + t.r * 0.9 - (colours.length - 1 - i) * (d + 2 / zoom), t.y - t.r * 0.9, d / 2, 0, TAU);
+        ctx.fillStyle = colour;
+        ctx.fill();
+        ctx.strokeStyle = DOT_RIM;
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.stroke();
+      });
+    }
+    ctx.restore();
+  }
 
   if (state.highlighted.length > 0) {
     ctx.save();

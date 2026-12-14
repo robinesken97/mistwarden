@@ -7,6 +7,7 @@
  */
 import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 import type { HandEffectUntil, SlotAutomation, SlotPool } from '@/utils/sheetMechanics';
+import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
 
 export interface CastRequest {
@@ -20,10 +21,19 @@ export interface CastRequest {
   spend: boolean;
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
   damage?: { expression: string; purpose: string };
+  /**
+   * Healing rolled with the cast (utils/spellHeal.ts): the spell's dice plus the ability modifier plus Disciple of Life, dice at their highest
+   * with Supreme Healing (`maximizedBy`). `selfTerms` is what Blessed Healer heals the caster when the target is another creature; the sheet
+   * has no target, so the player says it in the Cast at block (`healsOther`); then the sheet heals the caster by them and says so in a line of its own.
+   * Sent only where the campaign's Spell slots on cast rule is auto; otherwise the player rolls the heal with its die.
+   */
+  heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
   keepConcentration?: boolean;
+  /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
+  cost?: 'action' | 'bonus' | 'reaction' | null;
 }
 
 /** The result of a healing item, before it is added to the hit points. */
@@ -77,8 +87,14 @@ export interface SheetLive {
   dismissConcentrationCheck: () => void;
   /** An item's charges set by hand to `used` spent, no roll and no line: a mistaken Use undone, or one counted that was not tapped. */
   setCharges: (index: number, name: string, used: number) => void;
-  /** Spends one of an item's charges and rolls its `useRoll`, if it has one. */
-  useItem: (index: number, name: string) => void;
+  /**
+   * Spends `charges` of an item's charges (default one) and rolls its `useRoll`, with `useRollPerCharge` for each past
+   * the first (utils/sheetMechanics.ts chargedUseRoll). `spend` false rolls without taking them off: by `ammoCharges`,
+   * auto always spends, suggest when the player said yes, manual never.
+   */
+  useItem: (index: number, name: string, charges?: number, spend?: boolean) => void;
+  /** The campaign's ammunition and charges rule (sheetMechanics ammoChargesMode); always set on a live sheet. */
+  ammoCharges?: SlotAutomation;
   /** Effects by hand: added with a name and what ends it, ended by id. */
   addEffect: (name: string, until: HandEffectUntil) => void;
   endEffect: (id: string) => void;
@@ -86,6 +102,12 @@ export interface SheetLive {
   recoverSlots: (pools: SlotPool[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
+  /** The campaign's Equipment slots rule (sheetMechanics equipSlotsMode); absent, the Equipped switch only flips. Auto takes off what no longer fits on toggleItemStatus. */
+  equipSlots?: SlotAutomation;
+  /** Equips the item and takes off what no longer fits: Suggest's Take off. */
+  equipTakingOff?: (index: number, name: string) => void;
+  /** What the Auto rule last took off ("Shield taken off: Greatsword needs both hands"), until the next equip. */
+  equipNote?: string | null;
   /** A worked-out attack written into the sheet's attacks as a manual row (utils/sheetAttacks.ts); absent, Make manual is not offered. */
   makeAttackManual?: (attack: DerivedAttack) => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */
@@ -95,6 +117,10 @@ export interface SheetLive {
   drinkItem: (index: number, name: string) => void;
   /** Uses one of an item up that is not drunk (a scroll): as drinkItem, said as "uses". Absent, drinkItem does it. */
   useUpItem?: (index: number, name: string) => void;
+  /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
+  setItemQuantity?: (index: number, name: string, quantity: number) => void;
+  /** A weapon's hands set from its row's Two-handed switch (Mistwarden, 2026-12-14); absent, the switch is not offered. */
+  setItemHands?: (index: number, name: string, hands: 1 | 2) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;

@@ -123,7 +123,8 @@ export default function SessionPanels() {
       <div
         id="session-tabpanel-gallery"
         {...panel('gallery')}
-        className={cn('absolute inset-0', pad, 'overflow-y-auto scroll-py-u8', activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
+        // No padding of its own: the Gallery's search row stays put and its list scrolls under it (LibraryScroll), as Scenes'.
+        className={cn('absolute inset-0', clipped, activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
       >
         <GalleryPanel />
       </div>

@@ -32,8 +32,9 @@ import {
   SPELL_SLOTS_MAX,
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
+import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema } from '../effects';
-import { MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -285,12 +286,24 @@ const inventoryItemSchema = z.object({
   value: z.number().min(0).optional(),
   libraryItemId: libraryId.optional(),
   ...libraryLink,
+  // Mistwarden (2026-12-14): a magic variant the GM gave from the library
+  // (services/itemGive.ts): its bonus on a base item ("+2 Chain Mail", linked
+  // to Chain Mail), the base a base-dependent entry stands on (Adamantine
+  // Armor on Chain Mail, linked to Adamantine Armor), and its rarity.
+  libraryBonus: z.number().int().min(1).max(3).optional(),
+  libraryBaseItemId: libraryId.optional(),
+  rarity: z.enum(['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact']).optional(),
   // Mistwarden (2026-12-11): charges as a feature's uses count them, plus the
   // roll some items regain them by ("1d6+1"); what using one rolls (a
   // potion's "2d4+2"); and whether using it uses it up.
   charges: z.object({ ...featureUsesFields, rechargeRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional() })
     .refine(...notOverspent).optional(),
   useRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional(),
+  // Mistwarden (2026-12-14, C-p10): what each charge past the first adds to
+  // `useRoll` (a Wand of Magic Missiles' "1d4+1", one more dart a level), and
+  // the damage type it rolls.
+  useRollPerCharge: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional(),
+  useRollType: z.enum(DAMAGE_TYPES).optional(),
   consumable: z.boolean().optional(),
   // Mistwarden (2026-12-11): what `useRoll` rolls is healing.
   heals: z.boolean().optional(),
@@ -303,11 +316,24 @@ const inventoryItemSchema = z.object({
     base: z.number().int().min(0).max(30),
     bonus: z.number().int().min(-5).max(10).optional(),
     strengthReq: z.number().int().min(1).max(30).optional(),
+    stealthDisadvantage: z.literal(true).optional(),
+    // Mistwarden (2026-12-14): adamantine armor, from the Item Library's material; a critical hit against the wearer is a normal hit.
+    adamantine: z.literal(true).optional(),
   }).optional(),
   // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
   acBonus: manualBonusSchema.optional(),
   // Mistwarden (2026-12-12): switches off what the item's SRD mapping does (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
   effectsOff: z.literal(true).optional(),
+  // Mistwarden (2026-12-14): the Item Library row's own data, copied when it is given or added (services/itemGive.ts,
+  // frontend utils/libraryRows.ts), so the rules read the item and not its name: equipment slots, two-handed and
+  // versatile, weapon category, magic bonus. Bounded as the library bounds them (validators/items.ts).
+  kind: z.enum(ITEM_KINDS).optional(),
+  subtype: z.string().max(ITEM_LIMITS.maxShortLength).optional(),
+  damage: z.string().max(ITEM_LIMITS.maxShortLength).optional(),
+  properties: z.array(z.string().max(ITEM_LIMITS.maxPropertyLength)).max(ITEM_LIMITS.maxProperties).optional(),
+  bonus: z.number().int().min(-ITEM_LIMITS.maxBonus).max(ITEM_LIMITS.maxBonus).optional(),
+  // Mistwarden (2026-12-14): the hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides.
+  hands: z.union([z.literal(1), z.literal(2)]).optional(),
 });
 
 /**

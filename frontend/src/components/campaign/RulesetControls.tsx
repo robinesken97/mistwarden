@@ -7,7 +7,7 @@
 
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RULE_CHOICES, RULE_SWITCHES, withDefaults, type Ruleset } from '@/constants/ruleset';
-import { OnOff, ROW, RowLabel, SEG_ROW, TRACK_SEG } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, OnOff, ROW, RowLabel, SEG_ROW, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 import type { RuleParams } from '@/types/librarySources';
 
@@ -53,7 +53,7 @@ export function RulesetSegments({ value, onPick, customLocked, disabled2024, cla
           disabled={locked(v)}
           aria-describedby={disabled2024 && v === '2024' ? 'rules-2024-hint' : undefined}
           onClick={() => onPick(v)}
-          className={cn(SEGMENT_BUTTON, 'min-h-10 text-[1rem]', v === value ? SEGMENT_ON : SEGMENT_OFF)}
+          className={cn(SEGMENT_BUTTON, v === value ? SEGMENT_ON : SEGMENT_OFF)}
         >
           <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
         </button>
@@ -75,7 +75,8 @@ interface RuleRowsProps {
 /** The six rule parameters as rows: three segmented choices, three switches. */
 export function RuleParameterRows({ rules, onChange, disabled, stacked }: RuleRowsProps) {
   const value = withDefaults(rules);
-  const segRow = stacked ? 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0' : SEG_ROW;
+  // The row primitive's stacked form (the control under its label at every width), or under it on a phone only.
+  const segRow = stacked ? BLOCK_ROW : SEG_ROW;
   return (
     <div>
       {RULE_CHOICES.map(({ key, label, note, options }) => (

@@ -13,6 +13,13 @@
 // Then darkvision and light, adding up the way the coverage mask draws them:
 // dim + dim is bright, and darkvision in dim light is bright. A viewer's own
 // square always counts as dim: you know where you stand.
+//
+// Magical darkness (the Darkness spell, an area with effect `magicalDarkness`)
+// is the exception to "darkvision and light add up": darkvision cannot see
+// through it and nonmagical light cannot illuminate it. So inside it neither
+// Global Illumination, darkvision nor any light counts, a light whose centre
+// lies in it is smothered, and darkvision does not reach a point whose line
+// from the viewer crosses it. Walls and the viewer's own square still count.
 // ============================================
 
 /** Coverage-mask alpha for bright light. */
@@ -41,6 +48,14 @@ export interface Viewer {
   darkvisionPx: number;
   /** Half the viewer's own footprint, in px. */
   selfPx: number;
+  /** Blindsight, in px: sees through walls within it. Absent or 0 means none. */
+  blindsightPx?: number;
+  /** Truesight, in px: sees in the dark, in magical darkness and invisible creatures, within it and in line of sight. */
+  truesightPx?: number;
+  /** Sees invisible creatures it has in line of sight and could otherwise see. */
+  seesInvisible?: boolean;
+  /** Its darkvision works in magical darkness. */
+  ignoresDark?: boolean;
 }
 
 export interface Lit {
@@ -54,6 +69,12 @@ export interface Lit {
 
 export type Tier = 'bright' | 'dim' | 'dark';
 
+/** Whether a point lies in magical darkness; absent where the map has none. */
+export type DarkFn = (p: RulePoint) => boolean;
+
+/** Spacing of the points tested along a line of sight for darkness, in px; areas are at least a square wide. */
+const DARK_STEP_PX = 4;
+
 /**
  * How far a token makes things out unlit, in grid squares: its own sight
  * (the sheet's darkvision, or the GM's number) or what the effects on it
@@ -66,29 +87,86 @@ export function sightSquares(token: { sightRadius?: unknown; effectSightRadius?:
   return Math.max(0, own, fromEffects);
 }
 
+/** The token fields a viewer's senses are read from. */
+export interface SenseFields {
+  sightRadius?: unknown;
+  effectSightRadius?: unknown;
+  blindsightRadius?: unknown;
+  truesightRadius?: unknown;
+  seesInvisible?: unknown;
+  ignoresMagicalDarkness?: unknown;
+}
+
+const squaresOf = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
+
+/** What a token senses, as the viewer fields: the one place both sides read the token's sense fields, so they cannot drift. */
+export function sensesOf(token: SenseFields, gridSize: number): Pick<Viewer, 'darkvisionPx' | 'blindsightPx' | 'truesightPx' | 'seesInvisible' | 'ignoresDark'> {
+  return {
+    darkvisionPx: sightSquares(token) * gridSize,
+    blindsightPx: squaresOf(token.blindsightRadius) * gridSize,
+    truesightPx: squaresOf(token.truesightRadius) * gridSize,
+    seesInvisible: token.seesInvisible === true,
+    ignoresDark: token.ignoresMagicalDarkness === true,
+  };
+}
+
 function distance(p: RulePoint, o: { cx: number; cy: number }): number {
   return Math.hypot(p.x - o.cx, p.y - o.cy);
 }
 
-/** How well a point is seen by any of the viewers, given the lights. */
+/** Whether the line from a viewer to a point passes through magical darkness, either end included. */
+// shortcut: sampled every DARK_STEP_PX, not intersected; darkness thinner than that could slip through, an area is at least a square wide. Upgrade if one ever is not.
+function crossesDarkness(v: Viewer, p: RulePoint, dark: DarkFn): boolean {
+  const d = distance(p, v);
+  const steps = Math.ceil(d / DARK_STEP_PX);
+  for (let i = 0; i <= steps; i++) {
+    const t = steps === 0 ? 0 : i / steps;
+    if (dark({ x: v.cx + (p.x - v.cx) * t, y: v.cy + (p.y - v.cy) * t })) return true;
+  }
+  return false;
+}
+
+/** Whether this viewer makes out a point in the dark by a sense of its own: darkvision (not through magical darkness, unless it ignores it) or truesight. */
+function senses(v: Viewer, p: RulePoint, unlit: boolean, dark: DarkFn | undefined): boolean {
+  const d = distance(p, v);
+  if (v.truesightPx && v.truesightPx > 0 && d <= v.truesightPx) return true;
+  if (!(v.darkvisionPx > 0 && d <= v.darkvisionPx)) return false;
+  return v.ignoresDark === true || (!unlit && !(dark && crossesDarkness(v, p, dark)));
+}
+
+/** How well a point is seen by any of the viewers, given the lights and the map's magical darkness. */
 export function tierAt(
   p: RulePoint,
   viewers: readonly Viewer[],
   lights: readonly Lit[],
   globalIllumination: boolean,
-  inside: InsideFn
+  inside: InsideFn,
+  dark?: DarkFn
+): Tier {
+  const tier = sightTierAt(p, viewers, lights, globalIllumination, inside, dark);
+  if (tier !== 'dark') return tier;
+  // Blindsight is not sight: walls, light and magical darkness do not matter.
+  return viewers.some((v) => !!v.blindsightPx && v.blindsightPx > 0 && distance(p, v) <= v.blindsightPx) ? 'dim' : 'dark';
+}
+
+function sightTierAt(
+  p: RulePoint,
+  viewers: readonly Viewer[],
+  lights: readonly Lit[],
+  globalIllumination: boolean,
+  inside: InsideFn,
+  dark?: DarkFn
 ): Tier {
   const seeing = viewers.filter((v) => inside(p, v.sight));
   if (seeing.length === 0) return 'dark';
-  if (globalIllumination) return 'bright';
+  const unlit = !!dark && dark(p);
+  if (globalIllumination && !unlit) return 'bright';
 
   let alpha = 0;
-  if (seeing.some((v) => distance(p, v) <= v.selfPx)) {
-    alpha += DIM;
-  } else if (seeing.some((v) => v.darkvisionPx > 0 && distance(p, v) <= v.darkvisionPx)) {
-    alpha += DIM;
-  }
+  if (seeing.some((v) => distance(p, v) <= v.selfPx || senses(v, p, unlit, dark))) alpha += DIM;
+  if (unlit) return alpha > 0 ? 'dim' : 'dark';
   for (const light of lights) {
+    if (dark && dark({ x: light.cx, y: light.cy })) continue;
     if (!inside(p, light.reach)) continue;
     const d = distance(p, light);
     alpha += d <= light.brightPx ? BRIGHT : d <= light.dimPx ? DIM : 0;
@@ -102,9 +180,34 @@ export function isSeen(
   viewers: readonly Viewer[],
   lights: readonly Lit[],
   globalIllumination: boolean,
-  inside: InsideFn
+  inside: InsideFn,
+  dark?: DarkFn
 ): boolean {
-  return tierAt(p, viewers, lights, globalIllumination, inside) !== 'dark';
+  return tierAt(p, viewers, lights, globalIllumination, inside, dark) !== 'dark';
+}
+
+/**
+ * Whether a viewer perceives an invisible creature at a point: it sees
+ * invisible, or the point lies within its truesight or its blindsight (a
+ * special sense, which the Invisible condition does not beat). Whether the
+ * point is seen at all is isSeen's question, asked of these viewers alone.
+ */
+export function perceivesInvisible(v: Viewer, p: RulePoint): boolean {
+  const d = distance(p, v);
+  return v.seesInvisible === true || (!!v.truesightPx && d <= v.truesightPx) || (!!v.blindsightPx && d <= v.blindsightPx);
+}
+
+/** Whether a creature at a point is seen: an invisible one only by the viewers that perceive it. */
+export function isSeenToken(
+  p: RulePoint,
+  invisible: boolean,
+  viewers: readonly Viewer[],
+  lights: readonly Lit[],
+  globalIllumination: boolean,
+  inside: InsideFn,
+  dark?: DarkFn
+): boolean {
+  return isSeen(p, invisible ? viewers.filter((v) => perceivesInvisible(v, p)) : viewers, lights, globalIllumination, inside, dark);
 }
 
 /**
@@ -115,13 +218,17 @@ export function isSeen(
  * light must not count either, or what it lights around a corner would let
  * a player follow it through walls. Walls alone decide this, so no light has
  * to be known first, and the browser, which holds only the tokens it is
- * sent, counts the same lights the server does.
+ * sent, counts the same lights the server does. A bearer invisibility hides
+ * (tokenMask.ts hiddenByInvisibility: invisible and not an ally) is "in
+ * sight" only of the viewers that perceive it (perceivesInvisible): one that
+ * is not sent shines for nobody.
  */
 export function carriedLightCounts(
   own: boolean,
   bearer: RulePoint,
   viewers: readonly Viewer[],
-  inside: InsideFn
+  inside: InsideFn,
+  invisible = false
 ): boolean {
-  return own || viewers.some((v) => inside(bearer, v.sight));
+  return own || (invisible ? viewers.filter((v) => perceivesInvisible(v, bearer)) : viewers).some((v) => inside(bearer, v.sight));
 }

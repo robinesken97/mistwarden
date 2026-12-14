@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
+import { chooseOption } from '@/test/select';
 import { contact, mouse } from '@/test/pointer';
 import { openCharacterMenu } from '@/test/characterMenuRows';
 
@@ -313,8 +314,10 @@ function rows(): string[] {
 }
 
 const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Turn 45 degrees clockwise]'];
-/** The GM's turns, and Size after them. */
-const GM_ROTATE = [...ROTATE, 'Size [1 × 1]'];
+/** Teleport, for anyone who may move the token (p08). */
+const TELEPORT = 'Teleport (accent)';
+/** The GM's turns, Teleport, and Size after them. */
+const GM_ROTATE = [...ROTATE, TELEPORT, 'Size [1 × 1]'];
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
@@ -503,21 +506,21 @@ describe("a player's token menu", () => {
     h.set({ userRole: 'PLAYER', memberships: [MEMBERS.me('PLAYER'), MEMBERS.alice] });
   });
 
-  it('on their own character: the sheet, its Roll... and the turns', () => {
+  it('on their own character: the sheet, its Roll..., the turns and Teleport', () => {
     render(<MapCanvas />);
     show(hero('char-mine', 'me'));
     rightClick(2, 19);
 
     expect(theMenu().className).toBe(TOKEN_MENU);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, TELEPORT]);
   });
 
-  it('on a token of their own with no character: the turns', () => {
+  it('on a token of their own with no character: the turns and Teleport', () => {
     render(<MapCanvas />);
     show(goblin({ controlledBy: 'me' }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual(ROTATE);
+    expect(rows()).toEqual([...ROTATE, TELEPORT]);
   });
 
   it("on another player's character: the sheet only", () => {
@@ -684,6 +687,16 @@ describe('what each item does', () => {
     return { closed: openMenu() === null, onEditToken };
   }
 
+  it('Teleport opens the Teleport card beside the rail for that token, and Escape puts it away (p08)', async () => {
+    const { closed } = await chooseOn(goblin(), 'Teleport');
+    expect(closed).toBe(true);
+    const card = screen.getByRole('region', { name: 'Teleport' });
+    expect(within(card).getByRole('button', { name: 'Spell: Misty Step' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Teleport Goblin' })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Teleport' })).toBeNull();
+  });
+
   it('View Character Sheet asks for the sheet and closes the menu', async () => {
     const { closed } = await chooseOn(hero('char-alice', 'alice'), 'View Character Sheet');
     expect(h.api.getCharacter).toHaveBeenCalledWith('char-alice');
@@ -692,7 +705,7 @@ describe('what each item does', () => {
 
   it("a character's Roll... opens the character's roll picker and closes the menu", async () => {
     const { closed } = await chooseOn(hero('char-alice', 'alice'), 'Roll...');
-    expect(screen.getByText('Loading rolls…')).toBeInTheDocument();
+    expect(screen.getByText('Loading rolls')).toBeInTheDocument();
     expect(h.api.getCharacter).toHaveBeenCalledWith('char-alice');
     expect(closed).toBe(true);
   });
@@ -707,14 +720,14 @@ describe('what each item does', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.change(within(theMenu()).getByRole('combobox', { name: 'Size' }), { target: { value: '2' } });
+    chooseOption(within(theMenu()).getByRole('combobox', { name: 'Size' }), '2');
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
     expect(useGameStore.getState().tokens['tok-goblin']).toMatchObject({ size: { width: 2, height: 2 }, position: { x: 0, y: 18 } });
     expect(openMenu()).not.toBeNull();
-    const size = within(theMenu()).getByRole<HTMLSelectElement>('combobox', { name: 'Size' });
+    const size = within(theMenu()).getByRole<HTMLButtonElement>('combobox', { name: 'Size' });
     expect(size.value).toBe('2');
-    fireEvent.change(size, { target: { value: '1' } });
+    chooseOption(size, '1');
     expect(h.api.updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-a', 'tok-goblin', { size: { width: 1, height: 1 }, position: { x: 0, y: 19 } });
   });
 
@@ -854,7 +867,7 @@ describe('where a roll picker from the token menu opens', () => {
     rightClick(5, 4);
     await choose('Roll...');
 
-    expect(placeOf(pickerAround('Loading rolls…'))).toEqual(['260px', '760px']);
+    expect(placeOf(pickerAround('Loading rolls'))).toEqual(['260px', '760px']);
   });
 
   it('opens a picker at the token for a menu Enter opened', async () => {
@@ -897,11 +910,11 @@ describe('where a roll picker from the token menu opens', () => {
     render(<MapCanvas onEditToken={vi.fn()} />);
     show(hero('char-alice', 'alice', { position: { x: 2, y: 18 } }), token('tok-wolf', 'Wolf', 10, 5));
     await chooseByKeyboard('tok-hero', 'Roll...');
-    expect(placeOf(pickerAround('Loading rolls…'))).toEqual(['125px', '75px']);
+    expect(placeOf(pickerAround('Loading rolls'))).toEqual(['125px', '75px']);
 
     await chooseByKeyboard('tok-wolf', 'Hide from Players');
 
-    expect(screen.queryByText('Loading rolls…')).toBeNull();
+    expect(screen.queryByText('Loading rolls')).toBeNull();
   });
 });
 
@@ -1108,7 +1121,7 @@ describe('when a menu opens beside the map', () => {
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(row, point);
     await choose('Roll...');
-    expect(screen.getByText('Loading rolls…')).toBeInTheDocument();
+    expect(screen.getByText('Loading rolls')).toBeInTheDocument();
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const finger = contact('touch', 1);
@@ -1117,7 +1130,7 @@ describe('when a menu opens beside the map', () => {
     finger.up(surface(), at(0, 19));
 
     expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
-    expect(screen.queryByText('Loading rolls…')).toBeNull();
+    expect(screen.queryByText('Loading rolls')).toBeNull();
   });
 
   it("closes the token menu's Roll... picker as a long-press opens a roster character's menu", async () => {

@@ -39,6 +39,7 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
+import { SettingsCard } from '@/components/ui/SettingsBlocks';
 
 /** How long a dragged custom colour has to stay put before it is saved. */
 const PREFS_SAVE_DELAY_MS = 400;
@@ -244,7 +245,8 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
             className={cn(
               'relative aspect-square rounded-full overflow-hidden border-2 border-moss-green/30',
               'touch-none cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand',
-              sideways ? 'w-[min(300px,calc(90dvh-7.5rem))]' : 'w-[min(300px,100%,calc(90dvh-18rem))]'
+              // The dialog's head is a 44 px row since 2026-12-14 (Modal): 12 px more than the 32 px it was, taken from the picture.
+              sideways ? 'w-[min(300px,calc(90dvh-8.25rem))]' : 'w-[min(300px,100%,calc(90dvh-18.25rem))]'
             )}
           >
             <canvas
@@ -716,17 +718,15 @@ export default function ProfilePage() {
       <main id="main-content" className="max-w-4xl mx-auto px-4 py-8 space-y-6">
 
         {/* ── Profile Information ── */}
-        <section className="glass-panel p-6">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-xl font-semibold text-brand-ink">Profile Information</h2>
-            {!editingProfile && (
-              <Button onClick={startEditProfile} variant="secondary" className="text-sm py-1.5 px-3">
-                Edit
-              </Button>
-            )}
-          </div>
-
-          <div className="flex items-start gap-6">
+        <SettingsCard
+          title="Profile Information"
+          action={!editingProfile && (
+            <Button onClick={startEditProfile} variant="secondary" className="text-sm py-1.5 px-3">
+              Edit
+            </Button>
+          )}
+        >
+          <div className="mt-3 flex items-start gap-6">
             {/* Avatar */}
             <div className="shrink-0">
               {/* A button, so Tab reaches it and the focus comes back to it
@@ -862,19 +862,17 @@ export default function ProfilePage() {
               )}
             </div>
           </div>
-        </section>
+        </SettingsCard>
 
         {/* ── Security ── */}
-        <section className="glass-panel p-6 space-y-6">
-          <h2 className="text-xl font-semibold text-brand-ink">Security</h2>
-
+        <SettingsCard title="Security">
           {/* MFA */}
-          <div>
+          <div className="py-4">
             <MFASection />
           </div>
 
-          <div className="border-t border-moss-green/10 pt-6">
-            <h3 className="text-sm font-semibold text-brand-ink mb-4">Change Password</h3>
+          <div className="border-t border-ink/10 py-4">
+            <h3 className="font-body text-[1rem] leading-5 text-ink mb-3">Change Password</h3>
             <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
@@ -954,18 +952,14 @@ export default function ProfilePage() {
               </Button>
             </form>
           </div>
-        </section>
+        </SettingsCard>
 
         {/* ── Appearance + Preferences ── */}
-        <section className="glass-panel p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-semibold text-brand-ink">Appearance</h2>
-              <p className="text-xs text-warm-gray mt-0.5">
-                Pick your theme and font — saved automatically to your account.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
+        <SettingsCard
+          title="Appearance"
+          note="Pick your theme and font — saved automatically to your account."
+          action={(prefsSaving || prefsSaved) && (
+            <div className="flex h-11 items-center gap-2">
               {prefsSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-warm-gray" />}
               {prefsSaved && !prefsSaving && (
                 <p className="text-xs text-brand-ink flex items-center gap-1">
@@ -973,7 +967,9 @@ export default function ProfilePage() {
                 </p>
               )}
             </div>
-          </div>
+          )}
+        >
+          <div className="mt-2 space-y-6">
 
           {prefsError && (
             <div className="bg-danger/10 border border-danger/30 text-danger-ink rounded-lg p-3 text-sm">
@@ -1010,17 +1006,17 @@ export default function ProfilePage() {
               }}
             />
           )}
-        </section>
+          </div>
+        </SettingsCard>
 
         {/* ── Danger Zone ── */}
-        <section className="glass-panel p-6 border-2 border-danger/60">
-          <h2 className="text-xl font-semibold text-danger-ink mb-5">Danger Zone</h2>
-          <div className="space-y-4">
+        <SettingsCard title="Danger Zone" tone="danger">
+          <div>
             {/* Logout */}
-            <div className="flex items-center justify-between py-3 border-b border-danger/30">
+            <div className="flex items-center justify-between gap-4 py-4">
               <div>
-                <h3 className="text-sm font-medium text-brand-ink">Sign Out</h3>
-                <p className="text-xs text-warm-gray">End your current session.</p>
+                <h3 className="font-body text-[1rem] leading-5 text-ink">Sign Out</h3>
+                <p className="mt-1 text-sm leading-5 text-ink-muted">End your current session.</p>
               </div>
               <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
                 Sign Out
@@ -1028,10 +1024,10 @@ export default function ProfilePage() {
             </div>
 
             {/* Delete account */}
-            <div className="flex items-start justify-between">
+            <div className="flex items-center justify-between gap-4 border-t border-ink/10 py-4">
               <div>
-                <h3 className="text-sm font-medium text-danger-ink">Delete Account</h3>
-                <p className="text-xs text-warm-gray">
+                <h3 className="font-body text-[1rem] leading-5 text-danger-ink">Delete Account</h3>
+                <p className="mt-1 text-sm leading-5 text-ink-muted">
                   Permanently delete your account, characters, personal notes and personal files. This cannot be undone.
                 </p>
               </div>
@@ -1121,7 +1117,7 @@ export default function ProfilePage() {
               </form>
             )}
           </div>
-        </section>
+        </SettingsCard>
       </main>
 
       <footer className="max-w-4xl mx-auto px-4 pb-8 flex justify-center">

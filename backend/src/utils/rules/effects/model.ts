@@ -20,8 +20,9 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
- * and `critRange`, `attackCount` and `magicStrikes` (attacks.ts);
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale` and `aura` are evaluated so far (evaluate.ts),
+ * `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
+ * and `critRange`, `critDice`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -49,12 +50,17 @@ export const DICE_SIDES = [4, 6, 8, 10, 12, 20] as const;
 export type DiceFormula = { count: Formula; sides: (typeof DICE_SIDES)[number] };
 
 export const SPEED_KINDS = ['walk', 'fly', 'swim', 'climb', 'burrow'] as const;
-/** What a numeric modifier lands on. One string union, so a breakdown is a filter over targets. */
+/**
+ * What a numeric modifier lands on. One string union, so a breakdown is a filter over targets.
+ * `carry`: sizes larger the creature counts as for carrying capacity, each doubling it (Powerful Build: 1);
+ * `attunementMax`: more magic items it may attune to; `passive.<skill>`: the passive score alone (Observant-style);
+ * `speed.<kind>` other than walk: a `set` gives the base (a number, or `asWalk`), a `bonus` adds to it (rules/fifthEdition.ts fifthEditionOtherSpeeds).
+ */
 export type StatTarget =
   | 'ac' | 'initiative' | 'hpMax' | 'hpMaxPerLevel' | 'spellDC' | 'spellAttack' | 'carry' | 'attunementMax'
   | `speed.${(typeof SPEED_KINDS)[number]}`
   | `ability.${AbilityKey}` | `save.${AbilityKey | 'all'}` | `check.${AbilityKey | 'all'}`
-  | `skill.${string}` | 'passive.perception'
+  | `skill.${string}` | `passive.${'perception' | 'investigation' | 'insight'}`
   /** The score as the sheet reads it (an Ioun Stone raises it, up to `max`) and the proficiency bonus: unlike `ability.<key>`, never stored. */
   | `score.${AbilityKey}` | 'proficiencyBonus'
   | `attack.${'melee' | 'ranged' | 'spell' | 'all'}` | `damage.${'melee' | 'ranged' | 'spell' | 'all'}`;
@@ -70,7 +76,7 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
-export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency'] as const;
+export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight'] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
 export type When = Array<SheetTag | ContextTag>;
@@ -81,11 +87,18 @@ export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] a
 
 /** What an effect does to hit points beyond the numbers a stat adds (services/effectTempHp.ts, effects/buffers.ts). */
 export type TempHitPointModifier =
-  /** Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet. */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula }
+  /**
+   * Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet.
+   * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, or as its
+   * turn starts, and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
+   */
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn }
   /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
+/** When a feature's own temporary hit points come (featureTempHp.ts). */
+export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart'] as const;
+export type FeatureTempHpOn = (typeof FEATURE_TEMP_HP_ON)[number];
 
 /**
  * The conditions an effect can give, as a 5E sheet ticks them (SRD 5.1, Appendix PH-A: Conditions). Exhaustion is a
@@ -98,8 +111,22 @@ export type Modifier =
   | TempHitPointModifier
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
   | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; when?: When }
-  /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
-  | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
+  /** Dice taken off a roll (Bane: 1d4 off attack rolls and saving throws): rolled with it, never a number on the sheet (evaluate.ts rollDiceTerms). */
+  | { kind: 'minusDice'; target: StatTarget; dice: DiceFormula }
+  /** The Armor Class is at least `value`, whatever armor is worn (Barkskin: 16); the highest floor counts (evaluate.ts acFloor). */
+  | { kind: 'acFloor'; value: Formula }
+  /** Every speed times `factor` after the bonuses: Haste 2, Slow 0.5, a Haste's lethargy 0 (evaluate.ts speedFactor). Factors multiply. */
+  | { kind: 'speedScale'; factor: (typeof SPEED_FACTORS)[number] }
+  /**
+   * An aura around the holder, as the map's zones work it (services/areaZones.ts featureAuras): `effect` is the area effect it gives
+   * its own side within `feet` (Aura of Protection: protection, 10 feet, 30 from paladin level 18). None while the holder is unconscious.
+   */
+  | { kind: 'aura'; effect: (typeof AURA_EFFECTS)[number]; feet: Formula }
+  /**
+   * A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one.
+   * `asWalk`, on a speed other than walking: the walking speed, where it is more than `value` (a swim speed equal to the walking speed).
+   */
+  | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; asWalk?: true; when?: When }
   /** `noAdv`: no advantage on the roll (Elusive: attack rolls against the creature). */
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
@@ -129,28 +156,66 @@ export type Modifier =
   | { kind: 'rest'; hook: RestHook }
   /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
   | { kind: 'turn'; hook: FeatureTurnHook }
+  /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
+  | { kind: 'kill'; hook: KillHook }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
   | { kind: 'spellMod'; mod: SpellMod }
   /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
   | { kind: 'critRange'; min: number }
+  /**
+   * Extra weapon damage dice on a critical hit with a weapon attack `on` fits (Brutal Critical: 1 at 9th level, 2 at 13th, 3 at 17th;
+   * Savage Attacks: 1). Every source adds its own; the dice are the weapon's first die (attacks.ts critDiceOf, critExpression).
+   */
+  | { kind: 'critDice'; count: Formula; on: AttackOn }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
   | { kind: 'attackCount'; count: Formula }
   /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts). */
-  | { kind: 'magicStrikes' };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes'];
+  | { kind: 'magicStrikes' }
+  /**
+   * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
+   * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
+   * starts (recklessEffect). `proficient`: only with a weapon the holder is proficient with. Reckless Attack: { on: 'strengthMelee', reckless: true }.
+   */
+  | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true }
+  /**
+   * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
+   * once the attack scored a critical hit or its damage reduced a creature to 0 hit points (the server's `creature.reducedToZero`).
+   * A passive about range or cover is an `attackIgnore`, which the roll counts; a note says the rest.
+   */
+  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' }
+  /**
+   * A rule a weapon attack `on` fits does not follow (attacks.ts attackIgnores), read where the roll knows its target
+   * (rules/targetContext.ts): `longRange`, no disadvantage for attacking at long range; `cover`, the target's half and
+   * three-quarters cover count for nothing (total cover still stops the attack).
+   */
+  | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] };
+/** What an `attackIgnore` can set aside. */
+export const ATTACK_IGNORES = ['longRange', 'cover'] as const;
+export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
+/**
+ * The weapon attacks an `attackOption` or `attackNote` fits: a melee one (reach 10 feet or less) with the heavy property, a ranged
+ * one, a melee one made with Strength, any melee one.
+ */
+export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee'] as const;
+export type AttackOn = (typeof ATTACK_ONS)[number];
+export const SPEED_FACTORS = [0, 0.5, 2] as const;
+/** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
+export const AURA_EFFECTS = ['protection', 'courage'] as const;
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
 
 /**
  * A spell modifier, by what it does:
  * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
+ *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing).
  */
 export type SpellMod =
-  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry' }
+  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true }
   | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing' };
 
@@ -181,6 +246,14 @@ export type FeatureTurnHook =
   | { at: 'turnEnd'; do: 'rage'; persistent?: true }
   | { at: 'combatStart'; do: 'prompt'; text: string };
 
+/**
+ * A feature's kill hook: what it does when its holder reduces a creature to 0 hit points (kill.ts), where the server
+ * can name the holder as the attacker (an attack's or a spell's damage, damage by hand on the holder's turn).
+ * - `tempHp`: temporary hit points, at least `min` (Dark One's Blessing: Charisma modifier + warlock level, minimum of 1);
+ *   `hostile`: only where the creature was hostile (a token marked hostile).
+ */
+export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
+
 export type HookAction =
   | { heal: Formula | DiceFormula }
   | { damage: DiceFormula; type: DamageType }
@@ -192,7 +265,8 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
 /** Declared now so stored data needs no migration later; not evaluated yet. */
 export interface Trigger { on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea'; reaction?: boolean; action: HookAction | { modifiers: Modifier[] } }
 
-export const EFFECT_SOURCE_KINDS = ['feature', 'spell', 'item', 'condition', 'manual'] as const;
+/** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */
+export const EFFECT_SOURCE_KINDS = ['feature', 'spell', 'item', 'condition', 'manual', 'area'] as const;
 export interface EffectSource { kind: (typeof EFFECT_SOURCE_KINDS)[number]; name: string; id?: string }
 export const EFFECT_UNTIL = ['short', 'long', 'dawn', 'manual', 'concentration'] as const;
 export type EffectDuration = { rounds: number } | { until: (typeof EFFECT_UNTIL)[number] };
@@ -214,6 +288,33 @@ export interface Effect {
   off?: true;
   /** Helps, harms or neither, where the effect cannot say so itself. */
   tone?: EffectTone;
+  /**
+   * Instances only: the creature an `onlyMarked` rider holds against (Hunter's Mark), a character's id, or a
+   * token's for a token with no character. Set at the cast and moved by `effect.mark`.
+   */
+  markTargetId?: string;
+  /** Instances only: the slot level the spell was cast with (upcast.ts castSpellEffect); what Dispel Magic checks against (dispel.ts). */
+  spellLevel?: number;
+  /** Definitions: what a higher slot changes (upcast.ts). */
+  upcast?: SpellUpcast;
+  /**
+   * An end hook: the effect put on the same creature when this one ends, by any path (services/effectEndHooks.ts).
+   * Haste: its lethargy. Its clock is the creature's own turn.
+   */
+  onEnd?: Effect;
+}
+
+/**
+ * What a spell does more when cast with a slot above `base`, its own level: per step of `every` slot levels (1 where absent),
+ * `dice` more dice on its rider, attack die and temporary hit point dice, and `amount` more on its temporary hit points and
+ * `hpMax` bonus. `rounds`: the duration from a slot level on, the highest that applies (Hunter's Mark: 8 hours at 3rd).
+ */
+export interface SpellUpcast {
+  base: number;
+  every?: number;
+  dice?: number;
+  amount?: number;
+  rounds?: Array<{ from: number; rounds: number }>;
 }
 
 export const EFFECTS_PER_SOURCE_MAX = 10;

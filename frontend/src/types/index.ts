@@ -16,6 +16,9 @@ import type { GridType } from '@/utils/tokenCentre';
 import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
+import type { OptionalRules } from '@/utils/rules/optionalRules';
+import type { TurnEconomy } from './economy';
+import type { StatAction } from '@/utils/tokenMask';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -643,6 +646,8 @@ export interface Campaign {
   advancement?: Advancement;
   /** The rule parameters; a parameter left out has its 2014 value. */
   rules?: Partial<RuleParams>;
+  /** The optional rules on or off (utils/rules/optionalRules.ts); a rule left out has its default. */
+  optionalRules?: Partial<OptionalRules>;
   /** Which books' content the campaign lists. */
   contentPolicy?: ContentPolicy;
   /** The ability score methods the character builder offers; absent, all four. */
@@ -708,6 +713,22 @@ export interface GalleryPicture {
   url: string;
   thumbnailUrl: string;
   updatedAt: string;
+}
+
+/**
+ * Mistwarden, 2026-12-14: GET /gallery. `folders` is the GM's alone: every
+ * folder a picture is in, in the GM's order ("" the top level, not listed).
+ * A player is never sent it.
+ */
+export interface GalleryList {
+  pictures: GalleryPicture[];
+  folders?: string[];
+}
+
+/** PATCH /gallery/folders/rename: how many pictures moved, and the folders in order after. */
+export interface GalleryFolderRenameResult {
+  moved: number;
+  folders: string[];
 }
 
 export interface CampaignMembership {
@@ -932,7 +953,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams> } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams>; optionalRules?: Partial<OptionalRules> } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1019,6 +1040,8 @@ export interface CampaignMap {
   globalIllumination?: boolean;
   /** Explored areas are remembered per player. Absent on older payloads means on. */
   explorationEnabled?: boolean;
+  /** Squares of difficult terrain the GM painted (utils/movementCost.ts). Absent on older payloads means none. */
+  difficultCells?: import('./movement').GridCell[];
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;
@@ -1059,6 +1082,19 @@ export interface Token {
    * noticed. Decides what the server sends, so only the GM may change it.
    */
   sightRadius?: number;
+  /**
+   * The senses beyond darkvision (Mistwarden, 2026-12-14; utils/visibilityRule.ts).
+   * Blindsight and truesight are radii in grid squares like `sightRadius` (0 or
+   * absent = none): blindsight sees a creature within it through walls,
+   * truesight sees in the dark and in magical darkness and sees invisible
+   * creatures, within it and in line of sight. `seesInvisible` sees invisible
+   * creatures; `ignoresMagicalDarkness` lets darkvision work in magical
+   * darkness. Sent to the controller only, GM only on write.
+   */
+  blindsightRadius?: number;
+  truesightRadius?: number;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   /** Display mode: pog (circular + border), top-down (circular, no border), full-art (rectangular, alpha). Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block — populated when placing from creature library or entered manually. */
@@ -1097,6 +1133,12 @@ export interface Token {
    * see (utils/tokenMask.ts); never stored. Where `hp` is known, it decides.
    */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-14: the stat block's actions, bonus actions and
+   * reactions, sent to the token's controller alone in place of the stat
+   * block (utils/tokenMask.ts statBlockActions); never stored.
+   */
+  statActions?: StatAction[];
   /**
    * Mistwarden, 2026-12-13: the conditions of `conditions` the GM keeps DM
    * only. Players are sent the token without them and without this list
@@ -1454,6 +1496,8 @@ export interface UpdateCampaignRequest {
   advancement?: Advancement;
   /** Replaces the stored map. */
   rules?: Partial<RuleParams>;
+  /** Merged into the stored map: the rules sent change, the rest stay. */
+  optionalRules?: Partial<OptionalRules>;
   /** Left out with an `edition`, the server gives the edition's default. */
   contentPolicy?: ContentPolicy;
   /** A non-empty subset of the four methods. */
@@ -1520,6 +1564,10 @@ export interface UpdateMapRequest {
   fogEnabled?: boolean;
   globalIllumination?: boolean;
   explorationEnabled?: boolean;
+  /** The map's difficult squares, the whole list (replaces the stored one). */
+  difficultCells?: import('./movement').GridCell[];
+  /** Echoed in `map:difficult:updated`, so the sender can tell its own echo. */
+  opId?: string;
   snapTokens?: boolean;
   gridColor?: string;
   gridOpacity?: number;
@@ -1563,6 +1611,11 @@ export interface CreateTokenRequest {
   initiative?: number | null;
   /** Darkvision in grid squares; 0 = none. GM only on update. */
   sightRadius?: number | null;
+  /** GM only: blindsight and truesight in grid squares (0 or null = none), and the two sense flags; see Token. */
+  blindsightRadius?: number | null;
+  truesightRadius?: number | null;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   /** Display mode: pog, top-down or full-art. Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block, when placing from the creature library or moving a token that has one. */
@@ -1601,6 +1654,11 @@ export interface UpdateTokenRequest {
   initiative?: number | null;
   /** Darkvision in grid squares; 0 = none. GM only on update. */
   sightRadius?: number | null;
+  /** GM only: blindsight and truesight in grid squares (0 or null = none), and the two sense flags; see Token. */
+  blindsightRadius?: number | null;
+  truesightRadius?: number | null;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   displayMode?: TokenDisplayMode;
   statBlock?: NpcStatBlock | null;
   creatureTemplateId?: string | null;
@@ -1841,6 +1899,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   advancement: string;
   automation: unknown;
   rules: unknown;
+  optionalRules: unknown;
 }
 
 // Atmosphere Events
@@ -2011,7 +2070,8 @@ export interface HitDiceSpendEvent {
 /** `character.hp.update`: `delta` changes the hit points (damage takes temporary ones first); `current` sets them. */
 /** `critical`: the damage is a critical hit, two death save failures at 0 hit points (5E, `delta` only). */
 /** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack, `silvered`/`adamantine` what the weapon is made of (5E, `delta` only). */
-export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean; silvered?: boolean; adamantine?: boolean } | { characterId: string; current: number; delta?: never };
+/** `itemId`: the weapon from the Item Library; it gives the damage type where none is sent, and its magic, silvering and adamantine. */
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean; silvered?: boolean; adamantine?: boolean; itemId?: string; attackerCharacterId?: string } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {
@@ -2023,7 +2083,13 @@ export interface CharacterHpUpdatedBroadcast {
   characterId: string;
   hp: { current: number; max: number; temp: number };
   /** A typed hit met resistance, immunity or vulnerability: `from` is the damage as sent, `to` as the defenses make it; `applied` is false where the campaign's effects are manual (said only). */
-  defense?: { type: string; level: 'resistance' | 'immunity' | 'vulnerability' | 'both'; applied: boolean; from: number; to: number; sources: string[] };
+  defense?: {
+    type: string; level: 'resistance' | 'immunity' | 'vulnerability' | 'both'; applied: boolean; from: number; to: number; sources: string[];
+    /** "Resisted: piercing ×½ (10 → 5)". */
+    line: string;
+    /** The defense held only against nonmagical damage (and not a silvered or adamantine weapon, `except`). */
+    nonmagical?: { except?: 'silvered' | 'adamantine' };
+  };
   /** A 5E character's death save counters as stored, when the change or a death save touched them. */
   deathSaves?: DeathSaves;
   /** What the change did to them: applied (auto), proposed (suggest: the proposal itself is `deathSave.proposals`) or only said (manual); for `deathSave.roll`, the d20 too. */
@@ -2117,6 +2183,10 @@ export interface CombatantEntry {
   characterId: string | null;
   /** The token is down and `hp` is kept from this viewer (Token.down). */
   down?: boolean;
+  /** What it has spent this turn (types/economy.ts); the server sends it on every combatant. */
+  economy?: TurnEconomy;
+  /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
+  surprised?: true;
 }
 
 export interface CombatState {

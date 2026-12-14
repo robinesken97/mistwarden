@@ -73,6 +73,19 @@ describe('casting through the sheet actions', () => {
     expect(hook.result.current.sheetProblem).toMatch(/No level 3 spell slot/);
   });
 
+  it('Blessed Healer: heals the caster by its terms, in a line of its own, only when the heal is said to go to another creature', async () => {
+    const heal = { expression: '2d8+3+4', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 4 }] };
+    const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 20, current: 10, temporary: 0 } }), rollTotal: async () => 18 });
+    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal }));
+    await flush();
+    expect(srv.data().hp?.current).toBe(10);
+    expect(logLine.mock.calls).toEqual([['casts Cure Wounds (2nd level) · heals 2d8+3+4 = 18']]);
+    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal: { ...heal, healsOther: true } }));
+    await flush();
+    expect(srv.data().hp?.current).toBe(14);
+    expect(logLine).toHaveBeenLastCalledWith('regains 4 HP (Blessed Healer)');
+  });
+
   it('logs a cantrip and a ritual without touching the sheet', async () => {
     const { hook, logLine } = setup();
     act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }));

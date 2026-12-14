@@ -11,6 +11,7 @@ import React from 'react';
 import { Box } from 'lucide-react';
 import { rollTarget } from '../../useSheetRolls';
 import { PIP, PIP_ON, CAP } from '../sheetStyle';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface Skill {
   proficient: boolean;
@@ -116,7 +117,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, on
     {/* The player's own, apart from the standard eighteen. */}
     {customSkills && customSkills.length > 0 && (
       <>
-        <h4 className="mt-3 mb-1 px-1.5 font-body text-xs font-semibold tracking-[.08em] text-ink-secondary uppercase">Your own skills</h4>
+        <BlockHeader as="h4" tone="sub" className="mt-4 mb-2 px-1.5">Your own skills</BlockHeader>
         <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
           {customSkills.map((custom, index) => (
             <SkillRow key={`${custom.name}-${index}`} name={custom.name} skill={custom} onRoll={onRoll} />

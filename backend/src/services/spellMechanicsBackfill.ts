@@ -12,7 +12,7 @@ import { missingSpellMechanics } from './spellMechanics';
 
 export interface SpellMechanicsCounts {
   total: number;
-  /** Spells with at least one of damage, saving throw, spell attack or higher-level dice, after the run. */
+  /** Spells with at least one of damage, saving throw, spell attack, higher-level dice or healing, after the run. */
   parsed: number;
   unparsed: number;
   /** Spells this run wrote (or would, in a dry run). */
@@ -22,7 +22,7 @@ export interface SpellMechanicsCounts {
 /** Counts by source tag: "srd", "custom", "custom:<tag>". */
 export async function backfillSpellMechanics({ dryRun = false } = {}): Promise<Record<string, SpellMechanicsCounts>> {
   const rows = await prisma.spellTemplate.findMany({
-    select: { id: true, source: true, updatedAt: true, description: true, castingTime: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, castingTimeKind: true },
+    select: { id: true, source: true, updatedAt: true, description: true, castingTime: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, healing: true, castingTimeKind: true },
     orderBy: [{ source: 'asc' }, { name: 'asc' }],
   });
   const counts: Record<string, SpellMechanicsCounts> = {};
@@ -31,7 +31,7 @@ export async function backfillSpellMechanics({ dryRun = false } = {}): Promise<R
     const after = { ...row, ...patch };
     const c = (counts[row.source] ??= { total: 0, parsed: 0, unparsed: 0, written: 0 });
     c.total++;
-    if (after.damage ?? after.saveAbility ?? after.attackType ?? after.higherLevel) c.parsed++;
+    if (after.damage ?? after.saveAbility ?? after.attackType ?? after.higherLevel ?? after.healing) c.parsed++;
     else c.unparsed++;
     if (Object.keys(patch).length === 0) continue;
     c.written++;

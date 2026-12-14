@@ -1,0 +1,85 @@
+// Added for Mistwarden on 2026-12-14 (C-p07).
+// ============================================
+// Turn economy handlers (services/turnEconomy.ts, services/reactions.ts):
+// economy.use / economy.set, contest.start / contest.roll,
+// reaction.resolve, ready.fire, reactions.request_state; and token.teleport
+// (services/teleport.ts, C-p08).
+//
+// Each answers through its acknowledgement: `{ ok: true, ... }` or
+// `{ ok: false, error }`. The economy itself goes out in `initiative.state`
+// (combatants[].economy); contests as `contest.state`, cards as
+// `reaction.offer` / `reaction.resolved`.
+// ============================================
+
+import { Server } from 'socket.io';
+import type { ZodType } from 'zod';
+import { AuthenticatedSocket } from '../auth';
+import logger from '../../utils/logger';
+import { canRollDice } from '../../services/permissions';
+import { setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
+import { fireReady, openFor, resolveReaction } from '../../services/reactions';
+import { teleportToken } from '../../services/teleport';
+import { TeleportSchema } from '../../validators/movement';
+import { ContestRollSchema, ContestStartSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
+import { ackFrom, refuseRequest } from '../ack';
+import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
+
+export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket): void {
+  const actor = (): EconomyActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
+
+  /** One acknowledged request: checked, parsed, run, answered. */
+  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<Outcome<object>>): Promise<void> {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, event, ack)) return;
+      if (!canRollDice(socket.role)) return refuse('Spectators cannot act in a fight');
+      const parsed = schema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
+      const outcome = await run(parsed.data);
+      // The whole refusal: some carry more than the message (token.teleport's reason and check).
+      if (!outcome.ok) return ack ? ack(outcome) : refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error(`${event} failed`, { err: error });
+      refuse('That did not work. Try again.');
+    }
+  }
+
+  /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. */
+  socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
+
+  /** ECONOMY.SET — change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
+  socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
+
+  /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). */
+  socket.on('contest.start', (data: unknown, ack?: unknown) => handle('contest.start', ContestStartSchema, data, ack, (d) => startContest(io, actor(), d)));
+
+  /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */
+  socket.on('contest.roll', (data: unknown, ack?: unknown) => handle('contest.roll', ContestRollSchema, data, ack, (d) => rollContest(io, actor(), d)));
+
+  /** REACTION.RESOLVE — the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). */
+  socket.on('reaction.resolve', (data: unknown, ack?: unknown) => handle('reaction.resolve', ReactionResolveSchema, data, ack, (d) => resolveReaction(io, actor(), d.id, d.choice)));
+
+  /** READY.FIRE — the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). */
+  socket.on('ready.fire', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can fire a readied action'); return; }
+    void handle('ready.fire', ReadyFireSchema, data, ack, (d) => fireReady(io, actor(), d.tokenId));
+  });
+
+  /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
+  socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
+
+  /** REACTIONS.REQUEST_STATE — the open reaction cards and contests of this member, sent again after a reload. */
+  socket.on('reactions.request_state', () => {
+    try {
+      if (!socket.campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
+      const open = openFor(socket.campaignId, socket.role, socket.userId);
+      for (const offer of open.offers) socket.emit('reaction.offer', offer);
+      for (const contest of open.contests) socket.emit('contest.state', contest);
+    } catch (error) {
+      logger.error('reactions.request_state failed', { err: error });
+    }
+  });
+}

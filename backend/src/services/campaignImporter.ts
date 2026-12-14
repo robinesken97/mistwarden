@@ -889,8 +889,10 @@ export async function importCampaign(
               advancement: campaignSettings.advancement ?? 'milestone',
               edition: campaignSettings.edition ?? '2014',
               rules: campaignSettings.rules ?? {},
+              optionalRules: campaignSettings.optionalRules ?? {},
               contentPolicy: campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'),
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
+              galleryFolderOrder: campaignSettings.galleryFolderOrder ?? [],
               // An archive with moods brings them (below); one without gets the starters when opened.
               moodsSeeded: campaignSettings.moods !== undefined,
             },

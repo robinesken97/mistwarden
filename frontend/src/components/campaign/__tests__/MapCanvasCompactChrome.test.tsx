@@ -54,6 +54,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     memberships: [], characters: [], maps: [{ id: 'map-a', name: 'Map A' }],
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -193,9 +195,9 @@ beforeEach(() => {
 });
 
 describe('the phone rail', () => {
-  it('holds the zoom chip, Grid, the tools and the DM tools for the GM: nine cells, no zoom buttons', () => {
+  it('holds the zoom chip, Grid, the tools, Active effects and the DM tools for the GM: ten cells, no zoom buttons', () => {
     render(<MapCanvas />);
-    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'DM tools']);
+    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
     // The chip shows the zoom; pinching zooms.
     expect(within(rail()).getByRole('button', { name: 'Fit map' })).toHaveTextContent('%');
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();

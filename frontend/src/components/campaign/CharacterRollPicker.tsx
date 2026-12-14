@@ -8,9 +8,10 @@
  * (labelled Fortune / Misfortune for Fantasy d20).
  *
  * On a 5E character whose conditions count on rolls, what only the table
- * knows is one tap above the list: the source of a Frightened roller's fear
- * in sight, and a prone target within 5 feet or farther (no target is picked
- * on the map, so it is offered for every attack). A save a condition fails
+ * knows is a switch above the list (RollSituationRows, as the sheet's roll
+ * popup has them): the source of a Frightened roller's fear in sight, and a
+ * prone target within 5 feet or farther (no target is picked on the map, so
+ * it is offered for every attack). A save a condition fails
  * outright is logged as an automatic failure in auto (rollModes.ts); in
  * suggest its row offers Fail beside the roll.
  *
@@ -27,7 +28,8 @@ import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
-import TogglePill from '@/components/ui/TogglePill';
+import { BlockHeader } from '@/components/ui/Block';
+import RollSituationRows from '@/components/character-sheets/RollSituationRows';
 import { useTokenConditions } from '@/stores/gameStore';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
@@ -39,6 +41,7 @@ import {
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
+import { sheetModifiers, waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
@@ -125,10 +128,9 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
   if (rolls.length === 0) return null;
 
   return (
-    <div>
-      <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-warm-gray bg-parchment/40">
-        {title}
-      </div>
+    // 16 px under the last row, as above the next section's heading: the hairline between them has equal air.
+    <div className="pb-4">
+      <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">{title}</BlockHeader></div>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
         const row = (
@@ -140,7 +142,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
           >
             <Dices className="w-3 h-3 text-brand-ink shrink-0" />
             <span className="flex-1">{opt.label}</span>
-            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails · {fails.reason}</span>}
+            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails: {fails.reason}</span>}
           </button>
         );
         if (!fails?.fail) return row;
@@ -273,6 +275,8 @@ export default function CharacterRollPicker({
       : opt;
   };
   const frightened = (conditions?.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
+  // A feature that waits on direct sunlight (Sunlight Sensitivity-style) offers its switch.
+  const sunlight = !!sheet && waitsOnContext(sheetModifiers(sheet), 'inSunlight');
   const attacks = !!rolls?.combat.some((opt) => opt.kind === 'attack');
   const failsFor = (opt: RollOption) => {
     if (!rulesCount || opt.kind !== 'save') return null;
@@ -348,32 +352,21 @@ export default function CharacterRollPicker({
         </div>
       )}
 
-      {/* What only the table knows, one tap each: the fear source in sight, a prone target's distance. */}
-      {rulesCount && !loading && (frightened || attacks) && (
-        <div data-roll-situation className="shrink-0 space-y-2 px-3 py-2 border-b border-moss-green/10">
-          {frightened && (
-            <TogglePill on={!!situation.fearSourceInSight} onToggle={() => setSituation((s) => ({ ...s, fearSourceInSight: !s.fearSourceInSight }))}
-              title="Frightened: disadvantage on attacks and checks while the source of the fear is in sight" className="w-full">Fear source in sight</TogglePill>
-          )}
-          {attacks && (
-            <div role="group" aria-label="Prone target" className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
-              <span className="text-xs text-warm-gray whitespace-nowrap">Prone target</span>
-              {(['within5ft', 'farther'] as const).map((at) => (
-                <TogglePill key={at} on={situation.targetProne === at} onToggle={() => setSituation((s) => ({ ...s, targetProne: s.targetProne === at ? undefined : at }))}
-                  title={at === 'within5ft' ? 'Attacking a prone target from within 5 feet: advantage' : 'Attacking a prone target from farther away: disadvantage'}>
-                  {at === 'within5ft' ? 'Within 5 ft' : 'Farther'}
-                </TogglePill>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Content */}
       <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
+        {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
+            draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
+        {rulesCount && !loading && (frightened || attacks || sunlight) && (
+          <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
+            <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
+            <div className="mt-0.5">
+              <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
+            </div>
+          </div>
+        )}
         {loading && (
           <div className="flex items-center justify-center py-8 text-warm-gray text-sm">
-            Loading rolls…
+            Loading rolls
           </div>
         )}
 
@@ -387,10 +380,8 @@ export default function CharacterRollPicker({
             nothing else rollable on it: being in a fight does not depend on
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
-          <div className="border-b border-moss-green/10">
-            <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-warm-gray bg-parchment/40">
-              Initiative
-            </div>
+          <div className="border-b border-moss-green/10 pb-4">
+            <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}
@@ -423,10 +414,10 @@ export default function CharacterRollPicker({
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
             {rolls.savingThrows.length > 0 && (
-              <Section title="Saving Throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
+              <Section title="Saving throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
             <Section title="Combat" rolls={rolls.combat} mode={mode} onRoll={handleRollOption} compact={compact} />
-            <Section title="Hit Dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
+            <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
           </div>
         )}
       </div>

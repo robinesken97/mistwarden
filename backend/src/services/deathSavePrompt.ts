@@ -29,10 +29,11 @@ export interface DeathSavePrompt {
   round: number;
 }
 
-/** Whether a stored 5E sheet makes a death save: at 0 hit points, neither dead nor stable. */
+/** Whether a stored 5E sheet makes a death save: at 0 hit points, neither dead (three failures, exhaustion 6) nor stable. */
 export function makesDeathSave(sheet: unknown): boolean {
-  const s = sheet as { hp?: { current?: unknown; maximum?: unknown }; deathSaves?: DeathSaves } | null;
-  return sheetMakesDeathSave(s?.hp, s?.deathSaves);
+  const s = sheet as { hp?: { current?: unknown; maximum?: unknown }; deathSaves?: DeathSaves; exhaustionLevel?: unknown } | null;
+  // Exhaustion 6 is death: no death save is asked for.
+  return sheetMakesDeathSave(s?.hp, s?.deathSaves, s?.exhaustionLevel);
 }
 
 /** The prompt for the combatant whose turn it is now, and who gets it; null when there is none to send. */

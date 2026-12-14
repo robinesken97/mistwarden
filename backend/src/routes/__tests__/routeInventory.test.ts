@@ -103,6 +103,8 @@ const TESTED: Record<string, string> = {
   'DELETE /api/campaigns/:campaignId/documents/:assetId': 'routes/__tests__/campaignDocuments.e2e.test.ts',
   'GET /api/campaigns/:campaignId/gallery': 'routes/__tests__/campaignGallery.e2e.test.ts',
   'POST /api/campaigns/:campaignId/gallery': 'routes/__tests__/campaignGallery.e2e.test.ts',
+  'PUT /api/campaigns/:campaignId/gallery/folders': 'routes/__tests__/galleryFolders.e2e.test.ts',
+  'PATCH /api/campaigns/:campaignId/gallery/folders/rename': 'routes/__tests__/galleryFolders.e2e.test.ts',
   'PATCH /api/campaigns/:campaignId/gallery/:pictureId': 'routes/__tests__/campaignGallery.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/gallery/:pictureId': 'routes/__tests__/campaignGallery.e2e.test.ts',
   'GET /api/campaigns/:campaignId/playlists': 'routes/__tests__/campaignPlaylists.e2e.test.ts',

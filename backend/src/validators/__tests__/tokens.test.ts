@@ -132,6 +132,15 @@ describe('DM-only conditions (Mistwarden, 2026-12-13)', () => {
     expect(withHiddenConditions(['baned'], current)).toEqual(['baned']);
   });
 
+  it('takes blindsight and truesight in squares like darkvision, and the two sense flags as booleans', () => {
+    expect(validateTokenShapes({ blindsightRadius: 6, truesightRadius: 12.5, seesInvisible: true, ignoresMagicalDarkness: false }))
+      .toMatchObject({ ok: true, value: { blindsightRadius: 6, truesightRadius: 12.5, seesInvisible: true, ignoresMagicalDarkness: false } });
+    expect(validateTokenShapes({ blindsightRadius: null })).toMatchObject({ ok: true, value: { blindsightRadius: null } });
+    for (const bad of [{ blindsightRadius: -1 }, { truesightRadius: 201 }, { blindsightRadius: '6' }, { seesInvisible: 'yes' }, { ignoresMagicalDarkness: 1 }]) {
+      expect(validateTokenShapes(bad).ok).toBe(false);
+    }
+  });
+
   it('takes a height in whole feet, 0 or more', () => {
     expect(validateTokenShapes({ elevation: 30 })).toMatchObject({ ok: true, value: { elevation: 30 } });
     expect(validateTokenShapes({ elevation: -5 }).ok).toBe(false);

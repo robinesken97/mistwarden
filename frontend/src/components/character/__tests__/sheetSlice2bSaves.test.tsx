@@ -249,6 +249,26 @@ describe('items', () => {
     expect(rollTotal).toHaveBeenCalledWith('1d4+1', 'Wand of Fire');
     expect(logLine).toHaveBeenCalledWith('uses Wand of Fire (4 of 7 charges left) · 1d4+1 = 12');
   });
+  it('spends three charges at once for a higher effect, rolling the bigger roll (Wand of Magic Missiles)', async () => {
+    const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 2, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' as const };
+    const { hook, srv, rollTotal, logLine } = setup({ data: sheet({ inventory: [wand] }), campaign: { automation: { ammoCharges: 'auto' } } });
+    expect(hook.result.current.sheetProps.live!.ammoCharges).toBe('auto');
+    act(() => hook.result.current.sheetProps.live!.useItem(0, 'Wand of Magic Missiles', 3));
+    await flush();
+    expect(srv.data().inventory?.[0].charges?.used).toBe(5);
+    expect(rollTotal).toHaveBeenCalledWith('5d4+5', 'Wand of Magic Missiles, 3 charges (force)');
+    expect(logLine).toHaveBeenCalledWith('uses Wand of Magic Missiles (2 of 7 charges left) · 5d4+5 = 12');
+  });
+  it('rolls without taking the charges off when the player counts them (spend false)', async () => {
+    const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 2, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1' };
+    const { hook, srv, rollTotal } = setup({ data: sheet({ inventory: [wand] }), campaign: { automation: { ammoCharges: 'manual' } } });
+    expect(hook.result.current.sheetProps.live!.ammoCharges).toBe('manual');
+    act(() => hook.result.current.sheetProps.live!.useItem(0, 'Wand of Magic Missiles', 2, false));
+    await flush();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(srv.data().inventory?.[0].charges?.used).toBe(2);
+    expect(rollTotal).toHaveBeenCalledWith('4d4+4', 'Wand of Magic Missiles, 2 charges');
+  });
   it('refuses a charge that is not there and logs nothing', async () => {
     const { hook, logLine } = setup({ data: sheet({ inventory: [{ name: 'Rod', charges: { max: 1, used: 1, recharge: 'long' } }] }) });
     act(() => hook.result.current.sheetProps.live!.useItem(0, 'Rod'));
