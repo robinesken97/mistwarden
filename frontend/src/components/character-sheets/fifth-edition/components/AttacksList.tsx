@@ -28,7 +28,6 @@ import {
   type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
-import { useToast } from '@/contexts/ToastContext';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
@@ -167,10 +166,10 @@ const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
 
 /**
  * An option on this attack (attacks.ts attackOptions): a feature's or feat's switch, off by default, drawn as a rider row.
- * Its meta line says what it does while on.
+ * Its meta line says what it does while on, or in yellow why the table refused to switch it on.
  */
-const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: string; onChange: (on: boolean) => void }> = ({ offer, on, attackName, onChange }) => {
-  const parts = [
+const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: string; refused?: string | null; onChange: (on: boolean) => void }> = ({ offer, on, attackName, refused, onChange }) => {
+  const parts = refused ? [<span key="refused" className="text-warning-ink">{refused}</span>] : [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     ...(offer.reckless ? ['Advantage', 'Attacks on you at advantage until your next turn'] : []),
@@ -189,7 +188,7 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
 const AttackEntry: React.FC<{
   attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; riders: AttackRider[]; riderContext: RiderContext; showRiderHint: boolean;
   onMakeManual?: AttacksListProps['onMakeManual']; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'];
-  mods: readonly SourcedModifier[]; reckless?: { on: boolean; set: (on: boolean) => void };
+  mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
 }> = ({ attack, fromItem, derived, crit = false, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless }) => {
   const [open, setOpen] = React.useState(false);
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
@@ -310,7 +309,7 @@ const AttackEntry: React.FC<{
           <BlockHeader as="h4">Options</BlockHeader>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (
-              <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name}
+              <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name} refused={o.reckless ? reckless!.refused : null}
                 onChange={(next) => (o.reckless ? reckless!.set(next) : setOptionOn({ ...optionOn, [o.name]: next }))} />
             ))}
           </ul>
@@ -341,17 +340,20 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   const list = attacks ?? [];
   const tokens = useGameStore((s) => s.tokens);
   const socket = useOptionalWebSocket()?.socket;
-  const { showToast } = useToast();
+  // Why the last switch-on was refused (a full effect list), said on the row until the next try.
+  const [recklessRefused, setRecklessRefused] = React.useState<string | null>(null);
   // Reckless Attack: on while the Reckless effect is on the character (until its next turn starts, on its own clock); switched on, it is put
   // there as the character's own (the server applies it at once), switched off, ended. One switch for every attack it is offered on.
   const recklessView = applied.find((v) => v.effect.name === RECKLESS && !v.pending);
   const reckless = socket && characterId ? {
     on: !!recklessView,
+    refused: recklessRefused,
     set: (on: boolean) => {
+      setRecklessRefused(null);
       if (!on) { if (recklessView?.canEnd) socket.emitEffectEnd(recklessView.id); return; }
       const from = mods.find(({ modifier: m }) => m.kind === 'attackOption' && m.reckless)?.source.name ?? 'Reckless Attack';
       void socket.emitEffectApply({ targets: [{ characterId }], effect: recklessEffect(from), sourceCharacterId: characterId })
-        .then((answer) => { if (!answer.ok) showToast(answer.error, 'error'); });
+        .then((answer) => { if (!answer.ok) setRecklessRefused(answer.error); });
     },
   } : undefined;
   // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
