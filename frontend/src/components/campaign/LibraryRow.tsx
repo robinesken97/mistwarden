@@ -210,12 +210,12 @@ export function Avatar({ name }: { name: string }) {
 }
 
 /**
- * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): a quiet pill as big as its words, at the slot's left,
- * its 16 px words 8 px in as the role picker's beside it; the DM's tinted in the accent. Words on their cap height.
+ * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): the closed ghost role picker's words without its
+ * chevron, 16 px, 8 px in, 44 px high, on their cap height, so they stand on the picker's text line and column.
  */
-export function RowPill({ on, full, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; children: ReactNode }) {
+export function RowPill({ full, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; children: ReactNode }) {
   return (
-    <span title={full} className={cn('mr-auto inline-flex h-7 shrink-0 items-center rounded-full px-2 text-base', on ? 'bg-brand/15 font-semibold text-brand-ink' : 'bg-fill text-ink-secondary')}>
+    <span title={full} className="mr-auto inline-flex min-h-11 shrink-0 items-center pl-2 text-base text-ink">
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>

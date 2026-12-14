@@ -532,20 +532,17 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   {/* ════ PLAYERS ════ */}
                   {/* The note explains the whole card: under its title, not as a line after the last row (ROWS: no other hairlines). */}
                   <SettingsCard title="Players" note="You see every player draft under Drafts in the Notes panel.">
-                    {/* Without AI on the server there is nothing to switch: the row says so, its value as words. */}
+                    {/* Without AI on the server there is nothing to switch: the switch stays in its slot, off and disabled, the reason on the second line (Robin 14.12.). */}
                     <SettingsRow
                       label="Players may use AI writing help"
                       hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider." : 'Not set up on this server.'}
                     >
-                      {aiOnServer ? (
-                        <OnOff
-                          label="Players may use AI writing help"
-                          checked={playersMayUseAi}
-                          onChange={(on) => void save({ playersMayUseAi: on }, 'Failed to save the AI setting', 'AI setting saved')}
-                        />
-                      ) : (
-                        <span className={cn('text-base text-ink-muted', CAP)}>Off</span>
-                      )}
+                      <OnOff
+                        label="Players may use AI writing help"
+                        checked={playersMayUseAi}
+                        disabled={!aiOnServer}
+                        onChange={(on) => void save({ playersMayUseAi: on }, 'Failed to save the AI setting', 'AI setting saved')}
+                      />
                     </SettingsRow>
                     {/* Depends on the switch: shown only while players may use the AI help. */}
                     {playersMayUseAi && (
@@ -598,7 +595,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   const memberName = membership.user?.displayName ?? 'this member';
                   const line = memberLine(membership, isSelf);
                   const items = menuItems(membership);
-                  // Role: a picker for the GM beside everyone but the GM, the campaign's owner included; a pill otherwise.
+                  // Role: a picker for the GM beside everyone but the GM, the campaign's owner included; otherwise the same words without a chevron.
                   const role = isGmViewer && !isGm ? (
                     // Left enabled while busy: a browser moves the focus off a
                     // control disabled under it, and a change from the keyboard
@@ -624,7 +621,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       ))}
                     </Select>
                   ) : (
-                    <RowPill on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
+                    <RowPill full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
                   );
                   return (
                     <StaticLibraryRow

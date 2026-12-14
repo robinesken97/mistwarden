@@ -768,12 +768,13 @@ describe('the member rows', () => {
     expect(screen.getByRole('button', { name: 'Delete campaign' })).not.toBeDisabled();
   });
 
-  it("says the players' AI help is off, with the reason and no control, while the server has no AI", () => {
+  it("keeps the players' AI help switch in its slot, off and disabled, with the reason, while the server has no AI", () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    expect(screen.queryByRole('switch', { name: 'Players may use AI writing help' })).toBeNull();
+    const toggle = screen.getByRole('switch', { name: 'Players may use AI writing help' });
+    expect(toggle).toBeDisabled();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Not set up on this server.')).toBeTruthy();
-    expect(screen.getByText('Off')).toBeTruthy();
     expect(screen.queryByLabelText('Drafts per player per day')).toBeNull();
   });
 
