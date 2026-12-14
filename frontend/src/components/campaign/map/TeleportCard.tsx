@@ -96,7 +96,8 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           symbol={<SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}
           parts={parts}
           onClick={() => setPicking(true)}
-          className="-my-2.5"
+          // The ghost field shows its 40 px ring 10 px below its top: the header's ink to the ring is the block's 12 (mock `.lab+.fsel.gsx`).
+          className="-mt-2.5"
         />
         <div className="flex flex-wrap gap-1.5">
           {range !== undefined && <StatusPill size="md" tone="brand">{`Range ${range} ft`}</StatusPill>}

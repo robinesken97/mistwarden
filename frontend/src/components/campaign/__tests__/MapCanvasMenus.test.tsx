@@ -687,6 +687,16 @@ describe('what each item does', () => {
     return { closed: openMenu() === null, onEditToken };
   }
 
+  it('Teleport opens the Teleport card beside the rail for that token, and Escape puts it away (p08)', async () => {
+    const { closed } = await chooseOn(goblin(), 'Teleport');
+    expect(closed).toBe(true);
+    const card = screen.getByRole('region', { name: 'Teleport' });
+    expect(within(card).getByRole('button', { name: 'Spell: Misty Step' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Teleport Goblin' })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Teleport' })).toBeNull();
+  });
+
   it('View Character Sheet asks for the sheet and closes the menu', async () => {
     const { closed } = await chooseOn(hero('char-alice', 'alice'), 'View Character Sheet');
     expect(h.api.getCharacter).toHaveBeenCalledWith('char-alice');
