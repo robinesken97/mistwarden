@@ -231,8 +231,11 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
           <section key={group ?? ''} aria-label={group} className={cn('border-t first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
               // 24 px from the group's hairline to its capitals, 12 to the first row: a new group reads larger than a row (Robin 14.12.).
-              // The count muted 16/400 on the header's baseline.
-              <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} className="mt-6 mb-2.5 justify-between">{group}</BlockHeader>
+              // The count muted 16/400 on the header's baseline, outside the heading so the heading reads as the group alone.
+              <div className="mt-6 mb-2.5 flex h-3 items-center justify-between gap-3 font-semibold">
+                <BlockHeader tone="sub" as="h3">{group}</BlockHeader>
+                <span className="text-base leading-5 font-normal text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span>
+              </div>
             )}
             <ul className={cn(!group && '[&>li:first-child]:border-t-0')}>
               {list.map((r, i) => {
