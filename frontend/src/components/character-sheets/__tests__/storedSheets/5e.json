@@ -464,6 +464,26 @@
         "from": "from 3309",
         "amount": 2
       },
+      "cost": {
+        "from": "from 3310",
+        "amount": {
+          "class": "class 3311",
+          "times": 5,
+          "divideUp": 2,
+          "plus": 1,
+          "fromLevel": 2,
+          "steps": [
+            {
+              "level": 1,
+              "value": 6
+            },
+            {
+              "level": 5,
+              "value": 8
+            }
+          ]
+        }
+      },
       "effects": [
         {
           "name": "name 3304",
@@ -500,6 +520,26 @@
       "name": "name 9902",
       "description": "description 9903",
       "rider": {
+        "dice": {
+          "count": 1,
+          "sides": {
+            "class": "class 3312",
+            "times": 5,
+            "divideUp": 2,
+            "plus": 1,
+            "fromLevel": 2,
+            "steps": [
+              {
+                "level": 1,
+                "value": 6
+              },
+              {
+                "level": 5,
+                "value": 8
+              }
+            ]
+          }
+        },
         "bonus": {
           "ability": "wis"
         }

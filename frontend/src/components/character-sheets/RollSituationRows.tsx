@@ -27,6 +27,8 @@ export interface RollSituationRowsProps {
   frightened: boolean;
   /** Offers the prone target rows: the roll is an attack. */
   attack: boolean;
+  /** Offers "In direct sunlight": a feature of the roller's waits on it (Sunlight Sensitivity-style). */
+  sunlight?: boolean;
   /** The prone row the app switched on from the chosen target: its meta line says so. */
   setByApp?: Prone;
   /** More rows of the same list, after these (the sheet's Inspiration). */
@@ -47,7 +49,8 @@ export function SituationRow({ icon, ring = GREY_RING, name, meta, on, onChange 
 
 const symbol = (name: StateIconName) => <StateIcon name={name} size={20} />;
 
-export default function RollSituationRows({ value, onChange, frightened, attack, setByApp, children }: RollSituationRowsProps) {
+export default function RollSituationRows({ value, onChange, frightened, attack, sunlight = false, setByApp, children }: RollSituationRowsProps) {
+  const sunlit = !!value.context?.includes('inSunlight');
   const prone = (at: Prone, name: string, meta: string) => (
     <SituationRow
       key={at}
@@ -64,6 +67,10 @@ export default function RollSituationRows({ value, onChange, frightened, attack,
       {frightened && (
         <SituationRow icon={symbol('frightened')} name="Fear source in sight" meta="Disadvantage" on={!!value.fearSourceInSight}
           onChange={(on) => onChange({ ...value, fearSourceInSight: on })} />
+      )}
+      {sunlight && (
+        <SituationRow icon={symbol('sun')} name="In direct sunlight" meta="Your features' sunlight rules count" on={sunlit}
+          onChange={(on) => onChange({ ...value, context: on ? [...(value.context ?? []).filter((t) => t !== 'inSunlight'), 'inSunlight'] : (value.context ?? []).filter((t) => t !== 'inSunlight') })} />
       )}
       {attack && prone('within5ft', 'Prone target within 5 ft', 'Melee: advantage')}
       {attack && prone('farther', 'Prone target farther', 'Ranged: disadvantage')}

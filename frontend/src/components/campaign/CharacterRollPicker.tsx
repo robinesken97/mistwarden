@@ -41,6 +41,7 @@ import {
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
+import { sheetModifiers, waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
@@ -274,6 +275,8 @@ export default function CharacterRollPicker({
       : opt;
   };
   const frightened = (conditions?.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
+  // A feature that waits on direct sunlight (Sunlight Sensitivity-style) offers its switch.
+  const sunlight = !!sheet && waitsOnContext(sheetModifiers(sheet), 'inSunlight');
   const attacks = !!rolls?.combat.some((opt) => opt.kind === 'attack');
   const failsFor = (opt: RollOption) => {
     if (!rulesCount || opt.kind !== 'save') return null;
@@ -353,11 +356,11 @@ export default function CharacterRollPicker({
       <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
         {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
-        {rulesCount && !loading && (frightened || attacks) && (
+        {rulesCount && !loading && (frightened || attacks || sunlight) && (
           <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
             <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
             <div className="mt-0.5">
-              <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} />
+              <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
             </div>
           </div>
         )}

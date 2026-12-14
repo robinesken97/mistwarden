@@ -49,12 +49,17 @@ export const DICE_SIDES = [4, 6, 8, 10, 12, 20] as const;
 export type DiceFormula = { count: Formula; sides: (typeof DICE_SIDES)[number] };
 
 export const SPEED_KINDS = ['walk', 'fly', 'swim', 'climb', 'burrow'] as const;
-/** What a numeric modifier lands on. One string union, so a breakdown is a filter over targets. */
+/**
+ * What a numeric modifier lands on. One string union, so a breakdown is a filter over targets.
+ * `carry`: sizes larger the creature counts as for carrying capacity, each doubling it (Powerful Build: 1);
+ * `attunementMax`: more magic items it may attune to; `passive.<skill>`: the passive score alone (Observant-style);
+ * `speed.<kind>` other than walk: a `set` gives the base (a number, or `asWalk`), a `bonus` adds to it (rules/fifthEdition.ts fifthEditionOtherSpeeds).
+ */
 export type StatTarget =
   | 'ac' | 'initiative' | 'hpMax' | 'hpMaxPerLevel' | 'spellDC' | 'spellAttack' | 'carry' | 'attunementMax'
   | `speed.${(typeof SPEED_KINDS)[number]}`
   | `ability.${AbilityKey}` | `save.${AbilityKey | 'all'}` | `check.${AbilityKey | 'all'}`
-  | `skill.${string}` | 'passive.perception'
+  | `skill.${string}` | `passive.${'perception' | 'investigation' | 'insight'}`
   /** The score as the sheet reads it (an Ioun Stone raises it, up to `max`) and the proficiency bonus: unlike `ability.<key>`, never stored. */
   | `score.${AbilityKey}` | 'proficiencyBonus'
   | `attack.${'melee' | 'ranged' | 'spell' | 'all'}` | `damage.${'melee' | 'ranged' | 'spell' | 'all'}`;
@@ -70,7 +75,7 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
-export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency'] as const;
+export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight'] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
 export type When = Array<SheetTag | ContextTag>;
@@ -81,11 +86,18 @@ export const SENSES = ['darkvision', 'blindsight', 'truesight', 'tremorsense'] a
 
 /** What an effect does to hit points beyond the numbers a stat adds (services/effectTempHp.ts, effects/buffers.ts). */
 export type TempHitPointModifier =
-  /** Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet. */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula }
+  /**
+   * Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet.
+   * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, or as its
+   * turn starts, and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
+   */
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn }
   /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
+/** When a feature's own temporary hit points come (featureTempHp.ts). */
+export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart'] as const;
+export type FeatureTempHpOn = (typeof FEATURE_TEMP_HP_ON)[number];
 
 /**
  * The conditions an effect can give, as a 5E sheet ticks them (SRD 5.1, Appendix PH-A: Conditions). Exhaustion is a
@@ -98,8 +110,11 @@ export type Modifier =
   | TempHitPointModifier
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
   | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; when?: When }
-  /** A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one. */
-  | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; when?: When }
+  /**
+   * A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one.
+   * `asWalk`, on a speed other than walking: the walking speed, where it is more than `value` (a swim speed equal to the walking speed).
+   */
+  | { kind: 'set'; target: StatTarget; value: Formula; plusAbility?: AbilityKey; ifHigher?: true; asWalk?: true; when?: When }
   /** `noAdv`: no advantage on the roll (Elusive: attack rolls against the creature). */
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
@@ -165,12 +180,13 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 
  * A spell modifier, by what it does:
  * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
+ *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing).
  */
 export type SpellMod =
-  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry' }
+  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true }
   | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing' };
 

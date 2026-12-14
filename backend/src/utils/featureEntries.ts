@@ -34,11 +34,13 @@ import {
   FEATURE_RECHARGES,
   readDamageRider,
   readDieAction,
+  readFeatureCost,
   readFeatureGrant,
   readFeaturePool,
   readRerollRule,
   type DamageRider,
   type DieAction,
+  type FeatureCost,
   type FeatureGrant,
   type FeaturePool,
   type FeatureRecharge,
@@ -94,6 +96,8 @@ export interface FeatureEntry {
   rider?: DamageRider;
   /** A die the holder rolls and adds to or takes off a roll, or a d20 that counts as 20 (Dark One's Own Luck, Cutting Words, Stroke of Luck). */
   die?: DieAction;
+  /** What using the feature costs, paid from another feature's pool or uses (sorcery points, luck points): rules/effects/dice.ts featureCostAfter. */
+  cost?: FeatureCost;
   /** What the feature does to numbers and rolls (rules/effects); a copy that beats the SRD mapping of the same name. */
   effects?: Effect[];
   /** Where the feature came from (class, subclass, species, ...), for finding its mapping. */
@@ -122,11 +126,11 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
 }
 
 /**
- * `{ uses, foretold, pool, grant, reroll, rider, die, effects, origin, blocksMode }` for whichever the record
+ * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
  * always was. One that does not read (a hand-edited file) is left out.
  */
-function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'effects' | 'origin' | 'blocksMode'> {
+function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'origin' | 'blocksMode'> {
   const uses = readFeatureUses(record.uses);
   const foretold = readForetold(record.foretold);
   const pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
@@ -134,11 +138,12 @@ function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'f
   const reroll = record.reroll === undefined ? undefined : readRerollRule(record.reroll);
   const rider = record.rider === undefined ? undefined : readDamageRider(record.rider);
   const die = record.die === undefined ? undefined : readDieAction(record.die);
+  const cost = record.cost === undefined ? undefined : readFeatureCost(record.cost);
   const effects = readEffects(record.effects);
   const origin = readFeatureOrigin(record.origin);
   const blocksMode = readBlocksMode(record.blocksMode);
   return {
-    ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }), ...(die && { die }),
+    ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }), ...(die && { die }), ...(cost && { cost }),
     ...(effects && { effects }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
   };
 }

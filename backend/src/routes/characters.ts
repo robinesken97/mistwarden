@@ -39,6 +39,7 @@ import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
+import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { withConcentrationSave } from '../utils/concentrationSaves';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -977,13 +978,21 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const imageChanged =
       updateData.tokenImageUrl !== undefined &&
       updateData.tokenImageUrl !== character.tokenImageUrl;
-    const darkvisionOf = (sheet: unknown) =>
-      (readJsonObject(sheet as Prisma.JsonValue)?.darkvisionFeet as number | undefined) ?? 0;
-    const darkvisionFeet =
-      data !== undefined && sheetSystem === 'FIFTH_EDITION' && darkvisionOf(sheetData) !== darkvisionOf(character.data)
-        ? darkvisionOf(sheetData)
-        : undefined;
-    if (imageChanged || darkvisionFeet !== undefined) {
+    // The senses the sheet gives, its features' among them (Darkvision 60, a
+    // feature's blindsight): its own `darkvisionFeet` or a `sense` modifier,
+    // the farthest (utils/rules/effects/evaluate.ts sheetSenses). Each token
+    // field follows only the senses this save changed.
+    const sensesOf = (sheet: unknown) => {
+      const senses = sheetSenses(sheet);
+      return { sightRadius: senses.darkvision, blindsightRadius: senses.blindsight, truesightRadius: senses.truesight };
+    };
+    const senseFeet: Partial<Record<'sightRadius' | 'blindsightRadius' | 'truesightRadius', number>> = {};
+    if (data !== undefined && sheetSystem === 'FIFTH_EDITION') {
+      const [after, before] = [sensesOf(sheetData), sensesOf(character.data)];
+      for (const field of ['sightRadius', 'blindsightRadius', 'truesightRadius'] as const) if (after[field] !== before[field]) senseFeet[field] = after[field];
+    }
+    const sensesChanged = Object.keys(senseFeet).length > 0;
+    if (imageChanged || sensesChanged) {
       try {
         // Maps are found by the binding itself — a token carrying this
         // `characterId` — rather than by the character's own `campaignId`.
@@ -1028,7 +1037,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
         for (const map of boundMaps) {
           const repaint = imageChanged && mayRepaint(map.campaignId);
-          const resight = darkvisionFeet !== undefined && mayResight(map.campaignId);
+          const resight = sensesChanged && mayResight(map.campaignId);
           if (!repaint && !resight) continue;
           // Rewritten from the list as it is under the map's lock, like every
           // other write to a map's tokens; the list the query above returned
@@ -1036,9 +1045,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           const written = await withMapsLocked([map.id], async (tx) => {
             const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true } });
             // Plain feet over the map's scale, within the token schema's bounds.
-            const sight = resight
-              ? Math.min(TokenSightRadiusSchema.maxValue ?? 200, Math.max(0, darkvisionFeet! / (fresh.feetPerSquare || 5)))
-              : undefined;
+            const squares = (feet: number) => Math.min(TokenSightRadiusSchema.maxValue ?? 200, Math.max(0, feet / (fresh.feetPerSquare || 5)));
+            const sight = resight ? Object.entries(senseFeet).map(([field, feet]) => [field as keyof typeof senseFeet, squares(feet!)] as const) : [];
             let painted = false;
             let sighted = false;
             const nextTokens = readTokens(fresh.tokens).map((token) => {
@@ -1048,9 +1056,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
                 painted = true;
                 next = { ...next, imageUrl: updateData.tokenImageUrl ?? '' };
               }
-              if (sight !== undefined && (token.sightRadius ?? 0) !== sight) {
+              for (const [field, value] of sight) {
+                if ((token[field] ?? 0) === value) continue;
                 sighted = true;
-                next = { ...next, sightRadius: sight };
+                next = { ...next, [field]: value };
               }
               return next;
             });

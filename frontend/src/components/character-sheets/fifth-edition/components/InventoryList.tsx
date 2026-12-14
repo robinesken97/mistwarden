@@ -60,9 +60,11 @@ interface InventoryListProps {
   characterId?: string | null;
   /** The owner's and the GM's taps: Equip, Attune, Drink and the coins. Absent, the list is read-only. */
   live?: SheetLive;
+  /** Sizes larger the features count the character as for carrying (Powerful Build: 1), each doubling the capacity. */
+  carrySizesLarger?: number;
+  /** How many items the character may attune to, with its features counted; absent, ATTUNEMENT_MAX. */
+  attunementMax?: number;
 }
-
-const MAX_ATTUNEMENT = ATTUNEMENT_MAX;
 
 const COINS: Array<{ key: keyof Currency; label: string; name: string; disc: string; tile?: string }> = [
   { key: 'pp', label: 'PP', name: 'platinum', disc: 'bg-[#e3e1ea]' },
@@ -320,12 +322,12 @@ const Hairline = () => <span aria-hidden="true" className="mx-2 inline-block h-3
 
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0, attunementMax = ATTUNEMENT_MAX }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
   const attuned = rows.filter((item) => item.attuned).length;
-  const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore) : null;
+  const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore, carrySizesLarger) : null;
   const [kept, setSort] = useInventorySort(characterId);
   const sort = effectiveSort(kept, showWeight);
   const shown = rows.map((item, index) => ({ item, index, linked: linked[index] }));
@@ -346,12 +348,12 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
           </Select>
         </div>
         <p className="-mt-1.5 flex h-[0.5625rem] items-center text-[13px] leading-[18px] text-ink-secondary lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          <span className={cn(CAP, attuned > MAX_ATTUNEMENT && 'font-semibold text-warning-ink')}>{attuned} / {MAX_ATTUNEMENT} attuned</span>
+          <span className={cn(CAP, attuned > attunementMax && 'font-semibold text-warning-ink')}>{attuned} / {attunementMax} attuned</span>
           {showWeight && <><Hairline /><span className={CAP}>{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</span></>}
         </p>
       </header>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
-      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
+      {attuned > attunementMax && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
       {live?.equipNote && <Hint className="mt-3 mb-1">{live.equipNote}</Hint>}
       {currency && <div className="mt-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (

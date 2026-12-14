@@ -23,6 +23,7 @@ import {
   DAMAGE_TYPES,
   DICE_SIDES,
   EFFECT_CONDITIONS,
+  FEATURE_TEMP_HP_ON,
   EFFECT_SOURCE_KINDS,
   EFFECT_TONES,
   EFFECT_UNTIL,
@@ -41,6 +42,7 @@ import {
   type StatTarget,
 } from '../utils/rules/effects/model';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
+import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
@@ -79,7 +81,7 @@ const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n
 
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(
-  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|proficiencyBonus|passive\\.perception`
+  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|proficiencyBonus|passive\\.(${PASSIVE_SKILLS.join('|')})`
   + `|speed\\.(${SPEED_KINDS.join('|')})|(ability|score)\\.(${ABILITY})|(save|check)\\.(${ABILITY}|all)|skill\\.[A-Za-z]{1,40}`
   + `|(attack|damage)\\.(melee|ranged|spell|all))$`,
 );
@@ -91,7 +93,8 @@ const damageType = z.enum(DAMAGE_TYPES);
 export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
-  z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
+  z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), asWalk: z.literal(true).optional(), when: when.optional() })
+    .refine((m) => !m.asWalk || /^speed\.(fly|swim|climb|burrow)$/.test(m.target), { message: 'asWalk is for a speed other than walking' }),
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
@@ -103,7 +106,8 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
-  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional() })
+  // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).
+  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' }),
   z.object({ kind: z.literal('absorb') }).strict(),
   // A feature's attack (effects/attacks.ts FeatureAttack): its die's sides may follow a class table, so both are formulas.
@@ -157,7 +161,7 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spellMod'),
     mod: z.discriminatedUnion('do', [
-      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional() }).strict(),
+      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional() }).strict(),
       z.object({ do: z.literal('heal'), flat: whole(0, 20), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
       z.object({ do: z.literal('maximize'), on: z.literal('healing') }).strict(),
     ]),

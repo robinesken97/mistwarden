@@ -16,6 +16,24 @@ import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, na
 import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
+import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+
+/** One die rolled in the browser, 1 to `sides`. */
+const rollOneDie = (sides: number): number => 1 + Math.floor(Math.random() * sides);
+
+/**
+ * The temporary hit points the sheet's features give as the rest ends (rules/effects/featureTempHp.ts): written in `auto`,
+ * said for the hand otherwise, never added to what the sheet holds (the higher counts).
+ */
+function restTempHp(out: FifthEditionCharacterData, kind: RestKind, automatic: boolean, changes: string[], rollDie: (sides: number) => number): FifthEditionCharacterData {
+  const given = withFeatureTempHp(out, kind === 'long' ? 'longRest' : 'rest', rollDie);
+  if (given.taken) {
+    if (!automatic) { changes.push(`By hand: ${given.taken.name} gives ${given.taken.amount} temporary hit points`); return out; }
+    changes.push(`${given.taken.name}: ${given.taken.amount} temporary hit points`);
+    return given.sheet;
+  }
+  return out;
+}
 
 /** What a known feature's count is read from: the class gaining a level, its table row, the Charisma modifier. */
 export interface UsesContext {
@@ -139,6 +157,7 @@ export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: Fi
 export function takeRest(
   sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots: CreatedSlotsHook = vanishCreatedSlots,
   automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null,
+  rollDie: (sides: number) => number = rollOneDie,
 ): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
@@ -236,7 +255,7 @@ export function takeRest(
       delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
       changes.push(`${name}: ${features[at].name} back ${amount}`);
     }
-    return { sheet: out, changes };
+    return { sheet: restTempHp(out, kind, automatic, changes, rollDie), changes };
   }
 
   const concentration = endConcentration(out);
@@ -294,5 +313,5 @@ export function takeRest(
 
   const created = createdSlots(out);
   if (created.vanished > 0) changes.push(`Created spell slots vanished: ${created.vanished}`);
-  return { sheet: created.sheet, changes };
+  return { sheet: restTempHp(created.sheet, kind, effectClockMode(automation) === 'auto', changes, rollDie), changes };
 }
