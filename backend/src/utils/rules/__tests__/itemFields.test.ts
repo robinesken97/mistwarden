@@ -154,9 +154,9 @@ describe('the rules that read them', () => {
     expect(armorOf({ kind: 'shield', subtype: null, armorClass: null, strengthReq: null, shieldAc: 2, bonus: 1 })).toEqual({ kind: 'shield', base: 2, bonus: 1 });
   });
 
-  it('armorOf: mithral asks no Strength, adamantine comes along', () => {
+  it('armorOf: mithral asks no Strength and gives no Stealth disadvantage, adamantine comes along', () => {
     expect(armorOf({ ...PLATE, material: 'mithral' })).toEqual({ kind: 'heavy', base: 18 });
-    expect(armorOf({ ...PLATE, material: 'adamantine' })).toEqual({ kind: 'heavy', base: 18, strengthReq: 15, adamantine: true });
+    expect(armorOf({ ...PLATE, material: 'adamantine' })).toEqual({ kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true, adamantine: true });
   });
 
   it('itemHit: a silvered weapon gets through "nonmagical attacks that aren\'t silvered", a magic one through nonmagical', () => {
@@ -182,16 +182,15 @@ describe('dependentRowFrom: a material entry given on a base armor', () => {
   } as ItemTemplate);
   const plate = template({ id: 'plate', name: 'Plate', subtype: 'Heavy Armor', armorClass: '18', strengthReq: 15, stealthDisadvantage: true, armorCategory: 'heavy', baseAc: 18 });
 
-  it('drops the Strength requirement for Mithral Armor, by its material or, before the backfill, by its name', () => {
+  it('drops the Strength requirement and Stealth disadvantage for Mithral Armor, by its material or, before the backfill, by its name', () => {
     for (const material of ['mithral', 'none']) {
-      const row = dependentRowFrom(template({ id: 'm', name: 'Mithral Armor', material }), plate, 1) as { armor?: { strengthReq?: number } };
-      expect(row.armor).toBeDefined();
-      expect(row.armor!.strengthReq).toBeUndefined();
+      const row = dependentRowFrom(template({ id: 'm', name: 'Mithral Armor', material }), plate, 1) as { armor?: { strengthReq?: number; stealthDisadvantage?: true } };
+      expect(row.armor).toEqual({ kind: 'heavy', base: 18 });
     }
   });
 
   it('marks Adamantine Armor, so a critical hit against its wearer is a normal one', () => {
     const row = dependentRowFrom(template({ id: 'a', name: 'Adamantine Armor', material: 'none' }), plate, 1) as { armor?: { adamantine?: true; strengthReq?: number } };
-    expect(row.armor).toMatchObject({ adamantine: true, strengthReq: 15 });
+    expect(row.armor).toEqual({ kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true, adamantine: true });
   });
 });

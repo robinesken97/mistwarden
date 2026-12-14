@@ -11,7 +11,8 @@
 
 import React, { useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX, chargesLine, equipConflicts, equipSlotWarnings, takeOffQuestion } from '@/utils/sheetMechanics';
+import { ATTUNEMENT_MAX, chargesLine, equipConflicts, equipSlotUse, equipSlotWarnings, rowWeapon, takeOffQuestion } from '@/utils/sheetMechanics';
+import { libraryWeaponStats, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -27,7 +28,7 @@ import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import QuantitySelect from '@/components/ui/QuantitySelect';
-import { OnOff } from '@/components/ui/SettingsBlocks';
+import { OnOff, RowLabel } from '@/components/ui/SettingsBlocks';
 import ChargeSpend from './ChargeSpend';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
@@ -159,6 +160,7 @@ const ItemRow: React.FC<{
   const [asking, setAsking] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
   const panelId = useId();
+  const handsHintId = useId();
   // A variant links to its plain base ("+1 Chain Mail" to Chain Mail): the row's own rarity rings it.
   const symbol = itemSymbol(linked?.kind ?? '', item.rarity ?? linked?.rarity ?? null);
   const charges = readFeatureUses(item.charges);
@@ -191,7 +193,11 @@ const ItemRow: React.FC<{
   const attunes = !!live && (!!item.requiresAttunement || !!item.attuned);
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
   const actions = uses || consumable || attacks;
-  const opens = details.length > 0 || !!linked || actions || attunes || !!unproficient || changed;
+  // Every weapon is held in one hand or both (Mistwarden, 2026-12-14): the switch is prefilled from its two-handed property (equipSlotUse).
+  const weapon = live?.setItemHands ? rowWeapon(item) : null;
+  const bothHands = !!weapon && equipSlotUse(item).hands === 2;
+  const versatileDice = weapon?.versatile ? ((linked && libraryWeaponStats(linked)) || rowWeaponStats(item) || srdWeaponByName(item.name))?.versatile : undefined;
+  const opens = details.length > 0 || !!linked || actions || attunes || !!weapon || !!unproficient || changed;
 
   const disc = <SymbolDisc {...symbol} className="size-10" />;
   const slots: RowSlot[] = [
@@ -268,6 +274,13 @@ const ItemRow: React.FC<{
             <div className="flex min-h-11 items-center justify-between gap-3">
               <span className="text-base text-ink">Attuned</span>
               <OnOff label={`${item.name}: attuned`} checked={!!item.attuned} onChange={() => live!.toggleItemStatus(index, item.name, 'attune')} />
+            </div>
+          )}
+          {weapon && (
+            <div data-hands-row className="flex min-h-11 items-center justify-between gap-3">
+              <RowLabel label={<span className="text-base text-ink">Two-handed</span>} hintId={handsHintId}
+                hint={versatileDice ? `Versatile: both hands roll ${versatileDice}` : 'Takes both hands'} />
+              <OnOff label={`${item.name}: two-handed`} describedBy={handsHintId} checked={bothHands} onChange={(on) => live!.setItemHands!(index, item.name, on ? 2 : 1)} />
             </div>
           )}
           {changed && <LibraryChangedNotice name={item.name} />}

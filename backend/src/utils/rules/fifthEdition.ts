@@ -1171,6 +1171,8 @@ export interface ItemArmor {
   base: number;
   bonus?: number;
   strengthReq?: number;
+  /** Disadvantage on Dexterity (Stealth) checks while worn (SRD 5.1, "Armor"; ItemTemplate.stealthDisadvantage). */
+  stealthDisadvantage?: true;
   /** Adamantine armor: a critical hit against the wearer is a normal hit (SRD 5.1, Adamantine Armor). */
   adamantine?: true;
 }
@@ -1186,10 +1188,10 @@ export interface ItemArmor {
  * or shield ("Armor (plate)", "rare (+1)"), an AC with other text, a weight
  * class that does not fit the AC. The player sets those in the editor. The
  * item's own magic `bonus` (ItemTemplate.bonus) comes along as the armor's
- * bonus. Mithral asks no Strength; adamantine comes along (ItemArmor).
+ * bonus. Mithral asks no Strength and gives no Stealth disadvantage; adamantine comes along (ItemArmor).
  */
 export function armorOf(item: {
-  kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null;
+  kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null; stealthDisadvantage?: boolean;
   material?: string | null; armorCategory?: string | null; baseAc?: number | null; shieldAc?: number | null;
 }): ItemArmor | undefined {
   const ac = item.armorClass?.trim() ?? '';
@@ -1203,6 +1205,7 @@ export function armorOf(item: {
     ...(item.strengthReq && item.material !== 'mithral' ? { strengthReq: item.strengthReq } : {}),
     ...magic,
     ...(item.material === 'adamantine' ? { adamantine: true as const } : {}),
+    ...(item.stealthDisadvantage && item.material !== 'mithral' && { stealthDisadvantage: true as const }),
   };
   if ((item.armorCategory === 'light' || item.armorCategory === 'medium' || item.armorCategory === 'heavy') && typeof item.baseAc === 'number') {
     return { kind: item.armorCategory, base: item.baseAc, ...extra };
@@ -1228,6 +1231,23 @@ export function wearsAdamantine(data: unknown): boolean {
   });
 }
 
+/**
+ * The Item Library row's own data an inventory row keeps beside `armor` (Mistwarden, 2026-12-14): its kind, subtype
+ * ("Martial melee weapon", "Heavy armor"), damage, properties and a weapon's magic bonus, so the rules read the item
+ * and not its name (equipSlotUse, attacks.ts rowWeaponStats, equipProficiency). Empty values are left out; an armor's
+ * or shield's bonus is its `armor.bonus` (armorOf), never this.
+ */
+export function itemRowData(item: { kind: string; subtype: string | null; damage: string | null; properties: readonly string[]; bonus?: number | null }) {
+  const bonus = item.kind !== 'armor' && item.kind !== 'shield' && typeof item.bonus === 'number' && item.bonus !== 0 ? item.bonus : undefined;
+  return {
+    kind: item.kind,
+    ...(item.subtype && { subtype: item.subtype }),
+    ...(item.damage && { damage: item.damage }),
+    ...(item.properties.length > 0 && { properties: [...item.properties] }),
+    ...(bonus !== undefined && { bonus }),
+  };
+}
+
 function recOf(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
@@ -1239,19 +1259,23 @@ interface WornArmor {
   /** A "+N" in its name, where the row sets no bonus of its own (`armor.bonus`, `acBonus`). */
   magic: number;
   strengthReq: number | null;
+  stealthDisadvantage: boolean;
 }
 
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
 function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
-  const armor = recOf(row.armor ?? (typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined));
+  const byName = typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined;
+  const armor = recOf(row.armor ?? byName);
   if (!ARMOR_KINDS.includes(armor.kind as ArmorKind) || typeof armor.base !== 'number' || !Number.isFinite(armor.base)) return null;
   const bonus = typeof armor.bonus === 'number' && Number.isFinite(armor.bonus) ? armor.bonus : 0;
   const strengthReq = typeof armor.strengthReq === 'number' && armor.strengthReq > 0 ? armor.strengthReq : null;
   const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Armor';
   // A bonus the row sets itself wins over its name's, so it is never counted twice.
   const own = bonus !== 0 || (typeof row.acBonus === 'number' && row.acBonus !== 0);
-  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq };
+  // A row stored before armor kept the flag ("Chain Mail" with its armor data) reads it from the SRD table by name.
+  const stealthDisadvantage = armor.stealthDisadvantage === true || byName?.stealthDisadvantage === true;
+  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq, stealthDisadvantage };
 }
 
 /** The armor rows in use: equipped, and attuned where the item asks for it. */
@@ -1278,31 +1302,99 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
   return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
 }
 
+/** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
+export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
+/** A proficiency box's text as its words: "Light armor, medium armor and shields". */
+export const proficiencyWords = (text: string): string[] => text.split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
+/** An item's name as the tables list it: "+1 Longsword", "Longswords" → "longsword". */
+export const proficiencyItemName = (name: string): string => proficiencyWord(name.replace(/^\s*(an?|the)\s+/i, '').replace(/^\+\d+\s*/, ''));
+
+/**
+ * Whether the Armor proficiencies text covers armor of `kind` named `name`:
+ * its weight class ("Heavy armor", "Shields"), "All armor" or the item by
+ * name. Null where the text is blank: the sheet has none filled in, and
+ * nothing is said or applied.
+ */
+export function armorProficient(kind: ArmorKind, name: string, text: string): boolean | null {
+  if (!text.trim()) return null;
+  const category = kind === 'shield' ? 'shield' : `${kind} armor`;
+  const own = proficiencyItemName(name);
+  // "Light and medium armor" splits into "light" and "medium armor": a bare weight class counts as its armor.
+  return proficiencyWords(text).some((t) => t === category || t === kind || t === 'all armor' || t === 'armor' || t === own);
+}
+
+/**
+ * The sheet's Armor proficiencies as text: the Armor box (`proficiencies.armor`), or on a sheet that keeps one flat list
+ * (`proficienciesAndLanguages`, as the character builder writes it) its entries naming armor or shields, as the
+ * frontend's proficiencies.ts categorizeProficiencyList sorts them into that box.
+ */
+function armorProficiencyText(data: unknown): string {
+  const sheet = recOf(data);
+  const boxes = sheet.proficiencies;
+  if (boxes && typeof boxes === 'object' && !Array.isArray(boxes)) return typeof recOf(boxes).armor === 'string' ? (recOf(boxes).armor as string) : '';
+  const flat = [sheet.proficienciesAndLanguages, boxes].flatMap((list) => (Array.isArray(list) ? list.filter((e): e is string => typeof e === 'string') : []));
+  return flat.filter((entry) => /armou?r|shield/i.test(entry)).join(', ');
+}
+
+/**
+ * What a worn armor or shield row costs its wearer beyond its Armor Class
+ * (SRD 5.1, "Armor"): without proficiency in it, disadvantage on Strength and
+ * Dexterity checks, saves and attacks, and no spellcasting (`unproficient`);
+ * disadvantage on Dexterity (Stealth) checks where the armor has it
+ * (`stealth`). The caller says whether the row is in use.
+ */
+export function armorDrawbacks(data: unknown, raw: unknown): { unproficient: boolean; stealth: boolean } {
+  const armor = armorOfRow(recOf(raw));
+  if (!armor) return { unproficient: false, stealth: false };
+  return { unproficient: armorProficient(armor.kind, armor.name, armorProficiencyText(data)) === false, stealth: armor.stealthDisadvantage };
+}
+
+/**
+ * The armor and shields in use (equipped, attuned where asked, `effectsOff` not set, as effects/evaluate.ts counts
+ * their roll modifiers) that the character is not proficient with, by name: while there is one, no spells can be cast.
+ */
+export function unproficientArmor(data: unknown): string[] {
+  const inventory = recOf(data).inventory;
+  if (!Array.isArray(inventory)) return [];
+  return inventory.flatMap((raw) => {
+    const row = recOf(raw);
+    const inUse = row.equipped && !(row.requiresAttunement && !row.attuned) && row.effectsOff !== true;
+    const armor = inUse ? armorOfRow(row) : null;
+    return armor && armorDrawbacks(data, row).unproficient ? [armor.name] : [];
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Equipment slots (Mistwarden, 2026-12-14)
 // ---------------------------------------------------------------------------
 
 /**
  * What an equipped row takes: one body armor (light, medium or heavy) at a
- * time, and two hands. A shield takes one hand; a weapon with the two-handed
- * property both; any other weapon one, a versatile one too (the sheet keeps no
- * mark for wielding it in two hands). Anything else (ammunition, a ring, a
- * cloak, a row the tables do not know) takes neither.
+ * time, and two hands. A shield takes one hand; every weapon one, or both
+ * where it is two-handed (Mistwarden, 2026-12-14: every weapon that can be
+ * equipped takes hands). Anything else (ammunition, a ring, a cloak) takes
+ * neither.
  *
- * Magic variants take their base's slot. An inventory row stores no item type
- * (only `armor`, for armor and shields, which wins where present), so the name
- * is read on every row without one, and only for words that name armor, a
- * shield or an SRD weapon as a whole word: "Leather Pouch" or "Dinner Plate"
- * match nothing, "Mithral Armor", "Animated Shield" and "Flame Tongue
- * (greatsword)" do. Scrolls, potions and ammunition are skipped by name.
- * Homebrew whose name holds none of these stays slot-free.
+ * Read from the row's own data first, as the library gave it (itemGive.ts,
+ * libraryRows.ts): its `hands` (the Two-handed switch), its `armor`, its
+ * `kind` and `properties`. A weapon's two-handed property makes it two-handed;
+ * a versatile one takes one hand unless the switch says two. A row with a
+ * `kind` is never read by name, so a library "Fishing Net" (gear) is no Net.
+ *
+ * A row typed by hand has no `kind`: then its name is read, for words that
+ * name armor, a shield or an SRD weapon as a whole word ("Mithral Armor",
+ * "Animated Shield", "Flame Tongue (greatsword)"; never "Leather Pouch"), and
+ * weapon damage in its notes ("1d8 slashing") makes it a one-handed weapon.
+ * Scrolls, potions and ammunition are skipped by name.
  */
 export interface EquipSlotUse { body: boolean; hands: 0 | 1 | 2 }
 
-const NOT_GEAR = /\b(?:scrolls?|potions?|spells?|bullets?|bolts?|needles?|arrows?|quivers?|cases?|sheaths?|scabbards?)\b/;
+const NOT_GEAR = /\b(?:scrolls?|potions?|spells?|bullets?|bolts?|needles?|arrows?|quivers?|cases?|sheaths?|scabbards?|ammunition)\b/;
 // SRD armors by their full name, the magic ones (Mithral, Adamantine, Elven Chain, Dragon Scale Mail, Armor of ...) by the word "armor" leading the name or after one word.
 const ARMOR_IN_NAME = /\b(?:(?:padded|leather|hide|splint|plate)\s+armou?r|studded leather|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|elven chain)\b|^(?:\+\d\s+)?(?:[\w'-]+\s+)?armou?r\b/;
 const SHIELD_IN_NAME = /\bshield\b/;
+/** Weapon damage written in a hand-typed row's notes, as libraryRows.ts inventoryParts reads it. */
+const WEAPON_DAMAGE_NOTE = /\b\d+d\d+(?:\s*[+-]\s*\d+)?\s+(?:slashing|piercing|bludgeoning)\b/i;
 
 /** The SRD weapon a magic weapon's name holds: the longest run of words (three down to one) the weapon table knows. */
 function weaponInName(name: string): ReturnType<typeof srdWeaponByName> {
@@ -1316,17 +1408,42 @@ function weaponInName(name: string): ReturnType<typeof srdWeaponByName> {
   return undefined;
 }
 
+const stringsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').map((v) => v.toLowerCase()) : []);
+
+/**
+ * Whether the row is a weapon, and whether it is two-handed by its data: a
+ * `kind` of weapon (its properties), or, for a row without one, an SRD weapon
+ * in its name or weapon damage in its notes. Null for anything else.
+ * Ammunition ("Arrow of Slaying", a library weapon) is no weapon here.
+ */
+export function rowWeapon(raw: unknown): { twoHanded: boolean; versatile: boolean } | null {
+  const row = recOf(raw);
+  const name = typeof row.name === 'string' ? row.name.toLowerCase() : '';
+  if (typeof row.kind === 'string') {
+    if (row.kind !== 'weapon' || NOT_GEAR.test(`${name} ${typeof row.subtype === 'string' ? row.subtype.toLowerCase() : ''}`)) return null;
+    const properties = stringsOf(row.properties);
+    return { twoHanded: properties.some((p) => p.startsWith('two-handed')), versatile: properties.some((p) => p.startsWith('versatile')) };
+  }
+  if (!name || row.armor || NOT_GEAR.test(name) || SHIELD_IN_NAME.test(name) || ARMOR_IN_NAME.test(name)) return null;
+  const weapon = weaponInName(name);
+  if (weapon) return { twoHanded: weapon.properties.includes('two-handed'), versatile: weapon.properties.includes('versatile') };
+  // shortcut: a hand-typed homebrew weapon is known only by weapon damage in its notes; a row "kind" picker in the row editor would close this, once mocked.
+  const quiet = !row.useRoll && !row.charges && !row.consumable;
+  return quiet && WEAPON_DAMAGE_NOTE.test(typeof row.notes === 'string' ? row.notes : '') ? { twoHanded: false, versatile: false } : null;
+}
+
 export function equipSlotUse(raw: unknown): EquipSlotUse {
   const row = recOf(raw);
   const armor = armorOfRow(row);
   if (armor) return armor.kind === 'shield' ? { body: false, hands: 1 } : { body: true, hands: 0 };
+  const weapon = rowWeapon(row);
+  if (weapon) return { body: false, hands: row.hands === 2 || (row.hands !== 1 && weapon.twoHanded) ? 2 : 1 };
   const name = typeof row.name === 'string' ? row.name.toLowerCase() : '';
+  // A library magic armor or shield whose AC the sheet cannot read ("Armor (plate)") still takes its slot.
+  if (typeof row.kind === 'string') return { body: row.kind === 'armor', hands: row.kind === 'shield' ? 1 : 0 };
   if (!name || row.armor || NOT_GEAR.test(name)) return { body: false, hands: 0 };
   if (SHIELD_IN_NAME.test(name)) return { body: false, hands: 1 };
-  if (ARMOR_IN_NAME.test(name)) return { body: true, hands: 0 };
-  const weapon = weaponInName(name);
-  if (!weapon) return { body: false, hands: 0 };
-  return { body: false, hands: weapon.properties.includes('two-handed') ? 2 : 1 };
+  return { body: ARMOR_IN_NAME.test(name), hands: 0 };
 }
 
 /** A row to take off, by its place in the inventory and its name. */
@@ -1595,18 +1712,18 @@ export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule
  * the Armor Class the player typed.
  */
 const SRD_ARMOR: Array<[RegExp, ItemArmor]> = [
-  [/^padded( armou?r)?$/, { kind: 'light', base: 11 }],
+  [/^padded( armou?r)?$/, { kind: 'light', base: 11, stealthDisadvantage: true }],
   [/^leather( armou?r)?$/, { kind: 'light', base: 11 }],
   [/^studded leather( armou?r)?$/, { kind: 'light', base: 12 }],
   [/^hide( armou?r)?$/, { kind: 'medium', base: 12 }],
   [/^chain shirt$/, { kind: 'medium', base: 13 }],
-  [/^scale mail$/, { kind: 'medium', base: 14 }],
+  [/^scale mail$/, { kind: 'medium', base: 14, stealthDisadvantage: true }],
   [/^breastplate$/, { kind: 'medium', base: 14 }],
-  [/^half plate( armou?r)?$/, { kind: 'medium', base: 15 }],
-  [/^ring mail$/, { kind: 'heavy', base: 14 }],
-  [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13 }],
-  [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15 }],
-  [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15 }],
+  [/^half plate( armou?r)?$/, { kind: 'medium', base: 15, stealthDisadvantage: true }],
+  [/^ring mail$/, { kind: 'heavy', base: 14, stealthDisadvantage: true }],
+  [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true }],
+  [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15, stealthDisadvantage: true }],
+  [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true }],
   [/^shield$/, { kind: 'shield', base: 2 }],
 ];
 

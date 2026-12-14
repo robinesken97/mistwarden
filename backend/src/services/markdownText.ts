@@ -7,13 +7,16 @@
 
 const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const HEADING_OR_TABLE = /^\s*(?:#{1,6}\s|\|)/;
+/** A picture's caption a conversion wrote on a line of its own: `*[Illustration: …]*`, `*[Map 4.1: …]*`, `*[Full-page illustration]*`. */
+const CAPTION = /^\s*([*_]{1,2})\[(?:Full-page illustration|Illustration|(?:Poster )?Map|Chart|Diagram)\b[^\]]*\]\1\s*$/i;
 /** A paragraph that ends a sentence: a full stop, colon, ! or ?, then closing quotes, brackets or emphasis. */
 const ENDS_SENTENCE = /[.!?:]["'”’)\]*_]*\s*$/;
 
 /**
  * The lines with every HTML comment taken out (`<!-- Book p. 112 -->`, whole
  * line or inline), as many lines as before so line numbers still hold: a
- * comment's own line becomes blank. With `keepPageMarkers`, a line that is
+ * comment's own line becomes blank, and so does a picture's caption line
+ * (`*[Illustration: …]*`), which is not the book's text either. With `keepPageMarkers`, a line that is
  * only `<!-- p. 12 -->` stays: the spell and stat block readers end a block
  * there. A comment printed at a page break inside a sentence does not break
  * the paragraph: when the text before it ends without a full stop and the
@@ -22,10 +25,14 @@ const ENDS_SENTENCE = /[.!?:]["'”’)\]*_]*\s*$/;
  */
 export function withoutComments(lines: string[], keepPageMarkers: boolean): string[] {
   const cut: boolean[] = [];
-  // shortcut: a comment that spans lines is not seen, and a comment line with no blank line around it
+  // shortcut: a comment or a caption that spans lines is not seen, and a comment line with no blank line around it
   // becomes one (a paragraph break unless joined); the books' conversions write them on a line of their own.
   // Upgrade if a converter does otherwise.
   const out = lines.map((line, i) => {
+    if (CAPTION.test(line)) {
+      cut[i] = true;
+      return '';
+    }
     if (!line.includes('<!--') || (keepPageMarkers && PAGE_MARKER.test(line.trim()))) return line;
     const text = line.replace(/ *<!--.*?--> */g, ' ').replace(/^ (?=\S)| $/g, '');
     cut[i] = text.trim() === '';

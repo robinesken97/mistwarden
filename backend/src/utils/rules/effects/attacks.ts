@@ -178,6 +178,17 @@ export function libraryWeaponStats(item: LibraryWeapon): WeaponStats | undefined
   };
 }
 
+/**
+ * An inventory row's own weapon data, as the library gave it (`kind`, `subtype`, `damage`, `properties`, `bonus`; services/itemGive.ts
+ * inventoryRowFrom): read as its library item is (libraryWeaponStats). Undefined for a row of another kind or with no dice it can read.
+ */
+export function rowWeaponStats(row: { kind?: unknown; subtype?: unknown; damage?: unknown; properties?: unknown }): WeaponStats | undefined {
+  if (row.kind !== 'weapon') return undefined;
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  const properties = Array.isArray(row.properties) ? row.properties.filter((p): p is string => typeof p === 'string') : [];
+  return libraryWeaponStats({ id: '', kind: 'weapon', subtype: text(row.subtype), damage: text(row.damage), properties });
+}
+
 /** What an Item Library row reads as here: a weapon's name, properties, damage ("1d8 piercing"), magic bonus, rarity and material (itemFields.ts). */
 export interface HitItem { name: string; properties?: readonly string[]; damage?: string | null; bonus?: number | null; rarity?: string | null; material?: string | null }
 
@@ -625,11 +636,13 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const name = named(row.name);
     if (!name || !row.equipped || (row.requiresAttunement && !row.attuned)) return;
     const item = library?.[index];
-    const fromLibrary = item ? libraryWeaponStats(item) : undefined;
+    // The library item first, then the weapon data the row was given with (rowWeaponStats), then the SRD table by name.
+    const fromLibrary = (item ? libraryWeaponStats(item) : undefined) ?? rowWeaponStats(row);
     const stats = fromLibrary ?? srdWeaponByName(name);
     if (!stats) return;
     const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
+    const bothHands = row.hands === 2 && !!stats.versatile;
     const finesse = stats.properties.includes('finesse');
     const ability: AbilityKey = finesse ? bestAbility(sheet, ['str', 'dex']) : stats.ranged ? 'dex' : 'str';
     const reach = stats.properties.includes('reach') ? 10 : 5;
@@ -640,12 +653,13 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       ranged: stats.ranged,
       ability,
       proficient: options.proficient?.(row, index) !== false,
-      magic: weaponBonus(name, item),
-      dice: stats.damage,
+      magic: weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null }),
+      // A versatile weapon held in both hands (the row's Two-handed switch, `hands`) rolls its two-handed dice.
+      dice: bothHands && stats.versatile ? stats.versatile : stats.damage,
       damageType: stats.damageType,
       range: stats.ranged ? stats.range?.normal ?? reach : reach,
       properties: stats.range && !stats.ranged ? [...stats.properties.map((p) => (p === 'thrown' ? `thrown (${stats.range!.normal}/${stats.range!.long})` : p))] : stats.ranged && stats.range ? [...stats.properties, `range ${stats.range.normal}/${stats.range.long}`] : [...stats.properties],
-      versatile: stats.versatile,
+      versatile: bothHands ? undefined : stats.versatile,
       ...more,
     });
     if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));

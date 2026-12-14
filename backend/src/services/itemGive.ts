@@ -28,7 +28,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { toJson } from '../utils/prisma-json';
-import { armorOf } from '../utils/rules/fifthEdition';
+import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
 import { itemStructureOf } from '../utils/rules/effects/itemFields';
 import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
@@ -84,6 +84,7 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
     requiresAttunement: item.requiresAttunement,
     attuned: false,
     ...(armor && { armor }),
+    ...itemRowData(item),
     ...(rarityOf(item.rarity) && { rarity: rarityOf(item.rarity) }),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
@@ -103,7 +104,7 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
   return {
     ...row,
     name: variantName(base.name, bonus),
-    ...(row.armor && { armor: { ...row.armor, bonus } }),
+    ...(row.armor ? { armor: { ...row.armor, bonus } } : { bonus }),
     ...(family?.costCp != null && { value: family.costCp / 100 }),
     ...(rarity && { rarity }),
     requiresAttunement: family?.requiresAttunement ?? false,
@@ -115,11 +116,11 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
 export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
-  // The entry's material on the base's armor: Adamantine Armor turns critical hits, Mithral Armor asks no Strength.
-  const { strengthReq: _str, ...unburdened } = row.armor ?? {};
-  // The entry's own material, or its name's ("Mithral Armor") on a row the backfill has not reached.
+  // The entry's material on the base's armor (SRD 5.1): Adamantine Armor turns critical hits into normal hits, Mithral Armor
+  // asks no Strength and gives no Stealth disadvantage. The entry's own material, or its name's on a row the backfill has not reached.
   const material = entry.material !== 'none' ? entry.material : itemStructureOf(entry).material;
-  const armor = row.armor && (material === 'adamantine' ? { ...row.armor, adamantine: true as const } : material === 'mithral' ? unburdened : null);
+  const { strengthReq: _s, stealthDisadvantage: _d, ...unburdened } = row.armor ?? {};
+  const armor = row.armor && (material === 'adamantine' ? { ...row.armor, adamantine: true as const } : material === 'mithral' ? unburdened : row.armor);
   return {
     ...row,
     ...(armor && { armor }),
