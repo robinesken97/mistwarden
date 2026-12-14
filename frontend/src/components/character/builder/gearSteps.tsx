@@ -13,6 +13,7 @@ import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { CARD, CARD_TITLE, DotList } from './ui';
 import { Aside } from './originSteps';
+import BackstoryHelp from '@/components/ai/BackstoryHelp';
 import { AddedItem, EntryList, ItemEntry, SpellEntry } from './libraryEntries';
 
 interface StepProps {
@@ -171,7 +172,7 @@ const AREA = 'min-h-[88px] rounded-[10px] text-base';
 
 const ALIGNMENTS = ['Lawful good', 'Neutral good', 'Chaotic good', 'Lawful neutral', 'Neutral', 'Chaotic neutral', 'Lawful evil', 'Neutral evil', 'Chaotic evil'];
 
-export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<StepProps, 'campaignId'> & {
+export function DetailsStep({ state, set, campaignId, picture, onPicture, summary }: StepProps & {
   picture: string | null; onPicture: (file: File | null) => void; summary: Array<{ key: string; origin: 'species' | 'class' | 'background' | 'extra'; children: React.ReactNode }>;
 }) {
   return (
@@ -212,9 +213,15 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
         </div>
         <div className={cn(CARD, 'flex flex-col gap-3 p-4')}>
           <div className={CARD_TITLE}>Backstory and appearance</div>
-          <label className={FIELD}>Backstory
-            <Textarea rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA} />
-          </label>
+          <div className={FIELD}>
+            <BackstoryHelp
+              campaignId={campaignId}
+              fieldId="builder-backstory"
+              facts={{ name: state.name, species: state.species?.subspecies || state.species?.name || '', className: state.cls?.name ?? '', background: state.background?.name ?? '', alignment: state.alignment ?? '' }}
+              onUse={(text) => set({ backstory: text })}
+            />
+            <Textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA} />
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {APPEARANCE.map(([key, label]) => (
               <label key={key} className={FIELD}>{label}
