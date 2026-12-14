@@ -80,7 +80,7 @@ describe('token.move.end fires the token-moved hook', () => {
     mover.emit('token.move.end', { tokenId: 'scout', mapId, x: 6, y: 1 });
     await told;
     await new Promise((r) => setTimeout(r, 300));
-    expect(heard).toEqual([{ campaignId, mapId, tokenId: 'scout', from: { x: 3, y: 1 }, to: { x: 6, y: 1 }, byUserId: moverId, kind: 'move' }]);
+    expect(heard).toEqual([{ campaignId, mapId, tokenId: 'scout', from: { x: 3, y: 1 }, to: { x: 6, y: 1 }, byUserId: moverId, kind: 'move', group: ['scout'] }]);
     mover.disconnect();
   });
 
