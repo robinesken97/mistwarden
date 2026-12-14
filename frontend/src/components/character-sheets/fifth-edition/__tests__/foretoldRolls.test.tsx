@@ -78,22 +78,22 @@ describe('the roll menu', () => {
     const onRoll = vi.fn();
     view({}, { foretold: a, onRoll });
     open();
-    const menu = screen.getByRole('menu', { name: 'Dexterity Save' });
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent).filter(Boolean)).toEqual(['Normal', 'Advantage', 'Disadvantage', '17', '4']);
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Use foretold 4 as the d20' }));
+    const menu = screen.getByRole('dialog', { name: 'Dexterity Save' });
+    expect([...menu.querySelectorAll('[data-roll-foretold] button')].map((i) => i.textContent)).toEqual(['17', '4']);
+    await userEvent.click(within(menu).getByRole('button', { name: 'Use foretold 4 as the d20' }));
     expect(a.use).toHaveBeenCalledWith(4, '1d20+0', 'Dexterity Save');
     expect(onRoll).not.toHaveBeenCalled();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('is not shown without values, or without a way to use them', () => {
     view({ foretoldRolls: undefined }, { foretold: actions(), onRoll: vi.fn() });
     open();
-    expect(screen.queryByRole('menuitem', { name: /foretold/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Use foretold/ })).toBeNull();
   });
 
   it('is not shown on a damage roll, which has no menu', () => {
     view({}, { foretold: actions(), onRoll: vi.fn() });
-    expect(screen.queryAllByRole('menuitem')).toEqual([]);
+    expect(screen.queryByRole('button', { name: /^Use foretold/ })).toBeNull();
   });
 });

@@ -705,7 +705,7 @@ describe('what each item does', () => {
 
   it("a character's Roll... opens the character's roll picker and closes the menu", async () => {
     const { closed } = await chooseOn(hero('char-alice', 'alice'), 'Roll...');
-    expect(screen.getByText('Loading rolls…')).toBeInTheDocument();
+    expect(screen.getByText('Loading rolls')).toBeInTheDocument();
     expect(h.api.getCharacter).toHaveBeenCalledWith('char-alice');
     expect(closed).toBe(true);
   });
@@ -867,7 +867,7 @@ describe('where a roll picker from the token menu opens', () => {
     rightClick(5, 4);
     await choose('Roll...');
 
-    expect(placeOf(pickerAround('Loading rolls…'))).toEqual(['260px', '760px']);
+    expect(placeOf(pickerAround('Loading rolls'))).toEqual(['260px', '760px']);
   });
 
   it('opens a picker at the token for a menu Enter opened', async () => {
@@ -910,11 +910,11 @@ describe('where a roll picker from the token menu opens', () => {
     render(<MapCanvas onEditToken={vi.fn()} />);
     show(hero('char-alice', 'alice', { position: { x: 2, y: 18 } }), token('tok-wolf', 'Wolf', 10, 5));
     await chooseByKeyboard('tok-hero', 'Roll...');
-    expect(placeOf(pickerAround('Loading rolls…'))).toEqual(['125px', '75px']);
+    expect(placeOf(pickerAround('Loading rolls'))).toEqual(['125px', '75px']);
 
     await chooseByKeyboard('tok-wolf', 'Hide from Players');
 
-    expect(screen.queryByText('Loading rolls…')).toBeNull();
+    expect(screen.queryByText('Loading rolls')).toBeNull();
   });
 });
 
@@ -1121,7 +1121,7 @@ describe('when a menu opens beside the map', () => {
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(row, point);
     await choose('Roll...');
-    expect(screen.getByText('Loading rolls…')).toBeInTheDocument();
+    expect(screen.getByText('Loading rolls')).toBeInTheDocument();
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const finger = contact('touch', 1);
@@ -1130,7 +1130,7 @@ describe('when a menu opens beside the map', () => {
     finger.up(surface(), at(0, 19));
 
     expect(rows()).toEqual([...GM_ROTATE, 'Roll...', ...GM_ITEMS]);
-    expect(screen.queryByText('Loading rolls…')).toBeNull();
+    expect(screen.queryByText('Loading rolls')).toBeNull();
   });
 
   it("closes the token menu's Roll... picker as a long-press opens a roster character's menu", async () => {
