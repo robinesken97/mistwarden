@@ -24,8 +24,8 @@ import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/u
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import { sheetModifiers, spellTermText, withSpellDamageMods, type SourcedModifier } from '@/utils/rules/effects';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
-import { formatFormula } from '@/utils/rollFormula';
-import { AutomationHint, Block, BlockHeader, BlockStack, Button, DamageTypeIcon, DieButton, Hint, OnOff, StatusPill, damageTypeName, type StatusPillTone } from '@/components/ui';
+import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import { AutomationHint, Block, BlockHeader, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, StatusPill, damageTypeName, type StatusPillTone } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
@@ -160,26 +160,6 @@ interface CastPreview {
   damage: Array<{ expression: string; type: string; purpose: string }>;
 }
 
-/**
- * A roll entry (the approved roll block, as SheetRollPopup draws it): the die that rolls it, 44 px, left of the
- * formula in 20/24 bold, with a muted word after it ("at 2nd level") and a line under it. Without `onRoll` the die only shows.
- */
-function RollEntry({ expression, headline, at, label, onRoll, children }: {
-  expression: string; headline: string; at?: string; label: string; onRoll?: () => void; children?: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
-      <DieButton expression={expression} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" {...sheetRoll} />
-      <div className="min-w-0">
-        <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-          {headline}{at && <span className="ml-1.5 text-[13px] font-normal text-ink-muted">{at}</span>}
-        </div>
-        {children && <div className="text-sm leading-5 text-ink-secondary">{children}</div>}
-      </div>
-    </div>
-  );
-}
-
 /** A damage type with its symbol on the cap band of the words (DiceResult's header does the same). */
 function DamageTypeName({ type }: { type: string }) {
   const known = (DAMAGE_TYPES as readonly string[]).includes(type.toLowerCase()) ? type.toLowerCase() as DamageType : null;
@@ -248,8 +228,8 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
           </Block>
           {heal && (
             <RollEntry expression={heal.plain} headline={rollHeadline(heal.plain)} at={level !== null ? `at ${levelName(level)}` : undefined}
-              label={`Roll healing ${heal.expression} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(heal.expression, heal.purpose))}>
-              {auto ? 'Healing. Tap the die to roll it, it also rolls with the cast' : 'Healing. Tap the die to roll it'}
+              label={`Roll healing ${heal.expression} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(heal.expression, heal.purpose))} dieAttrs={sheetRoll}>
+              {dieForExpression(heal.plain) === null ? (auto ? 'Healing. It is added with the cast' : 'Healing') : auto ? 'Healing. Tap the die to roll it, it also rolls with the cast' : 'Healing. Tap the die to roll it'}
             </RollEntry>
           )}
           {heal && (heal.chips.length > 0 || heal.notes.length > 0) && (
@@ -271,7 +251,7 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
           )}
           {shown.damage.map((part) => (
             <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} at={level !== null ? `at ${levelName(level)}` : undefined}
-              label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose))}>
+              label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose))} dieAttrs={sheetRoll}>
               <DamageTypeName type={part.type} />
             </RollEntry>
           ))}
@@ -331,14 +311,14 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet,
       {note && <Hint>{note}</Hint>}
       {linked?.attackType && (
         <RollEntry expression={`1d20${bonus}`} headline={formatFormula(`1d20${bonus}`)} label={`Roll spell attack for ${spell.name}, ${bonus}`}
-          onRoll={onRollAttack && (() => void onRollAttack(`1d20${bonus}`, attackPurpose(spell.name)))}>Spell attack</RollEntry>
+          onRoll={onRollAttack && (() => void onRollAttack(`1d20${bonus}`, attackPurpose(spell.name)))} dieAttrs={sheetRoll}>Spell attack</RollEntry>
       )}
       {damage.map((part) => {
         const added = part.terms.map(spellTermText).join(', ');
         return (
           <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)}
             label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
-            onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined)))}>
+            onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined)))} dieAttrs={sheetRoll}>
             <DamageTypeName type={part.type} />{added && <span className="text-ink-muted">{` (${added})`}</span>}
           </RollEntry>
         );
@@ -383,11 +363,12 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
   const castingTime = castingTimeOf({ spell, linked });
   const range = linked?.range ?? spell.range;
   const duration = linked?.duration ?? spell.duration;
-  // The casting time has a column of its own from 40 rem; narrower it moves into this line. Whole parts with short hairlines between them.
+  // The key facts, whole parts with short hairlines between them. The casting time has a column of its own from 40 rem; narrower its short word
+  // (Action, Bonus) leads this line. The duration only for a spell typed by hand: a library spell shows it in its details.
   const rest = [
     range ? rangeInBrief(range) : null,
     linked?.area ? areaInWords(linked.area) : null,
-    duration ? duration.toLowerCase() : null,
+    !linked && duration ? duration.toLowerCase() : null,
     spell.level > 0 && prepares && !isPrepared(spell) ? 'not prepared' : null,
     // In prepare mode the pill already says it.
     spell.level > 0 && spell.alwaysPrepared && !preparing ? 'always prepared' : null,
@@ -448,8 +429,8 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
   };
   const cantripAsks = !!live && spell.level === 0 && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
   return (
-    <li className="border-t border-ink/8 first:border-t-0">
-      <div className={cn('grid min-h-16 items-center gap-x-3 py-2 [--chev:2.75rem]',
+    <li className="group/spell">
+      <div className={cn('grid min-h-16 items-center gap-x-3 border-t border-ink/8 py-2 [--chev:2.75rem] group-first/spell:border-t-0',
         // The Cast slot: 96 px on a phone, 118 px from 40 rem, a short separator before it.
         live ? 'grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_1px_7.375rem_var(--chev)]'
           : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]')}>
@@ -458,7 +439,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           <span className={cn(ROW_NAME, 'block', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
           {(castingTime || rest.length > 0) && (
             <span className={cn(ROW_META, 'library-row-parts')}>
-              {castingTime && <span className="@min-[40rem]:hidden">{castingTime}</span>}
+              {castingTime && <span className="@min-[40rem]:hidden">{spellCost(castingTime)?.label ?? castingTime}</span>}
               {rest.map((part) => <span key={part}>{part}</span>)}
             </span>
           )}

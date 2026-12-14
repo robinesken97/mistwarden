@@ -6,13 +6,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import type { SheetLive } from '../sheetLive';
 
+const HEAL = { id: 'h', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
 const CURE = { id: 'c', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId ? CURE : null)) }),
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'h' ? HEAL : row.librarySpellId ? CURE : null)) }),
 }));
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -93,6 +94,12 @@ describe('casting a healing spell', () => {
     expect(picker.querySelectorAll('[role=radio]')).toHaveLength(1);
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
     expect(picker).toHaveTextContent('Pick the spell slot. Left: 3 at 2nd.');
+  });
+  it('a flat heal (Heal, 70) shows its number with no die to tap', () => {
+    open([], { spells: [{ name: 'Heal', level: 6, prepared: true, librarySpellId: 'h' }], slots: { 6: { total: 1, expended: 0 } }, name: 'Heal' });
+    const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
+    expect(picker).toHaveTextContent('70at 6th levelHealing. It is added with the cast');
+    expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
   });
   it('names nine levels by their number, so they fit one row', () => {
     const nine = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [l, { total: 1, expended: 0 }]));
