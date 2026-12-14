@@ -12,7 +12,7 @@
 
 import React, { useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX, chargesLine, equipConflicts, equipSlotUse, equipSlotWarnings, rowWeapon, takeOffQuestion } from '@/utils/sheetMechanics';
+import { ATTUNEMENT_MAX, chargesLine, chargeSpendChoice, chargesHint, equipConflicts, equipSlotUse, equipSlotWarnings, rowWeapon, takeOffQuestion } from '@/utils/sheetMechanics';
 import { libraryWeaponStats, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
@@ -32,7 +32,8 @@ import Button from '@/components/ui/Button';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
 import { OnOff, RowLabel } from '@/components/ui/SettingsBlocks';
-import ChargeSpend from './ChargeSpend';
+import ChargeSpend, { SpendAsk } from './ChargeSpend';
+import AutomationHint from '@/components/ui/AutomationHint';
 import { PlaceItemArea } from './PlaceSpellArea';
 import { makesArea } from '@/utils/itemAreas';
 import { SpellAreaCampaign } from '@/utils/spells';
@@ -170,6 +171,8 @@ const ItemRow: React.FC<{
   // Suggest asks in the row before equipping what takes something off.
   const [asking, setAsking] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
+  // Suggest asks before one-tap Use takes a charge off, as the Spend charges die does (ChargeSpend).
+  const [askingUse, setAskingUse] = useState(false);
   const panelId = useId();
   const handsHintId = useId();
   // A variant links to its plain base ("+1 Chain Mail" to Chain Mail): the row's own rarity rings it.
@@ -264,12 +267,18 @@ const ItemRow: React.FC<{
           )}
           {details.map((part) => <Hint key={part}>{part}</Hint>)}
           {scales && <ChargeSpend item={item} index={index} charges={charges!} live={live!} />}
-          {actions && (
+          {askingUse && uses && !scales && <SpendAsk count={1} onBack={() => setAskingUse(false)} onAnswer={(spend) => { setAskingUse(false); live!.useItem(index, item.name, 1, spend); }} />}
+          {actions && !askingUse && (
             // Style B soft buttons in one row of equal columns, as the Item Library's open row.
             <div className="grid auto-cols-fr grid-flow-col gap-2">
               {uses && !scales && (
                 <Button variant="soft" className="px-0!" disabled={!charges || charges.used >= charges.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges ? charges.max - charges.used : 0} charges left`}
-                  onClick={() => live!.useItem(index, item.name)}>Use</Button>
+                  onClick={() => {
+                    // The ammunition and charges rule, as the Spend charges die follows it: auto spends, suggest asks, by hand only rolls.
+                    const choice = chargeSpendChoice(live!.ammoCharges ?? 'auto');
+                    if (choice === 'ask') setAskingUse(true);
+                    else live!.useItem(index, item.name, 1, choice === 'spend');
+                  }}>Use</Button>
               )}
               {uses && <Button variant="soft" className="px-0!" aria-expanded={editingCharges} aria-label={`Change charges of ${item.name}, ${chargeCount}`} onClick={() => setEditingCharges(!editingCharges)}>Charges</Button>}
               {consumable && (
@@ -282,6 +291,7 @@ const ItemRow: React.FC<{
               )}
             </div>
           )}
+          {uses && !scales && <AutomationHint ruleKey="ammoCharges">{chargesHint(live!.ammoCharges ?? 'auto')}</AutomationHint>}
           <PlaceItemArea name={item.name} symbol={symbol} />
           {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
           {attunes && (

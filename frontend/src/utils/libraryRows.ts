@@ -8,6 +8,7 @@
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
+import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
@@ -114,7 +115,8 @@ export function itemSummary(item: ItemSummary): string {
 }
 
 /** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData); its kind is one the server's validators/items.ts allows. */
-export const libraryRowData = (item: ItemSummary) => itemRowData(item) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus'>;
+// An SRD wand or staff also takes its charges and per-charge roll by name (effects/chargedItems.ts), as a row the GM gives does (backend services/itemGive.ts).
+export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }) }) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
 
 /** The library's fields as the row holds them, and the link to the row they came from. */
 function itemFields(item: ItemSummary) {

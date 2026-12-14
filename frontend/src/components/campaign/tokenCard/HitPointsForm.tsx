@@ -46,7 +46,7 @@ import { FeedLine, What, Who } from '@/components/ui/FeedLine';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
-import { characterDamageRequest, hitPieces, previewPieces, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HpMode, type Piece, type Trait } from './handDamage';
+import { characterDamageRequest, turnAttacker, hitPieces, previewPieces, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
@@ -142,6 +142,9 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
     : null;
   const taken = preview && !byHandEffects ? preview.amount : typed;
   const shownToPlayers = campaign?.playersSeeDefenses === true;
+  // In a fight, damage by hand is the hit of the character whose turn it is: a kill is theirs (Dark One's Blessing, a note after a kill).
+  const combat = useGameStore((s) => s.combat);
+  const attacker = mode === 'damage' ? turnAttacker(combat, token) : null;
 
   const pickType = (next: DamageType) => { setType(next); rememberDamageType(next); };
 
@@ -152,7 +155,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
     try {
       if (mode === 'damage' && creature) {
         if (!mapId) throw new Error('The token\'s map is not loaded');
-        const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, typed, type, weapon, byHand));
+        const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, typed, type, weapon, byHand, attacker));
         if (!ack.ok) { setRefused(ack.error); return; }
         // The result line comes as `token.damaged` (useHitResult), as every viewer is told.
       } else if (mode === 'damage') {
@@ -176,7 +179,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         waiting.current?.();
         waiting.current = stop;
         socket.on('character.hp.updated', told);
-        socket.emitCharacterHpUpdate(characterDamageRequest(characterId, typed, type, weapon, byHand));
+        socket.emitCharacterHpUpdate(characterDamageRequest(characterId, typed, type, weapon, byHand, attacker));
       } else if (token.characterId) {
         if (mode === 'heal') socket.emitCharacterHpUpdate({ characterId: token.characterId, delta: typed });
         else socket.emitCharacterTemporaryHp({ characterId: token.characterId, temporary: typed });
@@ -264,6 +267,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           {!shownToPlayers && <span className="flex h-[18px] shrink-0 items-center" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
         </p>
       )}
+      {attacker && <Hint>{`On ${attacker.name}'s turn: a kill counts as theirs.`}</Hint>}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
       <div className="grid grid-cols-2 gap-3">
         <Button variant="soft" onClick={onClose}>Cancel</Button>

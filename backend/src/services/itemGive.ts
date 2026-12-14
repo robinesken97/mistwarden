@@ -33,6 +33,7 @@ import { itemStructureOf } from '../utils/rules/effects/itemFields';
 import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
 } from '../utils/rules/effects/itemVariants';
+import { chargedItemFields } from '../utils/rules/effects/chargedItems';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 
@@ -85,6 +86,8 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
     attuned: false,
     ...(armor && { armor }),
     ...itemRowData(item),
+    // An SRD wand or staff: its charges and the roll each charge spent grows (effects/chargedItems.ts); the library keeps no charges.
+    ...chargedItemFields({ name: item.name }),
     ...(rarityOf(item.rarity) && { rarity: rarityOf(item.rarity) }),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,

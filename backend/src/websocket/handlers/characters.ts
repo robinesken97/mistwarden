@@ -44,6 +44,7 @@ import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend'
 import { ackFrom, refuseRequest } from '../ack';
 import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
 import { controlSavesOnDamage } from '../../services/effectControl';
+import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
 import { collectModifiers, defendedDamage, hpMaxBonus } from '../../utils/rules/effects/evaluate';
@@ -425,6 +426,18 @@ export async function liveHpMaxBonus(tx: Prisma.TransactionClient | typeof prism
   return hpMaxBonus(sheet, collectModifiers({ sheet, applied }));
 }
 
+/** A sheet's current hit points as read before a change, or null where it keeps none. */
+const hpCurrentOf = (sheet: unknown): number | null => {
+  const current = (sheet as { hp?: { current?: unknown } } | null | undefined)?.hp?.current;
+  return typeof current === 'number' ? current : null;
+};
+
+/**
+ * A character brought to 0, as a kill is told. Never hostile: a character's damage names no token, so its disposition is unknown.
+ * shortcut: a player character is never a hostile creature here; read its token's disposition once a hit on a character names its token.
+ */
+const killedCharacter = (character: Pick<Character, 'id' | 'name'>): KilledCreature => ({ characterId: character.id, name: character.name, hostile: false });
+
 /**
  * A character's hit points changed by `delta` with no one acting at the table
  * (a turn hook of an effect, services/effectClock.ts): the same change as
@@ -432,7 +445,7 @@ export async function liveHpMaxBonus(tx: Prisma.TransactionClient | typeof prism
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
@@ -449,7 +462,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
+    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before: hpCurrentOf(read) };
   });
   if (!outcome) return false;
   await sendHpUpdated(io, campaignId, character.userId, {
@@ -463,6 +476,9 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   }
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
   if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
+  if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
+    await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
+  }
   return { taken: outcome.taken, defense: outcome.defense, secret: outcome.secret };
 }
 
@@ -579,7 +595,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // character's defenses act on damage; `itemId` names the weapon from the
   // Item Library (as the sender may see it), which gives the type where none
   // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown }) => {
+  // `attackerCharacterId` names the character whose hit it is (its sheet's attack, or the GM's damage on its turn):
+  // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -625,6 +643,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: 'itemId must be an item id' });
         return;
       }
+      if (data.attackerCharacterId !== undefined && (typeof data.attackerCharacterId !== 'string' || !data.attackerCharacterId || data.attackerCharacterId.length > 100)) {
+        socket.emit('error', { message: 'attackerCharacterId must be a character id' });
+        return;
+      }
+      const attackerCharacterId = typeof data.attackerCharacterId === 'string' && !setting && delta < 0 ? data.attackerCharacterId : null;
+      if (attackerCharacterId && !(await mayNameAttacker(socket.campaignId, socket, attackerCharacterId))) {
+        socket.emit('error', { message: 'Attacker not found' });
+        return;
+      }
       const item = typeof data.itemId === 'string' && !setting && delta < 0
         ? await hitByItem(socket.campaignId, { userId: socket.userId!, isGm: socket.role === 'GM' }, data.itemId)
         : null;
@@ -664,7 +691,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: hpCurrentOf(read) };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -689,6 +716,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
+      if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, current)) {
+        await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
+      }
 
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
