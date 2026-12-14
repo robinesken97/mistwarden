@@ -214,6 +214,13 @@ describe('instance imports', () => {
     expect(h.sent('PUT /api/admin/feature-mappings').map((c) => c.body)).toEqual([{ kind: 'class', owner: 'rogue', name: 'sneak attack', mapping }]);
     expect(JSON.parse((await h.call('list_feature_mappings', {})).text)).toEqual({ mappings: [] });
   });
+
+  it('writes a spell mapping without an owner', async () => {
+    const h = harness({}, { 'PUT /api/admin/feature-mappings': () => ({ mapping: { kind: 'spell', owner: '*', name: 'warding glow' } }) });
+    const mapping = { effects: [{ name: 'Warding Glow', source: { kind: 'spell', name: 'Warding Glow' }, modifiers: [{ kind: 'acFloor', value: 15 }] }] };
+    await h.call('set_feature_mapping', { kind: 'spell', name: 'warding glow', mapping });
+    expect(h.sent('PUT /api/admin/feature-mappings').map((c) => c.body)).toEqual([{ kind: 'spell', name: 'warding glow', mapping }]);
+  });
 });
 
 describe('items', () => {

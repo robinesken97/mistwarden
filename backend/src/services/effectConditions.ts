@@ -35,10 +35,16 @@ import { resendInitiative } from './initiative';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { releaseControl } from './effectControl';
+import { endHookEffect, runEndHooks } from './effectEndHooks';
+// A cycle (effects.ts imports this file), used at call time only, as effects.ts and areaZones.ts do.
+import { resendEffects } from './effects';
 
 /** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
-export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control'>;
-export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true } as const;
+export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect'>;
+export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true } as const;
+
+/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run. */
+export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null;
 
 /** The conditions an effect gives, as a 5E sheet ticks them (lower case), once each. */
 export function effectConditions(effect: Effect | undefined): string[] {
@@ -179,8 +185,18 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  * one, which then holds it (see the head of this file). The control a row
  * gave goes back too (services/effectControl.ts), every end path being here.
  */
-export async function clearEffectConditions(rows: readonly EndedRow[]): Promise<void> {
+export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean } = {}): Promise<void> {
   await releaseControl(rows);
+  // End hooks (Haste's lethargy): their rows go in first, so a condition they give is not cleared below.
+  if (opts.endHooks !== false && rows.some((r) => endHookEffect(r) !== null)) {
+    await bestEffort('effects.endHooks', async () => {
+      const made = await runEndHooks(rows);
+      if (made.length === 0) return;
+      const campaignId = rows[0].campaignId;
+      await resendEffects(campaignId, getSocketInstance());
+      await setEffectConditions(getSocketInstance(), campaignId, made);
+    });
+  }
   const setting = rows.filter((r) => r.setConditions.length > 0);
   if (setting.length === 0) return;
   await bestEffort('effects.conditions.clear', async () => {

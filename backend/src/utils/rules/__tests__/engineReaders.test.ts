@@ -57,6 +57,13 @@ describe('other speeds', () => {
     expect(otherSpeedsText(speeds)).toBe('fly 30 ft, swim 40 ft');
   });
 
+  it('scales every other speed with speedScale, and asWalk reads the walking speed before it', () => {
+    const hasted = sheet({},
+      feature('Webbed Feet', { kind: 'set', target: 'speed.swim', value: 0, asWalk: true }),
+      feature('Quickened', { kind: 'speedScale', factor: 2 }));
+    expect(fifthEditionOtherSpeeds(hasted)).toEqual([{ kind: 'swim', feet: 60, sources: ['Webbed Feet', 'Quickened'] }]);
+  });
+
   it('gives no speed from a bonus alone, and takes exhaustion as the walking speed does', () => {
     expect(fifthEditionOtherSpeeds(sheet({}, feature('Strong Swimmer', { kind: 'bonus', target: 'speed.swim', amount: 10 })))).toEqual([]);
     const tired = sheet({ exhaustionLevel: 2 }, feature('Gliding Wings', { kind: 'set', target: 'speed.fly', value: 30 }));

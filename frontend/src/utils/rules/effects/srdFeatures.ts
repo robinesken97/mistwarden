@@ -29,7 +29,11 @@ import { SRD_GRANT_FEATURES } from './srdFeatures.grants';
 import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
 import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 
-export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item'] as const;
+/**
+ * `spell`: what a spell puts on its targets, an instance's own (srdSpells.ts spellEffectFor), keyed `spell:*:<name>`; the SRD's
+ * spells are srdSpells.ts's table, never here. A feature's origin is never a spell.
+ */
+export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item', 'spell'] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
 
 /** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf". */
@@ -161,7 +165,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 
 /** A feature's origin as stored, or undefined. */
 export function readFeatureOrigin(raw: unknown): FeatureOrigin | undefined {
-  if (!isRecord(raw) || !(FEATURE_KINDS as readonly unknown[]).includes(raw.kind) || typeof raw.owner !== 'string' || !raw.owner.trim()) return undefined;
+  if (!isRecord(raw) || !(FEATURE_KINDS as readonly unknown[]).includes(raw.kind) || raw.kind === 'spell' || typeof raw.owner !== 'string' || !raw.owner.trim()) return undefined;
   const level = typeof raw.level === 'number' && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= 20 ? raw.level : undefined;
   return { kind: raw.kind as FeatureKind, owner: raw.owner.trim(), ...(level !== undefined && { level }) };
 }

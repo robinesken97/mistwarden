@@ -120,6 +120,23 @@ describe('the Apply effect dialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('casts with a higher slot: the rider\'s dice grow, and the slot is kept for Dispel Magic', async () => {
+    io.emitEffectApply.mockResolvedValue({ ok: true, applied: ['x'], pending: [] });
+    const SMITE = { id: 'bs', name: 'Branding Smite', level: 2, school: 'Evocation', duration: 'Concentration, up to 1 minute', concentration: true } as unknown as SpellSummary;
+    render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={SMITE} initialTargetIds={['ilse']} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot level' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Level 4' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Apply Branding Smite/ }));
+    const sent = io.emitEffectApply.mock.calls[0][0];
+    expect(sent.effect.spellLevel).toBe(4);
+    expect(sent.effect.modifiers[0]).toMatchObject({ kind: 'rider', rider: { dice: { count: 4, sides: 6 } } });
+  });
+
+  it('offers no slot for a cantrip or a 9th-level spell', () => {
+    render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={{ ...DOMINATE, level: 9 } as SpellSummary} />);
+    expect(screen.queryByRole('combobox', { name: 'Slot level' })).toBeNull();
+  });
+
   it('cannot apply without a target', () => {
     render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={DOMINATE} />);
     expect(screen.getByRole('button', { name: /^Apply Dominate Person/ })).toBeDisabled();

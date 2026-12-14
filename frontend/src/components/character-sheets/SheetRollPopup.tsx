@@ -39,7 +39,9 @@ import StateIcon from '@/components/ui/StateIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
-import { appliesOnTarget, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
+import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
+import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
+import type { AttackReach } from '@/utils/rules/effects/attacks';
 import RollSituationRows, { SituationRow } from './RollSituationRows';
 import { RollAppliesBlock, RollTargetBlock, targetOptions, useHeldTarget, useRollTable, type RollTable } from './RollTarget';
 
@@ -61,7 +63,12 @@ export interface RollRules {
   /** The roller's sheet and character, for the target and the class features it triggers. */
   sheet?: unknown;
   characterId?: string;
+  /** A weapon attack's reach and range and what its features set aside, for range, cover and flanking (rules/targetContext.ts attackSituation). */
+  attack?: AttackReach;
 }
+
+/** The cover choice's segments (mock: the roll's Cover row), as the SRD names the degrees. */
+const COVER_OPTIONS: ReadonlyArray<readonly [CoverLevel, string]> = [['none', 'None'], ['half', 'Half'], ['threeQuarters', 'Three-quarters'], ['total', 'Total']];
 
 export interface SheetRollPopupProps {
   /** Where it opens: the pointer of a right-click, the finger of a long-press. */
@@ -202,6 +209,18 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
   const target = options.find((o) => o.token.id === targetId)?.token;
   const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects) : null;
   const auto = rules?.automation === 'auto';
+  // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.
+  // shortcut: only the roll menu has a target, so a plain click on To hit counts none of them; and a spell attack names no range, so it gets cover alone.
+  const optional = table?.optionalRules ?? OPTIONAL_RULE_DEFAULTS;
+  const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional) : null;
+  // The cover the app read, until a tap on a segment overrules it; the pick holds for this target only.
+  const [coverPick, setCoverPick] = useState<{ targetId: string; level: CoverLevel } | null>(null);
+  const pickedCover = coverPick && target && coverPick.targetId === target.id ? coverPick.level : null;
+  const coverLevel: CoverLevel | null = !optional.cover || !placed ? null : pickedCover ?? placed.cover ?? 'none';
+  const ignoresCover = !!rules?.attack?.ignore?.includes('cover');
+  const cover = coverLevel ? coverOnAttack(coverLevel, ignoresCover) : null;
+  // Out of range or behind total cover, the attack cannot be made: Auto rolls nothing, Suggest and By hand say why.
+  const impossible = placed?.outOfRange ?? (cover?.blocks ? 'Total cover: it cannot be targeted' : null);
   const targetProne = !!ctx?.conditions.includes('prone');
   // Auto: the app switches the prone row on from the target, and the row (not the target) carries it, so it is counted once.
   const appProne = auto && targetProne && !proneTouched ? (ctx!.distanceFt <= 5 ? 'within5ft' : 'farther') : undefined;
@@ -213,7 +232,10 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
     ...((told.context?.length || (auto && ctx?.tags.length)) ? { context: [...new Set([...(told.context ?? []), ...(auto && ctx ? ctx.tags : [])])] } : {}),
   };
   const attackTarget: AttackTarget | undefined = ctx
-    ? { conditions: targetProne && (auto || proneTouched) ? ctx.conditions.filter((c) => c !== 'prone') : ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against }
+    ? {
+      conditions: targetProne && (auto || proneTouched) ? ctx.conditions.filter((c) => c !== 'prone') : ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against,
+      ...(placed?.reasons.length && { situation: placed.reasons }),
+    }
     : undefined;
   const ruled = rules ? rules.roll('normal', situation, attackTarget) : null;
   const appMode: RollMode = (counting && ruled?.mode) || 'normal';
@@ -221,19 +243,23 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
   const suggested = rules?.automation === 'suggest' && ruled?.ruledMode && ruled.ruledMode !== mode ? ruled.ruledMode : null;
   const features = ctx && rules ? appliesOnTarget(rules.sheet, ctx, mode) : [];
 
+  // The log names the cover after the attack's name: "Longbow Attack (Half cover +2 AC) (Disadvantage: Long range)".
+  const withCover = (said: string) => (cover?.label && said.startsWith(purpose) ? `${purpose} (${cover.label})${said.slice(purpose.length)}` : said);
   const roll = () => {
     if (inspired && onInspiredAdvantage) {
       const inMode = applyRollMode(expression, purpose, 'advantage', gameSystem);
-      onInspiredAdvantage(inMode.expression, inMode.purpose);
+      onInspiredAdvantage(inMode.expression, withCover(inMode.purpose));
     } else if (ruled && (picked === null || picked === ruled.mode)) {
       // The app's mode: rolled as the rules make it, so the log names why.
-      onRoll(ruled.expression, ruled.purpose);
+      onRoll(ruled.expression, withCover(ruled.purpose));
     } else {
       const inMode = applyRollMode(expression, purpose, mode, gameSystem);
-      onRoll(inMode.expression, inMode.purpose);
+      onRoll(inMode.expression, withCover(inMode.purpose));
     }
     onDone();
   };
+  // In Auto an attack the map rules out is not rolled; Suggest and By hand leave it to the player.
+  const blocked = !!impossible && auto;
 
   const two = modes && mode !== 'normal' && /^\s*1d20(?!\d)/i.test(expression);
   const formula = two ? formatFormula(expression).replace(/^1d20/i, '2d20') : formatFormula(expression);
@@ -249,6 +275,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
     return adv === dis ? 'normal' : adv ? 'advantage' : 'disadvantage';
   };
   const reason = !rules ? null
+    : impossible ? (auto ? `${impossible}.` : `The rules say: ${impossible}.`)
     : auto && ruled?.autoFail ? `Automatic failure: ${fails.join(', ')}.`
     : moded.length === 0 ? null
     : auto ? (picked !== null && picked !== ruled?.mode ? `The rules say ${ruledWord(ruled?.mode)}. Your choice counts.` : `${ruledWord(ruled?.mode)}.`)
@@ -274,7 +301,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
           at={two ? (mode === 'advantage' ? 'higher counts' : 'lower counts') : undefined}
           mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined}
           label={`Roll ${formatFormula(expression)}${two ? ` with ${mode}` : ''}`}
-          onRoll={roll}
+          onRoll={blocked ? undefined : roll}
         >
           {breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
         </RollEntry>
@@ -301,8 +328,28 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
             targetId={target ? target.id : null}
             onTarget={(id) => { setTargetId(id); setProneTouched(false); setTold(({ targetProne: _, ...rest }) => rest); }}
             read={ctx}
+            notes={[
+              ...(placed?.reasons ?? []).map((r) => (r.label === 'Flanking' ? 'Flanking: advantage' : r.label)),
+              ...(cover?.label ? [cover.label] : []),
+              ...(placed?.ignored ?? []),
+              ...(cover?.ignored ? ['Cover ignored'] : []),
+            ]}
           />
         </div>
+      )}
+      {attack && ctx && coverLevel && (
+        <Block className={SECTION}>
+          <BlockHeader as="div">Cover</BlockHeader>
+          <ChoiceSegments<CoverLevel>
+            label="Cover"
+            hideLabel
+            fit
+            value={coverLevel}
+            options={COVER_OPTIONS}
+            onChange={(level) => { if (target) setCoverPick({ targetId: target.id, level }); }}
+          />
+          <Hint className="mb-0!">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
+        </Block>
       )}
       {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
       {(situationRows || onInspiredAdvantage) && (

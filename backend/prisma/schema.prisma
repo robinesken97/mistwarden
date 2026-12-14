@@ -322,6 +322,17 @@ model Campaign {
   // the others are stored and shown only so far.
   rules Json @default("{}")
 
+  // Mistwarden, 2026-12-14: the optional and variant rules a campaign plays
+  // with, a map of cover, flanking, feats and multiclassing to true or false
+  // (validators/campaigns.ts). A rule left out has its default
+  // (utils/rules/optionalRules.ts: cover, feats and multiclassing on,
+  // flanking off), so a campaign made before plays as it did, with cover.
+  // Read: cover and flanking by an attack's roll (frontend
+  // rules/targetContext.ts) and cover by an area's Dexterity save
+  // (services/areaZones.ts); feats and multiclassing by the builder and the
+  // level-up.
+  optionalRules Json @default("{}")
+
   // Mistwarden, 2026-12-11: which books' content the campaign lists:
   // "2014-only", "2024-strict" or "2024-legacy-fallback" (a String, as
   // `edition` is; a 2024 campaign starts at the last). Newest print wins
@@ -1695,7 +1706,7 @@ model FeatTemplate {
 /// (services/featureMappings.ts).
 model FeatureMapping {
   id        String   @id @default(uuid())
-  /// class | subclass | species | background | feat | item
+  /// class | subclass | species | background | feat | item | spell (owner "*": what the spell puts on its targets)
   kind      String
   /// Lower case: "life domain"; "*" for any owner
   owner     String

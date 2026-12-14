@@ -20,7 +20,7 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { baseCandidates, modifiedStat, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
 import { magicNameBonus, srdWeaponByName } from './effects/attacks';
@@ -1662,6 +1662,9 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   }
   if (shield) terms.push({ label: shield.name, amount: shield.value }, ...(shield.magic ? [{ label: `${shield.name} (magic)`, amount: shield.magic }] : []));
   terms.push(...statTerms(['ac'], mods, data));
+  // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
+  const floor = acFloor(mods, data);
+  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms) });
   return breakdown(terms);
 }
 
@@ -1676,7 +1679,7 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * bonuses to the walking speed are terms before exhaustion (statTerms): Fast Movement and
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
  * (effects/srdFeatures.class.ts). Not worked out, as the sheet holds no structured data for
- * them: conditions, spells.
+ * them: conditions. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
  */
 export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
   const base = recOf(data).baseSpeed;
@@ -1687,6 +1690,13 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
   terms.push(...statTerms(['speed.walk'], mods, data));
+  // Haste doubles, Slow halves, a Haste's lethargy stops it: after the bonuses, before exhaustion. A half rounds down to 5 feet.
+  const { factor, labels } = speedFactor(mods);
+  if (factor !== 1) {
+    const now = Math.max(0, sum(terms));
+    const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
+    if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
+  }
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
@@ -1746,12 +1756,14 @@ export type OtherSpeedKind = (typeof OTHER_SPEED_KINDS)[number];
  * best base a `set` on `speed.<kind>` gives (a number, or with `asWalk` the
  * walking speed where that is more), then the `speed.<kind>` bonuses, then
  * exhaustion by the campaign's rule where one is given, as the walking speed
- * takes it. A kind no feature gives a base is left out; `sources` names what
+ * takes it; a `speedScale` (Haste, Slow) multiplies each after its bonuses. A kind no feature gives a base is left out; `sources` names what
  * made it. A fly speed of 30: { kind: 'set', target: 'speed.fly', value: 30 }.
  */
 export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
-  const walk = fifthEditionSpeed(data, undefined, mods).value ?? 0;
+  // The walking speed before any `speedScale`, which then scales every speed once, as it does the walking speed.
+  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale')).value ?? 0;
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const { factor, labels } = speedFactor(mods);
   return OTHER_SPEED_KINDS.flatMap((kind) => {
     const target: StatTarget = `speed.${kind}`;
     let best: { feet: number; label: string } | null = null;
@@ -1761,9 +1773,10 @@ export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: Exhausti
     }
     if (!best) return [];
     const bonuses = statTerms([target], mods, data);
-    const before = Math.max(0, best.feet + sum(bonuses));
+    const bonused = Math.max(0, best.feet + sum(bonuses));
+    const before = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
     const feet = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
-    return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label)])] }];
+    return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label), ...(factor !== 1 ? labels : [])])] }];
   });
 }
 
