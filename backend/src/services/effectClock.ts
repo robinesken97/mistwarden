@@ -57,6 +57,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
+import { revealVanished } from './teleport';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -337,6 +338,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     if (ticked > 0) await sendEffectsState(io, campaignId);
     await onFeatureTurn(io, campaignId, change);
   });
+  // A token a teleport hid comes back as its turn starts (services/teleport.ts).
+  await revealVanished(io, campaignId, change.next);
 }
 
 /** What a rest is worth on the clock, in minutes, and which `until` it ends. */

@@ -2,7 +2,8 @@
 // ============================================
 // Turn economy handlers (services/turnEconomy.ts, services/reactions.ts):
 // economy.use / economy.set, contest.start / contest.roll,
-// reaction.resolve, ready.fire, reactions.request_state.
+// reaction.resolve, ready.fire, reactions.request_state; and token.teleport
+// (services/teleport.ts, C-p08).
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. The economy itself goes out in `initiative.state`
@@ -17,6 +18,8 @@ import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
 import { setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction } from '../../services/reactions';
+import { teleportToken } from '../../services/teleport';
+import { TeleportSchema } from '../../validators/movement';
 import { ContestRollSchema, ContestStartSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
@@ -35,7 +38,8 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       const parsed = schema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
       const outcome = await run(parsed.data);
-      if (!outcome.ok) return refuse(outcome.error);
+      // The whole refusal: some carry more than the message (token.teleport's reason and check).
+      if (!outcome.ok) return ack ? ack(outcome) : refuse(outcome.error);
       ack?.(outcome);
     } catch (error) {
       logger.error(`${event} failed`, { err: error });
@@ -63,6 +67,9 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can fire a readied action'); return; }
     void handle('ready.fire', ReadyFireSchema, data, ack, (d) => fireReady(io, actor(), d.tokenId));
   });
+
+  /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
+  socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
 
   /** REACTIONS.REQUEST_STATE — the open reaction cards and contests of this member, sent again after a reload. */
   socket.on('reactions.request_state', () => {

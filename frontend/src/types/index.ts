@@ -1020,6 +1020,8 @@ export interface CampaignMap {
   globalIllumination?: boolean;
   /** Explored areas are remembered per player. Absent on older payloads means on. */
   explorationEnabled?: boolean;
+  /** Squares of difficult terrain the GM painted (utils/movementCost.ts). Absent on older payloads means none. */
+  difficultCells?: import('./movement').GridCell[];
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;
@@ -1521,6 +1523,8 @@ export interface UpdateMapRequest {
   fogEnabled?: boolean;
   globalIllumination?: boolean;
   explorationEnabled?: boolean;
+  /** The map's difficult squares, the whole list (replaces the stored one). */
+  difficultCells?: import('./movement').GridCell[];
   snapTokens?: boolean;
   gridColor?: string;
   gridOpacity?: number;

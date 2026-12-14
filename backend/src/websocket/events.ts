@@ -34,6 +34,7 @@ import { registerEffectHandlers } from './handlers/effects';
 import { registerEconomyHandlers } from './handlers/economy';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
+import { registerMovementHooks } from '../services/movement';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -52,6 +53,8 @@ import { registerDamageHandlers } from './handlers/damage';
 export function registerEventHandlers(io: Server): void {
   // Opportunity attacks and grapple ends follow token moves (services/reactions.ts); hooked once per process.
   registerReactionHooks();
+  // Feet moved on a turn count into its economy (services/movement.ts).
+  registerMovementHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

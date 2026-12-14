@@ -814,7 +814,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.hitdice.spend` | 50 a second | `error` once |
 | `character.die.grant` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `economy.use`, `economy.set`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `economy.use`, `economy.set`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire`, `token.teleport` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `token.damage` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `token.move.start` | 30 a second | `error` once |
@@ -1458,6 +1458,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `token.move` | GM, or the token's player while the session is live | — |
 | `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign |
 | `token.move.start` | GM, or the token's player while the session is live | User begins dragging a token Validates permission and broadcasts to campaign |
+| `token.teleport` | GM and players | move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. |
 | `vibe.update` | GM only | GM changes the time of day (the current vibe period). |
 | `wall:add` | GM only | GM adds a single wall segment. |
 | `wall:remove` | GM only | GM removes a wall segment by id. |
@@ -1520,6 +1521,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `map.changed` | Members the handler picks | `shared.ts` |
 | `map.deleted` | Map readers | `maps.ts` |
 | `map.pinged` | Map readers | `pings.ts` |
+| `map:difficult:updated` | Map readers | `maps.ts` |
 | `map:pinned` | Members the handler picks | `maps.ts` |
 | `map:settings:updated` | Map readers | `maps.ts` |
 | `pong` | The sender | `events.ts` |

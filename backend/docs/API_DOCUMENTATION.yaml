@@ -2631,6 +2631,7 @@ paths:
                                 fogEnabled: { type: boolean }
                                 globalIllumination: { type: boolean }
                                 explorationEnabled: { type: boolean }
+                                difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
                                 isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -9955,6 +9956,7 @@ paths:
                         fogEnabled: { type: boolean }
                         globalIllumination: { type: boolean }
                         explorationEnabled: { type: boolean }
+                        difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
                         isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                         spiritLayerUrl:
                           type: string
@@ -10473,6 +10475,14 @@ paths:
                 explorationEnabled:
                   type: boolean
                   description: Remember the areas each player has seen on this map and grey them in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
+                difficultCells:
+                  type: array
+                  description: The squares of difficult terrain, the whole list (replaces the stored one). Each a whole grid cell on the map, counted like token positions (x from the left, y from the bottom); a square named twice is kept once. At most 20000.
+                  items:
+                    type: object
+                    properties:
+                      x: { type: integer }
+                      y: { type: integer }
                 gridColor:
                   type: string
                   pattern: '^#[0-9a-fA-F]{6}$'
@@ -19735,6 +19745,14 @@ components:
         explorationEnabled:
           type: boolean
           description: Explored areas are remembered per player and greyed in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
+        difficultCells:
+          type: array
+          description: Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double (C-p08).
+          items:
+            type: object
+            properties:
+              x: { type: integer }
+              y: { type: integer }
         isTemplate:
           type: boolean
           description: A scene template, which the GM makes scenes from. Never the current map (making it current answers 409), so never sent to a player. Set only when the map is made (save-as-template, create-from-template, a copy of a template, an import); default false.
