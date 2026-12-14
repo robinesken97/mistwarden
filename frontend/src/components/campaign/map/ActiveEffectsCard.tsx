@@ -59,7 +59,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               <span className="flex flex-nowrap items-center gap-1">
                 {states.map((state) => (
                   <Tooltip key={`${state.kind}:${state.name}`} content={state.name}>
-                    <span className={cn('grid size-4.5 place-items-center rounded-full ring-1', STATE_KIND_TONE[state.kind].soft)}>
+                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[state.kind].badge)}>
                       <StateIcon name={state.icon} size={12} />
                     </span>
                   </Tooltip>
@@ -70,10 +70,14 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
             slots={[{
               width: BADGE_SLOT,
               node: badge && (
-                <span className={cn('relative grid size-6.5 place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[badge.kind].badge)}>
-                  <StateIcon name={badge.icon} size={20} />
+                // The disc and its count side by side in one box: the count is not text inside the disc, it hangs at its lower right.
+                <span className="relative size-6.5">
+                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[badge.kind].badge)}>
+                    <StateIcon name={badge.icon} size={20} />
+                  </span>
                   {badge.count > 1 && (
-                    <span className="absolute -right-1 -bottom-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-surface px-0.5 text-[10px] leading-none font-bold text-ink tabular-nums ring-1 ring-ink/30">
+                    // The count as the map draws it: small, white, shadowed.
+                    <span className="absolute -right-1 -bottom-1.5 text-xs leading-none font-extrabold text-white tabular-nums [text-shadow:0_0_2px_#000,0_0_2px_#000,0_0_3px_#000]">
                       {badge.count}
                     </span>
                   )}

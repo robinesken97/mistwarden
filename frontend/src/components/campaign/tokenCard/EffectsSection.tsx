@@ -18,15 +18,14 @@ import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
-import StateIcon from '@/components/ui/StateIcon';
 import StatusPill from '@/components/ui/StatusPill';
-import { STATE_KIND_TONE } from './stateTone';
+import { STATE_KIND_TONE, StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
 /** The most effects the card lists; the rest are counted in a line under them. */
 export const EFFECTS_SHOWN = 6;
-/** Wide enough for Decline and Accept at the soft button's size. */
-const SLOT = 72;
+/** A slot's width: 64 px for Hide and End, 72 where a row of the list says Accept or Decline. */
+const slotFor = (wide: boolean) => (wide ? 72 : 64);
 
 /** Who put an effect there, by the token or character it came from, as this viewer may name it. */
 function sourceName(view: EffectView, tokens: Record<string, Token>): string | undefined {
@@ -34,6 +33,11 @@ function sourceName(view: EffectView, tokens: Record<string, Token>): string | u
   const from = (view.sourceTokenId && tokens[view.sourceTokenId])
     || (view.sourceCharacterId && all.find((t) => t.characterId === view.sourceCharacterId));
   return from ? tokenDisplayName(from) : undefined;
+}
+
+/** The time left, short enough to share line 2 with who and with what: "10 rounds", "1 round"; a clockless effect as the sheet says it ("while concentrating"). */
+function timeLeft(view: EffectView): string {
+  return view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view);
 }
 
 export interface EffectsSectionProps extends TokenCardSlotProps {
@@ -50,6 +54,8 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
   const end = interactive && !!onEnd && shown.some((v) => v.canEnd);
   const first = interactive && ((!!onAccept && shown.some((v) => v.canAccept)) || !!onHide);
+  const proposal = shown.some((v) => v.pending);
+  const widths = [...(first ? [slotFor(proposal && !!onAccept)] : []), ...(end ? [slotFor(proposal)] : [])];
   const actionsOf = (view: EffectView): Array<EffectRowAction | null> => [
     ...(first ? [
       view.pending
@@ -69,13 +75,13 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
           return (
             <EffectRow
               key={view.id}
-              icon={<StateIcon name={state.icon} size={28} />}
+              icon={<StateDisc icon={state.icon} kind={state.kind} />}
               ring={STATE_KIND_TONE[state.kind].ring}
               name={view.effect.name}
-              parts={[view.pending ? 'Waiting for the DM' : effectLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
+              parts={[view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
               chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
               actions={actionsOf(view)}
-              slotWidth={SLOT}
+              slotWidth={widths}
             />
           );
         })}

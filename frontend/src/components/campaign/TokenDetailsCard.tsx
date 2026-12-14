@@ -112,15 +112,16 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The sections under the card's head, 16 px apart, as wide as a dock (rows
- * size to the card, not their words, so the corner card takes this width
- * once it has any): none at all for a token with nothing to show.
+ * The sections under the card's head, 16 px apart: in the corner 24rem wide
+ * (rows size to the card, not their words, so the corner card takes this
+ * width once it has any), docked the dock's width. None at all for a token
+ * with nothing to show.
  */
 function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCardSlotProps; className: string; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
   const effects = useEffectsOfToken(slot.token);
   return (
-    // The card lets presses through to the map; its rows' buttons take them.
-    <BlockStack className={`mt-4 empty:hidden [&_button]:pointer-events-auto ${className}`}>
+    // Scrolls inside the card where the map is short; it takes the presses on it (the rest of the card lets them through to the map).
+    <BlockStack className={`mt-4 min-h-0 overflow-y-auto overscroll-contain pointer-events-auto empty:hidden ${className}`}>
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
       <HpDamageSlot {...slot} />
@@ -178,54 +179,54 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] flex-col px-3 py-2 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
         <div className="flex items-center gap-3">
-        {symbol('w-11 h-11')}
-        <div className="min-w-0">
-          <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
-          <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
-            {hp && (
-              <span className="whitespace-nowrap">
-                HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
-                {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
-              </span>
-            )}
-            {down && downPill}
-            {inTurnOrder && (
-              <span className="whitespace-nowrap">
-                Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
-              </span>
-            )}
-            {above}
-            {!mayMove && <span className="italic">Not yours to move</span>}
+          {symbol('w-11 h-11')}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
+            <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
+              {hp && (
+                <span className="whitespace-nowrap">
+                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
+                  {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
+                </span>
+              )}
+              {down && downPill}
+              {inTurnOrder && (
+                <span className="whitespace-nowrap">
+                  Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
+                </span>
+              )}
+              {above}
+              {!mayMove && <span>Not yours to move</span>}
+            </div>
           </div>
+          {onStatBlock && (
+            <button
+              type="button"
+              onClick={onStatBlock}
+              aria-label={statBlockLabel}
+              title={statBlockLabel}
+              className={`pointer-events-auto inline-flex h-10 pointer-coarse:h-11 min-w-10 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand ${statBlockIconOnly ? 'px-0' : 'px-3'}`}
+            >
+              <ScrollText className="size-4 shrink-0" aria-hidden="true" />
+              {!statBlockIconOnly && statBlockLabel}
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              title="Close details"
+              // A box like Stat block's, 8 px after it, its edge as far from the card's as the symbol's.
+              className={`pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand${onStatBlock ? ' -ml-1' : ''}`}
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
-        {onStatBlock && (
-          <button
-            type="button"
-            onClick={onStatBlock}
-            aria-label={statBlockLabel}
-            title={statBlockLabel}
-            className={`pointer-events-auto inline-flex h-10 pointer-coarse:h-11 min-w-10 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand ${statBlockIconOnly ? 'px-0' : 'px-3'}`}
-          >
-            <ScrollText className="size-4 shrink-0" aria-hidden="true" />
-            {!statBlockIconOnly && statBlockLabel}
-          </button>
-        )}
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close details"
-            title="Close details"
-            // A box like Stat block's, 8 px after it, its edge as far from the card's as the symbol's.
-            className={`pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand${onStatBlock ? ' -ml-1' : ''}`}
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        )}
-        </div>
-        {sections('w-[22rem] max-w-full')}
+        {sections('w-[24rem] max-w-full')}
       </div>
     );
   }
@@ -273,7 +274,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             </div>
 
             {!mayMove && (
-              <div className="mt-1.5 text-xs text-warm-gray italic">
+              <div className="mt-1.5 text-xs text-warm-gray">
                 Not yours to move
               </div>
             )}

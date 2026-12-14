@@ -13,9 +13,8 @@ import { conditionState } from '@/utils/tokenStates';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow from '@/components/ui/EffectRow';
-import StateIcon from '@/components/ui/StateIcon';
 import StatusPill from '@/components/ui/StatusPill';
-import { STATE_KIND_TONE } from './stateTone';
+import { STATE_KIND_TONE, StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
 /** A condition's few words, by its name in any spelling ("poisoned", "Exhaustion"). */
@@ -36,7 +35,7 @@ export default function ConditionsSection({ token }: TokenCardSlotProps) {
           return (
             <EffectRow
               key={condition}
-              icon={<StateIcon name={state.icon} size={28} />}
+              icon={<StateDisc icon={state.icon} kind={state.kind} />}
               ring={STATE_KIND_TONE[state.kind].ring}
               name={condition}
               parts={summary ? [summary] : []}
