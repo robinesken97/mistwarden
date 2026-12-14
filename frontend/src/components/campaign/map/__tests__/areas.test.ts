@@ -260,6 +260,8 @@ describe('the area layer', () => {
     expect(draw(true)).toEqual({ labels: ['Glyph of Warding, DM only'], dashed: true, dots: 0 });
     // Shown to the players once it fired and stayed: the name alone.
     expect(draw(false, { hiddenFromPlayers: false }).labels).toEqual(['Glyph of Warding']);
+    // The DM's preview as a player: a hidden one is not there.
+    expect(draw(false)).toEqual({ labels: [], dashed: false, dots: 0 });
   });
 
   it('draws only what this device shows: auras, zones, names, and a dot per area on each token in it (p04)', () => {

@@ -136,16 +136,17 @@ export function useAreaChoices() {
    */
   const triggerFields = (typed: string): Partial<NewArea> | string => {
     if (typed && !DICE.test(typed)) return 'Type the damage dice as 3d8, or leave them empty';
-    // Nothing works a trigger's DC out (it follows nobody): a save needs one typed.
-    if (saveAbility && saveDc === null) return 'Type the save DC first';
     const deals = DICE.test(typed);
+    // Nothing works a trigger's DC out (it follows nobody): a save with dice needs one typed.
+    if (deals && saveAbility && saveDc === null) return 'Type the save DC first';
     return {
       kind: 'trigger', audience: 'ALL', element: 'none', followTokenId: null, effect: 'none',
       remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
       damage: deals ? typed : null,
       damageType: deals ? damageType : null,
-      saveAbility,
-      saveDc: saveAbility ? saveDc : null,
+      // As an area's: the save goes with the dice only (the server's zoneDamage reads it only there).
+      saveAbility: deals ? saveAbility : null,
+      saveDc: deals && saveAbility ? saveDc : null,
       triggerFiresOn: firesOn,
       triggerCreatureType: firesOn === 'kind' ? creatureType : null,
       onceOnly,
@@ -471,7 +472,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
               key={area.id}
               icon={<img src={symbol.src} alt="" className="size-2/3" draggable={false} />}
               ring={symbol.ring}
-              name={area.label ?? 'Area'}
+              name={area.label ?? (area.kind === 'trigger' ? 'Trigger' : 'Area')}
               parts={areaParts(area, tokens)}
               actions={[{ label: 'End', onClick: () => onEnd(area) }]}
             />

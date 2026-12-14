@@ -28,6 +28,8 @@ import { InventoryList } from '@/components/character-sheets/fifth-edition/compo
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { spellAoE } from '@/utils/spells';
+import DiceResult from '@/components/campaign/DiceResult';
+import type { DiceRolledEvent } from '@/types';
 
 const CELL = 50;
 const CAMPAIGN = 'dev';
@@ -68,6 +70,15 @@ const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
 } as never;
+
+/** A roll as the dice log gets it: the purposes the server's trigger roll and the sheet's charged Use send (unchanged by p10). */
+const roll = (characterName: string, purpose: string, expression: string, sides: number, results: number[], flat: number): DiceRolledEvent => ({
+  userId: 'u1', userName: 'Robin', characterName, expression, purpose, timestamp: new Date().toISOString(), result: results.reduce((a, b) => a + b, flat),
+  breakdown: {
+    expression, total: results.reduce((a, b) => a + b, flat), formula: '',
+    rolls: [{ type: 'dice' as const, notation: `${results.length}d${sides}`, sides, count: results.length, results }, ...(flat ? [{ type: 'modifier' as const, value: flat }] : [])],
+  },
+}) as DiceRolledEvent;
 
 /** The DM map: grid, Brann and a Cult Fanatic as plain discs, the trigger as the map draws it. */
 function SampleMap() {
@@ -172,6 +183,13 @@ export default function TrigItem() {
               <TriggerCard card={{ fired: FIRED, resolved: true, outcome: DEALT }} onClose={noop} />
             </section>
           </div>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Dice log (DiceResult as is)</h2>
+            <div className="flex flex-col gap-2">
+              <DiceResult isCurrentUser roll={roll('Brann', 'Glyph of Warding damage (fire)', '5d8', 8, [6, 3, 8, 5, 4], 0)} />
+              <DiceResult isCurrentUser roll={roll('Ilse', 'Wand of Magic Missiles, 2 charges (force)', '4d4+4', 4, [3, 1, 4, 2], 4)} />
+            </div>
+          </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Sheet inventory</h2>
             <div data-sheet-root className="rounded-2xl bg-surface p-4" style={sheetAccentVariables(undefined)}>

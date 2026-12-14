@@ -60,13 +60,13 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
   ].filter(Boolean);
 }
 
-/** A trigger's dice with its type's symbol, and its save, for a meta line: "🔥 5d8", "DC 14 DEX". */
-export function triggerParts(dice: string | null, type: string | null, save: { ability: string | null; dc: number | null } | null): ReactNode[] {
+/** A trigger's dice with its type's symbol, and its save, for a meta line: "🔥 5d8", "DC 14 DEX". `named` false inside a button: no tooltip of its own there. */
+export function triggerParts(dice: string | null, type: string | null, save: { ability: string | null; dc: number | null } | null, named = true): ReactNode[] {
   const known = damageType(type);
   return [
     dice && (
       <span className="inline-flex items-center gap-1">
-        {known && <DamageTypeIcon type={known} size={14} named />}
+        {known && <DamageTypeIcon type={known} size={14} named={named} />}
         {dice}
       </span>
     ),

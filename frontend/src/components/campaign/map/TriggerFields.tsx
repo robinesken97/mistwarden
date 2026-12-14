@@ -62,7 +62,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
         trigger
         // The trigger keeps its one square: the spell fills its name, dice and save, not the template (useAreaChoices applySpell).
         onPick={(aoe: SpellAoE) => choices.applySpell(aoe)}
-        parts={[...triggerParts(dice || null, dice ? choices.damageType : null, { ability: choices.saveAbility, dc: choices.saveDc }), level !== undefined && levelInWords(level)].filter(Boolean)}
+        parts={[...triggerParts(dice || null, dice ? choices.damageType : null, dice ? { ability: choices.saveAbility, dc: choices.saveDc } : null, false), level !== undefined && levelInWords(level)].filter(Boolean)}
       />
     )}
     <Block>
@@ -103,7 +103,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
           />
         )}
       </div>
-      <Hint>{choices.saveAbility ? 'Type your spell save DC. A save halves the damage' : 'The spell fills the save'}</Hint>
+      <Hint>{choices.saveAbility ? 'Type your spell save DC. A save halves the damage' : 'The spell fills the save. It goes with the dice'}</Hint>
     </Block>
     <Block>
       <BlockHeader as="div">Stays</BlockHeader>

@@ -116,10 +116,10 @@ const TRIGGER_INK = 'rgb(205, 196, 240)';
 
 /**
  * A trigger (p10, mock trig-item 1): its square tinted and edged in the accent, dashed, the glyph in the middle, and
- * its name in an accent tip under it, ", DM only" while the players are not sent it. No effects, no token dots: it
+ * its name in an accent tip under it, ", DM only" while the players are not sent it (then only the DM's own view draws it). No effects, no token dots: it
  * marks a square, it is not a zone.
  */
-function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnType<typeof areaPath>, showGmOnly: boolean, names: boolean, zoom: number, visible: Box | null, selected: boolean): void {
+function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnType<typeof areaPath>, names: boolean, zoom: number, visible: Box | null, selected: boolean): void {
   const box = areaBounds(path.outline);
   if (!overlaps(box, visible)) return;
   ctx.save();
@@ -135,7 +135,7 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
   drawStateGlyph(ctx, 'glyph', (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, side * 0.55, TRIGGER_INK, 1.75 / zoom);
   if (names) {
     const fontSize = Math.max(10, 12 / zoom);
-    const text = `${area.label ?? 'Trigger'}${showGmOnly && area.hiddenFromPlayers ? ', DM only' : ''}`;
+    const text = `${area.label ?? 'Trigger'}${area.hiddenFromPlayers ? ', DM only' : ''}`;
     drawMapTip(ctx, text, (box.minX + box.maxX) / 2, box.maxY + fontSize * 1.4, fontSize, 1 / zoom, { tone: 'accent' });
   }
   ctx.restore();
@@ -163,11 +163,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   let moved = false;
   const dotAreas: Array<{ outline: ReturnType<typeof areaPath>['outline']; colour: string }> = [];
   for (const area of state.areas) {
-    if (!state.showGmOnly && area.audience !== 'ALL') continue;
+    // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
+    if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) continue;
     if (state.show && !areaDrawn(area, state.show)) continue;
     const path = areaPath(area, state.frame);
     if (area.kind === 'trigger') {
-      drawTrigger(ctx, area, path, state.showGmOnly, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
+      drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
       continue;
     }
     const style = areaStyle(area.element);

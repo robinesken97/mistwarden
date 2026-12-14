@@ -58,7 +58,10 @@ describe('the Spell area card\'s choices for a placed area', () => {
       damage: null, damageType: null, saveAbility: null, saveDc: null,
       triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true,
     });
-    act(() => { result.current.setDice('5d8'); result.current.setSaveAbility('dex'); result.current.setFiresOn('kind'); result.current.setOnceOnly(false); });
+    // A save without dice is not sent: nothing would roll it.
+    act(() => result.current.setSaveAbility('dex'));
+    expect(result.current.zone('cube', true)).toMatchObject({ saveAbility: null, saveDc: null });
+    act(() => { result.current.setDice('5d8'); result.current.setFiresOn('kind'); result.current.setOnceOnly(false); });
     expect(result.current.zone('cube', true)).toBe('Type the save DC first');
     act(() => result.current.setSaveDc(14));
     expect(result.current.zone('cube', true)).toMatchObject({ damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, triggerFiresOn: 'kind', triggerCreatureType: 'undead', onceOnly: false });
