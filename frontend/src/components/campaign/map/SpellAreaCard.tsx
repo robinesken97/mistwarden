@@ -348,19 +348,20 @@ export default function SpellAreaCard({
           <BlockHeader as="h4" tone="sub">Stays on the map</BlockHeader>
           <BlockRows underHeader>
             <BlockRow
-              label={<label htmlFor="spell-area-rounds">Duration</label>}
-              hint={choices.unit === 'none' ? 'It stays until it is ended' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Counts down on the round clock'}
+              label="Duration"
+              hint={choices.unit === 'none' ? 'It stays until it is ended' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Then it ends by itself'}
             >
               <div className="flex shrink-0 items-center gap-2">
                 {choices.unit !== 'none' && (
                   <input
                     id="spell-area-rounds"
+                    aria-label="Duration"
                     type="number"
                     min={1}
                     max={999}
                     value={choices.count}
                     onChange={(e) => choices.setCount(Math.max(1, parseInt(e.target.value) || 1))}
-                    className={cn(NUMBER_BOX, 'w-11')}
+                    className={NUMBER_BOX.replace('w-14', 'w-11')}
                   />
                 )}
                 <Select aria-label="Duration unit" value={choices.unit} onChange={(e) => choices.setUnit(e.target.value as DurationUnit)} className={cn(GHOST_IN_ROW, choices.unit !== 'none' && '-ml-3')}>

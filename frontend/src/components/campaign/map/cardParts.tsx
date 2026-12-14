@@ -467,7 +467,7 @@ export function CardTabs<T extends string>({ label, tabs, value, onChange }: { l
           data-tour={t.tour}
           onClick={() => onChange(t.value)}
           className={cn(
-            'flex h-10 pointer-coarse:h-11 items-center justify-center px-1 text-base whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            'flex h-11 items-center justify-center px-1 text-base whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
             t.value === value ? 'font-semibold text-brand-ink shadow-[inset_0_-3px_0_var(--color-brand)]' : 'font-medium text-ink-muted hover:text-ink',
           )}
         >

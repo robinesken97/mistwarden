@@ -60,3 +60,16 @@ export function drawDifficult(ctx: CanvasRenderingContext2D, cells: readonly Gri
   }
   ctx.restore();
 }
+
+/** The square under the DM's terrain brush (terrain mock 1): a 2 px accent outline, no fill. */
+export function drawBrushSquare(ctx: CanvasRenderingContext2D, cell: GridCell, viewport: Viewport): void {
+  if ((viewport.gridType ?? 'square') !== 'square') return;
+  const c = cellCentre(cell, viewportFrame(viewport));
+  const size = viewport.gridSize;
+  const line = 2 / viewport.zoom;
+  ctx.save();
+  ctx.strokeStyle = 'rgb(169, 155, 224)';
+  ctx.lineWidth = line;
+  ctx.strokeRect(c.x - size / 2 + line / 2, c.y - size / 2 + line / 2, size - line, size - line);
+  ctx.restore();
+}
