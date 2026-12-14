@@ -43,7 +43,7 @@ describe('a magic weapon attack', () => {
 describe('Armor Class of magic armor and shields', () => {
   it('+1 armor: a term of its own after the armor', () => {
     const b = ac([worn('+1 Chain Mail', { armor: chain })]);
-    expect(b.terms).toEqual([{ label: '+1 Chain Mail', amount: 16 }, { label: '+1 Chain Mail (magic)', amount: 1 }]);
+    expect(b.terms).toEqual([{ label: 'Chain Mail +1', amount: 16 }, { label: 'Chain Mail +1 (magic)', amount: 1 }]);
     expect(b.total).toBe(17);
   });
 
@@ -59,7 +59,7 @@ describe('Armor Class of magic armor and shields', () => {
 
   it("a row's own armor bonus (by hand, or from its library item) wins too", () => {
     const b = ac([worn('+2 Chain Mail', { armor: { ...chain, bonus: 1 } })]);
-    expect(b.terms).toEqual([{ label: '+2 Chain Mail', amount: 17 }]);
+    expect(b.terms).toEqual([{ label: 'Chain Mail +2', amount: 17 }]);
   });
 
   it('counts only worn armor, attuned where it asks', () => {
@@ -69,7 +69,7 @@ describe('Armor Class of magic armor and shields', () => {
   });
 
   it('a row without armor data is the SRD armor its name gives, its "+N" still a term', () => {
-    expect(ac([worn('+1 Chain Mail')]).terms).toEqual([{ label: '+1 Chain Mail', amount: 16 }, { label: '+1 Chain Mail (magic)', amount: 1 }]);
+    expect(ac([worn('+1 Chain Mail')]).terms).toEqual([{ label: 'Chain Mail +1', amount: 16 }, { label: 'Chain Mail +1 (magic)', amount: 1 }]);
     expect(ac([worn('+1 Shield')]).total).toBe(10 + 2 + 2 + 1);
     expect(ac([worn('Chain mail')]).total).toBe(16);
     expect(ac([worn('+1 Cloak of Shadows')]).total).toBe(12);
