@@ -7,7 +7,7 @@
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, type LucideIcon } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, BookOpen, ScrollText, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -187,6 +187,7 @@ import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
+import ActiveEffectsCard from './map/ActiveEffectsCard';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -483,7 +484,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The wide layout's rail: which cell's popover is open, its GM tools cell,
   // the one-time hint on a touch screen, and where the top bar takes the
   // map's As player ▾ and Mapmaker (stores/tableChromeStore.ts).
-  const [railPopover, setRailPopover] = useState<'grid' | 'spirit' | null>(null);
+  const [railPopover, setRailPopover] = useState<'grid' | 'spirit' | 'effects' | null>(null);
   const gmToolsButtonRef = useRef<HTMLButtonElement>(null);
   const railHint = useRailHint(coarsePointer);
   const asPlayerSlot = useTableChrome((st) => st.asPlayerSlot);
@@ -5230,7 +5231,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railCellPx = (coarsePointer ? 44 : 40) * rootScale;
   const mapToolsShown = !!currentMap && !paint.on;
   const railToolCount = (mapToolsShown ? 4 + (drawOffered ? 1 : 0) : 0) + (isGM ? 1 : 0);
-  const railGmCount = isGM && currentMap ? 1 : 0;
+  const railGmCount = isGM && currentMap ? 2 : 0;
   // A phone's rail: the zoom as a chip (pinch zooms; a tap fits) and Grid,
   // then the tools; its group lines sit inside the gaps, so it is as tall as
   // one group of its cells.
@@ -5449,6 +5450,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     measure: showRuler,
     aoe: showAoE,
     spirit: isGM && railPopover === 'spirit',
+    effects: isGM && railPopover === 'effects',
     gm: isGM && stackShown && !(compact && paint.on),
   }) : null;
   const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind] : gmTab;
@@ -5590,6 +5592,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />
           </RailCard>
         );
+      case 'effects':
+        return (
+          <RailCard title="Active effects" icon={Sparkles} onClose={closeRailPopover} strip={strip}>
+            {/* A tap selects the token, and opens its details card even where it was closed; on a phone the strip goes, so the card shows. */}
+            <ActiveEffectsCard tokens={drawnTokens} onPick={(token) => { setSelectionDetailsClosedFor(null); useGameStore.getState().selectToken(token.id); keepInView(token); if (compact) closeRailPopover(); }} />
+          </RailCard>
+        );
       case 'gm':
         return (
           <RailCard
@@ -5666,6 +5675,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     railSpirit,
   ];
   const railGm = [
+    railGmCount > 0 && (
+      <RailCell key="effects" label="Active effects" icon={Sparkles} expanded={railCard === 'effects'} onNameHeld={railHint.dismiss}
+        onClick={() => { if (railPopover === 'effects') { closeRailPopover(); return; } putRailCardsAway('effects'); setRailPopover('effects'); }}>
+        {besideCell('effects')}
+      </RailCell>
+    ),
     railGmCount > 0 && (
       <RailCell key="gm-tools" label="DM tools" icon={Layers} tour="gm-tools" expanded={railCard === 'gm'} buttonRef={gmToolsButtonRef}
         onNameHeld={railHint.dismiss} onClick={() => (stackShown ? hideTools() : showTools())}>
@@ -5767,6 +5782,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           hp={visibleTokenHp(hoverToken, characterHpCache, isGM && !previewing)}
           imageSrc={cachedTokenImage(hoverToken, tokenImages)?.src}
           mayMove={canMoveToken(hoverToken)}
+          gmView={isGM && !previewing}
           docked={docked}
           above={heldDistanceCard}
         />
@@ -5786,6 +5802,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           onEndEffect={(id) => socket.emitEffectEnd(id)}
           onAcceptEffect={(id) => socket.emitEffectAccept(id)}
           onHideEffect={isGM && !previewing ? (id, hidden) => socket.emitEffectHide(id, hidden) : undefined}
+          gmView={isGM && !previewing}
           onStatBlock={statBlockFor ? () => openStatBlock(statBlockFor) : undefined}
           statBlockLabel={statBlockFor?.characterId ? 'Sheet' : 'Stat block'}
           statBlockIconOnly={compact}
