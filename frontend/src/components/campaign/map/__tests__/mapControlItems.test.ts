@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { placeFreelyShown, presetNameOf, shownRailCard, wallSnapFlags, wallSnapOf, type RailCardKey } from '../mapControlItems';
 
-const none: Record<RailCardKey, boolean> = { draw: false, measure: false, aoe: false, spirit: false, gm: false };
+const none: Record<RailCardKey, boolean> = { draw: false, measure: false, aoe: false, spirit: false, effects: false, gm: false };
 
 describe('rail cards', () => {
   it('shows one card at a time', () => {
@@ -10,6 +10,8 @@ describe('rail cards', () => {
     // A GM tool armed by its key while Measure is open: Measure's card alone.
     expect(shownRailCard({ ...none, gm: true, measure: true })).toBe('measure');
     expect(shownRailCard({ ...none, spirit: true, gm: true })).toBe('spirit');
+    // Active effects is a card the GM opens from the rail, over the DM tools' stack.
+    expect(shownRailCard({ ...none, effects: true, gm: true })).toBe('effects');
     expect(shownRailCard({ ...none, draw: true, aoe: true })).toBe('draw');
   });
 });

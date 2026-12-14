@@ -9,20 +9,33 @@
 // The badges drawn on the token are only two letters each, which is enough to
 // tell them apart at a glance but not to learn them, and a player who cannot
 // read what is afflicting a creature cannot play around it.
+//
+// Under the head the card is a stack of sections (approved token mock, cards
+// 7 and 8), each its own file in ./tokenCard: the conditions and the effects
+// as effect rows, then one slot per later page (hit points and damage by
+// hand, movement, senses, control, zones). A section with nothing to say
+// renders nothing; a page fills its own slot file and leaves this one alone.
 // ============================================
 
 import type { ReactNode } from 'react';
-import { EyeOff, ScrollText, X } from 'lucide-react';
-import { conditionKey } from '@/utils/conditions';
+import { ScrollText, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
-import { effectMeta } from '@/utils/effectView';
 import TokenSymbol from './TokenSymbol';
 import { tokenIcon } from './map/tokenSymbols';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { placeholderColor } from './map/layers/drawTokens';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { BlockStack } from '@/components/ui/Block';
+import ConditionsSection from './tokenCard/ConditionsSection';
+import EffectsSection from './tokenCard/EffectsSection';
+import HpDamageSlot from './tokenCard/HpDamageSlot';
+import MovementSlot from './tokenCard/MovementSlot';
+import SensesSlot from './tokenCard/SensesSlot';
+import ControlSlot from './tokenCard/ControlSlot';
+import ZonesSlot from './tokenCard/ZonesSlot';
+import type { TokenCardSlotProps } from './tokenCard/slotProps';
 
 /**
  * A condition's pill, amber as its badge on the map, with its name as the
@@ -79,6 +92,8 @@ interface TokenDetailsCardProps {
   onAcceptEffect?: (id: string) => void;
   /** The GM's DM-only switch on each effect: a DM-only effect is sent to no player. */
   onHideEffect?: (id: string, hidden: boolean) => void;
+  /** The viewer sees the token as the GM (not while looking through a player); for the sections (./tokenCard). */
+  gmView?: boolean;
 }
 
 /** The card's box in the compact layout's dock. */
@@ -96,90 +111,42 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The eye-off mark of what the GM keeps from the players (DM only). */
-function DmOnlyMark() {
-  return (
-    <span className="ml-1 inline-flex align-[-0.125em] text-ink-muted" title="DM only">
-      <EyeOff className="size-[0.9em]" aria-hidden="true" />
-      <span className="sr-only">(DM only)</span>
-    </span>
-  );
-}
-
-/** A condition on the token; one the GM keeps from the players carries the eye-off mark. */
-function ConditionPill({ condition, dmOnly }: { condition: string; dmOnly: boolean }) {
-  return (
-    <span className={CONDITION_PILL}>
-      {condition}
-      {dmOnly && <DmOnlyMark />}
-    </span>
-  );
-}
-
-/** The most effects the card lists; the rest are counted in a line under them. */
-const EFFECTS_SHOWN = 6;
-/** A label set on its cap height, as the sheet's buttons are. */
-const CAP = '[text-box:trim-both_cap_alphabetic]';
-const EFFECT_BUTTON = 'pointer-events-auto inline-flex h-8.5 pointer-coarse:h-11 w-full items-center justify-center rounded-ui border border-ink/20 bg-ink/[.03] px-1 text-[0.875rem] pointer-coarse:text-base font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
-
 /**
- * The effects on what the token stands for (the table's ActiveEffect rows):
- * the name over its grey line (rounds left, source), and, in the card that
- * stays open, an End where this viewer may end it and an Accept where a
- * player's proposal waits for the GM. A name is never cut off.
+ * The sections under the card's head, 16 px apart, as wide as a dock (rows
+ * size to the card, not their words, so the corner card takes this width
+ * once it has any): none at all for a token with nothing to show.
  */
-function TokenEffects({ token, onEnd, onAccept, onHide }: { token: Token; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
-  const effects = useEffectsOfToken(token);
-  if (effects.length === 0) return null;
-  const shown = effects.slice(0, EFFECTS_SHOWN);
-  const accept = !!onAccept && shown.some((v) => v.canAccept);
-  const end = !!onEnd && shown.some((v) => v.canEnd);
-  // One fixed slot per kind of control, so each lines up across the rows.
-  const columns = ['minmax(0,1fr)', accept && '4.5rem', end && '4rem', onHide && '2.75rem'].filter(Boolean).join(' ');
+function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCardSlotProps; className: string; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
+  const effects = useEffectsOfToken(slot.token);
   return (
-    <ul aria-label="Effects" className="mt-1.5 w-full">
-      {shown.map((view) => (
-        <li key={view.id} className="grid min-h-11 items-center gap-x-2 border-t border-ink/10 py-1 first:border-t-0" style={{ gridTemplateColumns: columns }}>
-          <span className="min-w-0">
-            <span className="block text-sm leading-tight font-semibold text-brand-ink wrap-break-word">
-              {view.effect.name}
-              {view.hidden && <DmOnlyMark />}
-            </span>
-            <span className="mt-1 block text-xs leading-tight text-ink-muted wrap-break-word">{effectMeta(view)}</span>
-          </span>
-          {accept && (view.canAccept
-            ? <button type="button" className={EFFECT_BUTTON} aria-label={`Accept ${view.effect.name}`} onClick={() => onAccept?.(view.id)}><span className={CAP}>Accept</span></button>
-            : <span />)}
-          {end && (view.canEnd
-            ? <button type="button" className={EFFECT_BUTTON} aria-label={`${view.pending ? 'Decline' : 'End'} ${view.effect.name}`} onClick={() => onEnd?.(view.id)}><span className={CAP}>End</span></button>
-            : <span />)}
-          {onHide && (
-            <button
-              type="button"
-              aria-pressed={view.hidden === true}
-              aria-label={`DM only: ${view.effect.name}`}
-              title={view.hidden ? 'DM only. Show it to the players' : 'Hide it from the players'}
-              onClick={() => onHide(view.id, !view.hidden)}
-              className={`${EFFECT_BUTTON} ${view.hidden ? 'border-brand/60 bg-brand/10' : ''}`}
-            >
-              <EyeOff className="size-4" aria-hidden="true" />
-            </button>
-          )}
-        </li>
-      ))}
-      {effects.length > shown.length && <li className="pt-1 text-xs text-ink-muted">and {effects.length - shown.length} more</li>}
-    </ul>
+    // The card lets presses through to the map; its rows' buttons take them.
+    <BlockStack className={`mt-4 empty:hidden [&_button]:pointer-events-auto ${className}`}>
+      <ConditionsSection {...slot} />
+      <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
+      <HpDamageSlot {...slot} />
+      <MovementSlot {...slot} />
+      <SensesSlot {...slot} />
+      <ControlSlot {...slot} />
+      <ZonesSlot {...slot} />
+    </BlockStack>
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false, onEndEffect, onAcceptEffect, onHideEffect }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
   const classIcons = useCharacterIcons();
   const inTurnOrder = initiative !== undefined;
-  const conditions = token.conditions ?? [];
-  const dmOnly = new Set((token.hiddenConditions ?? []).map(conditionKey));
+  const sections = (className: string) => (
+    <Sections
+      className={className}
+      slot={{ token, gmView, interactive: !!onClose, docked }}
+      onEnd={onEndEffect}
+      onAccept={onAcceptEffect}
+      onHide={onHideEffect}
+    />
+  );
   // From the hit points this viewer sees, else from what the server says in their place.
   const down = hp ? hp.current <= 0 : token.down === true;
   const downPill = (
@@ -206,12 +173,13 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     </div>
   );
 
-  // The wide layout: one row at the map's bottom left, as wide as it needs:
-  // the symbol, the name over its hit points (and initiative, conditions,
-  // Carried while a held token has moved), and Close.
+  // The wide layout: at the map's bottom left, as wide as it needs: a row
+  // of the symbol, the name over its hit points (and initiative, Carried
+  // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] items-center gap-3 px-3 py-2 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] flex-col px-3 py-2 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+        <div className="flex items-center gap-3">
         {symbol('w-11 h-11')}
         <div className="min-w-0">
           <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
@@ -231,12 +199,6 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             {above}
             {!mayMove && <span className="italic">Not yours to move</span>}
           </div>
-          {conditions.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1" aria-label="Conditions">
-              {conditions.map((condition) => <ConditionPill key={condition} condition={condition} dmOnly={dmOnly.has(conditionKey(condition))} />)}
-            </div>
-          )}
-          <TokenEffects token={token} onEnd={onClose ? onEndEffect : undefined} onAccept={onClose ? onAcceptEffect : undefined} onHide={onClose ? onHideEffect : undefined} />
         </div>
         {onStatBlock && (
           <button
@@ -262,6 +224,8 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             <X className="size-4" aria-hidden="true" />
           </button>
         )}
+        </div>
+        {sections('w-[22rem] max-w-full')}
       </div>
     );
   }
@@ -299,14 +263,6 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
 
               {down && <Row label="Status">{downPill}</Row>}
 
-              {conditions.length > 0 && (
-                <Row label="Conditions">
-                  <span className="flex flex-wrap gap-1">
-                    {conditions.map((condition) => <ConditionPill key={condition} condition={condition} dmOnly={dmOnly.has(conditionKey(condition))} />)}
-                  </span>
-                </Row>
-              )}
-
               {inTurnOrder && (
                 <Row label="Initiative">
                   <span className="font-mono">
@@ -315,8 +271,6 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 </Row>
               )}
             </div>
-
-            <TokenEffects token={token} onEnd={onClose ? onEndEffect : undefined} onAccept={onClose ? onAcceptEffect : undefined} onHide={onClose ? onHideEffect : undefined} />
 
             {!mayMove && (
               <div className="mt-1.5 text-xs text-warm-gray italic">
@@ -338,6 +292,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
 
         </div>
+        {sections('w-full')}
       </div>
     </>
   );

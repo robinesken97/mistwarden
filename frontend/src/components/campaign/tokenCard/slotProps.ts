@@ -1,0 +1,17 @@
+// Added for Mistwarden on 2026-12-14.
+import type { Token } from '@/types';
+
+/**
+ * What every section of the token details card (TokenDetailsCard) is given:
+ * the token as this viewer is sent it, whether the viewer sees it as the GM
+ * (not while the GM looks through a player), whether the card stays open
+ * with its buttons (the selection's card, not the hover card), and whether
+ * it is docked at the map's foot (the compact layout). A section renders
+ * nothing when it has nothing to say, so the card has no empty block.
+ */
+export interface TokenCardSlotProps {
+  token: Token;
+  gmView: boolean;
+  interactive: boolean;
+  docked: boolean;
+}
