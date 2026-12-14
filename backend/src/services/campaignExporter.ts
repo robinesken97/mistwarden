@@ -149,8 +149,8 @@ export async function prepareCampaignExport(
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
-    // Every read leaves the folder order out (config/prismaClient.ts); the archive carries it.
-    omit: { sceneFolderOrder: false },
+    // Every read leaves the folder orders out (config/prismaClient.ts); the archive carries them.
+    omit: { sceneFolderOrder: false, galleryFolderOrder: false },
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
@@ -449,6 +449,7 @@ export async function prepareCampaignExport(
     rules: campaign.rules,
     contentPolicy: campaign.contentPolicy,
     sceneFolderOrder: campaign.sceneFolderOrder,
+    galleryFolderOrder: campaign.galleryFolderOrder,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
     // The id is only for the moods to name their playlist; an import makes new ones.
     playlists: campaign.playlists.map((p) => ({

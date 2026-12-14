@@ -836,7 +836,7 @@ class ApiClient {
     await this.client.delete(`/api/campaigns/${campaignId}/moods/${moodId}`);
   }
 
-  async listGallery(campaignId: string): Promise<{ pictures: import('@/types').GalleryPicture[] }> {
+  async listGallery(campaignId: string): Promise<import('@/types').GalleryList> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/gallery`);
     return response.data;
   }
@@ -860,6 +860,18 @@ class ApiClient {
 
   async removeGalleryPicture(campaignId: string, pictureId: string): Promise<{ message: string }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/gallery/${pictureId}`);
+    return response.data;
+  }
+
+  /** GM only: the gallery's folders in this order. Answers them as listGallery orders them. */
+  async orderGalleryFolders(campaignId: string, folders: string[]): Promise<{ folders: string[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/gallery/folders`, { folders });
+    return response.data;
+  }
+
+  /** GM only: move every picture in `from` to `to` (merging if `to` exists). 404 when `from` holds no picture. */
+  async renameGalleryFolder(campaignId: string, from: string, to: string): Promise<import('@/types').GalleryFolderRenameResult> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/gallery/folders/rename`, { from, to });
     return response.data;
   }
 

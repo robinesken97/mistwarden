@@ -344,6 +344,11 @@ model Campaign {
   // a player never carries it; only a query that selects it reads it.
   sceneFolderOrder Json @default("[]")
 
+  // Mistwarden, 2026-12-14: the order of the gallery's folders, as a list of
+  // folder names (GalleryPicture.folder). The GM's alone, omitted from every
+  // read (config/prismaClient.ts) like sceneFolderOrder.
+  galleryFolderOrder Json @default("[]")
+
   // Mistwarden, 2026-12-12: the initiative tracker's state (round, whose
   // turn, the combatants, which a player has rolled for), as
   // websocket/initiativeState.ts keeps it in memory, so a restart keeps the

@@ -891,6 +891,7 @@ export async function importCampaign(
               rules: campaignSettings.rules ?? {},
               contentPolicy: campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'),
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
+              galleryFolderOrder: campaignSettings.galleryFolderOrder ?? [],
               // An archive with moods brings them (below); one without gets the starters when opened.
               moodsSeeded: campaignSettings.moods !== undefined,
             },

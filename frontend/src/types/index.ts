@@ -711,6 +711,22 @@ export interface GalleryPicture {
   updatedAt: string;
 }
 
+/**
+ * Mistwarden, 2026-12-14: GET /gallery. `folders` is the GM's alone: every
+ * folder a picture is in, in the GM's order ("" the top level, not listed).
+ * A player is never sent it.
+ */
+export interface GalleryList {
+  pictures: GalleryPicture[];
+  folders?: string[];
+}
+
+/** PATCH /gallery/folders/rename: how many pictures moved, and the folders in order after. */
+export interface GalleryFolderRenameResult {
+  moved: number;
+  folders: string[];
+}
+
 export interface CampaignMembership {
   id: string;
   userId: string;
