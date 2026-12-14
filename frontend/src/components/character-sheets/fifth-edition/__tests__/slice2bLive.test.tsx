@@ -41,7 +41,8 @@ describe('item charges', () => {
     // Use waits in the open row (mock itemvar 18: the row holds only the quantity and the Equipped switch).
     await userEvent.click(screen.getByRole('button', { name: 'Details of Wand of Fire' }));
     await userEvent.click(screen.getByRole('button', { name: /^Use Wand of Fire, rolls 1d4\+1, 5 charges left/ }));
-    expect(l.useItem).toHaveBeenCalledWith(0, 'Wand of Fire');
+    // A sheet with no ammunition and charges rule spends, as the wand die does (sheetMechanics chargeSpendChoice).
+    expect(l.useItem).toHaveBeenCalledWith(0, 'Wand of Fire', 1, true);
   });
   it('disables Use when none is left, and offers Drink for a potion', async () => {
     const l = live();

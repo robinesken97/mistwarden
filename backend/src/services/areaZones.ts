@@ -297,9 +297,10 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   let applied = false;
   if (mode === 'auto' && amount > 0) {
     if (row.targetCharacterId) {
-      applied = !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, type ? { type, magical: true } : undefined));
+      // A zone that follows its caster (Spirit Guardians) is the caster's damage: a kill is theirs (services/featureKill.ts).
+      applied = !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, type ? { type, magical: true } : undefined, follow?.characterId));
     } else {
-      const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: [{ amount, type }], traits: { magical: true, silvered: false, adamantine: false } });
+      const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: [{ amount, type }], traits: { magical: true, silvered: false, adamantine: false }, attackerCharacterId: follow?.characterId });
       applied = !('error' in hit);
     }
   }

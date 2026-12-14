@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  addEffect, ammoChargesMode, arcaneRecovery, arcaneRecoveryBudget, chargedUseRoll, chargesLine, concentrationMode, concentrationOnCast, concentrationSaveDc, effectUntil, endEffect,
+  addEffect, ammoChargesMode, chargeSpendChoice, chargesHint, arcaneRecovery, arcaneRecoveryBudget, chargedUseRoll, chargesLine, concentrationMode, concentrationOnCast, concentrationSaveDc, effectUntil, endEffect,
   recoverSlots, setItemCharges, spendNamedItemCharge, startConcentration, wizardLevel,
 } from '../sheetMechanics';
 import { takeRest } from '../featureUses';
@@ -172,5 +172,14 @@ describe('Arcane Recovery', () => {
   it('allows a lone 5th level slot at wizard level 9 and not at 7', () => {
     expect(recoverSlots(wizard(), [5]).spellcasting!.slots!['5'].expended).toBe(0);
     expect(() => recoverSlots(wizard({ level: 7, classes: [{ name: 'Wizard', level: 7 }] }), [5])).toThrow(/at most 4/);
+  });
+});
+
+describe('the ammunition and charges rule, one choice for Use and the wand die', () => {
+  it('spends in auto, asks in suggest, only rolls by hand', () => {
+    expect(chargeSpendChoice('auto')).toBe('spend');
+    expect(chargeSpendChoice('suggest')).toBe('ask');
+    expect(chargeSpendChoice('manual')).toBe('roll');
+    expect(chargesHint('manual')).toBe('You count the charges by hand.');
   });
 });

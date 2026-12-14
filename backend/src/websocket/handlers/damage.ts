@@ -23,6 +23,8 @@ import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy } from '../../services/effects';
 import { controlSavesOnDamage } from '../../services/effectControl';
+import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
+import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
@@ -80,7 +82,8 @@ export interface TokenDamageOutcome { hp: { current: number; max: number; temp: 
 export async function damageToken(
   io: Server,
   campaignId: string,
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits },
+  /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
 ): Promise<{ error: string } | TokenDamageOutcome> {
@@ -106,7 +109,8 @@ export async function damageToken(
     // A DM-only effect among the sources is never told to the table.
     const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
     const secret = hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
-    return { hp: next, amount, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret };
+    const killed = droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
+    return { hp: next, amount, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
   });
   if ('error' in written) return { error: written.error as string };
   const outcome: TokenDamageOutcome = { hp: written.hp, amount: written.amount, applied: acts, defense: written.defense };
@@ -121,19 +125,21 @@ export async function damageToken(
   if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
+  if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
   return outcome;
 }
 
 export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
    * TOKEN.DAMAGE — the GM deals typed damage to a token without a sheet.
-   * Takes `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine? }`:
+   * Takes `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine?, attackerCharacterId? }`:
    * one hit, one part per damage type (a weapon and its riders). `itemId` is
    * the weapon from the Item Library: it gives a part without a type the
    * weapon's, and its magic, silvering and adamantine. The token's stat block
    * defenses and the table's effects on it change the damage, unless the
    * campaign keeps effects by hand (`applied: false`: said only). Damage
-   * takes temporary hit points first.
+   * takes temporary hit points first. `attackerCharacterId` names the
+   * character whose hit it is: a kill is told and its kill hooks act.
    * Answered `{ ok: true, hp, amount, applied, defense }` or `{ ok: false, error }`;
    * the table is told as `token.damaged` (sendTokenDamaged) and sent the map again.
    */
@@ -147,13 +153,14 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = TokenDamageSchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not damage to apply');
       const campaignId = socket.campaignId;
-      const { mapId, tokenId, itemId } = parsed.data;
+      const { mapId, tokenId, itemId, attackerCharacterId } = parsed.data;
+      if (attackerCharacterId && !(await mayNameAttacker(campaignId, socket, attackerCharacterId))) return refuse('Attacker not found');
 
       const item = itemId ? await hitByItem(campaignId, { userId: socket.userId!, isGm: true }, itemId) : null;
       if (itemId && !item) return refuse('Item not found');
       const traits = withTraits(item?.traits, parsed.data);
       const parts = parsed.data.parts.map((p) => ({ amount: p.amount, type: p.type ?? item?.type ?? null }));
-      const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits }, (done) => ack?.({ ok: true, ...done }));
+      const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits, attackerCharacterId }, (done) => ack?.({ ok: true, ...done }));
       if ('error' in outcome) return refuse(outcome.error);
     } catch (error) {
       logger.error('token.damage failed', { err: error });

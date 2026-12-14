@@ -26,7 +26,7 @@ export const AUTOMATION_DEFAULTS: AutomationValues = {
 export const REACTION_TIMEOUT_OPTIONS = [['none', 'No limit'], ['30s', '30 s'], ['60s', '1 min']] as const;
 
 /** The rules the table already follows; the others say "Coming" on their tile. Only what code reads counts. */
-export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects', 'standardActions', 'opportunityAttacks', 'equipSlots']);
+export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects', 'standardActions', 'opportunityAttacks', 'equipSlots', 'attackDamage', 'ammoCharges']);
 
 /**
  * Rules whose tile has no mode: nothing reads the stored mode, and the table does the work whatever it says.
@@ -41,13 +41,14 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
   ] },
   { title: 'Bookkeeping', rules: [
     { key: 'slotsOnCast', label: 'Spell slots on cast', note: 'Spends the slot when a spell is cast.' },
-    { key: 'ammoCharges', label: 'Ammunition and charges', note: 'Counts down arrows, wand charges and uses.' },
+    // shortcut: ammunition is not counted down on an attack yet (no row ties a bow to its arrows); the tile rules charges and uses, so the note names those.
+    { key: 'ammoCharges', label: 'Ammunition and charges', note: 'Counts down wand charges and uses.' },
     { key: 'equipSlots', label: 'Equipment slots', note: 'One armor and two hands: takes off what no longer fits.' },
     { key: 'effectClock', label: 'Durations and round clock', note: 'Ends timed effects by turns, rests and passed time.' },
     { key: 'concentration', label: 'Concentration saves', note: 'Asks for the save when a concentrating caster takes damage.' },
   ] },
   { title: 'Combat', rules: [
-    { key: 'attackDamage', label: 'Attack and damage', note: 'Hit against AC, damage onto the target.' },
+    { key: 'attackDamage', label: 'Attack and damage', note: 'Rolls or offers the damage after a hit, riders included.' },
     { key: 'damageDefenses', label: 'Damage resistances', note: 'Always applied to a hit that names its damage type.' },
     { key: 'conditionsOnRolls', label: 'Conditions on rolls', note: 'Advantage and disadvantage from conditions.' },
     { key: 'deathSaves', label: 'Death saves', note: 'Prompts the roll at the start of the turn.' },

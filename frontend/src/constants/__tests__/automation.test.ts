@@ -59,8 +59,9 @@ describe('the automation defaults', () => {
     // The time to react is a row of its own, not a rule with modes.
     expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
     for (const live of AUTOMATION_LIVE) expect(keys).toContain(live);
-    // The effect store reads effects, the turn economy standard actions and opportunity attacks; nothing reads dice or reactions yet.
-    expect([...AUTOMATION_LIVE].sort()).toEqual(['concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'equipSlots', 'opportunityAttacks', 'slotsOnCast', 'standardActions']);
+    // The effect store reads effects, the turn economy standard actions and opportunity attacks, the sheet attack and damage
+    // (utils/attackAutomation.ts) and charges (sheetMechanics chargeSpendChoice); nothing reads dice or reactions yet.
+    expect([...AUTOMATION_LIVE].sort()).toEqual(['ammoCharges', 'attackDamage', 'concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'equipSlots', 'opportunityAttacks', 'slotsOnCast', 'standardActions']);
     expect([AUTOMATION_PRESETS.digital.effects, AUTOMATION_PRESETS.hybrid.effects, AUTOMATION_PRESETS.table.effects]).toEqual(['auto', 'suggest', 'manual']);
   });
 });

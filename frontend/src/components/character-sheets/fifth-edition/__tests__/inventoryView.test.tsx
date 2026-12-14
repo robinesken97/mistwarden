@@ -185,3 +185,43 @@ describe('the inventory: spending charges for a bigger roll (p10)', () => {
     expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
   });
 });
+
+describe('the inventory: one-tap Use follows the ammunition and charges rule as the wand die does', () => {
+  const web = { name: 'Wand of Web', charges: { max: 7, used: 1, recharge: 'dawn' as const } };
+  const open = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+    const useItem = vi.fn();
+    render(<InventoryList live={{ useItem, ammoCharges, toggleItemStatus: vi.fn() } as never} inventory={[web]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Wand of Web' }));
+    return useItem;
+  };
+  const use = () => fireEvent.click(screen.getByRole('button', { name: 'Use Wand of Web, 6 charges left' }));
+
+  it('spends the charge in auto, and says so with the tile', () => {
+    const useItem = open('auto');
+    expect(screen.getByText('The app takes the charges off.')).toBeTruthy();
+    use();
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, true);
+  });
+
+  it('asks first in suggest: Spend takes it off, Just roll does not, Back asks nothing', () => {
+    const useItem = open('suggest');
+    use();
+    expect(useItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Spend 1 charge?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByText('Spend 1 charge?')).toBeNull();
+    use();
+    fireEvent.click(screen.getByRole('button', { name: 'Spend' }));
+    expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, true);
+    use();
+    fireEvent.click(screen.getByRole('button', { name: 'Just roll' }));
+    expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, false);
+  });
+
+  it('never spends in manual', () => {
+    const useItem = open('manual');
+    expect(screen.getByText('You count the charges by hand.')).toBeTruthy();
+    use();
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, false);
+  });
+});

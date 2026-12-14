@@ -81,6 +81,15 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:college of lore:peerless skill': {
     die: { do: 'add', on: ['check'], die: BARDIC_DIE, whose: 'own', from: 'Bardic Inspiration' },
   },
+  // Dark One's Blessing (The Fiend, 1st level): reducing a hostile creature to 0 hit points gives temporary hit points equal to the
+  // Charisma modifier + warlock level (minimum of 1). Run by the server where it can name the warlock as the attacker (services/featureKill.ts).
+  "subclass:*:dark one's blessing": {
+    effects: [{
+      name: "Dark One's Blessing",
+      source: { kind: 'feature', name: "Dark One's Blessing" },
+      modifiers: [{ kind: 'kill', hook: { do: 'tempHp', amount: { sum: [{ ability: 'cha' }, { class: 'warlock' }] }, min: 1, hostile: true } }],
+    }],
+  },
   // Dark One's Own Luck (The Fiend, 6th level): a d10 added to an ability check or a saving throw, once until a short or long rest. Under any subclass name, as the SRD's is "Fiend".
   "subclass:*:dark one's own luck": {
     uses: { max: 1, recharge: 'short' },
