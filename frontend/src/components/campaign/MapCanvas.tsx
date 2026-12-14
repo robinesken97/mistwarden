@@ -3021,6 +3021,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
   const applySpellAoE = (aoe: SpellAoE) => {
     setAoEConfig(aoe.config);
+    // A sheet's Place area places an area, not a trigger (p10).
+    areaChoices.setKind('area');
     areaChoices.applySpell(aoe);
     setAoEAnchor(null);
     if (mayDraw) setAoEPersist(true);
@@ -5552,7 +5554,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
               snap={aoeSnap} setSnap={setAoESnap} persist={aoePersist} setPersist={setAoEPersist}
-              choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)}
+              choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)} feetPerSquare={currentMap.feetPerSquare ?? 5}
             />
           </RailCard>
         );

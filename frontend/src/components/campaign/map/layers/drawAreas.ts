@@ -24,6 +24,7 @@ import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
 import { areaSizeLabel } from './drawOverlays';
 import { drawMapTip } from '../mapTip';
+import { drawStateGlyph } from '../stateBadges';
 import { areaDrawn, type AreaShow } from '../areaDisplay';
 import type { Viewport } from './types';
 
@@ -108,6 +109,38 @@ export interface AreasLayerState {
   dotTokens?: ReadonlyArray<{ x: number; y: number; r: number }>;
 }
 
+/** A trigger's accent (mapTip.ts TIP_EDGE accent, the default theme's), its tint and its glyph's ink. */
+const TRIGGER_EDGE = 'rgb(169, 155, 224)';
+const TRIGGER_TINT = 'rgba(169, 155, 224, 0.16)';
+const TRIGGER_INK = 'rgb(205, 196, 240)';
+
+/**
+ * A trigger (p10, mock trig-item 1): its square tinted and edged in the accent, dashed, the glyph in the middle, and
+ * its name in an accent tip under it, ", DM only" while the players are not sent it. No effects, no token dots: it
+ * marks a square, it is not a zone.
+ */
+function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnType<typeof areaPath>, showGmOnly: boolean, names: boolean, zoom: number, visible: Box | null, selected: boolean): void {
+  const box = areaBounds(path.outline);
+  if (!overlaps(box, visible)) return;
+  ctx.save();
+  traceArea(ctx, path.outline);
+  ctx.fillStyle = TRIGGER_TINT;
+  ctx.fill();
+  ctx.strokeStyle = selected ? 'rgba(255, 255, 255, 0.95)' : TRIGGER_EDGE;
+  ctx.lineWidth = (selected ? 3 : 2) / zoom;
+  ctx.setLineDash([6 / zoom, 4 / zoom]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const side = Math.min(box.maxX - box.minX, box.maxY - box.minY);
+  drawStateGlyph(ctx, 'glyph', (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, side * 0.55, TRIGGER_INK, 1.75 / zoom);
+  if (names) {
+    const fontSize = Math.max(10, 12 / zoom);
+    const text = `${area.label ?? 'Trigger'}${showGmOnly && area.hiddenFromPlayers ? ', DM only' : ''}`;
+    drawMapTip(ctx, text, (box.minX + box.maxX) / 2, box.maxY + fontSize * 1.4, fontSize, 1 / zoom, { tone: 'accent' });
+  }
+  ctx.restore();
+}
+
 /** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
 const DOT_RIM = 'rgb(38, 38, 36)';
 
@@ -133,6 +166,10 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     if (!state.showGmOnly && area.audience !== 'ALL') continue;
     if (state.show && !areaDrawn(area, state.show)) continue;
     const path = areaPath(area, state.frame);
+    if (area.kind === 'trigger') {
+      drawTrigger(ctx, area, path, state.showGmOnly, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
+      continue;
+    }
     const style = areaStyle(area.element);
     if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.outline, colour: style.stroke });
     const box = areaBounds(path.outline);

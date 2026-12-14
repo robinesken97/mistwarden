@@ -46,4 +46,23 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('line', false)).not.toHaveProperty('blocksSight');
     expect(result.current.zone('sphere', true)).not.toHaveProperty('blocksSight');
   });
+
+  it('sends a DM\'s trigger with its own fields: one kind, hidden, once only, the dice and a typed DC (p10)', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.setKind('trigger'));
+    act(() => result.current.setFollowTokenId('ilse'));
+    act(() => result.current.setEffect('slowed'));
+    // Hidden and once only by default; no dice: the trigger only tells the DM.
+    expect(result.current.zone('cube', true)).toEqual({
+      kind: 'trigger', audience: 'ALL', element: 'none', followTokenId: null, effect: 'none', remainingRounds: null,
+      damage: null, damageType: null, saveAbility: null, saveDc: null,
+      triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true,
+    });
+    act(() => { result.current.setDice('5d8'); result.current.setSaveAbility('dex'); result.current.setFiresOn('kind'); result.current.setOnceOnly(false); });
+    expect(result.current.zone('cube', true)).toBe('Type the save DC first');
+    act(() => result.current.setSaveDc(14));
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, triggerFiresOn: 'kind', triggerCreatureType: 'undead', onceOnly: false });
+    // A player places areas only, whatever the card held.
+    expect(result.current.zone('cube', false)).not.toHaveProperty('kind');
+  });
 });
