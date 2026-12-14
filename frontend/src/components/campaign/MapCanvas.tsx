@@ -69,7 +69,6 @@ import {
   drawMarkupLayer,
   createDrawingCache,
   type ActivePing,
-  type AoEShape,
   type LightingComposite,
   type Viewport,
   gridFrame,
@@ -115,13 +114,13 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { AREA_ELEMENT_STYLES, areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
+import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
 import { aimAngle, areaBounds, areaPath, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
-import SpellAreaPicker from './map/SpellAreaPicker';
+import SpellAreaCard, { useAreaChoices } from './map/SpellAreaCard';
 import { PLACE_SPELL_AREA_EVENT, type SpellAoE } from '@/utils/spells';
-import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement } from '@/constants/areaLimits';
+import { AREA_LIMITS } from '@/constants/areaLimits';
 import type { AoEAnchor } from './map/layers';
 import { labelFontSize } from './map/drawingGeometry';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
@@ -152,7 +151,7 @@ import { createTokenTurns } from './map/tokenTurns';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
-import { BesideRail, Binary, Caption, CardButton, CardSelect, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
 import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -197,7 +196,6 @@ import { flipOntoScreen, type MenuAction } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { Select } from '@/components/ui/Input';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/compact/ActionSheet';
 import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact/tokenSheetHeader';
@@ -616,16 +614,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     window.addEventListener(ANIMATE_AREAS_EVENT, read);
     return () => window.removeEventListener(ANIMATE_AREAS_EVENT, read);
   }, []);
-  // The AoE panel's choices for an area placed for everyone.
-  const [areaElement, setAreaElement] = useState<AreaElement>('fire');
-  const [areaLabel, setAreaLabel] = useState('');
-  const [areaGmOnly, setAreaGmOnly] = useState(false);
-  // The Spell Library spell the template was filled from, which a placed area keeps a reference to.
-  const [areaSpellId, setAreaSpellId] = useState<string | null>(null);
+  // The Spell area card's choices for an area placed for everyone (map/SpellAreaCard.tsx).
+  const areaChoices = useAreaChoices();
   const placeAreaRef = useRef<(anchor: AoEAnchor, aim: { x: number; y: number } | null) => void>(() => {});
   // The placed area tapped, whose popover lists what it covers.
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
-  const [areaClearArmed, setAreaClearArmed] = useState(false);
 
   // The ruler and the AoE template (map/tools/useMeasureTools.ts).
   const {
@@ -2966,19 +2959,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       sizeFt: Math.min(AREA_LIMITS.maxSizeFt, aoeConfig.sizeFt),
       widthFt: shape === 'line' ? Math.min(AREA_LIMITS.maxWidthFt, aoeConfig.widthFt ?? 5) : null,
       exact,
-      element: areaElement,
-      label: areaLabel.trim() || null,
-      spellId: areaSpellId,
-      audience: isGM && areaGmOnly ? 'GM' : 'ALL',
+      element: areaChoices.element,
+      label: areaChoices.label.trim() || null,
+      spellId: areaChoices.spellId,
+      audience: isGM && areaChoices.gmOnly ? 'GM' : 'ALL',
     });
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
   const applySpellAoE = (aoe: SpellAoE) => {
     setAoEConfig(aoe.config);
-    setAreaElement(aoe.element);
-    setAreaLabel(aoe.label.slice(0, AREA_LIMITS.maxLabelLength));
-    setAreaSpellId(aoe.spellId);
+    areaChoices.applySpell(aoe);
     setAoEAnchor(null);
     if (mayDraw) setAoEPersist(true);
   };
@@ -5475,104 +5466,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
     </>
   );
-  const aoeSizeLabel = aoeConfig.shape === 'sphere' || aoeConfig.shape === 'cylinder' ? 'Radius' : aoeConfig.shape === 'cube' ? 'Side' : 'Length';
-  const aoeAims = aoeConfig.shape === 'cone' || aoeConfig.shape === 'line';
-  const aoeBody = (
-    <>
-      {campaign && <SpellAreaPicker campaignId={campaign.id} onPick={applySpellAoE} />}
-      <CardSelect label="Shape" value={aoeConfig.shape} onChange={(shape) => { setAoEConfig((prev) => ({ ...prev, shape: shape as AoEShape })); setAreaSpellId(null); }}>
-        {(['sphere', 'cylinder', 'cone', 'line', 'cube'] as AoEShape[]).map((shape) => (
-          <option key={shape} value={shape}>{shape === 'sphere' ? 'Circle' : shape.charAt(0).toUpperCase() + shape.slice(1)}</option>
-        ))}
-      </CardSelect>
-      <Caption>{`${aoeSizeLabel} (ft)`}</Caption>
-      <input
-        type="number"
-        min={5}
-        max={500}
-        step={5}
-        value={aoeConfig.sizeFt}
-        onChange={(e) => setAoEConfig((prev) => ({ ...prev, sizeFt: Math.max(5, parseInt(e.target.value) || 5) }))}
-        aria-label={`${aoeSizeLabel} in feet`}
-        className="input-field input-field-number h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
-      />
-      <Seg
-        label="Common sizes (ft)"
-        options={[10, 15, 20, 30, 60].map((ft) => ({ value: ft, label: String(ft) }))}
-        value={[10, 15, 20, 30, 60].includes(aoeConfig.sizeFt) ? aoeConfig.sizeFt : null}
-        onChange={(ft) => ft !== null && setAoEConfig((prev) => ({ ...prev, sizeFt: ft }))}
-      />
-      {aoeConfig.shape === 'line' && (<>
-        <Caption>Width (ft)</Caption>
-        <input
-          type="number"
-          min={5}
-          max={100}
-          step={5}
-          value={aoeConfig.widthFt ?? 5}
-          onChange={(e) => setAoEConfig((prev) => ({ ...prev, widthFt: Math.max(5, parseInt(e.target.value) || 5) }))}
-          aria-label="Width in feet"
-          className="input-field input-field-number h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
-        />
-      </>)}
-      {/* Alt's free placement, for a finger or a pen. */}
-      <Seg label="Snap" options={GRID_OR_OFF} value={aoeSnap} onChange={(v) => v !== null && setAoESnap(v)} />
-      {/* Place for everyone: a stored area the whole table sees, in an element's look. */}
-      {mayDraw && (<>
-        <Sep />
-        <Binary label="Place for everyone" value={aoePersist} onChange={(on) => { setAoEPersist(on); setAoEAnchor(null); }} />
-        {aoePersist && (<>
-          <Caption>Element</Caption>
-          <div className="relative shrink-0">
-            <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full" style={{ background: AREA_ELEMENT_STYLES[areaElement].stroke }} />
-            <Select aria-label="Element" value={areaElement} onChange={(e) => setAreaElement(e.target.value as AreaElement)} className="pl-9! text-sm pointer-coarse:text-base">
-              {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
-            </Select>
-          </div>
-          <Caption>Label</Caption>
-          <input
-            type="text"
-            value={areaLabel}
-            maxLength={AREA_LIMITS.maxLabelLength}
-            onChange={(e) => setAreaLabel(e.target.value)}
-            placeholder="Optional"
-            aria-label="Area label"
-            className="input-field h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
-          />
-          {isGM && <Binary label="Who sees it" off="Everyone" on="Only me" choices value={areaGmOnly} onChange={setAreaGmOnly} />}
-        </>)}
-      </>)}
-      <Help>
-        {aoePersist
-          ? aoeAims
-            ? (aoeAnchor ? 'Click where it points to place it for everyone.' : 'Click its square, then where it points.')
-            : 'Click the map to place it for everyone.'
-          : aoeAnchor ? 'Click the map to move it.' : 'Click the map to place the shape.'}
-        {/* Cone and line pivot about the square clicked; a finger has no hover to aim with, nor an Alt key. */}
-        {aoeAims && ' ' + (aoeAnchor
-          ? (coarsePointer ? 'Drag from its square to aim it.' : 'Move the pointer to aim it round that square.')
-          : !aoeSnap ? 'Placed freely, off the grid.'
-            : coarsePointer ? 'Snap Off places it freely, off the grid.' : 'Alt+click places it freely, off the grid.')}
-      </Help>
-      {aoeAnchor && <CardButton onClick={() => setAoEAnchor(null)}>Clear placement</CardButton>}
-      {/* Clear the placed areas: the GM's every one, a player's own. */}
-      {(isGM ? mapAreas.areas.length > 0 : mapAreas.areas.some((a) => a.authorId === user?.id && mapAreas.mayErase(a))) && (<>
-        <Sep />
-        <CardButton
-          danger
-          onClick={() => {
-            if (!areaClearArmed) { setAreaClearArmed(true); return; }
-            setAreaClearArmed(false);
-            setSelectedAreaId(null);
-            mapAreas.clear();
-          }}
-          onBlur={() => setAreaClearArmed(false)}
-        >
-          {areaClearArmed ? 'Press again to clear' : isGM ? 'Clear all areas' : 'Clear my areas'}
-        </CardButton>
-      </>)}
-    </>
-  );
   const railCardOf = (key: RailCardKey, strip: boolean): ReactNode => {
     if (!currentMap) return null;
     switch (key) {
@@ -5585,7 +5478,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       case 'measure':
         return <RailCard title="Measure" onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
-        return <RailCard title="Spell area" onClose={handleToggleAoE} strip={strip}>{aoeBody}</RailCard>;
+        return (
+          <RailCard title="Spell area" onClose={handleToggleAoE} strip={strip}>
+            <SpellAreaCard
+              campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id}
+              config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
+              snap={aoeSnap} setSnap={setAoESnap} persist={aoePersist} setPersist={setAoEPersist}
+              choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)}
+            />
+          </RailCard>
+        );
       case 'spirit':
         return (
           <RailCard title="Spirit Layer" icon={Ghost} onClose={closeRailPopover} strip={strip}>
