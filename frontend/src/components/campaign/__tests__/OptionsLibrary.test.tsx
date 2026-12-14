@@ -104,7 +104,7 @@ describe('Library › Options', () => {
     // A half-feat adds the score it raises.
     const keen = screen.getByRole('button', { name: /^Homebrew Feat/ });
     expect(within(keen).getByText('No prerequisite · +1 INT')).toBeInTheDocument();
-    expect(within(keen).getByText('ABC')).toBeInTheDocument();
+    expect(within(keen).getByText('abc')).toBeInTheDocument();
     const own = screen.getByRole('button', { name: /^Lantern Lore/ });
     expect(within(own).getByText('No prerequisite')).toBeInTheDocument();
     expect(within(own).getByText('Campaign')).toHaveClass('sr-only');
@@ -170,7 +170,7 @@ describe('Library › Options', () => {
     });
     renderLibrary();
     expect(await screen.findAllByRole('button', { name: /^Dwarf/ })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /^Dwarf.*XYZ/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Dwarf.*xyz/ })).toBeInTheDocument();
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     expect(screen.getAllByRole('button', { name: /^(Dwarf|Elf)/ })).toHaveLength(2);
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
@@ -195,7 +195,7 @@ describe('Library › Options', () => {
     chooseOption(screen.getByRole('combobox', { name: 'Type' }), '');
 
     const source = screen.getByRole('combobox', { name: 'Source' });
-    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'All imported', 'Books/ABC']);
+    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'All imported', 'Books/abc']);
     chooseOption(source, 'srd');
     expect(screen.getByRole('button', { name: /^Grappler/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Homebrew Feat/ })).toBeNull();

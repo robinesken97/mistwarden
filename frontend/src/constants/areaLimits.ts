@@ -27,11 +27,12 @@ export type AreaElement = (typeof AREA_ELEMENTS)[number];
  * - `difficult`: moving costs double, no effect on the creature;
  * - `heavilyObscured`, `magicalDarkness`: what sight reads off the map, no effect on the creature;
  * - `protection`: the followed creature's Charisma modifier (at least +1) on its allies' saving throws (Aura of Protection);
+ * - `courage`: the followed creature and its allies can't be frightened (Aura of Courage);
  * - `light`: a light at its centre, bright to its radius and dim as far again (Light, Daylight, Continual Flame);
  * - `dimLight`: a light at its centre, dim to its radius (Dancing Lights). Both light what sight reads (areaGeometry.ts areaLights).
  * Dice set with any of them are dealt as well (Spirit Guardians is `slowed` with 3d8).
  */
-export const AREA_EFFECTS = ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection', 'light', 'dimLight'] as const;
+export const AREA_EFFECTS = ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection', 'courage', 'light', 'dimLight'] as const;
 export type AreaEffect = (typeof AREA_EFFECTS)[number];
 
 /**

@@ -19,7 +19,8 @@ import { CampaignRole, TokenType, type Token } from '@/types';
 import type { EffectApplyRequest, CreatureRef } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { Effect, EffectCondition } from '@/utils/rules/effects/model';
-import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { spellEffectFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { durationRounds, levelInWords } from '@/utils/spells';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { conditionState } from '@/utils/tokenStates';
@@ -59,9 +60,13 @@ const roundsOf = (span: Span): number | null => (span.unit === 'none' ? null : M
 /** The SRD spells that hand the creature over: Control starts on, with a new save on damage. */
 const HANDS_OVER = /^dominate (beast|person|monster)$/i;
 
-/** What a spell puts on its targets: the SRD table's effect, else its name alone (the duration and condition are set here). */
-export const spellEffect = (spell: Pick<SpellSummary, 'name'>): Effect =>
-  srdSpellEffect(spell.name) ?? { name: spell.name, source: { kind: 'spell', name: spell.name }, modifiers: [] };
+/**
+ * What a spell puts on its targets, cast with a slot of `slot`: the instance's own mapping, else the SRD table's effect,
+ * scaled for the slot (srdSpells.ts spellEffectFor); else its name alone (the duration and condition are set here).
+ */
+export const spellEffect = (spell: Pick<SpellSummary, 'name'> & Partial<Pick<SpellSummary, 'level'>>, rows: readonly SpellMappingRow[] = [], slot?: number): Effect =>
+  spellEffectFor(spell.name, rows, slot ?? (spell.level || undefined))
+  ?? { name: spell.name, source: { kind: 'spell', name: spell.name }, modifiers: [], ...(spell.level ? { spellLevel: slot ?? spell.level } : {}) };
 
 /** The condition an effect gives (Charmed), if it gives one. */
 export const effectCondition = (effect: Effect): EffectCondition | undefined =>
@@ -159,8 +164,11 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const isPlayer = (id: string | null | undefined) => !!id && players.some((p) => p.id === id);
   const sourceName = tokenDisplayName(source);
 
+  const rows = useFeatureMappingsQuery().data ?? [];
   const [spell, setSpell] = useState<SpellSummary | null>(initialSpell ?? null);
-  const [effect, setEffect] = useState<Effect | null>(initialSpell ? spellEffect(initialSpell) : null);
+  // The slot it is cast with, from the spell's own level up: a higher one scales the effect (upcast.ts).
+  const [slot, setSlot] = useState<number | null>(initialSpell?.level ? initialSpell.level : null);
+  const [effect, setEffect] = useState<Effect | null>(initialSpell ? spellEffect(initialSpell, rows) : null);
   const [targetIds, setTargetIds] = useState<string[]>(initialTargetIds);
   const [duration, setDuration] = useState<Span>(() => spanOf(initialSpell ? durationRounds(initialSpell.duration) : 10));
   const [concentration, setConcentration] = useState(!!initialSpell && (initialSpell.concentration || !!spellEffect(initialSpell).concentration));
@@ -176,7 +184,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const ids = { duration: useId(), hint: useId(), control: useId() };
+  const ids = { duration: useId(), hint: useId(), control: useId(), slot: useId() };
 
   const targets = targetIds.map((id) => tokens[id]).filter((t): t is Token => !!t);
   const firstController = targets[0]?.controlledBy;
@@ -184,9 +192,10 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const condition = effect && effectCondition(effect);
 
   const pickSpell = (picked: SpellSummary) => {
-    const fx = spellEffect(picked);
+    const fx = spellEffect(picked, rows);
     const rounds = durationRounds(picked.duration) ?? (fx.duration && 'rounds' in fx.duration ? fx.duration.rounds : null);
     setSpell(picked);
+    setSlot(picked.level ? picked.level : null);
     setEffect(fx);
     setDuration(spanOf(rounds));
     setConcentration(picked.concentration || !!fx.concentration);
@@ -195,6 +204,15 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
     setEndsOnDamage(hands);
     setPicking(null);
     return '';
+  };
+
+  const pickSlot = (level: number) => {
+    if (!spell) return;
+    const fx = spellEffect(spell, rows, level);
+    setSlot(level);
+    setEffect(fx);
+    // A longer duration at this slot (Hunter's Mark: 8 hours at 3rd) replaces the one shown.
+    if (fx.upcast?.rounds && fx.duration && 'rounds' in fx.duration) setDuration(spanOf(fx.duration.rounds));
   };
 
   const apply = async () => {
@@ -247,6 +265,16 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           />
           <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control</Hint>
         </Block>
+
+        {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
+          <Block>
+            <BlockHeader as="label" htmlFor={ids.slot}>Slot level</BlockHeader>
+            <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={GHOST_IN_BLOCK}>
+              {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
+            </Select>
+            <Hint>A higher slot adds what the spell says. Dispel Magic reads it</Hint>
+          </Block>
+        )}
 
         <Block>
           <BlockHeader tone="sub" as="div" count={targets.length} className="justify-between">Targets</BlockHeader>

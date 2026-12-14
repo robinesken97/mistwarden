@@ -245,7 +245,7 @@ describe('the books', () => {
   it('lists the built-in book first, then by name without a leading "The"', async () => {
     show([source('custom:zed', 'Zed Atlas'), source('custom:the', 'The Middle Book'), SRD, source('custom:abc', null)]);
     await screen.findByText('SRD 5.1');
-    expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow ABC', 'Allow The Middle Book', 'Allow Zed Atlas']);
+    expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow abc', 'Allow The Middle Book', 'Allow Zed Atlas']);
     expect(screen.getByText('4 of 4 allowed')).toBeInTheDocument();
   });
 
@@ -269,5 +269,33 @@ describe('the books', () => {
     show([SRD, source('custom:new', 'New Book', { edition: '2024', allowed: false })]);
     expect(await screen.findByRole('switch', { name: 'Allow New Book' })).toBeDisabled();
     expect(screen.getByText('Not with 2014 only')).toBeInTheDocument();
+  });
+});
+
+// Mistwarden, 2026-12-14: the optional rules, one switch each, saved with the rest of the map.
+describe('the optional rules', () => {
+  const sw = (name: string) => within(screen.getByRole('group', { name: 'Optional rules' })).getByRole('switch', { name });
+
+  it('shows cover, feats and multiclassing on and flanking off for a campaign that never set them', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(sw('Cover')).toBeChecked();
+    expect(sw('Flanking')).not.toBeChecked();
+    expect(sw('Feats')).toBeChecked();
+    expect(sw('Multiclassing')).toBeChecked();
+  });
+
+  it('saves a switch with the others as stored', async () => {
+    show([SRD], { optionalRules: { cover: false } });
+    await screen.findByText('SRD 5.1');
+    expect(sw('Cover')).not.toBeChecked();
+    fireEvent.click(sw('Flanking'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: { cover: false, flanking: true, feats: true, multiclassing: true } }));
+    expect(showToast).toHaveBeenCalledWith('Flanking gives advantage now', 'success');
+  });
+
+  it('is not shown for another game system', () => {
+    show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
+    expect(screen.queryByRole('group', { name: 'Optional rules' })).toBeNull();
   });
 });

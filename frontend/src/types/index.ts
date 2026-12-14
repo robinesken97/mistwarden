@@ -16,6 +16,7 @@ import type { GridType } from '@/utils/tokenCentre';
 import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
+import type { OptionalRules } from '@/utils/rules/optionalRules';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
 
@@ -645,6 +646,8 @@ export interface Campaign {
   advancement?: Advancement;
   /** The rule parameters; a parameter left out has its 2014 value. */
   rules?: Partial<RuleParams>;
+  /** The optional rules on or off (utils/rules/optionalRules.ts); a rule left out has its default. */
+  optionalRules?: Partial<OptionalRules>;
   /** Which books' content the campaign lists. */
   contentPolicy?: ContentPolicy;
   /** The ability score methods the character builder offers; absent, all four. */
@@ -950,7 +953,7 @@ export interface Character {
   /** Per-character GM approval flag for Campaign.requireLevelUpApproval. */
   levelUpApproved?: boolean;
   /** Included by GET / PUT /api/characters/:id when assigned to a campaign. */
-  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams> } | null;
+  campaign?: { id: string; name: string; requireLevelUpApproval?: boolean; trackEncumbrance?: boolean; inspirationAsPoints?: boolean; inspirationEffect?: InspirationEffect; advancement?: Advancement; automation?: CampaignAutomation; rules?: Partial<RuleParams>; optionalRules?: Partial<OptionalRules> } | null;
 }
 
 /** A character returned by GET /api/campaigns/:campaignId/characters/overview (GM only). */
@@ -1493,6 +1496,8 @@ export interface UpdateCampaignRequest {
   advancement?: Advancement;
   /** Replaces the stored map. */
   rules?: Partial<RuleParams>;
+  /** Merged into the stored map: the rules sent change, the rest stay. */
+  optionalRules?: Partial<OptionalRules>;
   /** Left out with an `edition`, the server gives the edition's default. */
   contentPolicy?: ContentPolicy;
   /** A non-empty subset of the four methods. */
@@ -1892,6 +1897,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   advancement: string;
   automation: unknown;
   rules: unknown;
+  optionalRules: unknown;
 }
 
 // Atmosphere Events

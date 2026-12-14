@@ -62,16 +62,19 @@ beforeEach(() => {
 });
 
 describe('Library › Items', () => {
-  it('lists each item with its kind first, its rarity and price in two slots, and no source pill; the source is the last line once open', async () => {
+  it('lists each item with its kind first, its price in one slot and its rarity on the ring (no pill), and no source pill; the source is the last line once open', async () => {
     renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', source: 'custom:vault', costCp: 1_250_000 }), WHISTLE]);
     const letter = await screen.findByRole('button', { name: /^Sealed Letter/ });
     expect(within(letter).getByText('Trade')).toBeInTheDocument();
-    expect(within(letter).getByText('Mundane')).toBeInTheDocument();
+    // The ring is the rarity's mark: no pill, the word in the row's accessible name only.
+    expect(letter.querySelector('.library-row-type')).toBeNull();
+    expect(letter).toHaveAccessibleName(/^Sealed Letter.*Mundane/);
     // No cost leaves the price slot empty.
     expect(letter.querySelector('.library-row-price')).toBeEmptyDOMElement();
     const charm = screen.getByRole('button', { name: /^Moon Charm/ });
     expect(within(charm).getByText('Wondrous item')).toBeInTheDocument();
-    expect(within(charm).getByText('Uncommon')).toBeInTheDocument();
+    expect(charm.querySelector('.library-row-type')).toBeNull();
+    expect(charm).toHaveAccessibleName(/^Moon Charm.*Uncommon/);
     expect(charm.querySelector('.library-row-price')).toHaveTextContent(/^12\.5k gp$/);
     expect(within(charm).queryByText('VAULT')).not.toBeInTheDocument();
     const whistle = screen.getByRole('button', { name: /^Tin Whistle/ });

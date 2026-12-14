@@ -1,0 +1,201 @@
+// Added for Mistwarden on 2026-12-14.
+/**
+ * The 5E 2014 effects of 2026-12-14 over the socket and the services:
+ *
+ * - End hooks: Haste ended by hand leaves its lethargy on the creature, on its
+ *   own clock; time passing outside a fight leaves none.
+ * - Dispel Magic (`effect.dispel`): a spell of 3rd level or lower ends at once;
+ *   a higher one takes a check rolled from the caster's sheet; a player casts
+ *   only from their own character; a feature's effect is no spell.
+ * - Feature auras: a 6th-level paladin's Aura of Protection reaches the allies
+ *   within 10 feet without an area placed, and is gone while the paladin is at
+ *   0 hit points; a 10th-level one's Aura of Courage makes them immune to
+ *   frightened.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { toJson } from '../../utils/prisma-json';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { castSpellEffect } from '../../utils/rules/effects/upcast';
+import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
+import { getSocketInstance } from '../utils';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let playerId: string;
+let otherId: string;
+let campaignId: string;
+let mapId: string;
+let paladinChar: string;
+let wizardChar: string;
+let otherChar: string;
+let gm: ClientSocket;
+let player: ClientSocket;
+const open: ClientSocket[] = [];
+
+type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: boolean; check?: { dc: number; total: number; bonus: number } };
+const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 80; i += 1) {
+    const value = await read();
+    if (ok(value)) return value;
+    await sleep(50);
+  }
+  throw new Error(`never held: ${JSON.stringify(await read())}`);
+}
+const paladin = `paladin-${runId}`;
+const ally = `ally-${runId}`;
+const goblin = `goblin-${runId}`;
+const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
+});
+const stats = { strength: { score: 14 }, dexterity: { score: 10 }, constitution: { score: 12 }, intelligence: { score: 18 }, wisdom: { score: 10 }, charisma: { score: 16 } };
+const paladinSheet = (level: number, current = 50) => ({ characterName: 'Brann', level, proficiencyBonus: 3, classes: [{ name: 'Paladin', level }], stats, hp: { current, maximum: 50, temporary: 0 } });
+const rowsOn = (where: { targetCharacterId?: string; targetTokenId?: string }) => prisma.activeEffect.findMany({ where: { campaignId, ...where } });
+const named = (rows: Array<{ effect: unknown }>) => rows.map((r) => (r.effect as { name: string }).name).sort();
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'player', 'other'].map((name) =>
+    prisma.user.create({ data: { email: `kinds-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Kinds ${name}` } })));
+  [gmId, playerId, otherId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Kinds ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  paladinChar = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson(paladinSheet(6)) } })).id;
+  // A wizard: Intelligence 18 (+4), its spellcasting ability.
+  wizardChar = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Ilse', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Ilse', level: 5, proficiencyBonus: 3, stats, spellcasting: { ability: 'intelligence' }, hp: { current: 20, maximum: 20, temporary: 0 } }) } })).id;
+  otherChar = (await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Odo', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Odo', stats, spellcasting: { ability: 'wisdom' } }) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [paladinChar, wizardChar] },
+    { userId: otherId, campaignId, role: 'PLAYER', characterIds: [otherChar] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [],
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  open.push(gm, player);
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(paladinSheet(6)) } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+    tok(paladin, 2, 2, { characterId: paladinChar, controlledBy: playerId, type: 'player' }),
+    tok(ally, 3, 2, { disposition: 'friendly' }),
+    tok(goblin, 15, 15, { disposition: 'hostile' }),
+  ]) } });
+});
+
+afterAll(async () => {
+  for (const socket of open) socket.disconnect();
+  await server?.close();
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.campaignMembership.deleteMany({ where: { campaignId } });
+  await prisma.campaign.delete({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
+});
+
+describe('end hooks: Haste\'s lethargy', () => {
+  it('puts the lethargy on the creature when Haste is ended by hand', async () => {
+    const applied = await call(gm, 'effect.apply', { targets: [{ tokenId: ally }], sourceTokenId: paladin, effect: srdSpellEffect('Haste') });
+    expect(applied).toMatchObject({ ok: true });
+    expect(await call(gm, 'effect.end', { id: applied.applied![0] })).toMatchObject({ ok: true });
+    const rows = await eventually(() => rowsOn({ targetTokenId: ally }), (r) => r.length === 1);
+    expect(named(rows)).toEqual(['Haste (lethargy)']);
+    expect(rows[0]).toMatchObject({ remainingRounds: 2, concentrationOf: null });
+  });
+
+  it('puts none when time passing outside a fight ends Haste', async () => {
+    await call(gm, 'effect.apply', { targets: [{ tokenId: ally }], sourceTokenId: paladin, effect: srdSpellEffect('Haste') });
+    expect(await call(gm, 'time.pass', { minutes: 2 })).toMatchObject({ ok: true });
+    await sleep(300);
+    expect(await rowsOn({ targetTokenId: ally })).toEqual([]);
+  });
+});
+
+describe('effect.dispel', () => {
+  const put = async (effect: unknown) => (await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], sourceTokenId: paladin, effect })).applied![0];
+
+  it('ends a 3rd-level spell outright', async () => {
+    const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+    expect(await call(gm, 'effect.dispel', { id, slotLevel: 3 })).toEqual({ ok: true, ended: true });
+    // Haste ended: its lethargy follows, as by any end.
+    expect(named(await eventually(() => rowsOn({ targetTokenId: goblin }), (r) => r.length === 1))).toEqual(['Haste (lethargy)']);
+  });
+
+  it('rolls a check from the caster\'s spellcasting ability against DC 10 + the level above the slot', async () => {
+    const id = await put(castSpellEffect(srdSpellEffect('Barkskin')!, 5));
+    const answer = await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar });
+    expect(answer).toMatchObject({ ok: true, check: { dc: 15, bonus: 4 } });
+    expect(answer.ended).toBe(answer.check!.total >= 15);
+    expect((await rowsOn({ targetTokenId: goblin })).length).toBe(answer.ended ? 0 : 1);
+  });
+
+  it('lets the GM name the check\'s bonus without a caster, and the level the effect does not say', async () => {
+    const id = await put(srdSpellEffect('Barkskin'));
+    expect(await call(gm, 'effect.dispel', { id, slotLevel: 3 })).toMatchObject({ ok: false, error: 'Name the level the spell was cast at' });
+    const answer = await call(gm, 'effect.dispel', { id, slotLevel: 3, spellLevel: 4, checkBonus: 30 });
+    expect(answer).toMatchObject({ ok: true, ended: true, check: { dc: 14, bonus: 30 } });
+  });
+
+  it('refuses a player casting from a character not theirs, a feature\'s effect, and a slot below 3rd', async () => {
+    const id = await put(castSpellEffect(srdSpellEffect('Barkskin')!, 2));
+    expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: otherChar })).toMatchObject({ ok: false, error: 'You can only cast it from your own character' });
+    expect(await call(player, 'effect.dispel', { id, slotLevel: 3 })).toMatchObject({ ok: false });
+    expect(await call(gm, 'effect.dispel', { id, slotLevel: 2 })).toMatchObject({ ok: false });
+    const rage = await put({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [] });
+    expect(await call(gm, 'effect.dispel', { id: rage, slotLevel: 3 })).toMatchObject({ ok: false, error: 'Dispel Magic ends spells only' });
+  });
+});
+
+describe('feature auras: Aura of Protection and Aura of Courage', () => {
+  it('puts Aura of Protection on the paladin and an ally within 10 feet, not on a foe or one farther', async () => {
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    const onAlly = await rowsOn({ targetTokenId: ally });
+    expect(named(onAlly)).toEqual(['Aura of Protection']);
+    expect(onAlly[0].effect).toMatchObject({ source: { kind: 'area', id: featureAuraId(mapId, paladin, 'protection') }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 3 }] });
+    expect(named(await rowsOn({ targetCharacterId: paladinChar }))).toEqual(['Aura of Protection']);
+    expect(await rowsOn({ targetTokenId: goblin })).toEqual([]);
+  });
+
+  it('is gone while the paladin is at 0 hit points, and back as it comes to', async () => {
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    const down = paladinSheet(6, 0);
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(down) } });
+    await aurasAfterCharacter(getSocketInstance(), campaignId, paladinChar, down);
+    expect(await rowsOn({ targetTokenId: ally })).toEqual([]);
+    const up = paladinSheet(6, 5);
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(up) } });
+    await aurasAfterCharacter(getSocketInstance(), campaignId, paladinChar, up);
+    expect(named(await rowsOn({ targetTokenId: ally }))).toEqual(['Aura of Protection']);
+  });
+
+  it('adds Aura of Courage at 10th level: immune to frightened', async () => {
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(paladinSheet(10)) } });
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    const rows = await rowsOn({ targetTokenId: ally });
+    expect(named(rows)).toEqual(['Aura of Courage', 'Aura of Protection']);
+    expect(rows.find((r) => (r.effect as { name: string }).name === 'Aura of Courage')!.effect).toMatchObject({ modifiers: [{ kind: 'conditionImmunity', conditions: ['frightened'] }] });
+  });
+
+  it('follows the character\'s hit point change over the socket', async () => {
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    gm.emit('character.hp.update', { characterId: paladinChar, delta: -50 });
+    await eventually(() => rowsOn({ targetTokenId: ally }), (r) => r.length === 0);
+  });
+});

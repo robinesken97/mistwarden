@@ -461,6 +461,7 @@ export async function prepareCampaignExport(
     edition: campaign.edition,
     rules: campaign.rules,
     contentPolicy: campaign.contentPolicy,
+    optionalRules: campaign.optionalRules,
     sceneFolderOrder: campaign.sceneFolderOrder,
     galleryFolderOrder: campaign.galleryFolderOrder,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.

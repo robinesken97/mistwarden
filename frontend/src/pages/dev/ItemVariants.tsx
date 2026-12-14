@@ -12,6 +12,8 @@
 //   /dev/items?inventory   the sheet's inventory (mock 18 to 21), with charges, attunement and armor worn without proficiency
 //   /dev/items?openrow     the same, the wand's row open (its actions, the charges by hand)
 //   /dev/items?reader      the same, read-only (no live actions)
+//   /dev/items?rarities    the list, no row open: the ring is the rarity (tooltip on hover)
+//   /dev/items?raritymenu  the Rarity filter open: each rarity with a dot in its ring colour
 //   /dev/items?rules       Rules (campaign settings), Track encumbrance off
 // Item names are SRD 5.1; the character and player names are invented.
 // ============================================
@@ -43,6 +45,8 @@ const ITEMS: ItemSummary[] = [
   item('adam', 'Adamantine Armor', { kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)', rarity: 'uncommon', costCp: 40000 }),
   item('long', 'Longsword', { kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 1500, weightLb: 3 }),
   item('shield', 'Shield', { kind: 'shield', armorClass: '+2', costCp: 1000, weightLb: 6 }),
+  item('flame', 'Flame Tongue', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', damage: '1d8 slashing', costCp: 500000, source: 'custom:xgte' }),
+  item('holy', 'Holy Avenger', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'legendary', damage: '1d8 slashing', costCp: 2500000 }),
   item('potion', 'Potion of Healing', { kind: 'potion', rarity: 'common', costCp: 5000, weightLb: 0.5 }),
 ];
 
@@ -84,8 +88,10 @@ const SHEET = ['inventory', 'openrow', 'reader', 'hands'].some((k) => new URLSea
 /** Presses the buttons named, one after another, as each appears: the harness opens a row, picks a bonus, opens a dialog. */
 function usePresses(names: string[]) {
   useEffect(() => {
-    let step = 0;
+    // After the slide-over has come in: a menu opened while it moves is placed by where the panel still is.
+    let step = -Math.ceil(800 / 150);
     const timer = window.setInterval(() => {
+      if (step < 0) { step += 1; return; }
       if (step >= names.length) { window.clearInterval(timer); return; }
       const [role, name] = names[step].split(':');
       const hit = role === 'css' ? document.querySelector<HTMLElement>(name) : [...document.querySelectorAll<HTMLElement>(role === 'radio' ? '[role="radio"]' : 'button')]
@@ -104,7 +110,8 @@ const PRESSES: string[] = STATE.has('adamantine') ? ['button:Adamantine Armor', 
   : STATE.has('openrow') ? ['button:Details of Wand of Fire', 'button:Change charges of Wand of Fire']
   // The weapon row's Two-handed switch (Mistwarden, 2026-12-14).
   : STATE.has('hands') ? ['button:Details of +2 Longsword']
-  : SHEET || STATE.has('rules') ? []
+  : STATE.has('raritymenu') ? ['button:Rarity']
+  : SHEET || STATE.has('rules') || STATE.has('rarities') ? []
   : ['button:Breastplate', 'radio:+1'];
 
 export default function ItemVariants() {
