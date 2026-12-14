@@ -1254,18 +1254,47 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
 
 /**
  * What an equipped row takes: one body armor (light, medium or heavy) at a
- * time, and two hands. A shield takes one hand; an SRD weapon with the
- * two-handed property both; any other SRD weapon one, a versatile one too
- * (the sheet keeps no mark for wielding it in two hands). Anything else
- * (ammunition, a ring, a cloak, a row the tables do not know) takes neither.
+ * time, and two hands. A shield takes one hand; a weapon with the two-handed
+ * property both; any other weapon one, a versatile one too (the sheet keeps no
+ * mark for wielding it in two hands). Anything else (ammunition, a ring, a
+ * cloak, a row the tables do not know) takes neither.
+ *
+ * Magic variants take their base's slot. An inventory row stores no item type
+ * (only `armor`, for armor and shields, which wins where present), so the name
+ * is read on every row without one, and only for words that name armor, a
+ * shield or an SRD weapon as a whole word: "Leather Pouch" or "Dinner Plate"
+ * match nothing, "Mithral Armor", "Animated Shield" and "Flame Tongue
+ * (greatsword)" do. Scrolls, potions and ammunition are skipped by name.
+ * Homebrew whose name holds none of these stays slot-free.
  */
 export interface EquipSlotUse { body: boolean; hands: 0 | 1 | 2 }
+
+const NOT_GEAR = /\b(?:scrolls?|potions?|spells?|bullets?|bolts?|needles?|arrows?|quivers?|cases?|sheaths?|scabbards?)\b/;
+// SRD armors by their full name, the magic ones (Mithral, Adamantine, Elven Chain, Dragon Scale Mail, Armor of ...) by the word "armor" leading the name or after one word.
+const ARMOR_IN_NAME = /\b(?:(?:padded|leather|hide|splint|plate)\s+armou?r|studded leather|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|elven chain)\b|^(?:\+\d\s+)?(?:[\w'-]+\s+)?armou?r\b/;
+const SHIELD_IN_NAME = /\bshield\b/;
+
+/** The SRD weapon a magic weapon's name holds: the longest run of words (three down to one) the weapon table knows. */
+function weaponInName(name: string): ReturnType<typeof srdWeaponByName> {
+  const words = name.toLowerCase().replace(/[()]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let size = Math.min(3, words.length); size >= 1; size--) {
+    for (let at = 0; at + size <= words.length; at++) {
+      const found = srdWeaponByName(words.slice(at, at + size).join(' '));
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
 
 export function equipSlotUse(raw: unknown): EquipSlotUse {
   const row = recOf(raw);
   const armor = armorOfRow(row);
   if (armor) return armor.kind === 'shield' ? { body: false, hands: 1 } : { body: true, hands: 0 };
-  const weapon = typeof row.name === 'string' ? srdWeaponByName(row.name) : undefined;
+  const name = typeof row.name === 'string' ? row.name.toLowerCase() : '';
+  if (!name || row.armor || NOT_GEAR.test(name)) return { body: false, hands: 0 };
+  if (SHIELD_IN_NAME.test(name)) return { body: false, hands: 1 };
+  if (ARMOR_IN_NAME.test(name)) return { body: true, hands: 0 };
+  const weapon = weaponInName(name);
   if (!weapon) return { body: false, hands: 0 };
   return { body: false, hands: weapon.properties.includes('two-handed') ? 2 : 1 };
 }
