@@ -33,7 +33,7 @@ import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
-import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_TITLE, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_TITLE, SHEET_TITLE_TEXT, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
 import { sheetRoll } from '../../useSheetRolls';
 import type { CastRequest, SheetLive } from '../sheetLive';
 import type {
@@ -757,10 +757,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
 
   return (
     <section>
-      <h2 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Spells</span></h2>
+      <h2 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Spells</span></h2>
       {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
           the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
-      <h3 className={cn(HEAD_ROW, '@container mt-2.5 mb-2.5')}>
+      <h3 className={cn(HEAD_ROW, '@container mb-2.5')}>
         <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
           {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}

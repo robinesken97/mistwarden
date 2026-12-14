@@ -124,7 +124,7 @@ export default function RideSheet() {
           {DISPEL_CASTERS.map(([key, note, casting]) => (
             // The state's caption is the harness's, not the app's: outside the card, a dashed tag, so no one reads it as UI.
             <div key={key} className="flex flex-col items-start gap-2">
-              <p data-harness-note className="rounded-md border border-dashed border-warning-ink/60 px-2 py-0.5 text-xs text-warning-ink">Harness: {note}</p>
+              <p data-harness-note className="rounded-md border border-dashed border-warning-ink/60 px-2 py-1.5 text-xs text-warning-ink"><span className="block [text-box:trim-both_cap_alphabetic]">Harness: {note}</span></p>
               <div className={`${card} self-stretch`} data-ride={key}>
                 <ActiveEffects effects={[]} applied={OTHERS} characterId="char-tamsin" schoolOf={schoolOf}
                   spellcasting={{ ability: 'wisdom', spellSaveDC: 15, spellAttackBonus: 7, ...casting } as unknown as Spellcasting} />

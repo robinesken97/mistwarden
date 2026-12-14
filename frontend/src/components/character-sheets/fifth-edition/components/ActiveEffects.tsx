@@ -50,7 +50,7 @@ import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-syst
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
-import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TITLE } from '../sheetStyle';
+import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
 import type { SheetLive } from '../sheetLive';
 
 const UNTIL: Array<[HandEffectUntil, string]> = [['short', 'Short rest'], ['long', 'Long rest'], ['manual', 'Until ended']];
@@ -171,13 +171,12 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   ];
   return (
     <section data-active-effects>
-      <h3 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Active Effects</span></h3>
+      <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Active Effects</span></h3>
       {/* A note on the whole list: under its heading, never after the last row, where it reads as that row's third line. Trimmed to
           its capitals and baseline: 12 px of ink under the heading's line, and the first row's own 12 px of air under it. */}
       {move && <Hint className={`my-0 mt-3 ${CAP}`}>Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.</Hint>}
-      {effects.length === 0 && applied.length === 0 ? <p className="mt-2.5 text-ink-muted">None</p> : (
-        // Ending the section, the last row's air under its ring is given back, so what follows (a card's padding) measures from the ring.
-        <ul aria-label="Active effects" className="last:mb-[calc(-1*var(--row-air))]">
+      {effects.length === 0 && applied.length === 0 ? <p className="text-ink-muted">None</p> : (
+        <ul aria-label="Active effects">
           {effects.map((effect) => {
             return (
               <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={GREY_RING}

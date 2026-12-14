@@ -30,7 +30,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { classPicture } from '@/utils/libraryRowContent';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { CAP, SHEET_TITLE } from '../sheetStyle';
+import { CAP, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
 import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
@@ -212,8 +212,8 @@ export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof 
   return (
     <section>
       <h3 className={SHEET_TITLE}>
-        {/* 44 px whether or not the pen is there (a reader's sheet), so the title sits on one line in every view. */}
-        <span className="flex min-h-11 items-center">Features &amp; Traits</span>
+        {/* The title's words cap-trimmed; the pen, where it is, centred on them, the hairline 12 px under its frame. */}
+        <span className={SHEET_TITLE_TEXT}>Features &amp; Traits</span>
         {onEdit && (
           <Button variant="soft" iconOnly onClick={onEdit} aria-label="Edit features and traits" className="shrink-0 font-body text-ink-secondary!">
             <Pencil className="size-[18px]" aria-hidden="true" />
@@ -222,7 +222,7 @@ export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof 
       </h3>
       {groups.length > 0
         ? <FeatureGroups groups={groups} {...props} />
-        : <p className="mt-3 text-ink-muted">None recorded</p>}
+        : <p className="text-ink-muted">None recorded</p>}
     </section>
   );
 }

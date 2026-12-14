@@ -52,7 +52,7 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { itemDisplayName } from '@/utils/libraryRowContent';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
-import { SHEET_CHIP, SHEET_LINE, SHEET_TITLE, CAP } from '../sheetStyle';
+import { SHEET_CHIP, SHEET_LINE, SHEET_TITLE, SHEET_TITLE_TEXT, CAP } from '../sheetStyle';
 import StandardActions from './StandardActions';
 
 type Attack = FifthEditionAttack;
@@ -427,9 +427,9 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   return (
     <>
       <section>
-        <h3 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Actions</span></h3>
-        {/* 10 px under the title's hairline, as above it (equal air at a separator). */}
-        <div className="mt-2.5">
+        <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Actions</span></h3>
+        {/* 12 px of ink under the title's hairline, as above it (index.css .sheet-title + *). */}
+        <div>
           {list.length === 0 && derived.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
             <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
@@ -445,8 +445,8 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
       </section>
       {reactions.length > 0 && (
         <section>
-          <h3 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Reactions</span></h3>
-          <p className={cn(SHEET_LINE, 'mt-2.5')}>
+          <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Reactions</span></h3>
+          <p className={SHEET_LINE}>
             <span className={NAME}>Opportunity Attack.</span> {reactions.join(', ')}, when a creature you can see leaves your reach.
           </p>
           <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (action, bonus, reaction) are on the Spells tab.</p>

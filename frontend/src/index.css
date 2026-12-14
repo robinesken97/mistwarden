@@ -1045,7 +1045,21 @@ select:not([multiple], [size]) {
 [data-card-body] > [data-sep] { margin-block: calc(var(--grp-line) - var(--row-in)); }
 /* A card's note under its 24 px head (SettingsCard): 8 px of ink from the title's baseline (its 16 px capitals centred in the head) to the note's capitals. */
 .card-note { margin-top: calc(var(--row-note) - .75rem + 1cap * 4 / 7); text-box: trim-both cap alphabetic; }
+/* The body under a note: 12 px of ink below it. A body that starts with a row (or a group or list of rows, one level down) has
+   that row's own 12 px of air, so it adds nothing (SettingsCard). */
+.card-note + * { margin-top: var(--row-in); }
+.card-note + :is(:has(> :is(.row, [data-row], [data-row-item], .row-group):first-child),
+  :has(> :first-child > :is(.row, [data-row], [data-row-item], .row-group):first-child)) { margin-top: 0; }
 .row.row-end { align-items: end; }
+/* Under a sheet section's title line (sheetStyle SHEET_TITLE): 12 px of ink to the section's first ink, as above the line. Text
+   starts at its capitals; a list of rows brings its own 12 px of air and adds nothing. In the components layer, so a part's own trim (a cap-trimmed note) wins. */
+@layer components {
+  .sheet-title + * { margin-top: var(--row-in); text-box: trim-start cap alphabetic; }
+  .sheet-title + :is(:has(> :is(.row, [data-row], [data-row-item]):first-child), .row, [data-row], [data-row-item]) { margin-top: 0; text-box: none; }
+  /* A list of rows that ends the section gives its last row's 12 px of air back: what follows (a card's padding, the next
+     section) measures from the row's ink. */
+  .sheet-title ~ :last-child:has(> [data-row-item]:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+}
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
    draws it: the 40 px circle | the name over line 2 | on Spells and Items

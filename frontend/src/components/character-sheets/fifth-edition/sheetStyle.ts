@@ -70,8 +70,15 @@ export function sheetAccentVariables(themeColor: string | undefined): CSSPropert
 // scale (index.css) grows them with the rest.
 
 /** A section's heading: small capitals in the accent over a thin accent rule, 8 px of air above the rule and 8 below (the same for LEVEL_HEADING and the feature groups). */
-/** A sheet card's title (the mock's `.head h2`): the heading face, 20/24 bold in the sheet's accent, on a 44 px line (a control beside it fits), a hairline 10 px under it. Features & Traits, Spells. */
-export const SHEET_TITLE = 'flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums';
+/**
+ * A sheet card's title (the mock's `.head h2`): the heading face, 20/24 bold in the sheet's accent, its words in SHEET_TITLE_TEXT, a
+ * hairline under it with 12 px of ink on each side (rules §2): over it the title's baseline, or the frame of a control beside the title
+ * (centred on it); under it the section's first ink (index.css .sheet-title + *). Features & Traits, Spells, Actions, Active Effects.
+ */
+export const SHEET_TITLE = 'sheet-title flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-3 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums';
+
+/** SHEET_TITLE's words: trimmed to their capitals and baseline, so the head is as tall as its ink and the hairline's air is ink. */
+export const SHEET_TITLE_TEXT = '[text-box:trim-both_cap_alphabetic]';
 
 export const SECTION_HEADING = 'mb-2 flex flex-wrap gap-y-1 font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
 /** What a heading says on its right, in plain text: "1 / 3 attuned · 38 / 120 lb". */
