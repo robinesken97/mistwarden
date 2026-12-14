@@ -78,10 +78,12 @@ export default function PromptCard({ title, countdown, lead, note, row, primary,
         <h2 className={cn('m-0 min-w-0 font-heading text-xl leading-[26px] font-bold text-ink sm:text-2xl', CAP)}>{title}</h2>
         {countdown && <Countdown {...countdown} />}
       </div>
-      <div className="-mt-2.5 flex flex-col gap-[5px]">
-        <p className="m-0 text-base leading-[22px] text-ink-muted">{lead}</p>
+      {/* The lead 10 px of ink under the title's baseline (title -> its grey line, three-tier rhythm): the title's caps sit centred in the
+          44 px head, so the lead is pulled up past the head's lower air (heading font, 20 px on a phone, 24 px from 640). */}
+      <div className="-mt-[20.95px] flex flex-col gap-1.5 sm:-mt-[19.55px]">
+        <p className="m-0 text-base leading-[22px] text-ink-muted [text-box:trim-start_cap_alphabetic]">{lead}</p>
         {/* 10 px of ink under the lead (three-tier rhythm): the note's air over its capitals trimmed. */}
-        {note && <p className="m-0 text-sm leading-5 text-ink-muted [text-box:trim-start_cap_alphabetic]">{note}</p>}
+        {note && <p className="m-0 -mt-px text-sm leading-5 text-ink-muted [text-box:trim-start_cap_alphabetic]">{note}</p>}
       </div>
       {row && <ul className="-my-2.5">{row}</ul>}
       <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>

@@ -187,10 +187,11 @@ export function Tag({ children }: { children: React.ReactNode }) {
 export function RowLabel({ label, hint, hintId, tag, small }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string; /** A form's scale: the grey line 12 px, as a field's hint. */ small?: boolean }) {
   if (!hint && !tag) return <span className={cn('min-w-0', EX)}>{label}</span>;
   return (
-    <span className={cn('flex min-w-0 flex-col', small ? 'gap-[5px]' : 'gap-1.5')}>
+    <span className="flex min-w-0 flex-col gap-1.5">
       {/* The first line is 20 px high with or without a tag, and the label is plain text in it, so labels line up across rows. */}
       <span className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">{label}{tag && <Tag>{tag}</Tag>}</span>
-      {hint && <span id={hintId} className={cn(small ? 'text-xs text-ink-muted' : SUB_LINE, TITLE_TO_LINE)}>{hint}</span>}
+      {/* A form's 14 px label keeps more air under its baseline in its 20 px line: 0.75 px of it given back. */}
+      {hint && <span id={hintId} className={cn(small ? '-mt-[0.75px] text-xs text-ink-muted' : SUB_LINE, TITLE_TO_LINE)}>{hint}</span>}
     </span>
   );
 }
