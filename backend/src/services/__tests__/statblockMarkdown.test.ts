@@ -446,6 +446,39 @@ describe('readStatBlockMarkdown, sections', () => {
   });
 });
 
+describe('readStatBlockMarkdown, damaged conversions', () => {
+  const ACTIONS = '\n\n';
+
+  it('goes on with a trait through a spell list set as bold bullets', () => {
+    const traits = "***Innate Spellcasting.*** The goblin's innate spellcasting ability is Charisma. It can cast these spells:\n\n- **3/day each:** fog cloud, jump\n\n- **1/day each:** misty step\n\n***Sly.*** The goblin is sly.\n\n";
+    const markdown = GOBLIN.replace(/(#{2,4} Actions|\*\*Actions\*\*)/, `${traits}$1`);
+    const { statBlock } = creature(markdown).creature;
+    expect(statBlock.traits?.map((t) => t.name)).toEqual(['Nimble Escape', 'Innate Spellcasting', 'Sly']);
+    expect(statBlock.traits?.[1].description).toBe("The goblin's innate spellcasting ability is Charisma. It can cast these spells:\n3/day each: fog cloud, jump\n1/day each: misty step");
+  });
+
+  it('keeps an attack\'s "Hit:" paragraph with the attack', () => {
+    const markdown = GOBLIN.trimEnd() + `${ACTIONS}***Bite.*** *Melee Weapon Attack:* +4 to hit, reach 5 ft., one target.\n\n**Hit:** 5 (1d6 + 2) piercing damage.\n`;
+    expect(creature(markdown).creature.statBlock.actions?.slice(2)).toEqual([
+      { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' },
+    ]);
+  });
+
+  it('reads an entry whose name lost its bold, once, and leaves a copy of it as text', () => {
+    const markdown = GOBLIN.trimEnd() + `${ACTIONS}Spit Fire (Recharges after a Short or Long Rest). The goblin spits a flame.\n\n***Slash.*** The goblin slashes.\n\n**Reactions**\n\nDodge Away (Hybrid Form Only; Recharges after a Short or Long Rest). The goblin steps aside.\n`;
+    const { statBlock } = creature(markdown).creature;
+    expect(statBlock.actions?.slice(2).map((a) => a.name)).toEqual(['Spit Fire (Recharges after a Short or Long Rest)', 'Slash']);
+    expect(statBlock.reactions?.map((a) => a.name)).toEqual(['Dodge Away (Hybrid Form Only; Recharges after a Short or Long Rest)']);
+    const again = GOBLIN.trimEnd() + `${ACTIONS}***Puff (Recharge 5-6).*** The goblin puffs.\n\nPuff (Recharge 5-6). The goblin puffs.\n`;
+    expect(creature(again).creature.statBlock.actions?.slice(2).map((a) => a.name)).toEqual(['Puff (Recharge 5-6)']);
+  });
+
+  it('reads a "Languages" line with no value as none', () => {
+    const markdown = GOBLIN.replace('**Languages** Common, Goblin', 'Languages');
+    expect(creature(markdown).creature.statBlock.languages).toBe('—');
+  });
+});
+
 describe('normaliseCreatureName', () => {
   it('ignores case, accents, spaces and punctuation', () => {
     expect(normaliseCreatureName('Pebble-Hound')).toBe(normaliseCreatureName(' pebble hound '));
