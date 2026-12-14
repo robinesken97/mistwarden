@@ -126,7 +126,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
               )}
             >
               {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
-              <span className={SEGMENT_LABEL}>{o.label}</span>
+              <span className={cn(SEGMENT_LABEL, !size && !tools && 'segment-label-clip')}>{o.label}</span>
             </button>
           );
         })}

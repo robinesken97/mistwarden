@@ -958,6 +958,8 @@ select:not([multiple], [size]) {
 .row-lead .row-title { font-weight: 700; }
 /* A title with a tag beside it: one capital-high line, the tag centred on it and overhanging. */
 .row-title.row-title-tag { display: flex; align-items: center; gap: .5rem; height: var(--row-sub); text-box: none; }
+/* The 20 px tag overhangs the title's capitals by 4.5 px: the row keeps its 12 px of air over the tag's frame. */
+.row:has(> .row-text > .row-title-tag) { padding-top: calc(var(--row-air) + (1.25rem - var(--row-sub)) / 2); }
 .row-cap { text-box: trim-both cap alphabetic; min-width: 0; }
 .row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
@@ -1000,9 +1002,11 @@ select:not([multiple], [size]) {
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
-   whatever the weight (the chosen one is semibold), one line with an ellipsis; 2 px over the capitals and 4 under the baseline
-   kept in the padding (given back by the margins), so the clip leaves accents and descenders whole. */
-.segment-label { text-box: trim-both cap alphabetic; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: .125rem .25rem; margin-block: -.125rem -.25rem; }
+   whatever the weight (the chosen one is semibold), on one line. .segment-label-clip (a rail card's narrow segments): an
+   ellipsis where they do not fit; 2 px over the capitals and 4 under the baseline kept in the padding (given back by the
+   margins), so the clip leaves accents and descenders whole. */
+.segment-label { text-box: trim-both cap alphabetic; min-width: 0; white-space: nowrap; }
+.segment-label.segment-label-clip { overflow: hidden; text-overflow: ellipsis; padding-block: .125rem .25rem; margin-block: -.125rem -.25rem; }
 /* The Library's filter row (LibraryFilterRow): equal columns over the full width, the first ghost select's words on the left
    edge, the middle one centred, the last one's chevron on the right edge (the ghost's own padding given back). */
 .library-filters > * { justify-self: center; }
