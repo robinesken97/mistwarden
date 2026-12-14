@@ -6,7 +6,9 @@
  *   own clock; time passing outside a fight leaves none.
  * - Dispel Magic (`effect.dispel`): a spell of 3rd level or lower ends at once;
  *   a higher one takes a check rolled from the caster's sheet; a player casts
- *   only from their own character; a feature's effect is no spell.
+ *   only from their own character; a feature's effect is no spell. The caster's
+ *   slot of exactly that level (or a pact slot) is spent by the server, a failed
+ *   check included; none left is refused; a GM without a caster spends nothing.
  * - Feature auras: a 6th-level paladin's Aura of Protection reaches the allies
  *   within 10 feet without an area placed, and is gone while the paladin is at
  *   0 hit points; a 10th-level one's Aura of Courage makes them immune to
@@ -61,6 +63,11 @@ const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = 
 });
 const stats = { strength: { score: 14 }, dexterity: { score: 10 }, constitution: { score: 12 }, intelligence: { score: 18 }, wisdom: { score: 10 }, charisma: { score: 16 } };
 const paladinSheet = (level: number, current = 50) => ({ characterName: 'Brann', level, proficiencyBonus: 3, classes: [{ name: 'Paladin', level }], stats, hp: { current, maximum: 50, temporary: 0 } });
+const wizardSheet = (spellcasting: Record<string, unknown> = {}, over: Record<string, unknown> = {}) => ({
+  characterName: 'Ilse', level: 5, proficiencyBonus: 3, stats, hp: { current: 20, maximum: 20, temporary: 0 }, ...over,
+  spellcasting: { ability: 'intelligence', slots: { '3': { total: 2, expended: 0 }, '4': { total: 1, expended: 0 } }, ...spellcasting },
+});
+const wizardData = async () => (await prisma.character.findUniqueOrThrow({ where: { id: wizardChar } })).data as { spellcasting: { slots: Record<string, { expended: number }>; pactSlots?: { expended: number } } };
 const rowsOn = (where: { targetCharacterId?: string; targetTokenId?: string }) => prisma.activeEffect.findMany({ where: { campaignId, ...where } });
 const named = (rows: Array<{ effect: unknown }>) => rows.map((r) => (r.effect as { name: string }).name).sort();
 
@@ -71,7 +78,7 @@ beforeAll(async () => {
   campaignId = (await prisma.campaign.create({ data: { name: `Kinds ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   paladinChar = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson(paladinSheet(6)) } })).id;
   // A wizard: Intelligence 18 (+4), its spellcasting ability.
-  wizardChar = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Ilse', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Ilse', level: 5, proficiencyBonus: 3, stats, spellcasting: { ability: 'intelligence' }, hp: { current: 20, maximum: 20, temporary: 0 } }) } })).id;
+  wizardChar = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Ilse', gameSystem: 'FIFTH_EDITION', data: toJson(wizardSheet()) } })).id;
   otherChar = (await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Odo', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Odo', stats, spellcasting: { ability: 'wisdom' } }) } })).id;
   await prisma.campaignMembership.createMany({ data: [
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
@@ -91,6 +98,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(paladinSheet(6)) } });
+  await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet()) } });
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
     tok(paladin, 2, 2, { characterId: paladinChar, controlledBy: playerId, type: 'player' }),
     tok(ally, 3, 2, { disposition: 'friendly' }),
@@ -160,6 +168,53 @@ describe('effect.dispel', () => {
     expect(await call(gm, 'effect.dispel', { id, slotLevel: 2 })).toMatchObject({ ok: false });
     const rage = await put({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [] });
     expect(await call(gm, 'effect.dispel', { id: rage, slotLevel: 3 })).toMatchObject({ ok: false, error: 'Dispel Magic ends spells only' });
+  });
+
+  describe('the slot', () => {
+    it('spends one slot of exactly that level, and tells the table the sheet changed', async () => {
+      const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      const updated = new Promise<{ character: { id: string } }>((resolve) => { player.once('character.updated', resolve); });
+      expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: true });
+      expect((await updated).character.id).toBe(wizardChar);
+      expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 1 }, '4': { expended: 0 } });
+    });
+
+    it('refuses with no slot of that level left, and leaves the effect', async () => {
+      const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet({ slots: { '3': { total: 2, expended: 2 } } })) } });
+      expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: false, error: 'No level 3 slot left' });
+      // A level the sheet has none of is refused too (the client's named level counts for nothing), and nothing was spent.
+      expect(await call(player, 'effect.dispel', { id, slotLevel: 9, casterCharacterId: wizardChar })).toMatchObject({ ok: false, error: 'No level 9 slot left' });
+      expect((await rowsOn({ targetTokenId: goblin })).length).toBe(1);
+      expect((await wizardData()).spellcasting.slots).toEqual({ '3': { total: 2, expended: 2 } });
+    });
+
+    it('spends a pact slot of that level first, then refuses once it and the level are used up', async () => {
+      await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet({ slots: undefined, pactSlots: { total: 1, expended: 0, level: 3 } })) } });
+      const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: true });
+      expect((await wizardData()).spellcasting.pactSlots).toMatchObject({ expended: 1 });
+      const next = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      expect(await call(player, 'effect.dispel', { id: next, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: false, error: 'No level 3 slot left' });
+    });
+
+    it('spends nothing for a GM without a caster, and a slot for a GM who names one', async () => {
+      const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      expect(await call(gm, 'effect.dispel', { id, slotLevel: 3 })).toMatchObject({ ok: true, ended: true });
+      expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 0 } });
+      const named = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      expect(await call(gm, 'effect.dispel', { id: named, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: true });
+      expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 1 } });
+    });
+
+    it('spends the slot when the check fails: the spell was cast', async () => {
+      // Intelligence 1 (-5): 1d20 - 5 is 15 at most, against DC 19 for a 9th-level spell.
+      await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet({}, { stats: { ...stats, intelligence: { score: 1 } } })) } });
+      const id = await put(castSpellEffect(srdSpellEffect('Barkskin')!, 9));
+      expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: false, check: { dc: 19 } });
+      expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 1 } });
+      expect((await rowsOn({ targetTokenId: goblin })).length).toBe(1);
+    });
   });
 });
 
