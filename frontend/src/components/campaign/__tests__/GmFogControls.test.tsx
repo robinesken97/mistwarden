@@ -39,7 +39,7 @@ describe('GmFogControls', () => {
     expect(switchOf('Fog')).not.toBeChecked();
     expect(screen.queryByRole('radiogroup', { name: 'Mode' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reveal all' })).toBeNull();
-    expect(screen.getByText(/Fog is off/)).toBeTruthy();
+    expect(screen.getByText(/Players see the whole map/)).toBeTruthy();
   });
 
   it('turning fog off puts an armed tool down and reports the change', () => {

@@ -7,6 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { spellAoE } from '@/utils/spells';
+import { itemAreaAoE } from '@/utils/itemAreas';
+import type { SpellSummary } from '@/types/spells';
 import { useAreaChoices } from '../SpellAreaCard';
 
 const spiritGuardians = spellAoE({
@@ -30,7 +32,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.unit).toBe('minutes');
     expect(result.current.count).toBe(10);
     expect(result.current.zone('sphere', false)).toEqual({
-      followTokenId: 'ilse', remainingRounds: 100, effect: 'damage', damage: '3d8', damageType: 'radiant', saveAbility: 'wis', saveDc: null,
+      followTokenId: 'ilse', remainingRounds: 100, effect: 'damage', damage: '3d8', damageType: 'radiant', saveAbility: 'wis', saveDc: null, difficultTerrain: false,
     });
     act(() => result.current.setSaveDc(15));
     expect(result.current.zone('sphere', false)).toMatchObject({ saveDc: 15 });
@@ -67,5 +69,44 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('cube', true)).toMatchObject({ damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, triggerFiresOn: 'kind', triggerCreatureType: 'undead', onceOnly: false });
     // A player places areas only, whatever the card held.
     expect(result.current.zone('cube', false)).not.toHaveProperty('kind');
+  });
+
+  // Mistwarden, 2026-12-14 (terrain mock 11): Difficult terrain is a switch of its own, on for the spells that make it.
+  it.each(['Spike Growth', 'Web', 'Entangle', 'Grease', 'Plant Growth'])('turns Difficult terrain on for %s, and off again for the next spell', (name) => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE({ id: name, name, area: { shape: 'sphere', sizeFt: 20 }, element: 'none' })!));
+    expect(result.current.difficult).toBe(true);
+    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: true, effect: 'none' });
+    act(() => result.current.applySpell(spiritGuardians));
+    expect(result.current.difficult).toBe(false);
+  });
+
+  it('keeps Difficult terrain apart from what the area does to tokens inside: Spike Growth is both', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE({ id: 'spg', name: 'Spike Growth', area: { shape: 'sphere', sizeFt: 20 }, element: 'none', damage: '2d4 piercing', duration: 'Concentration, up to 10 minutes' })!));
+    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: true, effect: 'damage', damage: '2d4', damageType: 'piercing', remainingRounds: 100 });
+    act(() => result.current.setDifficult(false));
+    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: false, effect: 'damage' });
+  });
+
+  it("fills the card from an item: Wand of Web's spell with terrain on, Caltrops' own square with it off (terrain mock 13 to 15)", () => {
+    const symbol = { src: 'wand.svg', ring: 'r' };
+    const spells = [{ id: 'web', name: 'Web', source: 'srd', campaignId: null, level: 2, school: 'Conjuration', area: { shape: 'cube', sizeFt: 20 }, element: 'none', duration: 'Concentration, up to 1 hour' }] as unknown as SpellSummary[];
+    const wand = itemAreaAoE('Wand of Web', spells, symbol)!;
+    expect(wand.aoe.fromItem).toEqual(expect.objectContaining({ name: 'Wand of Web', parts: ['1 charge', 'Web', 'DC 15'] }));
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(wand.aoe));
+    expect(result.current.fromItem?.name).toBe('Wand of Web');
+    expect(result.current.zone('cube', false)).toMatchObject({ difficultTerrain: true, remainingRounds: 600 });
+    const caltrops = itemAreaAoE('Caltrops (bag of 20)', spells, symbol)!;
+    expect(caltrops.aoe.config).toEqual({ shape: 'cube', sizeFt: 5 });
+    act(() => result.current.applySpell(caltrops.aoe));
+    expect(result.current.zone('cube', false)).toMatchObject({ difficultTerrain: false, effect: 'none' });
+    expect(result.current.spellId).toBeNull();
+    // A changed shape lets go of the item.
+    act(() => result.current.setSpellId(null));
+    expect(result.current.fromItem).toBeNull();
+    expect(itemAreaAoE('Bag of Holding', spells, symbol)).toBeNull();
+    expect(itemAreaAoE('Wand of Fireballs', spells, symbol)).toBeNull(); // no Fireball in this library
   });
 });

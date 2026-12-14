@@ -463,6 +463,7 @@ export function CardTabs<T extends string>({ label, tabs, value, onChange }: { l
           type="button"
           role="tab"
           aria-selected={t.value === value}
+          aria-label={t.count ? `${t.label} (${t.count})` : undefined}
           data-tour={t.tour}
           onClick={() => onChange(t.value)}
           className={cn(
@@ -471,7 +472,6 @@ export function CardTabs<T extends string>({ label, tabs, value, onChange }: { l
           )}
         >
           <span className="[text-box:trim-both_cap_alphabetic]">{t.label}</span>
-          {!!t.count && <span className="sr-only"> ({t.count})</span>}
         </button>
       ))}
     </div>
