@@ -11,6 +11,8 @@ import { missingItemFields } from '../../../services/itemFieldsBackfill';
 import { armorOf, wearsAdamantine } from '../fifthEdition';
 import { itemHit, libraryWeaponStats } from '../effects/attacks';
 import { CreateItemSchema, UpdateItemSchema } from '../../../validators/items';
+import { dependentRowFrom } from '../../../services/itemGive';
+import type { ItemTemplate } from '@prisma/client';
 
 const text = (over: Partial<ItemText>): ItemText => ({
   kind: 'gear', subtype: null, damage: null, properties: [], armorClass: null, strengthReq: null, stealthDisadvantage: false, ...over,
@@ -168,5 +170,28 @@ describe('the rules that read them', () => {
     expect(wearsAdamantine({ inventory: [row({ equipped: false })] })).toBe(false);
     expect(wearsAdamantine({ inventory: [row({ name: 'Plate', armor: { kind: 'heavy', base: 18 } })] })).toBe(false);
     expect(wearsAdamantine({ inventory: [row({ name: 'Shield', armor: { kind: 'shield', base: 2, adamantine: true } })] })).toBe(false);
+  });
+});
+
+describe('dependentRowFrom: a material entry given on a base armor', () => {
+  const template = (over: Partial<ItemTemplate>): ItemTemplate => ({
+    ...EMPTY_STRUCTURE, id: 'x', name: 'x', source: 'srd', gameSystem: null, campaignId: null, kind: 'armor', subtype: null, rarity: null,
+    requiresAttunement: false, attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null,
+    strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null, description: '',
+    updatedAt: new Date('2026-12-14T00:00:00Z'), ...over,
+  } as ItemTemplate);
+  const plate = template({ id: 'plate', name: 'Plate', subtype: 'Heavy Armor', armorClass: '18', strengthReq: 15, stealthDisadvantage: true, armorCategory: 'heavy', baseAc: 18 });
+
+  it('drops the Strength requirement for Mithral Armor, by its material or, before the backfill, by its name', () => {
+    for (const material of ['mithral', 'none']) {
+      const row = dependentRowFrom(template({ id: 'm', name: 'Mithral Armor', material }), plate, 1) as { armor?: { strengthReq?: number } };
+      expect(row.armor).toBeDefined();
+      expect(row.armor!.strengthReq).toBeUndefined();
+    }
+  });
+
+  it('marks Adamantine Armor, so a critical hit against its wearer is a normal one', () => {
+    const row = dependentRowFrom(template({ id: 'a', name: 'Adamantine Armor', material: 'none' }), plate, 1) as { armor?: { adamantine?: true; strengthReq?: number } };
+    expect(row.armor).toMatchObject({ adamantine: true, strengthReq: 15 });
   });
 });

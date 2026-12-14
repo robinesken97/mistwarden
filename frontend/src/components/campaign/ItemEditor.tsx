@@ -250,7 +250,7 @@ function TypeTiles({ value, onChange, labelledBy, describedBy }: { value: string
 }
 
 /** A small filled box for a number or dice (mock `.num`): 44 px high, the value centred. */
-const BOX = 'input-field-number h-11! min-h-11 rounded-xl! px-0! text-center text-base lining-nums';
+const BOX = 'input-field-number h-11! min-h-11 rounded-xl! border-transparent! px-0! text-center text-base lining-nums';
 
 /** A die tile, the dice box and what follows (mock 9, 10): the die shows the dice's kind; it does not roll here. */
 function DiceRow({ value, onChange, label, children }: { value: string; onChange: (v: string) => void; label: string; children: ReactNode }) {
@@ -299,6 +299,12 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
     // Mithral armor asks no Strength and gives no Stealth disadvantage (mock 20).
     ...(material === 'mithral' && { strengthReq: null, stealthDisadvantage: false }),
   }));
+  // A weapon picked for the first time starts as the rules read one with nothing set: simple, melee, one hand.
+  const chooseKind = (next: string) => setDraft((d) => ({
+    ...d,
+    kind: next,
+    ...(next === 'weapon' && { weaponCategory: d.weaponCategory ?? 'simple', weaponRange: d.weaponRange ?? 'melee', hands: d.hands ?? 'one' }),
+  }));
   const kind = draft.kind;
   const materials = MATERIALS_BY_KIND[kind];
   const mithral = kind === 'armor' && draft.material === 'mithral';
@@ -342,13 +348,13 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         <div className="flex flex-col gap-3">
           <FieldLabel id={`${id}-type`}>Type</FieldLabel>
-          <TypeTiles value={kind} onChange={(k) => set('kind', k)} labelledBy={`${id}-type`} describedBy={`${id}-type-hint`} />
+          <TypeTiles value={kind} onChange={chooseKind} labelledBy={`${id}-type`} describedBy={`${id}-type-hint`} />
           <Hint id={`${id}-type-hint`}>What the item is. The groups below follow it. Trade means goods for sale, like grain or silk</Hint>
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
           <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-          <Input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} autoFocus required className="h-11! rounded-xl! px-3! text-base" />
+          <Input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} autoFocus required className="h-11! rounded-xl! border-transparent! px-3! text-base" />
         </div>
 
         <SettingsGroup title="Magic">
@@ -375,7 +381,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
             {draft.requiresAttunement && (
               <SettingsRow group stacked label="Attunement note" hint="Who may attune, as “by a cleric”" hintId={`${id}-note`}>
                 <Input value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} placeholder="Anyone may attune"
-                  aria-label="Attunement note" aria-describedby={`${id}-note`} className="h-11! rounded-xl! px-3! text-base" />
+                  aria-label="Attunement note" aria-describedby={`${id}-note`} className="h-11! rounded-xl! border-transparent! px-3! text-base" />
               </SettingsRow>
             )}
           </>)}
@@ -469,7 +475,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
                     <label htmlFor={`${id}-material-${m}`}
                       className={cn(GROUP_ROW, 'grid cursor-pointer grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-3 first-of-type:border-t-0 peer-focus-visible:outline-2 peer-focus-visible:outline-brand')}>
                       <GroupRowLabel label={label} hint={hint} />
-                      {on ? <Check className="size-5 text-brand" aria-hidden="true" /> : <span className="size-5" aria-hidden="true" />}
+                      {on ? <Check className="size-5 text-brand-ink" aria-hidden="true" /> : <span className="size-5" aria-hidden="true" />}
                     </label>
                   </Fragment>
                 );
@@ -503,7 +509,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         <SettingsGroup title="Description">
           <div className="py-3">
-            <Textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} className="block min-h-24 rounded-xl! px-4! py-3! text-base leading-6" />
+            <Textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} className="block min-h-24 rounded-xl! border-transparent! px-4! py-3! text-base leading-6" />
           </div>
         </SettingsGroup>
 

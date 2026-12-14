@@ -358,7 +358,9 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
     item.hidden && 'Hidden from players',
     !inRow && item.subtype,
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
-    item.damage, item.properties.length > 0 && item.properties.join(', '), !inRow && item.armorClass && `AC ${item.armorClass}`,
+    // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+    item.kind === 'weapon' && item.damage, item.kind === 'weapon' && item.properties.length > 0 && item.properties.join(', '),
+    !inRow && (item.kind === 'armor' || item.kind === 'shield') && item.armorClass && `AC ${item.armorClass}`,
     item.strengthReq && `Requirement: Str ${item.strengthReq}`,
     item.stealthDisadvantage && 'Disadvantage on Stealth checks',
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,

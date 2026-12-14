@@ -29,6 +29,7 @@ import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { toJson } from '../utils/prisma-json';
 import { armorOf } from '../utils/rules/fifthEdition';
+import { itemStructureOf } from '../utils/rules/effects/itemFields';
 import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
 } from '../utils/rules/effects/itemVariants';
@@ -58,10 +59,12 @@ const EQUIPPABLE = new Set(['weapon', 'armor', 'shield']);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the sheet row shows without the library. */
 function summary(item: ItemTemplate): string {
+  // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+  const weapon = item.kind === 'weapon';
   return [
-    item.damage,
-    item.properties.length ? item.properties.join(', ') : null,
-    item.armorClass ? `AC ${item.armorClass}` : null,
+    weapon && item.damage,
+    weapon && item.properties.length ? item.properties.join(', ') : null,
+    (item.kind === 'armor' || item.kind === 'shield') && item.armorClass ? `AC ${item.armorClass}` : null,
   ].filter(Boolean).join('; ');
 }
 
@@ -114,7 +117,9 @@ export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quanti
   const rarity = rarityOf(entry.rarity);
   // The entry's material on the base's armor: Adamantine Armor turns critical hits, Mithral Armor asks no Strength.
   const { strengthReq: _str, ...unburdened } = row.armor ?? {};
-  const armor = row.armor && (entry.material === 'adamantine' ? { ...row.armor, adamantine: true as const } : entry.material === 'mithral' ? unburdened : null);
+  // The entry's own material, or its name's ("Mithral Armor") on a row the backfill has not reached.
+  const material = entry.material !== 'none' ? entry.material : itemStructureOf(entry).material;
+  const armor = row.armor && (material === 'adamantine' ? { ...row.armor, adamantine: true as const } : material === 'mithral' ? unburdened : null);
   return {
     ...row,
     ...(armor && { armor }),
