@@ -21,7 +21,7 @@
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
  * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
- * and `critRange`, `attackCount`, `magicStrikes`, `attackOption` and `attackNote` (attacks.ts);
+ * and `critRange`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -149,16 +149,25 @@ export type Modifier =
    * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
    * once the attack scored a critical hit (the sheet cannot see a creature drop to 0 hit points, so that case stays in the line).
    * shortcut: a kill is not seen, so `after` is said on a critical hit only (the kill stays in the attack's line); wire it once a hit's damage reports the target at 0.
-   * shortcut: range and cover are computed nowhere yet, so a passive about them (no disadvantage at long range, cover ignored) is a note; make it a roll reason once they are.
+   * A passive about range or cover is an `attackIgnore`, which the roll counts; a note says the rest.
    */
-  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' };
+  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' }
+  /**
+   * A rule a weapon attack `on` fits does not follow (attacks.ts attackIgnores), read where the roll knows its target
+   * (rules/targetContext.ts): `longRange`, no disadvantage for attacking at long range; `cover`, the target's half and
+   * three-quarters cover count for nothing (total cover still stops the attack).
+   */
+  | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] };
+/** What an `attackIgnore` can set aside. */
+export const ATTACK_IGNORES = ['longRange', 'cover'] as const;
+export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
 /**
  * The weapon attacks an `attackOption` or `attackNote` fits: a melee one (reach 10 feet or less) with the heavy property, a ranged
  * one, a melee one made with Strength, any melee one.
  */
 export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee'] as const;
 export type AttackOn = (typeof ATTACK_ONS)[number];
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore'];
 
 /**
  * A spell modifier, by what it does:

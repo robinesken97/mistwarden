@@ -23,23 +23,28 @@ import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
+import { optionalRulesOf, type OptionalRules } from '@/utils/rules/optionalRules';
 
 /** What the popup needs of the table: the roller's token, the map it stands on with its tokens, the table's effects. */
 export interface RollTable {
   attacker: Token;
   map: Omit<ContextMap, 'tokens'> & { tokens: readonly Token[] };
   effects: readonly ContextEffect[];
+  /** The campaign's optional rules (Campaign.optionalRules); absent, their defaults. */
+  optionalRules?: OptionalRules;
 }
 
 /** The table, for the character's token on the map on screen; null without a campaign, a map or that token. */
 export function useRollTable(characterId: string | undefined): RollTable | null {
-  const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
+  const campaignContext = useOptionalCampaign();
+  const viewedMap = campaignContext?.viewedMap ?? null;
   const tokens = useTokenList();
   const effects = useGameStore((s) => s.effects);
   if (!characterId || !viewedMap) return null;
   const attacker = tokens.find((t) => t.characterId === characterId && (t.layer ?? 'token') === 'token');
   if (!attacker) return null;
-  return { attacker, map: { ...viewedMap, tokens }, effects };
+  // shortcut: the walls are the map's as it was loaded; a wall drawn since counts once the map is read again.
+  return { attacker, map: { ...viewedMap, tokens }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
 }
 
 /** A token the attack can be aimed at, with its distance from the attacker. */
@@ -114,6 +119,8 @@ export interface RollTargetBlockProps {
   onTarget: (id: string | null) => void;
   /** What the app read from the chosen target. */
   read?: { disposition: TargetDisposition | null; distanceFt: number; conditions: readonly string[] } | null;
+  /** What the map gives this attack, one pill each: "Long range", "Flanking: advantage", "Half cover +2 AC". */
+  notes?: readonly string[];
 }
 
 /**
@@ -122,7 +129,7 @@ export interface RollTargetBlockProps {
  * 12 px from the header and the line below, ink to ink, as every part of a block does (40 px box, 44 on touch, an 11.2 px cap band).
  * Open, it is filled in place.
  */
-export function RollTargetBlock({ options, targetId, onTarget, read }: RollTargetBlockProps) {
+export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] }: RollTargetBlockProps) {
   const chosen = options.find((o) => o.token.id === targetId) ?? null;
   const byId = new Map(options.map((o) => [o.token.id, o.token]));
   return (
@@ -147,6 +154,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read }: RollTarge
             {read.conditions.map((c) => (
               <StatusPill key={c} size="md" tone="warn" icon={c in STATE_ICON_GLYPHS ? <StateIcon name={c as StateIconName} size={14} /> : undefined}>{capital(c)}</StatusPill>
             ))}
+            {notes.map((n) => <StatusPill key={n} size="md" tone="brand">{n}</StatusPill>)}
           </div>
           <Hint className="mb-0!">Read from the token: disposition, distance and conditions</Hint>
         </>

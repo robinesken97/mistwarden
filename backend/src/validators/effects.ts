@@ -33,6 +33,7 @@ import {
   ROLL_SELECTOR_KINDS,
   SENSES,
   ATTACK_ONS,
+  ATTACK_IGNORES,
   SHEET_TAGS,
   SPEED_KINDS,
   type Effect,
@@ -148,6 +149,8 @@ export const modifierSchema = z.discriminatedUnion('kind', [
     proficient: z.literal(true).optional(), reckless: z.literal(true).optional(),
   }).strict(),
   z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
+  // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
+  z.object({ kind: z.literal('attackIgnore'), on: z.enum(ATTACK_ONS), ignore: z.enum(ATTACK_IGNORES) }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({
     kind: z.literal('spellMod'),

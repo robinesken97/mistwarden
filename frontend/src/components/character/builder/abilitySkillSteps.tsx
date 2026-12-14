@@ -39,11 +39,13 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll, methods }: StepProps & {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll, methods, featsAllowed = true }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; rolls: number[]; onRoll: () => void;
   /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
   methods?: readonly AbilityMethod[];
+  /** The campaign's Feats rule (Campaign.optionalRules); off, an improvement offers no feat and no extra feat is added. */
+  featsAllowed?: boolean;
 }) {
   const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
@@ -127,7 +129,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
         })}
       </div>
 
-      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} />
+      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} featsAllowed={featsAllowed} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>

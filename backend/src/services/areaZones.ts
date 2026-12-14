@@ -40,6 +40,7 @@ import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
+import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import type { AbilityKey, DamageType, Effect } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { resendSightAfterChange, type Token } from '../websocket/shared';
@@ -292,7 +293,8 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     tokenId: token.id, mapId: area.mapId, ...(row.hidden && { secret: true }),
   });
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
-  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc) : null;
+  const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined) : null;
   const amount = saved?.passed ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
   let applied = false;
   if (mode === 'auto' && amount > 0) {
@@ -307,6 +309,31 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     ...base, rolled: rolled.roll.result, amount, applied,
     ...(ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } }),
   });
+}
+
+/**
+ * The cover a token has from an area's point of origin against its Dexterity save (SRD 5.1, "Cover"), where the
+ * campaign plays with Cover (Campaign.optionalRules): +2 for half cover, +5 for three-quarters, traced from the area's
+ * anchor with the map's walls and creatures (utils/rules/optionalRules.ts coverFrom). Null for none, or on a map the
+ * geometry cannot read (a hex grid). The creature an aura follows gives no cover from its own aura.
+ * shortcut: total cover from the origin counts as three-quarters (+5), and the save is rolled; whether an area reaches
+ * round a corner (a spell that spreads) is the DM's call, by hand.
+ */
+async function coverFromArea(campaignId: string, area: MapArea, token: Token, follow: Token | undefined): Promise<{ label: string; amount: number } | null> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { optionalRules: true, gameSystem: true } });
+  if (campaign?.gameSystem !== 'FIFTH_EDITION' || !optionalRulesOf(campaign.optionalRules).cover) return null;
+  const map = await prisma.map.findUnique({
+    where: { id: area.mapId },
+    select: { width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, wallSegments: true, tokens: true },
+  });
+  if (!map) return null;
+  const walls = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
+  const creatures = readTokens(map.tokens).filter((t) => t.type !== 'object' && t.visible !== false && (t.layer ?? 'token') === 'token' && t.id !== follow?.id);
+  const placed = creatures.find((t) => t.id === token.id) ?? token;
+  const level = coverFrom({ point: { x: area.anchorX, y: area.anchorY } }, placed, map, walls, creatures);
+  if (!level || level === 'none') return null;
+  const counted = level === 'total' ? 'threeQuarters' : level;
+  return { label: level === 'total' ? `${coverLabel('total')} +${COVER_BONUS.threeQuarters} Dex save` : coverLabel(counted, 'Dex save'), amount: COVER_BONUS[counted] };
 }
 
 /** The zone rows with dice on this token (or its character), each with its area. */

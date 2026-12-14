@@ -26,6 +26,8 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -210,18 +212,24 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     enabled: !!campaignId,
   });
   const library: ClassListRow[] = useMemo(() => listQuery.data?.classes ?? [], [listQuery.data]);
+  // The campaign's optional rules (Campaign.optionalRules): without Feats no feat in place of the improvement, without Multiclassing no new class.
+  const shownCampaign = useOptionalCampaign()?.campaign;
+  const optional = optionalRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.optionalRules : character.campaign?.optionalRules);
   const subclassRows: SubclassListRow[] = useMemo(() => listQuery.data?.subclasses ?? [], [listQuery.data]);
 
   const needsSplit = !sheet.classes?.length;
   const [split, setSplit] = useState<FifthEditionClassLevel[] | null>(null);
   const proposed = useMemo(() => (library.length ? proposeClassSplit(sheet, library) : null), [sheet, library]);
   const classes: FifthEditionClassLevel[] = useMemo(() => (needsSplit ? split ?? proposed?.classes ?? [] : sheet.classes!), [needsSplit, split, proposed, sheet.classes]);
+  // Without Multiclassing a character with a class levels in its own classes only.
+  const offered = useMemo(() => (optional.multiclassing || classes.length === 0 ? library : library.filter((c) => classes.some((x) => sameName(x.name, c.name)))), [optional.multiclassing, library, classes]);
 
   const [classId, setClassId] = useState<string | null>(null);
   const [subclassName, setSubclassName] = useState('');
   const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
   const [roll, setRoll] = useState(1);
-  const [improvement, setImprovement] = useState<ImprovementMode>('two');
+  const [chosenImprovement, setImprovement] = useState<ImprovementMode>('two');
+  const improvement: ImprovementMode = chosenImprovement === 'feat' && !optional.feats ? 'two' : chosenImprovement;
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState({ name: '', description: '' });
   const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
@@ -234,7 +242,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   // The class levelled: the one chosen, else the character's own when it has one.
   const ownRow = classes.length === 1 ? library.find((c) => sameName(c.name, classes[0].name)) : undefined;
-  const classRow = library.find((c) => c.id === classId) ?? ownRow;
+  const classRow = offered.find((c) => c.id === classId) ?? ownRow;
   const detailQuery = useQuery({
     queryKey: ['campaign-class', campaignId, classRow?.id],
     queryFn: () => api.getCampaignClass(campaignId!, classRow!.id),
@@ -369,7 +377,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       : 'Choose the class that gains the level.',
     hp: <><span className="max-sm:hidden">Roll your hit die or take the average; Constitution is added either way.</span><span className="sm:hidden">Roll or take the average; Constitution is added.</span></>,
     features: `What level ${classLevel} brings. The texts go onto the sheet as shown here.`,
-    asi: <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your DM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>,
+    asi: optional.feats
+      ? <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your DM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>
+      : <><span className="max-sm:hidden">{ASI_FEATURE}: place two points. This campaign plays without feats.</span><span className="sm:hidden">Place two points.</span></>,
     spells: 'Spell slots at the new level, and the spells you add.',
     summary: classRow && classes.length === 1 && current
       ? `${name} becomes a level ${nextLevel} ${classRow.name}.`
@@ -418,7 +428,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             {step === 'class' && (
               <ClassStep
                 sheet={sheet}
-                library={library}
+                library={offered}
                 classes={classes}
                 selected={classRow}
                 detailTexts={detailQuery.data}
@@ -447,6 +457,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 placed={pointsPlaced}
                 feat={feat}
                 onFeat={setFeat}
+                featsAllowed={optional.feats}
               />
             )}
             {step === 'spells' && !notNeeded && (
@@ -837,18 +848,20 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
 
 type ImprovementMode = 'two' | 'one' | 'feat';
 
-function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }: {
+function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, featsAllowed = true }: {
   sheet: FifthEditionCharacterData;
   mode: ImprovementMode; onMode: (m: ImprovementMode) => void;
   points: Partial<Record<Ability, number>>; onPoints: (p: Partial<Record<Ability, number>>) => void; placed: number;
   feat: { name: string; description: string }; onFeat: (f: { name: string; description: string }) => void;
+  /** The campaign's Feats rule: off, no feat segment. */
+  featsAllowed?: boolean;
 }) {
   const score = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
   const perScore = mode === 'one' ? 2 : 1;
-  const segments: Array<[ImprovementMode, string, string]> = [['two', '+1 to two scores', '+1 to two'], ['one', '+2 to one score', '+2 to one'], ['feat', 'A feat instead', 'A feat']];
+  const segments: Array<[ImprovementMode, string, string]> = [['two', '+1 to two scores', '+1 to two'], ['one', '+2 to one score', '+2 to one'], ...(featsAllowed ? [['feat', 'A feat instead', 'A feat'] as [ImprovementMode, string, string]] : [])];
   return (
     <>
-      <div role="radiogroup" aria-label="Improvement" className="grid grid-cols-3 gap-u4 rounded-xl border border-ink/12 bg-canvas p-u4">
+      <div role="radiogroup" aria-label="Improvement" className={cn('grid gap-u4 rounded-xl border border-ink/12 bg-canvas p-u4', featsAllowed ? 'grid-cols-3' : 'grid-cols-2')}>
         {segments.map(([value, label, short]) => (
           <button
             key={value}

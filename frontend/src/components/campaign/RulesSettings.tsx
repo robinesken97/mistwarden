@@ -22,6 +22,7 @@ import { withAutomationDefaults } from '@/constants/automation';
 import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
+import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod } from '@/types';
@@ -32,6 +33,14 @@ const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
 ];
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
+
+/** The optional rules' rows (5E 2014): the label, its hint, and what the toast says once it is on or off. */
+const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hint: string; on: string; off: string }> = [
+  { rule: 'cover', label: 'Cover', hint: 'walls and creatures between give +2 or +5 to AC and Dex saves', on: 'Attacks count cover now', off: 'Attacks ignore cover now' },
+  { rule: 'flanking', label: 'Flanking', hint: 'variant: melee advantage with an ally opposite the target', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
+  { rule: 'feats', label: 'Feats', hint: 'a feat in place of an ability score improvement', on: 'Characters may take feats now', off: 'Characters take no feats now' },
+  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now', off: 'Characters keep to their classes now' },
+];
 
 
 /** Strips a leading "The" for sorting. */
@@ -123,6 +132,7 @@ export default function RulesSettings() {
   const playersMayDraw = shown.playersMayDraw ?? campaign.playersMayDraw ?? true;
   const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
   const trackEncumbrance = shown.trackEncumbrance ?? campaign.trackEncumbrance ?? true;
+  const optionalRules = optionalRulesOf({ ...campaign.optionalRules, ...shown.optionalRules });
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const playersSeeDefenses = shown.playersSeeDefenses ?? campaign.playersSeeDefenses ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
@@ -211,6 +221,16 @@ export default function RulesSettings() {
             <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
               v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>
+          {is5e && (
+            <div role="group" aria-label="Optional rules">
+              <div className={BLOCK_ROW}><RowLabel label="Optional rules" hint="Rules the 2014 books leave to the DM" /></div>
+              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
+                <SettingsRow key={rule} label={label} hint={hint} className="pl-4">
+                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
+                </SettingsRow>
+              ))}
+            </div>
+          )}
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
               v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
