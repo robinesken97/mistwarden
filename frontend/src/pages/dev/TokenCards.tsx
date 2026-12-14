@@ -61,11 +61,11 @@ const noop = () => {};
 /** /dev/tokens?player: the player's card alone, the store holding what a player is sent. */
 const asPlayer = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('player');
 
-/** /dev/tokens?senses (the token card) or ?senses=editor (the DM's token editor): the sense page's sample (p09). */
+/** /dev/tokens?senses (the token card), ?senses=editor or ?senses=npc (the DM's token editor): the sense page's sample (p09). */
 const senses = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('senses') : null;
 
 export default function TokenCardsPage() {
-  return senses !== null ? <SensesSample editor={senses === 'editor'} /> : <TokenCards />;
+  return senses !== null ? <SensesSample variant={senses === 'editor' || senses === 'npc' ? senses : 'card'} /> : <TokenCards />;
 }
 
 function TokenCards() {

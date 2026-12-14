@@ -4,13 +4,17 @@
 // the token has, its symbol before "Darkvision 60 ft" (eye), "Blindsight
 // 10 ft" (waves), "Truesight 30 ft" (sun). A sense an effect on it gives
 // farther than its own (a Darkvision spell) is the accent chip, the token's
-// own grey. Only the GM and the token's controller are sent its senses
-// (utils/tokenMask.ts), so for anyone else the section is empty.
+// own grey; under them, when such an effect runs on the round clock, the
+// Automation tile that ends it (mock item 7). Only the GM and the token's
+// controller are sent its senses (utils/tokenMask.ts): for anyone else the
+// section is empty, even where an effect on the token is shown.
 // ============================================
 
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import StatusPill from '@/components/ui/StatusPill';
+import AutomationHint from '@/components/ui/AutomationHint';
+import { Block } from '@/components/ui/Block';
 import StateIcon from '@/components/ui/StateIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import { strongestSense } from '@/utils/rules/effects/evaluate';
@@ -23,18 +27,23 @@ const SENSES: ReadonlyArray<{ sense: TokenSense; label: string; icon: StateIconN
   { sense: 'truesight', label: 'Truesight', icon: 'sun', field: 'truesightRadius' },
 ];
 
-export default function SensesSlot({ token }: TokenCardSlotProps) {
+export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
   const feetPerSquare = useOptionalCampaign()?.viewedMap?.feetPerSquare ?? 5;
-  const applied = useEffectsOfToken(token).filter((v) => !v.pending).map((v) => v.effect);
+  const views = useEffectsOfToken(token).filter((v) => !v.pending);
+  // A viewer the token's senses are not sent to learns none of them from its effects either.
+  if (!gmView && SENSES.every(({ field }) => token[field] === undefined)) return null;
+  const applied = views.map((v) => v.effect);
   const chips = SENSES.flatMap(({ sense, label, icon, field }) => {
     const squares = token[field];
     const own = typeof squares === 'number' && squares > 0 ? Math.round(squares * feetPerSquare) : 0;
     const fromEffects = strongestSense(applied, sense);
     const feet = Math.max(own, fromEffects);
-    return feet > 0 ? [{ label, icon, feet, byEffect: fromEffects > own }] : [];
+    return feet > 0 ? [{ sense, label, icon, feet, byEffect: fromEffects > own }] : [];
   });
   if (chips.length === 0) return null;
-  return (
+  // The round clock ends a timed effect that gives a sense; one with no clock (until ended, a rest) it does not.
+  const clocked = chips.some((c) => c.byEffect && views.some((v) => v.remainingRounds !== null && strongestSense([v.effect], c.sense) === c.feet));
+  const list = (
     <ul aria-label="Senses" className="flex flex-wrap gap-2">
       {chips.map(({ label, icon, feet, byEffect }) => (
         <li key={label}>
@@ -45,4 +54,5 @@ export default function SensesSlot({ token }: TokenCardSlotProps) {
       ))}
     </ul>
   );
+  return clocked ? <Block>{list}<AutomationHint ruleKey="effectClock">Ended by the app.</AutomationHint></Block> : list;
 }

@@ -731,7 +731,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Token Image Picker ── */}
         {showImagePicker && (
           <section className="glass-panel p-3">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-3">
               <BlockHeader>Token image</BlockHeader>
               <div className="flex gap-1">
                 <button
@@ -949,7 +949,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Stat Block (NPC only) ── */}
         {isNpc && (
           <section>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-3">
               <BlockHeader>Stat block</BlockHeader>
               {statBlock && (
                 <div className="flex gap-1">

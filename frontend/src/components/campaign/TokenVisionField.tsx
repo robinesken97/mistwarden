@@ -150,7 +150,7 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
           {sheetFeet === undefined ? null : sheetFeet > 0 ? `Sheet: ${sheetFeet} ft` : 'Sheet: none'}
         </span>
         {/* The Apply slot keeps its width when empty, so the rows line up. */}
-        {sheetSquares !== undefined && sheetSquares !== value ? (
+        {sheetSquares !== undefined && Math.abs(sheetSquares - value) > 1e-9 ? (
           <Button
             variant="soft"
             className="w-full px-0!"

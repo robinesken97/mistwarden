@@ -747,7 +747,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Darkvision (NPC and Player only; objects do not see) */}
           {tokenType !== TokenType.OBJECT && (
-            <TokenVisionField value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} />
+            // mb-u16: the field's note gives back 4 px under its baseline, so the next field starts 12 px under its ink.
+            <div className="mb-u16"><TokenVisionField value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} /></div>
           )}
 
           {/* A carried torch or lantern; an object can carry one too (a brazier on a cart) */}

@@ -38,9 +38,18 @@ describe('the senses on the token card', () => {
     render(<TokenDetailsCard token={token({ sightRadius: 0 })} square={{ x: 4, y: 19 }} hp={null} mayMove gmView />);
     const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft').closest('span[class*="rounded-full"]')!;
     expect(chip.className).toContain('text-brand-ink');
+    // A clockless effect: the round clock does not end it, so no Automation line.
+    expect(screen.queryByText(/Durations and round clock/)).toBeNull();
   });
 
-  it('shows no senses for a token sent without them', () => {
+  it('names the Automation tile that ends a timed effect giving the sense', () => {
+    useGameStore.setState({ effects: [{ ...darkvisionSpell, remainingRounds: 4800 }] });
+    render(<TokenDetailsCard token={token({ sightRadius: 0 })} square={{ x: 4, y: 19 }} hp={null} mayMove gmView />);
+    expect(screen.getByText(/Durations and round clock/)).toBeTruthy();
+  });
+
+  it('shows no senses for a token sent without them, not even from an effect the viewer sees', () => {
+    useGameStore.setState({ effects: [darkvisionSpell] });
     render(<TokenDetailsCard token={token()} square={{ x: 4, y: 19 }} hp={null} mayMove />);
     expect(screen.queryByRole('list', { name: 'Senses' })).toBeNull();
   });
