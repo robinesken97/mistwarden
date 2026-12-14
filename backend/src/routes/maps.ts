@@ -69,6 +69,7 @@ import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
+import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
@@ -1571,7 +1572,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     }
 
     if (updateData.difficultCells !== undefined) {
-      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells });
+      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...echoedOpId(req.body) });
     }
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
@@ -2583,8 +2584,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
+    const group = moves.map((m) => m.token.id);
     for (const { token: t, from } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: 'put' });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: 'put', group });
     }
 
     // Answered as the map fetch answers, never with the stored row: that row

@@ -24,6 +24,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { onAreaTurn, passAreaTime, withAreaWalls } from '../../services/areaZones';
 import { tokensSentTo } from '../../utils/spirit-layer';
+import { afterTokenMoved } from '../../services/tokenMoved';
 import type { AreaDamageEvent } from '../../services/areaZones';
 
 jest.setTimeout(30000);
@@ -196,6 +197,26 @@ describe('dice on entering', () => {
     expect(event.amount).toBe(event.rolled);
     expect(event.rolled).toBeGreaterThanOrEqual(2);
     expect(await goblinHp()).toBe(60);
+  });
+
+  it('meet every token of a group move, not only the first', async () => {
+    await place(gm, zone());
+    const second = `second-${runId}`;
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      ...tokens.map((t) => (t.id === goblin ? { ...t, position: { x: 10, y: 10 } } : t)),
+      tok(second, 10, 11, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { wis: 10 } } }),
+    ]) } });
+    const told: string[] = [];
+    gm.on('area.damage', (e: AreaDamageEvent) => { if (e.when === 'enter') told.push(e.tokenId); });
+    const group = [goblin, second];
+    for (const tokenId of group) {
+      await afterTokenMoved({ campaignId, mapId, tokenId, from: { x: 15, y: 15 }, to: { x: 10, y: 10 }, kind: 'teleport', group });
+    }
+    await eventually(async () => told, (t) => t.length >= 2);
+    await sleep(QUIET_MS);
+    gm.off('area.damage');
+    expect([...told].sort()).toEqual([goblin, second].sort());
   });
 
   it('are applied in auto', async () => {

@@ -15,6 +15,8 @@ export interface GridCell {
 export interface DifficultCellsUpdatedEvent {
   mapId: string;
   difficultCells: GridCell[];
+  /** The operation id of the PUT that made it, when it carried one. */
+  opId?: string;
 }
 
 /** `token.teleport`. Misty Step and Dimension Door are known; another spell needs `rangeFt`. */

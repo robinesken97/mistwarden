@@ -333,14 +333,19 @@ async function dealAll(io: Server, campaignId: string, mapId: string, token: Tok
 export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
   // Most maps hold no area: a move there costs one count, no lock.
   if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0) return;
-  await followToken(event.campaignId, event.mapId, event.tokenId);
+  const movers = event.group ?? [event.tokenId];
+  for (const id of movers) await followToken(event.campaignId, event.mapId, id);
   const entered = await syncZones(io, event.campaignId, event.mapId);
-  const mine = entered.filter((e) => e.via === event.tokenId);
+  // The zones are settled for the whole group by the first event's run, so the later ones find nothing new: every mover is met here.
+  const mine = entered.filter((e) => movers.includes(e.via));
   if (mine.length === 0) return;
   const map = await prisma.map.findUnique({ where: { id: event.mapId }, select: { tokens: true } });
-  const token = map && readTokens(map.tokens).find((t) => t.id === event.tokenId);
-  if (!token) return;
-  await dealAll(io, event.campaignId, event.mapId, token, await damageRowsOn(event.campaignId, event.mapId, token, mine.map((e) => e.areaId)), 'enter');
+  const tokens = map ? readTokens(map.tokens) : [];
+  for (const via of new Set(mine.map((e) => e.via))) {
+    const token = tokens.find((t) => t.id === via);
+    if (!token) continue;
+    await dealAll(io, event.campaignId, event.mapId, token, await damageRowsOn(event.campaignId, event.mapId, token, mine.filter((e) => e.via === via).map((e) => e.areaId)), 'enter');
+  }
 }
 
 /** End these areas (their clock ran out): each map's readers are told, and its zones worked out again. */

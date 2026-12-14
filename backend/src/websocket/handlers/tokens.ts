@@ -765,8 +765,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       }
 
       // Stored and told; a mount's riders move with it, each its own move.
-      for (const { token: t, from } of changedPositions(before, moved)) {
-        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: 'move' });
+      const changed = changedPositions(before, moved);
+      const group = changed.map((c) => c.token.id);
+      for (const { token: t, from } of changed) {
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: 'move', group });
       }
 
       logger.debug('token.move.end', { tokenId, x: written.position.x, y: written.position.y, userId: socket.userId });

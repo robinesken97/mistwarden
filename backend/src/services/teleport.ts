@@ -177,8 +177,9 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
   if (written.vanishes) vanished.set(token.id, { campaignId: actor.campaignId, mapId: map.id });
   await broadcastMapData(io, actor.campaignId, written.row);
   if (written.vanishes) await resendInitiativeState(io, actor.campaignId);
+  const group = written.moves.map((m) => m.id);
   for (const m of written.moves) {
-    await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: m.id, from: m.from, to: m.to, byUserId: actor.userId, kind: 'teleport' });
+    await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: m.id, from: m.from, to: m.to, byUserId: actor.userId, kind: 'teleport', group });
   }
   return { ok: true, check, moved: true };
 }
