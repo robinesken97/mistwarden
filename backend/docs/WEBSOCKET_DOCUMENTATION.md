@@ -1429,6 +1429,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `economy.use` | GM and players | take a standard action for a token in the fight (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
+| `effect.dispel` | Any member | Dispel Magic on one spell effect (services/effectDispel.ts). |
 | `effect.end` | Any member | end an effect, or decline a player's proposal. |
 | `effect.giveBack` | Any member | the one who controls a creature through an effect (Dominate Person), or the GM, hands it back now. |
 | `effect.hide` | GM only | the GM marks an effect DM only, or shows it to the table again. |
