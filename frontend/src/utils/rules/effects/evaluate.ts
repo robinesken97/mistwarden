@@ -32,15 +32,17 @@ import { readEffects, type ContextTag, type DamageType, type Effect, type Effect
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
-/** One modifier with the effect and source it comes from. */
-export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier }
+/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
+export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const named = (value: unknown, fallback: string): string => (typeof value === 'string' && value.trim() ? value.trim() : fallback);
 
 function sourced(effects: readonly Effect[] | undefined, skip?: (m: Modifier) => boolean): SourcedModifier[] {
-  return (effects ?? []).flatMap((effect) => (effect.off ? [] : effect.modifiers.filter((m) => !skip?.(m)).map((modifier) => ({ source: effect.source, effectName: effect.name, modifier }))));
+  return (effects ?? []).flatMap((effect) => (effect.off ? [] : effect.modifiers.filter((m) => !skip?.(m)).map((modifier) => ({
+    source: effect.source, effectName: effect.name, modifier, ...(effect.markTargetId && { markTargetId: effect.markTargetId }),
+  }))));
 }
 
 /**

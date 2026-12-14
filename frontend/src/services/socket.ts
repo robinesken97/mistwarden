@@ -3,7 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { EffectHookEvent, EffectsStateEvent, TimePassRequest } from '@/types/effects';
+import type { CreatureRef, EffectHookEvent, EffectMarkAck, EffectsStateEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -837,6 +837,21 @@ class SocketClient {
   /** The GM marks an effect DM only, or shows it to the table again. */
   emitEffectHide(id: string, hidden: boolean) {
     this.socket?.emit('effect.hide', { id, hidden });
+  }
+
+  /** Move an effect's mark (Hunter's Mark) to another creature; the new state comes as `effects.state`. */
+  emitEffectMark(id: string, target: CreatureRef): Promise<EffectMarkAck> {
+    return this.askFor<EffectMarkAck>('effect.mark', { id, target }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The GM deals typed damage to a token without a sheet: answered with its hit points and what its defenses did. */
+  emitTokenDamage(data: TokenDamageRequest): Promise<TokenDamageAck> {
+    return this.askFor<TokenDamageAck>('token.damage', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** A hit on a token: the GM is told its defenses; a player only the damage, unless the campaign shows them defenses. */
+  onTokenDamaged(callback: EventCallback<TokenDamagedEvent>) {
+    this.addListener('token.damaged', callback);
   }
 
     /** The GM lets time pass: minutes, or a rest. */

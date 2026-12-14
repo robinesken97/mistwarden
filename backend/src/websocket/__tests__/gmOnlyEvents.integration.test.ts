@@ -51,7 +51,7 @@ const entry = (tokenId: string, initiative: number): CombatantEntry => ({
 
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
-  tokens: toJson([token(tokenA), token(tokenB), token(tokenC)]),
+  tokens: toJson([token(tokenA), token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
   wallSegments: toJson([wall]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
@@ -85,6 +85,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
   'time.pass': () => ({ minutes: 1 }),
+  'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
@@ -123,6 +124,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'spirit_layer.toggle': 'spirit_layer.toggled',
   'spirit_layer.token.toggle': 'map.changed',
   'time.pass': 'effects.state',
+  'token.damage': 'map.changed',
   'vibe.update': 'vibe.updated',
   'wall:add': 'wall:added',
   'wall:remove': 'wall:removed',

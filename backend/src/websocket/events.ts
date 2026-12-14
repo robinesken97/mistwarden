@@ -33,6 +33,7 @@ import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
 import { registerEconomyHandlers } from './handlers/economy';
 import { registerReactionHooks } from '../services/reactions';
+import { registerDamageHandlers } from './handlers/damage';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -347,6 +348,7 @@ export function registerEventHandlers(io: Server): void {
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
     registerEconomyHandlers(io, socket);
+    registerDamageHandlers(io, socket);
 
     // ============================================
     // DISCONNECT EVENT

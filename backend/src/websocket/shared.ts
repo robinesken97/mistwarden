@@ -357,6 +357,15 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
   },
+  'effect.mark': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many marks moved at once. Wait a moment, then try again.',
+  },
+  // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
+  'token.damage': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
+  },
   'time.pass': gmEvent('time passes'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),

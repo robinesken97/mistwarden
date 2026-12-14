@@ -417,7 +417,10 @@
           ],
           "dice": 1
         },
-        "oncePer": "turn"
+        "oncePer": "turn",
+        "type": "radiant",
+        "onlyMarked": true,
+        "oneHit": true
       },
       "die": {
         "do": "add",

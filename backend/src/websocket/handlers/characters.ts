@@ -48,6 +48,8 @@ import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/ef
 import { collectModifiers, defendedDamage, hpMaxBonus } from '../../utils/rules/effects/evaluate';
 import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
+import { defenseLines } from '../../utils/rules/effects/res';
+import { hitByItem, withTraits } from './damage';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -349,6 +351,10 @@ export interface HitDefense {
   to: number;
   /** Who gives it. */
   sources: string[];
+  /** The result line: "Resisted: piercing ×½ (10 → 5)" (res.ts defenseLines). */
+  line: string;
+  /** The defense held only against nonmagical damage (and not a silvered or adamantine weapon, `except`). */
+  nonmagical?: { except?: 'silvered' | 'adamantine' };
 }
 
 /**
@@ -376,7 +382,11 @@ async function defendHit(
   // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
   const hidden = new Set(rows.filter((row) => row.hidden).flatMap((row) => readEffects([row.effect]) ?? []).map((e) => e.source.name));
   const secret = result.sources.some((name) => hidden.has(name));
-  const defense: HitDefense = { type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources };
+  const defense: HitDefense = {
+    type: hit.type, level: result.level, applied: acts, from: amount, to: result.amount, sources: result.sources,
+    line: defenseLines([{ type: hit.type, level: result.level, amount: result.amount, from: amount }])[0],
+    ...(result.nonmagical && { nonmagical: result.nonmagical }),
+  };
   return { amount: acts ? result.amount : amount, defense, secret };
 }
 
@@ -563,7 +573,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // points first; `current` in its place sets them to that number. `critical`
   // marks damage as a critical hit: at 0 hit points two death save failures
   // instead of one (5E, `delta` only).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown }) => {
+  // `damageType` with `magical`, `silvered` and `adamantine` lets a 5E
+  // character's defenses act on damage; `itemId` names the weapon from the
+  // Item Library (as the sender may see it), which gives the type where none
+  // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -605,8 +619,20 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           return;
         }
       }
-      const hit: TypedHit | null = !setting && delta < 0 && typeof data.damageType === 'string'
-        ? { type: data.damageType as DamageType, magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true }
+      if (data.itemId !== undefined && (typeof data.itemId !== 'string' || !data.itemId || data.itemId.length > 100)) {
+        socket.emit('error', { message: 'itemId must be an item id' });
+        return;
+      }
+      const item = typeof data.itemId === 'string' && !setting && delta < 0
+        ? await hitByItem(socket.campaignId, { userId: socket.userId!, isGm: socket.role === 'GM' }, data.itemId)
+        : null;
+      if (typeof data.itemId === 'string' && !setting && delta < 0 && !item) {
+        socket.emit('error', { message: 'Item not found' });
+        return;
+      }
+      const type = typeof data.damageType === 'string' ? data.damageType as DamageType : item?.type ?? null;
+      const hit: TypedHit | null = !setting && delta < 0 && type
+        ? { type, ...withTraits(item?.traits, { magical: data.magical === true, silvered: data.silvered === true, adamantine: data.adamantine === true }) } as TypedHit
         : null;
 
       // The character's owner, or the GM.

@@ -179,6 +179,8 @@ export const effectSchema = z.object({
   trigger: trigger.optional(),
   off: z.literal(true).optional(),
   tone: z.enum(EFFECT_TONES).optional(),
+  // An instance's mark (Hunter's Mark): the server sets it from `markTarget` (effect.apply) and `effect.mark`, never from what is sent here.
+  markTargetId: z.string().min(1).max(100).optional(),
 }).refine((e) => JSON.stringify(e).length <= EFFECT_JSON_MAX, { message: 'Effect too large' }) as unknown as z.ZodType<Effect>;
 
 /**
@@ -214,9 +216,14 @@ const id = z.string().min(1).max(100);
 /** The most targets one effect.apply names. */
 export const EFFECT_TARGETS_MAX = 20;
 
+/** One creature: a character, or a token. */
+const creature = z.union([z.object({ characterId: id }).strict(), z.object({ tokenId: id }).strict()]);
+
 /** `effect.apply`: one effect put on up to EFFECT_TARGETS_MAX characters or tokens. */
 export const EffectApplySchema = z.object({
-  targets: z.array(z.union([z.object({ characterId: id }).strict(), z.object({ tokenId: id }).strict()])).min(1).max(EFFECT_TARGETS_MAX),
+  targets: z.array(creature).min(1).max(EFFECT_TARGETS_MAX),
+  /** The creature its `onlyMarked` rider holds against (Hunter's Mark), picked at the cast: stored as the effect's `markTargetId`. */
+  markTarget: creature.optional(),
   effect: effectSchema,
   /** Who it came from: a character (a player's own) or, for the GM, a token. */
   sourceCharacterId: id.optional(),
@@ -229,6 +236,9 @@ export const EffectApplySchema = z.object({
   hidden: z.boolean().optional(),
 }).strict();
 export type EffectApply = z.infer<typeof EffectApplySchema>;
+
+/** `effect.mark`: the mark of an effect's `onlyMarked` rider moves to another creature (Hunter's Mark's bonus action). */
+export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 
 /** `effect.end` and `effect.accept`. */
 export const EffectIdSchema = z.object({ id }).strict();
@@ -244,3 +254,22 @@ export const TimePassSchema = z.union([
   z.object({ rest: z.enum(['short', 'long']) }).strict(),
 ]);
 export type TimePass = z.infer<typeof TimePassSchema>;
+
+// ── Typed damage by hand (websocket/handlers/damage.ts) ──
+
+/** The most hit points one change may take: as character.hp.update's delta. */
+export const DAMAGE_AMOUNT_MAX = 100_000;
+const traitFlag = z.boolean().optional();
+
+/** `token.damage`: one hit on a token without a sheet, one part per damage type (at most 4: a weapon and its riders). */
+export const TokenDamageSchema = z.object({
+  mapId: id,
+  tokenId: id,
+  parts: z.array(z.object({ amount: whole(0, DAMAGE_AMOUNT_MAX), type: damageType.optional() }).strict()).min(1).max(4),
+  /** The weapon from the Item Library: the type of a part without one, and its traits. */
+  itemId: id.optional(),
+  magical: traitFlag,
+  silvered: traitFlag,
+  adamantine: traitFlag,
+}).strict();
+export type TokenDamage = z.infer<typeof TokenDamageSchema>;

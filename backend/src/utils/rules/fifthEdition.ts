@@ -22,7 +22,7 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { baseCandidates, modifiedStat, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
-import type { ContextTag } from './effects/model';
+import { DAMAGE_TYPES, type ContextTag, type DamageType } from './effects/model';
 import { magicNameBonus } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
@@ -2248,6 +2248,14 @@ export const CREATURE_TYPES: readonly string[] = [
  *   Divine Smite:  { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } }
  *   Rage:          { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } }
  *   Foe Slayer:    { bonus: { ability: 'wis' }, oncePer: 'turn' }
+ *
+ * A spell's rider (effects/srdSpells.ts) may also say: `type`, the damage type
+ * of what it adds (absent: the weapon's own); `onlyMarked`, it adds only
+ * against the creature its effect instance marks (`Effect.markTargetId`);
+ * `oneHit`, it is spent on the first hit, and its effect then ends.
+ *
+ *   Hunter's Mark: { dice: { count: 1, sides: 6 }, onlyMarked: true }
+ *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
  */
 export interface DamageRider {
   dice?: { count: number | LevelFormula; sides: number };
@@ -2255,6 +2263,9 @@ export interface DamageRider {
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
+  type?: DamageType;
+  onlyMarked?: true;
+  oneHit?: true;
 }
 
 /** A rider as stored, or undefined: it adds dice, a bonus, or both, and every part is in range. */
@@ -2286,6 +2297,12 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.versus = { types, dice: v.dice };
   }
   if (r.oncePer === 'turn') rider.oncePer = 'turn';
+  if (r.type !== undefined) {
+    if (!(DAMAGE_TYPES as readonly unknown[]).includes(r.type)) return undefined;
+    rider.type = r.type as DamageType;
+  }
+  if (r.onlyMarked === true) rider.onlyMarked = true;
+  if (r.oneHit === true) rider.oneHit = true;
   return rider;
 }
 
@@ -2298,6 +2315,8 @@ export interface RiderDamage {
   bonus: number;
   /** The spell slot level it spends, where it spends one. */
   slotLevel?: number;
+  /** The damage type of what it adds, where the rider names one (Divine Favor: radiant); else the weapon's. */
+  type?: DamageType;
   /** For the log line: "Divine Smite (2nd-level slot, vs undead)". */
   label: string;
 }
@@ -2344,6 +2363,7 @@ export function riderDamage(
     sides: dice > 0 && rider.dice ? rider.dice.sides : null,
     bonus,
     ...(rider.slot && { slotLevel: options.slotLevel }),
+    ...(rider.type && { type: rider.type }),
     label: notes.length ? `${name} (${notes.join(', ')})` : name,
   };
 }

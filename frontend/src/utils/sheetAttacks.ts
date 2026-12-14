@@ -12,7 +12,8 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { deriveAttacks, manualAttackRow, sheetModifiers, type DerivedAttack } from '@/utils/rules/effects';
+import { collectModifiers, deriveAttacks, manualAttackRow, sheetModifiers, type AttackTarget, type DerivedAttack } from '@/utils/rules/effects';
+import type { EffectView } from '@/types/effects';
 
 /** An attack as the sheet lists it, stored or worked out: what the print view, the PDF and the roll picker read of both. */
 export type AttackRow = Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damageRoll' | 'damageType' | 'range' | 'properties' | 'notes' | 'additionalDamage'>;
@@ -22,12 +23,25 @@ export function listedAttacks(data: FifthEditionCharacterData, derived: readonly
   return [...(data.attacks ?? []), ...derived];
 }
 
-/** The worked-out attacks of a sheet, given the library item each inventory row links to (useLinkedItems); without links, the SRD weapon table alone. */
-export function sheetDerivedAttacks(data: FifthEditionCharacterData, linked: ReadonlyArray<ItemSummary | null> = []): DerivedAttack[] {
+/**
+ * The worked-out attacks of a sheet, given the library item each inventory row links to (useLinkedItems); without links, the SRD weapon table alone.
+ * `applied` are the table's effects on the character (useEffectsOfCharacter): their riders (Hunter's Mark, Divine Favor) join each row,
+ * on or off against `target`, each with its effect row's id (`effectId`), to move its mark (effect.mark) or end it once spent (attackDamage `spent`).
+ */
+export function sheetDerivedAttacks(data: FifthEditionCharacterData, linked: ReadonlyArray<ItemSummary | null> = [], options: { applied?: readonly EffectView[]; target?: AttackTarget } = {}): DerivedAttack[] {
   const groups = readProficiencyGroups(data);
-  return deriveAttacks(data, sheetModifiers(data), linked, {
+  const inForce = (options.applied ?? []).filter((e) => !e.pending && !e.effect.off);
+  const mods = inForce.length ? collectModifiers({ sheet: data, applied: inForce.map((e) => e.effect) }) : sheetModifiers(data);
+  const attacks = deriveAttacks(data, mods, linked, {
     proficient: (row, index) => equipProficiency(row as unknown as FifthEditionInventoryItem, linked[index], groups)?.proficient ?? null,
+    target: options.target,
   });
+  if (!inForce.length) return attacks;
+  const rowOf = (name: string) => inForce.find((e) => e.effect.name === name)?.id;
+  return attacks.map((a) => ({ ...a, riders: a.riders.map((r) => {
+    const effectId = rowOf(r.effectName);
+    return effectId ? { ...r, effectId } : r;
+  }) }));
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */
@@ -48,6 +62,6 @@ export function derivedAttackLines(attack: DerivedAttack): string[] {
     `Dice from ${source}`,
     ...(attack.proficient ? [] : ['Not proficient, so no proficiency bonus']),
     ...attack.toHitDice.map((d) => `${d.label} adds ${d.dice} to the roll, not to this number`),
-    ...attack.riders.map((r) => ('expression' in r.damage ? `${r.name} ${r.damage.expression} is not included` : `${r.name} is not included`)),
+    ...attack.riders.map((r) => ('expression' in r.damage ? `${r.name} ${r.damage.expression} ${r.on ? 'is added on a hit' : 'is not included'}` : `${r.name} is not included`)),
   ];
 }

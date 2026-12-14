@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / accept / hide, effects.request_state, time.pass.
+// effect.apply / end / accept / hide / mark, effects.request_state, time.pass.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -11,8 +11,8 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { EffectApplySchema, EffectHideSchema, EffectIdSchema, TimePassSchema } from '../../validators/effects';
-import { acceptEffect, applyEffect, endEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { EffectApplySchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
+import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import { ackFrom, refuseRequest } from '../ack';
@@ -23,7 +23,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.APPLY — put an effect on characters or tokens.
-   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden? }`. Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
+   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden?, markTarget? }`; `markTarget` (`{ characterId }` or `{ tokenId }`) is the creature a marked rider holds against (Hunter's Mark). Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
    * An effect with a `tempHp` modifier gives its targets temporary hit points as its rows go into force (services/effectTempHp.ts), before the answer; a proposal gives them when the GM accepts it.
    */
   socket.on('effect.apply', async (data: unknown, ackArg?: unknown) => {
@@ -62,6 +62,27 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     } catch (error) {
       logger.error('effect.end failed', { err: error });
       refuse('Failed to end the effect');
+    }
+  });
+
+  /**
+   * EFFECT.MARK — move an effect's mark (Hunter's Mark) to another creature.
+   * Takes `{ id, target: { characterId } | { tokenId } }`. Answered `{ ok: true, markTargetId }` or `{ ok: false, error }`; the new state comes as `effects.state`.
+   */
+  socket.on('effect.mark', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.mark', ack)) return;
+      const parsed = EffectMarkSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) and target ({ characterId } or { tokenId }) are required');
+      const outcome = await markEffect(io, member(), parsed.data.id, parsed.data.target);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true, markTargetId: outcome.markTargetId });
+    } catch (error) {
+      logger.error('effect.mark failed', { err: error });
+      refuse('Failed to move the mark');
     }
   });
 
