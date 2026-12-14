@@ -1,0 +1,393 @@
+// Added for Mistwarden on 2026-12-14.
+/**
+ * Areas that act on the creatures in them: zones and auras (p04).
+ *
+ * - Follow: an area with `followTokenId` sits on that token's centre and
+ *   moves with it (token-moved hook, services/tokenMoved.ts).
+ * - In the zone: a creature whose token's centre is inside an area that acts
+ *   (validators/areaLimits.ts AREA_EFFECTS, or one with damage dice) carries
+ *   an `ActiveEffect` whose source is `{ kind: 'area', id: <area id> }`. The
+ *   rows are the server's alone: `syncZones` adds what is missing and ends
+ *   what no longer holds, whenever a token moves or an area is placed, ends
+ *   or moves. Leaving ends it at once (p04 Q1 a); nobody ends it by hand.
+ * - Who: an area that follows a creature spares it and its side (Spirit
+ *   Guardians: the caster designates its allies); Aura of Protection is for
+ *   its creature and its side alone. Objects are never in a zone.
+ * - Damage: on entering (the moved token only) and at the start of a turn
+ *   inside, following `effects` (p04 Q2 a): `manual` says the dice and the
+ *   save to the DM; `suggest` rolls both and proposes the damage, which the
+ *   DM applies with `token.damage` or `character.hp.update`; `auto` rolls and
+ *   applies it. A success on the save halves it. Told as `area.damage` to the
+ *   GM alone.
+ * - Clock: `remainingRounds` runs as an effect's does (services/effectClock.ts):
+ *   at the followed token's turn, else as the round wraps, and ten a minute
+ *   when time passes. At 0 the area ends, and its rows with it.
+ * - Walls: a line that blocks sight is a wall for what players are sent
+ *   (withAreaWalls, utils/areaGeometry.ts areaWalls).
+ */
+
+import { randomUUID } from 'crypto';
+import type { Server } from 'socket.io';
+import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { readTokens } from '../utils/prisma-json';
+import { areaPath, areaWalls, pointInArea, type AreaFrame } from '../utils/areaGeometry';
+import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
+import { withMapsLocked } from '../utils/mapTokens';
+import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
+import { formulaValue } from '../utils/rules/effects/formula';
+import type { AbilityKey, DamageType, Effect } from '../utils/rules/effects/model';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import type { Token } from '../websocket/shared';
+import type { WallSegment } from '../types/walls';
+import type { AuthenticatedFields } from '../websocket/auth';
+import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { getState as getCombatState } from '../websocket/initiativeState';
+import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, type EndedRow } from './effects';
+import { dropAreas, resendAreas } from './mapAreas';
+import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
+import { rollRowSave, type TurnChange } from './effectClock';
+import { rollForMember } from './dice';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { damageToken } from '../websocket/handlers/damage';
+
+/** The default name of an area's effect on a creature, where the area has no label. */
+const EFFECT_NAMES: Record<string, string> = { slowed: 'Slowed', damage: 'Damage zone', protection: 'Aura of Protection' };
+
+/** An area's effect on the creatures in it as an effect row carries it, or null for an area that only marks the map. `bonus`: Aura of Protection's. */
+export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'damage'>, bonus: number): Effect | null {
+  const acts = area.effect === 'slowed' || area.effect === 'damage' || area.effect === 'protection' || area.damage !== null;
+  if (!acts) return null;
+  const name = area.label ?? EFFECT_NAMES[area.effect] ?? 'Area';
+  const source = { kind: 'area' as const, name, id: area.id };
+  if (area.effect === 'protection') return { name, source, modifiers: [{ kind: 'bonus', target: 'save.all', amount: bonus }], tone: 'beneficial' };
+  // Slowed has no modifier: no kind halves a speed. Movement reads the area itself (`slowed` and `difficult` cost double).
+  return { name, source, modifiers: [], tone: 'harmful' };
+}
+
+/** A token's side, for "its allies": the party (players, friendly creatures, characters) or its disposition, an NPC with none hostile. */
+export function sideOf(t: Pick<Token, 'type' | 'disposition' | 'characterId'>): string {
+  if (t.type === 'player' || t.disposition === 'friendly' || t.characterId) return 'party';
+  return t.disposition ?? 'hostile';
+}
+
+/** Whether the area acts on this token: Aura of Protection on its creature's side, an area that follows a creature on all but that side, any other on everyone. */
+export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'>, token: Token, follow: Token | undefined): boolean {
+  if (token.type === 'object') return false;
+  if (area.effect === 'protection') return !!follow && sideOf(token) === sideOf(follow);
+  if (area.followTokenId) return !!follow && token.id !== follow.id && sideOf(token) !== sideOf(follow);
+  return true;
+}
+
+/** One creature in one zone: the row's target, and the token that stands there. */
+export interface ZoneTarget { areaId: string; characterId?: string; tokenId?: string; via: string }
+
+const targetKey = (t: { characterId?: string | null; tokenId?: string | null }) => (t.characterId ? `c:${t.characterId}` : `t:${t.tokenId}`);
+
+/**
+ * Who stands in which acting area: each token whose centre is inside, as the
+ * row will name it (its character where `characters` holds it, else the token).
+ */
+export function zoneTargets(
+  areas: readonly MapArea[],
+  tokens: readonly Token[],
+  frame: AreaFrame,
+  characters: ReadonlySet<string>,
+): ZoneTarget[] {
+  const byId = new Map(tokens.map((t) => [t.id, t]));
+  const out = new Map<string, ZoneTarget>();
+  for (const area of areas) {
+    const { outline } = areaPath(area, frame);
+    const follow = area.followTokenId ? byId.get(area.followTokenId) : undefined;
+    for (const token of tokens) {
+      if (!zoneTouches(area, token, follow) || !pointInArea(outline, tokenCentre(token, frame))) continue;
+      const target = token.characterId && characters.has(token.characterId) ? { characterId: token.characterId } : { tokenId: token.id };
+      const key = `${area.id}|${targetKey(target)}`;
+      if (!out.has(key)) out.set(key, { areaId: area.id, ...target, via: token.id });
+    }
+  }
+  return [...out.values()];
+}
+
+const MAP_FRAME = {
+  campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
+  campaign: { select: { gameSystem: true } },
+} as const satisfies Prisma.MapSelect;
+
+type FramedMap = Prisma.MapGetPayload<{ select: typeof MAP_FRAME }>;
+
+/** The frame an area is worked out in, as the page draws it (MapCanvas areaFrame). */
+export function frameOf(map: Pick<FramedMap, 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'feetPerSquare'>, gameSystem?: string | null): AreaFrame {
+  return {
+    width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType, gridOffsetX: map.gridOffsetX, gridOffsetY: map.gridOffsetY,
+    feetPerSquare: map.feetPerSquare ?? 5,
+    coneRule: gameSystem === 'FANTASY_D20' ? 'quarter-circle' : 'width-equals-distance',
+  };
+}
+
+/** The followed creature's Charisma modifier, at least +1 (Aura of Protection): its sheet, else its stat block. */
+async function protectionBonus(campaignId: string, follow: Token | undefined): Promise<number> {
+  if (!follow) return 1;
+  if (follow.characterId) {
+    const c = await prisma.character.findFirst({ where: { id: follow.characterId, campaignId }, select: { data: true, gameSystem: true } });
+    if (c?.gameSystem === 'FIFTH_EDITION') return Math.max(1, formulaValue({ ability: 'cha', min: 1 }, sheetAsRead(c.gameSystem, c.data)));
+  }
+  const score = (follow.statBlock?.abilities as Record<string, unknown> | undefined)?.cha;
+  return typeof score === 'number' ? Math.max(1, Math.floor((score - 10) / 2)) : 1;
+}
+
+/** The area rows of a campaign: those whose effect's source is an area. */
+const areaRowsWhere = (campaignId: string): Prisma.ActiveEffectWhereInput => ({ campaignId, effect: { path: ['source', 'kind'], equals: 'area' } });
+const sourceArea = (row: Pick<ActiveEffect, 'effect'>): string | undefined => ((row.effect as { source?: { id?: unknown } } | null)?.source?.id as string | undefined);
+
+/**
+ * Bring the map's zone rows in line with where its tokens stand: add the
+ * missing, end those of a creature no longer inside and of an area that is
+ * gone. Under the map's lock. Answers the targets that entered; sends the
+ * effects when anything changed.
+ */
+export async function syncZones(io: Server, campaignId: string, mapId: string): Promise<ZoneTarget[]> {
+  const ended: EndedRow[] = [];
+  const result = await withMapsLocked([mapId], async (tx) => {
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
+    if (!map) return { entered: [] as ZoneTarget[], changed: false };
+    const tokens = readTokens(map.tokens);
+    const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
+    const campaignAreas = new Set((await tx.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
+    const here = new Set(areas.map((a) => a.id));
+    const rows = (await tx.activeEffect.findMany({ where: areaRowsWhere(campaignId) }))
+      .filter((r) => { const id = sourceArea(r); return !id || here.has(id) || !campaignAreas.has(id); });
+
+    const bound = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
+    const characters = new Set((await tx.character.findMany({ where: { id: { in: bound }, campaignId }, select: { id: true } })).map((c) => c.id));
+    const byId = new Map(tokens.map((t) => [t.id, t]));
+    const effects = new Map<string, Effect>();
+    // shortcut: a row keeps the Aura of Protection bonus it was made with; a changed Charisma counts once the creature leaves and comes back.
+    for (const area of areas) {
+      const effect = zoneEffect(area, area.effect === 'protection' ? await protectionBonus(campaignId, byId.get(area.followTokenId ?? '')) : 0);
+      if (effect) effects.set(area.id, effect);
+    }
+    const wanted = zoneTargets(areas.filter((a) => effects.has(a.id)), tokens, frameOf(map, map.campaign.gameSystem), characters);
+    const wantedKeys = new Set(wanted.map((w) => `${w.areaId}|${targetKey(w)}`));
+    const haveKeys = new Set(rows.map((r) => `${sourceArea(r)}|${targetKey({ characterId: r.targetCharacterId, tokenId: r.targetTokenId })}`));
+
+    const stale = rows.filter((r) => !wantedKeys.has(`${sourceArea(r)}|${targetKey({ characterId: r.targetCharacterId, tokenId: r.targetTokenId })}`));
+    const count = stale.length ? await endRows(tx, { id: { in: stale.map((r) => r.id) } }, ended) : 0;
+    const entered = wanted.filter((w) => !haveKeys.has(`${w.areaId}|${targetKey(w)}`));
+    const areaById = new Map(areas.map((a) => [a.id, a]));
+    if (entered.length) {
+      await tx.activeEffect.createMany({
+        data: entered.map((w): Prisma.ActiveEffectCreateManyInput => {
+          const area = areaById.get(w.areaId)!;
+          return {
+            id: randomUUID(), campaignId,
+            ...(w.characterId ? { targetCharacterId: w.characterId } : { targetTokenId: w.tokenId }),
+            sourceTokenId: area.followTokenId, appliedById: area.authorId, hidden: area.audience === 'GM',
+            effect: effects.get(w.areaId) as unknown as Prisma.InputJsonValue,
+          };
+        }),
+      });
+    }
+    return { entered, changed: count > 0 || entered.length > 0 };
+  });
+  if (result.changed) {
+    await resendEffects(campaignId, io);
+    await clearEffectConditions(ended);
+  }
+  return result.entered;
+}
+
+/** Move the areas that follow this token onto its centre; true where one moved (they are sent again). */
+async function followToken(campaignId: string, mapId: string, tokenId: string): Promise<boolean> {
+  const moved = await withMapsLocked([mapId], async (tx) => {
+    const following = await tx.mapArea.findMany({ where: { mapId, followTokenId: tokenId }, select: { id: true } });
+    if (following.length === 0) return false;
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
+    const token = map && readTokens(map.tokens).find((t) => t.id === tokenId);
+    if (!map || !token) return false;
+    const centre = tokenCentre(token, frameOf(map, map.campaign.gameSystem));
+    await tx.mapArea.updateMany({ where: { id: { in: following.map((a) => a.id) } }, data: { anchorX: centre.x, anchorY: centre.y, exact: true } });
+    return true;
+  });
+  if (moved) await resendAreas(campaignId, mapId);
+  return moved;
+}
+
+/** Where a token stands on the map: its centre, for an area that follows it as it is placed. */
+export function followAnchor(token: Token, frame: GridFrame): { anchorX: number; anchorY: number } {
+  const c = tokenCentre(token, frame);
+  return { anchorX: c.x, anchorY: c.y };
+}
+
+// ── Damage ──
+
+/** `area.damage`: to the GM alone, for each creature a zone's dice meet. */
+export interface AreaDamageEvent {
+  areaId: string;
+  mapId: string;
+  /** The token that stands in it; `characterId` where it is a character's, whose hit points are its sheet's. */
+  tokenId: string;
+  characterId?: string;
+  /** The area's label, or its effect's name. */
+  name: string;
+  /** Entering it, or starting a turn in it. */
+  when: 'enter' | 'turnStart';
+  /** The campaign's `effects` automation: `manual` only says it, `suggest` proposes `amount`, `auto` applied it. */
+  mode: 'auto' | 'suggest' | 'manual';
+  /** As the area holds it: "3d8". */
+  dice: string;
+  damageType: DamageType | null;
+  /** The dice rolled; absent in `manual`. */
+  rolled?: number;
+  /** The save; `total` and `passed` absent in `manual`, or where it is the DM's to roll. */
+  save?: { ability: AbilityKey; dc: number | null; total?: number | null; passed?: boolean | null };
+  /** What it comes to: halved on a success. Absent in `manual`. */
+  amount?: number;
+  /** Whether the server changed the hit points (`auto`). */
+  applied: boolean;
+}
+
+/** The save DC of an area: its own, else the followed character's spell save DC. */
+async function areaSaveDc(campaignId: string, area: MapArea, follow: Token | undefined): Promise<number | null> {
+  if (area.saveDc !== null) return area.saveDc;
+  if (!follow?.characterId) return null;
+  const c = await prisma.character.findFirst({ where: { id: follow.characterId, campaignId }, select: { data: true, gameSystem: true } });
+  return c?.gameSystem === 'FIFTH_EDITION' ? fifthEditionSpellSaveDC(sheetAsRead(c.gameSystem, c.data)) : null;
+}
+
+async function tellGms(io: Server, campaignId: string, event: AreaDamageEvent): Promise<void> {
+  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+    if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('area.damage', event);
+  }
+}
+
+/** A zone's dice meet one creature: said, proposed or applied as the head of this file says. */
+export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ActiveEffect, token: Token, follow: Token | undefined, when: AreaDamageEvent['when']): Promise<void> {
+  if (!area.damage) return;
+  const mode = await campaignEffectsMode(campaignId);
+  const name = (row.effect as { name?: string } | null)?.name ?? area.label ?? 'Area';
+  const type = (area.damageType as DamageType | null) ?? null;
+  const ability = area.saveAbility as AbilityKey | null;
+  const dc = ability ? await areaSaveDc(campaignId, area, follow) : null;
+  const base: AreaDamageEvent = {
+    areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(row.targetCharacterId && { characterId: row.targetCharacterId }),
+    name, when, mode, dice: area.damage, damageType: type, ...(ability && { save: { ability, dc } }), applied: false,
+  };
+  if (mode === 'manual') return tellGms(io, campaignId, base);
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
+  if (!campaign) return;
+  const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
+    expression: area.damage, characterName: token.name, purpose: `${name} damage${type ? ` (${type})` : ''}`, kind: 'damage',
+    tokenId: token.id, mapId: area.mapId, ...(row.hidden && { secret: true }),
+  });
+  if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, `${name} (${ABILITY_LABELS[ability]})`, dc) : null;
+  const amount = saved?.passed ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
+  let applied = false;
+  if (mode === 'auto' && amount > 0) {
+    if (row.targetCharacterId) {
+      applied = !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, type ? { type, magical: true } : undefined));
+    } else {
+      const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: [{ amount, type }], traits: { magical: true, silvered: false, adamantine: false } });
+      applied = !('error' in hit);
+    }
+  }
+  await tellGms(io, campaignId, {
+    ...base, rolled: rolled.roll.result, amount, applied,
+    ...(ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } }),
+  });
+}
+
+/** The zone rows with dice on this token (or its character), each with its area. */
+async function damageRowsOn(campaignId: string, mapId: string, token: Token, areaIds?: readonly string[]): Promise<Array<{ area: MapArea; row: ActiveEffect }>> {
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...areaRowsWhere(campaignId), pending: false, OR: [{ targetTokenId: token.id }, ...(token.characterId ? [{ targetCharacterId: token.characterId }] : [])] },
+  });
+  const areas = await prisma.mapArea.findMany({ where: { mapId, kind: 'area', damage: { not: null }, ...(areaIds && { id: { in: [...areaIds] } }) } });
+  return areas.flatMap((area) => rows.filter((r) => sourceArea(r) === area.id).map((row) => ({ area, row })));
+}
+
+async function dealAll(io: Server, campaignId: string, mapId: string, token: Token, hits: Array<{ area: MapArea; row: ActiveEffect }>, when: AreaDamageEvent['when']): Promise<void> {
+  if (hits.length === 0) return;
+  const tokens = readTokens((await prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true } }))?.tokens ?? []);
+  for (const { area, row } of hits) {
+    await bestEffort('area.damage', () => zoneDamage(io, campaignId, area, row, token, tokens.find((t) => t.id === area.followTokenId), when));
+  }
+}
+
+// ── The move hook and the clock ──
+
+/** After a token moved: its areas follow it, the zones are worked out again, and a zone with dice it entered meets it. */
+export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
+  // Most maps hold no area: a move there costs one count, no lock.
+  if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0) return;
+  await followToken(event.campaignId, event.mapId, event.tokenId);
+  const entered = await syncZones(io, event.campaignId, event.mapId);
+  const mine = entered.filter((e) => e.via === event.tokenId);
+  if (mine.length === 0) return;
+  const map = await prisma.map.findUnique({ where: { id: event.mapId }, select: { tokens: true } });
+  const token = map && readTokens(map.tokens).find((t) => t.id === event.tokenId);
+  if (!token) return;
+  await dealAll(io, event.campaignId, event.mapId, token, await damageRowsOn(event.campaignId, event.mapId, token, mine.map((e) => e.areaId)), 'enter');
+}
+
+/** End these areas (their clock ran out): each map's readers are told, and its zones worked out again. */
+async function expire(io: Server, campaignId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'mapId' | 'audience' | 'authorId' | 'blocksSight'>>): Promise<void> {
+  for (const mapId of new Set(rows.map((r) => r.mapId))) {
+    await dropAreas(campaignId, mapId, rows.filter((r) => r.mapId === mapId));
+    await syncZones(io, campaignId, mapId);
+  }
+}
+
+/**
+ * The turn has passed (services/effectClock.ts onTurnChange): count the
+ * areas' rounds, end what ran out, and meet the new combatant with the dice
+ * of each zone it starts its turn in.
+ */
+export async function onAreaTurn(io: Server, campaignId: string, change: TurnChange): Promise<void> {
+  await bestEffort('areas.clock', async () => {
+    const inOrder = new Set(getCombatState(campaignId).combatants.map((c) => c.tokenId));
+    const clocked = await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { not: null } }, select: { id: true, followTokenId: true } });
+    const ticking = clocked.filter((a) => (change.next !== null && a.followTokenId === change.next) || (change.roundWrapped && !(a.followTokenId && inOrder.has(a.followTokenId))));
+    if (ticking.length) {
+      await prisma.mapArea.updateMany({ where: { id: { in: ticking.map((a) => a.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
+      await expire(io, campaignId, await prisma.mapArea.findMany({ where: { id: { in: ticking.map((a) => a.id) }, remainingRounds: { lte: 0 } } }));
+    }
+    if (!change.next) return;
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+    const map = campaign?.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { id: true, tokens: true } }) : null;
+    const token = map && readTokens(map.tokens).find((t) => t.id === change.next);
+    if (map && token) await dealAll(io, campaignId, map.id, token, await damageRowsOn(campaignId, map.id, token), 'turnStart');
+  });
+}
+
+/** Time passes outside a fight: ten rounds a minute off every area's clock, and what ran out ends. */
+export async function passAreaTime(io: Server, campaignId: string, minutes: number): Promise<void> {
+  await bestEffort('areas.time', async () => {
+    await prisma.mapArea.updateMany({ where: { map: { campaignId }, remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
+    await expire(io, campaignId, await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { lte: 0 } } }));
+  });
+}
+
+/**
+ * The map as a player is sent it, with each line area that blocks sight as a
+ * wall: so which tokens they are sent, and the sight their page draws, stop
+ * at it. A no-op for a map without such areas.
+ */
+export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { id: string; wallSegments: Prisma.JsonValue }>(map: M): Promise<M> {
+  // Lines only: the cone rule does not change one.
+  const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, blocksSight: true } });
+  if (areas.length === 0) return map;
+  const walls: WallSegment[] = areaWalls(areas, frameOf(map)).filter((w) => w.blocksSight)
+    .map((w) => ({ id: w.id, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, type: 'wall' }));
+  const stored = Array.isArray(map.wallSegments) ? map.wallSegments : [];
+  return { ...map, wallSegments: [...stored, ...walls] as unknown as Prisma.JsonValue };
+}
+
+let unhook: (() => void) | null = null;
+
+/** Hook the areas onto token moves, once per process. */
+export function registerAreaZoneHooks(): void {
+  if (unhook) return;
+  unhook = onTokenMoved((event) => areasAfterMove(getSocketInstance(), event));
+}

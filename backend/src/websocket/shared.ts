@@ -21,6 +21,7 @@ import logger from '../utils/logger';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
+import { withAreaWalls } from '../services/areaZones';
 
 /**
  * A token as stored in the `Map.tokens` JSON column.
@@ -659,11 +660,13 @@ export async function broadcastMapData(
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
   if (campaign?.currentMapId !== map.id) return;
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
+  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
+  const forPlayers = await withAreaWalls(map);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
+    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
 }

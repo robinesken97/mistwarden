@@ -894,33 +894,54 @@ model MapDrawing {
 /// the pivot, cone apex and cube squares are worked out from it and the grid
 /// as it is drawn. Who may place, erase and be sent one is utils/drawingRules.ts.
 model MapArea {
-  id        String          @id @default(uuid())
-  mapId     String
-  map       Map             @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  id                  String          @id @default(uuid())
+  mapId               String
+  map                 Map             @relation(fields: [mapId], references: [id], onDelete: Cascade)
   /// Null once the author's account is deleted; the area stays, the GM's to erase.
-  authorId  String?
-  author    User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  audience  DrawingAudience @default(ALL)
+  authorId            String?
+  author              User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  audience            DrawingAudience @default(ALL)
   /// sphere, cylinder, cone, line or cube (validators/areaLimits.ts)
-  shape     String
+  shape               String
   /// Map pixels from the top-left corner: where it was placed
-  anchorX   Float
-  anchorY   Float
+  anchorX             Float
+  anchorY             Float
   /// Radians, clockwise from pointing right (y down): a cone's or a line's aim
-  angle     Float           @default(0)
+  angle               Float           @default(0)
   /// A sphere's or cylinder's radius, a cone's or line's length, a cube's side
-  sizeFt    Int
+  sizeFt              Int
   /// A line's width; null for every other shape
-  widthFt   Int?
+  widthFt             Int?
   /// Placed freely, off the grid, rather than on the square it was placed in
-  exact     Boolean         @default(false)
+  exact               Boolean         @default(false)
   /// How it looks, not a damage type (validators/areaLimits.ts AREA_ELEMENTS)
-  element   String          @default("none")
-  animated  Boolean         @default(true)
-  label     String?
+  element             String          @default("none")
+  animated            Boolean         @default(true)
+  label               String?
   /// The SpellTemplate it was cast from, a reference only: the area keeps its own copy of what it needs
-  spellId   String?
-  createdAt DateTime        @default(now())
+  spellId             String?
+  /// The token it moves with (an aura, Spirit Guardians); its anchor is that token's centre (services/areaZones.ts)
+  followTokenId       String?
+  /// Rounds left on the effect clock (services/effectClock.ts): ticked at the followed token's turn, else as the round wraps; null lasts until ended
+  remainingRounds     Int?
+  /// What it does to creatures inside: none, slowed, damage, difficult, heavilyObscured, magicalDarkness or protection (validators/areaLimits.ts AREA_EFFECTS)
+  effect              String          @default("none")
+  /// Dice dealt on entering and at turn start, as "3d8"; with damageType, saveAbility and saveDc
+  damage              String?
+  damageType          String?
+  saveAbility         String?
+  saveDc              Int?
+  /// A wall (a line): whether it blocks sight, and movement
+  blocksSight         Boolean         @default(false)
+  blocksMovement      Boolean         @default(false)
+  /// area or trigger (p10); the trigger fields below are read by triggers only
+  kind                String          @default("area")
+  /// any or kind (a creature type, triggerCreatureType)
+  triggerFiresOn      String?
+  triggerCreatureType String?
+  onceOnly            Boolean         @default(true)
+  hiddenFromPlayers   Boolean         @default(false)
+  createdAt           DateTime        @default(now())
 
   @@index([mapId])
 }

@@ -1,0 +1,15 @@
+-- Areas, auras and zones (p04), with the trigger fields of p10 so p10 needs no migration of its own.
+ALTER TABLE "MapArea" ADD COLUMN "followTokenId" TEXT,
+ADD COLUMN "remainingRounds" INTEGER,
+ADD COLUMN "effect" TEXT NOT NULL DEFAULT 'none',
+ADD COLUMN "damage" TEXT,
+ADD COLUMN "damageType" TEXT,
+ADD COLUMN "saveAbility" TEXT,
+ADD COLUMN "saveDc" INTEGER,
+ADD COLUMN "blocksSight" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "blocksMovement" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "kind" TEXT NOT NULL DEFAULT 'area',
+ADD COLUMN "triggerFiresOn" TEXT,
+ADD COLUMN "triggerCreatureType" TEXT,
+ADD COLUMN "onceOnly" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "hiddenFromPlayers" BOOLEAN NOT NULL DEFAULT false;

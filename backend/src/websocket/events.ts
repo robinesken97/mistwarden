@@ -32,6 +32,7 @@ import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
 import { registerDamageHandlers } from './handlers/damage';
+import { registerAreaZoneHooks } from '../services/areaZones';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -48,6 +49,8 @@ import { registerDamageHandlers } from './handlers/damage';
  * @param io - Socket.io server instance
  */
 export function registerEventHandlers(io: Server): void {
+  // Zones and auras follow token moves (services/areaZones.ts).
+  registerAreaZoneHooks();
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });
 
