@@ -7,7 +7,9 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaElement, AreaShape } from '@/constants/areaLimits';
+import type { AreaEffect, AreaElement, AreaShape } from '@/constants/areaLimits';
+import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import type { DamageType } from '@/utils/rules/effects/model';
 
 /** An area as the server sends it. */
 export interface MapArea {
@@ -28,6 +30,20 @@ export interface MapArea {
   animated: boolean;
   label: string | null;
   spellId: string | null;
+  /** The token it moves with; its anchor is that token's centre. */
+  followTokenId: string | null;
+  /** Rounds left; null lasts until ended. */
+  remainingRounds: number | null;
+  /** What it does to creatures inside (areaLimits.ts AREA_EFFECTS). */
+  effect: string;
+  /** Dice dealt on entering and at the start of a turn inside, as "3d8". */
+  damage: string | null;
+  damageType: string | null;
+  saveAbility: string | null;
+  saveDc: number | null;
+  /** A wall (a line) that blocks sight, or movement. */
+  blocksSight: boolean;
+  blocksMovement: boolean;
   createdAt: string;
 }
 
@@ -45,7 +61,19 @@ export interface NewArea {
   label?: string | null;
   spellId?: string | null;
   /** The GM's choice; a player's is for everyone whatever this says. */
-  audience?: 'ALL' | 'GM';
+  audience?: 'ALL' | 'GM';  /** A token on the map to move with (a player's: one they control); the server sets the anchor to its centre. */
+  followTokenId?: string | null;
+  remainingRounds?: number | null;
+  effect?: AreaEffect;
+  /** Dice such as "3d8" or "2d10+2". */
+  damage?: string | null;
+  damageType?: DamageType | null;
+  saveAbility?: AbilityKey | null;
+  /** Needs saveAbility. Left out, the followed character's spell save DC is used where it has one. */
+  saveDc?: number | null;
+  /** GM only, and only on a line. */
+  blocksSight?: boolean;
+  blocksMovement?: boolean;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
@@ -79,4 +107,27 @@ export interface AreasClearedBroadcast {
 export interface AreasStateBroadcast {
   mapId: string;
   areas: MapArea[];
+}
+
+/**
+ * `area.damage`: to the GM alone, for each creature a zone's dice meet, on
+ * entering it or starting a turn in it (backend services/areaZones.ts). In
+ * `suggest` the DM applies `amount` with `token.damage` (a token) or
+ * `character.hp.update` with `damageType` (a character); in `auto` it is
+ * applied (`applied`); in `manual` only the dice and the save are said.
+ */
+export interface AreaDamageEvent {
+  areaId: string;
+  mapId: string;
+  tokenId: string;
+  characterId?: string;
+  name: string;
+  when: 'enter' | 'turnStart';
+  mode: 'auto' | 'suggest' | 'manual';
+  dice: string;
+  damageType: DamageType | null;
+  rolled?: number;
+  save?: { ability: AbilityKey; dc: number | null; total?: number | null; passed?: boolean | null };
+  amount?: number;
+  applied: boolean;
 }

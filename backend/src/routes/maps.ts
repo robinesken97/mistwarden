@@ -57,6 +57,7 @@ import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { withAreaWalls } from '../services/areaZones';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -1114,7 +1115,8 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // it — so on a lit map the two WebSocket paths filtered tokens by what the
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
-    const responseMap = filterMapData(map, membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
+    // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
+    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -1849,7 +1851,10 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
         });
       }
       const areas = await tx.mapArea.findMany({ where: { mapId: id } });
-      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id })) });
+      // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
+      const sourceTokens = readTokens(source.tokens);
+      const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
+      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id, followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
       return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);

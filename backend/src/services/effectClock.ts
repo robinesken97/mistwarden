@@ -13,7 +13,8 @@
  *   or a rest, which also ends what lasts until it (as the sheet's own rest
  *   ends its hand effects).
  *
- * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts.
+ * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts,
+ * and then the clocks and turn-start damage of the map's areas, services/areaZones.ts.
  *
  * Hooks: a heal or damage on a character goes through its hit point change
  * (handlers/characters.ts), so death saves and concentration saves follow;
@@ -57,6 +58,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
+import { onAreaTurn, passAreaTime } from './areaZones';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 
@@ -215,6 +217,35 @@ async function saveRoller(campaignId: string, row: ActiveEffect, ability: Abilit
 }
 
 /**
+ * Roll a save for the row's target as a turn hook's save is rolled: from its
+ * sheet or stat block, its conditions and effects counted, posted as the
+ * campaign owner's roll (secret for a hidden row). `passed` is null where no
+ * DC is known; the whole is null where it is the GM's to roll by hand.
+ */
+export async function rollRowSave(io: Server, campaignId: string, row: ActiveEffect, ability: AbilityKey, effectName: string, dc: number | null): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
+  const roller = await saveRoller(campaignId, row, ability);
+  if (!roller) return null;
+  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
+  if (roller.mode.autoFail) return { total: null, passed: false, named };
+  if (roller.mode.autoSuccess) return { total: null, passed: true, named };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
+  if (!campaign) return null;
+  const d20 = roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
+    expression: `${d20}${formatModifier(roller.bonus + roller.mode.modifier)}`,
+    characterName: roller.characterName,
+    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+    kind: 'save',
+    label: `${effectName} · ${dc === null ? 'the spell save DC' : `DC ${dc}`}`,
+    ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
+    // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
+    ...(row.hidden && { secret: true }),
+  });
+  if (!rolled.ok) return null;
+  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named };
+}
+
+/**
  * A saving throw hook, as the head of this file says: said in `manual`,
  * rolled in `auto` and `suggest`, and a success that ends the effect ends it
  * in `auto` alone.
@@ -226,32 +257,9 @@ async function saveHook(io: Server, campaignId: string, row: ActiveEffect, effec
   const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
-  const roller = await saveRoller(campaignId, row, a.save.ability);
-  if (!roller) return tellIt(`${owed} (roll it by hand)`);
-
-  let total: number | null = null;
-  let passed: boolean | null;
-  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
-  if (roller.mode.autoFail) passed = false;
-  else if (roller.mode.autoSuccess) passed = true;
-  else {
-    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
-    if (!campaign) return;
-    const d20 = roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-    const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
-      expression: `${d20}${formatModifier(roller.bonus + roller.mode.modifier)}`,
-      characterName: roller.characterName,
-      purpose: `${label} Save (${effect.name})${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
-      kind: 'save',
-      label: `${effect.name} · ${dcText}`,
-      ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
-      // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
-      ...(row.hidden && { secret: true }),
-    });
-    if (!rolled.ok) return tellIt(`${owed} (roll it by hand)`);
-    total = rolled.roll.result;
-    passed = dc === null ? null : total >= dc;
-  }
+  const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc);
+  if (!saved) return tellIt(`${owed} (roll it by hand)`);
+  const { total, passed, named } = saved;
   const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;
   if (passed === null) return tellIt(`${said}. Compare it with the spell save DC by hand.`);
   if (!passed) return tellIt(`${said}, a failure.`);
@@ -339,6 +347,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     if (ticked > 0) await sendEffectsState(io, campaignId);
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
+    // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
+    await onAreaTurn(io, campaignId, change);
   });
   // A token a teleport hid comes back as its turn starts (services/teleport.ts).
   await revealVanished(io, campaignId, change.next);
@@ -370,5 +380,6 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   });
   await sendEffectsState(io, campaignId);
   await clearEffectConditions(withConditions);
+  await passAreaTime(io, campaignId, minutes);
   return ended;
 }
