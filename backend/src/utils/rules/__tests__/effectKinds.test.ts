@@ -28,8 +28,8 @@ describe('Bane: a die taken off attack rolls and saving throws', () => {
   it('is -1d4 on the attack roll, never a number, and on saves', () => {
     const data = sheet({ inventory: [{ name: 'Dagger', equipped: true }] });
     const [dagger] = deriveAttacks(data, mods(data, spell('Bane')));
-    expect(dagger.toHitDice).toEqual([{ label: 'Bane', dice: '-1d4' }]);
-    expect(rollDiceTerms(['save.wis', 'save.all'], mods(data, spell('Bane')), data)).toEqual([{ label: 'Bane', dice: '-1d4' }]);
+    expect(dagger.toHitDice).toEqual([{ label: 'Bane', dice: '-1d4', source: { kind: 'spell', name: 'Bane' } }]);
+    expect(rollDiceTerms(['save.wis', 'save.all'], mods(data, spell('Bane')), data)).toEqual([{ label: 'Bane', dice: '-1d4', source: { kind: 'spell', name: 'Bane' } }]);
     expect(fifthEditionSaveBreakdown(data, 'wisdom', mods(data, spell('Bane'))).total).toBe(fifthEditionSaveBreakdown(data, 'wisdom', mods(data)).total);
   });
 

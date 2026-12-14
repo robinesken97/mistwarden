@@ -87,8 +87,8 @@ describe('derivedAttackParts', () => {
         { type: 'die', label: '1d8', value: '1d8' }, { type: 'ability', key: 'str', label: 'Strength', value: '+3' }, { type: 'item', label: 'Longsword +1', value: '+1' },
       ] },
       { kind: 'source', terms: [{ type: 'item', key: 'srd', label: 'SRD weapon table' }] },
-      { kind: 'rollDie', terms: [{ type: 'effect', label: 'Bless' }, { type: 'die', label: '1d4', value: '1d4' }] },
-      { kind: 'rider', on: true, terms: [{ type: 'effect', key: "Hunter's Mark", label: "Hunter's Mark" }, { type: 'die', label: '+1d6', value: '+1d6' }] },
+      { kind: 'rollDie', terms: [{ type: 'spell', key: 'Bless', label: 'Bless' }, { type: 'die', label: '1d4', value: '1d4' }] },
+      { kind: 'rider', on: true, terms: [{ type: 'spell', key: "Hunter's Mark", label: "Hunter's Mark" }, { type: 'die', label: '+1d6', value: '+1d6' }] },
     ]);
   });
 
@@ -145,5 +145,31 @@ describe('the sentence above the rolls, said from its parts', () => {
     const [club, longbow] = [...container.querySelectorAll('[data-attack-entry] > p')].map((p) => p.textContent);
     expect(club).toBe(said(stored));
     expect(longbow).toBe(said(derived[0], { fromItem: true }));
+  });
+});
+
+describe('derivedAttackParts: the source kind of a rider and of a die on the roll', () => {
+  const feature = (name: string, modifiers: unknown[]): EffectView => ({
+    id: name, remainingRounds: 600, pending: false, concentration: false, canEnd: true, canAccept: false, targetCharacterId: 'c',
+    effect: { name, source: { kind: 'feature', name }, modifiers },
+  }) as EffectView;
+
+  it('a spell\'s rider is a spell term, keyed by the spell', () => {
+    const [longbow] = sheetDerivedAttacks(sheet(bow), [], { applied: [spell("Hunter's Mark")], target: { tokenId: 'tok' } });
+    expect(derivedAttackParts(longbow).find((p) => p.kind === 'rider')!.terms[0]).toEqual({ type: 'spell', key: "Hunter's Mark", label: "Hunter's Mark" });
+  });
+
+  it('a feature\'s rider is a feature term', () => {
+    const rage = feature('Rage', [{ kind: 'rider', rider: { bonus: 2 } }]);
+    const [axe] = sheetDerivedAttacks(sheet({ inventory: [{ name: 'Greataxe', equipped: true }] }), [], { applied: [rage] });
+    expect(derivedAttackParts(axe).find((p) => p.kind === 'rider')!.terms[0]).toEqual({ type: 'feature', key: 'Rage', label: 'Rage' });
+  });
+
+  it('a spell\'s die on the to-hit roll is a spell term, a feature\'s a feature term', () => {
+    const die = feature('Rage', [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }]);
+    const [attack] = sheetDerivedAttacks(sheet(bow), [], { applied: [spell('Bless'), die] });
+    expect(derivedAttackParts(attack).filter((p) => p.kind === 'rollDie').map((p) => p.terms[0])).toEqual([
+      { type: 'spell', key: 'Bless', label: 'Bless' }, { type: 'feature', key: 'Rage', label: 'Rage' },
+    ]);
   });
 });

@@ -6,14 +6,14 @@
  */
 
 import { ABILITY_LABELS, formatModifier } from '@/utils/rules/fifthEdition';
-import { itemDisplayName, type DerivedAttack } from '@/utils/rules/effects';
+import { itemDisplayName, type DerivedAttack, type EffectSource } from '@/utils/rules/effects';
 import type { FifthEditionAttack } from '@/types/game-systems/fifthEdition';
 
 export interface AttackTerm {
   /**
    * What the term is: an ability ('str'), the proficiency bonus, a die ('1d8'), a flat number, a spell, a feature, an item (a weapon),
-   * an effect (Bless; the data does not say whether its source is a spell or a feature), the attack itself (not an item), or free text
-   * (a weapon property, a note).
+   * an effect (a flat bonus such as Archery, or a source of another kind: its term does not say where it comes from),
+   * the attack itself (not an item), or free text (a weapon property, a note).
    */
   type: 'ability' | 'proficiency' | 'die' | 'flat' | 'spell' | 'feature' | 'item' | 'effect' | 'attack' | 'text';
   /** What a symbol is picked by: the ability key, a library item id, an effect name, 'melee' / 'ranged', 'reach' / 'range'. */
@@ -49,6 +49,12 @@ function termOf(attack: DerivedAttack, t: { label: string; amount: number }): At
   return { type: 'effect', label: t.label, value };
 }
 
+/** An effect's term typed by the kind of its source (stored on the effect: a spell, a feature or an item); any other kind is an effect. */
+function sourcedTerm(source: EffectSource, label: string): AttackTerm {
+  const type = source.kind === 'spell' || source.kind === 'feature' || source.kind === 'item' ? source.kind : 'effect';
+  return { type, key: source.id ?? source.name, label };
+}
+
 /** What a worked-out attack's numbers are made of, one part per line. */
 export function derivedAttackParts(attack: DerivedAttack): AttackPart[] {
   const dice = attack.damageRoll.match(/^\d*d\d+/)?.[0];
@@ -66,11 +72,11 @@ export function derivedAttackParts(attack: DerivedAttack): AttackPart[] {
     },
     { kind: 'source', terms: [origin] },
     ...(attack.proficient ? [] : [{ kind: 'notProficient' as const, terms: [{ type: 'proficiency' as const, label: 'Proficiency' }] }]),
-    ...attack.toHitDice.map((d) => ({ kind: 'rollDie' as const, terms: [{ type: 'effect' as const, label: d.label }, { type: 'die' as const, label: d.dice, value: d.dice }] })),
+    ...attack.toHitDice.map((d) => ({ kind: 'rollDie' as const, terms: [sourcedTerm(d.source, d.label), { type: 'die' as const, label: d.dice, value: d.dice }] })),
     ...attack.riders.map((r): AttackPart => ({
       kind: 'rider',
       terms: [
-        { type: 'effect', key: r.effectName, label: r.name },
+        r.source ? sourcedTerm(r.source, r.name) : { type: 'effect', key: r.effectName, label: r.name },
         ...('expression' in r.damage ? [{ type: 'die' as const, label: r.damage.expression, value: r.damage.expression }] : []),
       ],
       ...(r.type && { damageType: r.type }),

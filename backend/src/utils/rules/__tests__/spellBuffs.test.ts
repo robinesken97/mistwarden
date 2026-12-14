@@ -55,7 +55,7 @@ describe('SRD buff spells in the breakdowns', () => {
   it('Bless: 1d4 on attack rolls (a die, never a number in the bonus), and on saving throws', () => {
     const data = sheet({ inventory: [{ name: 'Dagger', equipped: true }] });
     const [dagger] = deriveAttacks(data, mods(data, 'Bless'));
-    expect(dagger.toHitDice).toEqual([{ label: 'Bless', dice: '1d4' }]);
+    expect(dagger.toHitDice).toEqual([{ label: 'Bless', dice: '1d4', source: { kind: 'spell', name: 'Bless' } }]);
     expect(spell('Bless').modifiers).toContainEqual({ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } });
     // A die is not a term: the save's number stays.
     expect(fifthEditionSaveBreakdown(data, 'wisdom', mods(data, 'Bless')).total).toBe(fifthEditionSaveBreakdown(data, 'wisdom', mods(data)).total);
