@@ -1059,15 +1059,12 @@ select:not([multiple], [size]) {
   /* The title's words on whole pixels (their capitals rounded down, the fraction given to the air above), so the head and all under it stay on the pixel grid. A head with
      a control beside the title is as tall as the control. */
   .sheet-title > :only-child { margin-top: calc(round(down, 1cap, 1px) - 1cap); }
-  /* A section's list of rows owns its air, to its first row's highest ink and its last row's lowest ink: each row keeps 12 px of
-     air to its highest and lowest ink (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 16 px of ink
-     from the note's baseline. Ending the section (one or two levels down: Features & Traits' last group): its last row's air given
-     back, so what follows sets the 16 (a card's padding, P; the column's gap to the next section). A last row left open ends with
-     its details, which keep their own air. */
-  .sheet-title ~ p + ul:has(> [data-row-item]:first-child) { margin-top: calc(1rem - var(--row-air)); }
-  :is(.sheet-title ~ ul, .sheet-title ~ :last-child > ul, .sheet-title ~ :last-child > :last-child > ul):last-child:has(> [data-row-item]:last-child > .library-row:last-child) {
-    margin-bottom: calc(-1 * var(--row-air));
-  }
+  /* A sheet section's list of rows (sheetStyle SHEET_ROWS) owns its air, to its first row's highest ink and its last row's lowest
+     ink: each row keeps 12 px of air to them (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 16 px
+     of ink from the note's baseline. Last in its section: its last row's air given back, so what follows sets the 16 (a card's
+     padding, P; the column's gap to the next section). A last row left open ends with its details, which keep their own air. */
+  p + .sheet-rows { margin-top: calc(1rem - var(--row-air)); }
+  .sheet-rows:last-child:has(> [data-row-item]:last-child > .library-row:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
@@ -1192,6 +1189,8 @@ select:not([multiple], [size]) {
   padding: var(--row-in) 1rem var(--row-in) calc(1rem + var(--row-ring) + var(--row-lead-gap));
   text-box: trim-both cap alphabetic;
 }
+/* Rendered text that opens with a list: its first item's own margin too, so the text starts where the box does. */
+.library-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 .library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts {
   /* The row's second line (ROWS): 14/20 muted, 8 px of ink under the name; its parts are flex items that wrap whole onto the
@@ -1205,17 +1204,18 @@ select:not([multiple], [size]) {
   line-height: var(--row-l2-lh);
   font-variant-numeric: lining-nums;
 }
-/* Baseline to baseline 20 px from one line of parts to the next: a part ends at its baseline and starts at its capitals. */
-@supports (text-box: trim-both cap alphabetic) {
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: calc(var(--row-l2-lh) - 1cap); }
-}
 .library-row > .library-row-parts { grid-row: 3; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
-/* The hairline, 14 px, centred on the part's capitals. */
+/* The hairline, 14 px, centred on the 20 px line; where the parts are cap-trimmed (@supports below), on their capitals. */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before {
-  content: ''; position: absolute; left: .46875rem; top: calc((1cap - .875rem) / 2); width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
+  content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
+}
+/* Baseline to baseline 20 px from one line of parts to the next: a part ends at its baseline and starts at its capitals. */
+@supports (text-box: trim-both cap alphabetic) {
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: calc(var(--row-l2-lh) - 1cap); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
 }
 
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,
