@@ -75,6 +75,7 @@ import type {
 import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
+  TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
 
 // ============================================
@@ -1135,6 +1136,21 @@ class SocketClient {
   /** GM: a zone's dice met a creature (said, proposed or applied, as `mode` says). */
   onAreaDamage(callback: EventCallback<AreaDamageEvent>) {
     this.addListener('area.damage', callback);
+  }
+
+  /** GM: a creature moved into a trigger; the card's Resolve or Skip goes back with resolveTrigger. Sent again with `areas:request`. */
+  onTriggerFired(callback: EventCallback<TriggerFiredEvent>) {
+    this.addListener('trigger.fired', callback);
+  }
+
+  /** GM: answer a trigger's card. Resolve's outcome comes as `area.damage` (`when: 'trigger'`). */
+  resolveTrigger(data: TriggerResolveEvent): Promise<TriggerResolveAck> {
+    return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** GM: a card was answered, here or on another DM page: close it. */
+  onTriggerResolved(callback: EventCallback<TriggerResolvedEvent>) {
+    this.addListener('trigger.resolved', callback);
   }
 
   // ============================================

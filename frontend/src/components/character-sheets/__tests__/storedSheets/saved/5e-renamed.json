@@ -283,6 +283,8 @@
         "rechargeRoll": "1d6+1"
       },
       "useRoll": "2d4+2",
+      "useRollPerCharge": "1d4+1",
+      "useRollType": "necrotic",
       "consumable": false,
       "heals": true,
       "armor": {

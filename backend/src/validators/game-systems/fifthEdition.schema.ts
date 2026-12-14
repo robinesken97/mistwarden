@@ -33,7 +33,7 @@ import {
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
 import { asOneValue, modifierSchema } from '../effects';
-import { MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -291,6 +291,11 @@ const inventoryItemSchema = z.object({
   charges: z.object({ ...featureUsesFields, rechargeRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional() })
     .refine(...notOverspent).optional(),
   useRoll: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional(),
+  // Mistwarden (2026-12-14, C-p10): what each charge past the first adds to
+  // `useRoll` (a Wand of Magic Missiles' "1d4+1", one more dart a level), and
+  // the damage type it rolls.
+  useRollPerCharge: z.string().max(FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX).optional(),
+  useRollType: z.enum(DAMAGE_TYPES).optional(),
   consumable: z.boolean().optional(),
   // Mistwarden (2026-12-11): what `useRoll` rolls is healing.
   heals: z.boolean().optional(),

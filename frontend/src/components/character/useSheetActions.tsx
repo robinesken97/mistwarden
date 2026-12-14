@@ -34,7 +34,7 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
+  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
   followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -354,13 +354,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   });
 
   // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
-  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks') => {
+  // `n` charges at once roll more (chargedUseRoll); `spend` false rolls without taking them off (the ammoCharges rule said no).
+  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks', n = 1, spend = true) => {
     const row = sheetNow.inventory?.[index];
-    const charges = row?.charges ? row.charges.max - row.charges.used - 1 : null;
-    void move(change, 'The item could not be saved.').then(async (done) => {
+    const charges = row?.charges ? row.charges.max - row.charges.used - (spend ? n : 0) : null;
+    void (spend ? move(change, 'The item could not be saved.') : Promise.resolve(true)).then(async (done) => {
       if (!done || !row) return;
-      const expression = row.useRoll ?? null;
-      const total = expression ? await rolled(expression, name) : null;
+      const expression = chargedUseRoll(row, n);
+      const purpose = `${name}${n > 1 ? `, ${n} charges` : ''}${row.useRollType ? ` (${row.useRollType})` : ''}`;
+      const total = expression ? await rolled(expression, purpose) : null;
       // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
@@ -418,7 +420,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
     dismissConcentrationCheck: concentrationSave.dismiss,
-    useItem: (index, name) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name), 'uses'),
+    useItem: (index, name, n = 1, spend = true) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name, n), 'uses', n, spend),
+    ammoCharges: ammoChargesMode(automation),
     addEffect: addEffectByHand,
     endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
     recoverSlots: recover,

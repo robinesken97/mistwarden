@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  addEffect, arcaneRecovery, arcaneRecoveryBudget, chargesLine, concentrationMode, concentrationOnCast, concentrationSaveDc, effectUntil, endEffect,
+  addEffect, ammoChargesMode, arcaneRecovery, arcaneRecoveryBudget, chargedUseRoll, chargesLine, concentrationMode, concentrationOnCast, concentrationSaveDc, effectUntil, endEffect,
   recoverSlots, setItemCharges, spendNamedItemCharge, startConcentration, wizardLevel,
 } from '../sheetMechanics';
 import { takeRest } from '../featureUses';
@@ -35,6 +35,23 @@ describe('item charges', () => {
     expect(none.inventory![0].charges!.used).toBe(7);
     expect(() => spendNamedItemCharge(none, 0, 'Wand of Magic Missiles')).toThrow(/0 charge/);
     expect(() => spendNamedItemCharge(wizard(), 0, 'Another')).toThrow(/changed meanwhile/);
+  });
+  it('spends several at once for a higher effect: a Wand of Magic Missiles at 3 charges rolls 5d4+5 and takes 3', () => {
+    const wand = { useRoll: '3d4+3', useRollPerCharge: '1d4+1' };
+    expect(chargedUseRoll(wand, 1)).toBe('3d4+3');
+    expect(chargedUseRoll(wand, 2)).toBe('4d4+4');
+    expect(chargedUseRoll(wand, 3)).toBe('5d4+5');
+    expect(chargedUseRoll({ useRoll: '8d6', useRollPerCharge: '1d6' }, 3)).toBe('10d6');
+    expect(chargedUseRoll({ useRoll: '2d4+2' }, 3)).toBe('2d4+2');
+    expect(chargedUseRoll({}, 2)).toBeNull();
+    const fuller = wizard({ inventory: [{ name: 'Wand of Magic Missiles', charges: { max: 7, used: 2, recharge: 'dawn' } }] } as Partial<FifthEditionCharacterData>);
+    expect(spendNamedItemCharge(fuller, 0, 'Wand of Magic Missiles', 3).inventory![0].charges!.used).toBe(5);
+    expect(() => spendNamedItemCharge(wizard(), 0, 'Wand of Magic Missiles', 3)).toThrow(/2 charge/);
+  });
+  it('follows the ammunition and charges rule: by hand where the campaign never set it, auto without a campaign', () => {
+    expect(ammoChargesMode({})).toBe('manual');
+    expect(ammoChargesMode({ ammoCharges: 'suggest' })).toBe('suggest');
+    expect(ammoChargesMode(null)).toBe('auto');
   });
   it('comes back with the rest it recharges on, and a roll-recharge is left to the roll', () => {
     const rod = spendNamedItemCharge(wizard(), 1, 'Rod');
