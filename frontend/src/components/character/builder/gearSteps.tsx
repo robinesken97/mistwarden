@@ -35,7 +35,7 @@ function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string
   );
 }
 
-export function EquipmentStep({ state, set, campaignId, prog, className, background }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined }) {
+export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   const [picking, setPicking] = useState(false);
   const lines = prog?.startingEquipment ?? [];
   const gold = state.gold ?? background?.data.gold ?? 0;
@@ -63,7 +63,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           })}
           {lines.some((options) => options.length === 1) && (
             <EntryList campaignId={campaignId} kind="items">
-              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" />)}
+              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" showWeight={showWeight} />)}
             </EntryList>
           )}
         </div>
@@ -71,7 +71,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
             <div className={CARD_TITLE}>From the background · {background.name}</div>
             <EntryList campaignId={campaignId} kind="items">
-              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" />)}
+              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" showWeight={showWeight} />)}
             </EntryList>
           </div>
         )}
@@ -84,7 +84,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <div className="shrink-0">
             <EntryList campaignId={campaignId} kind="items">
               {state.items.map((item, i) => (
-                <AddedItem key={i} campaignId={campaignId} item={item}
+                <AddedItem key={i} campaignId={campaignId} item={item} showWeight={showWeight}
                   onQuantity={(quantity) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity } : x)) })}
                   onRemove={() => set({ items: state.items.filter((_, j) => j !== i) })} />
               ))}

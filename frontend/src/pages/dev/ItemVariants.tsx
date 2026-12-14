@@ -9,7 +9,10 @@
 //   /dev/items?adamantine  Adamantine Armor open on a Breastplate (mock 13, 14)
 //   /dev/items?picker      the base picker, Chain Mail chosen (mock 12)
 //   /dev/items?give        the Give dialog for +1 Chain Mail (mock 15 to 17)
-//   /dev/items?inventory   the sheet's inventory (mock 18 to 21)
+//   /dev/items?inventory   the sheet's inventory (mock 18 to 21), with charges, attunement and armor worn without proficiency
+//   /dev/items?openrow     the same, the wand's row open (its actions, the charges by hand)
+//   /dev/items?reader      the same, read-only (no live actions)
+//   /dev/items?rules       Rules (campaign settings), Track encumbrance off
 // Item names are SRD 5.1; the character and player names are invented.
 // ============================================
 
@@ -17,6 +20,7 @@ import { useEffect, useState } from 'react';
 import api from '@/services/api';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
+import RulesSettings from '@/components/campaign/RulesSettings';
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
@@ -56,17 +60,25 @@ Object.assign(api, {
   giveItem: async () => undefined,
 });
 
-const CONTEXT = { campaign: { id: CAMPAIGN, trackEncumbrance: false }, trackEncumbrance: false, userRole: 'GM' } as never;
+const CONTEXT = {
+  campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
+  trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
+} as never;
 
 const INVENTORY: FifthEditionInventoryItem[] = [
   { name: '+1 Chain Mail', quantity: 1, equipped: true, equippable: true, armor: { kind: 'heavy', base: 16, bonus: 1 }, rarity: 'rare', libraryItemId: 'chain', libraryBonus: 1, weight: 55 },
   { name: '+2 Longsword', quantity: 1, equipped: true, equippable: true, rarity: 'very rare', libraryItemId: 'long', libraryBonus: 2, weight: 3 },
   { name: 'Adamantine Armor (Breastplate)', quantity: 1, equippable: true, armor: { kind: 'medium', base: 14 }, rarity: 'uncommon', libraryItemId: 'adam', libraryBaseItemId: 'breast', weight: 20 },
   { name: 'Potion of Healing', quantity: 3, libraryItemId: 'potion', useRoll: '2d4+2', consumable: true, weight: 0.5 },
+  { name: 'Wand of Fire', quantity: 1, equipped: true, requiresAttunement: true, attuned: true, rarity: 'rare', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '1d4+1', notes: 'A slender wand of red wood' },
+  { name: 'Ring Mail', quantity: 1, equipped: true, equippable: true, armor: { kind: 'heavy', base: 14 }, weight: 40 },
 ];
+/** The character knows light armor only: the Ring Mail is worn without proficiency. */
+const PROFICIENCIES = { armor: 'Light armor', weapons: 'Simple weapons, martial weapons' };
 
 const noop = () => {};
 const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop } as unknown as SheetLive;
+const SHEET = ['inventory', 'openrow', 'reader'].some((k) => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').has(k));
 
 /** Presses the buttons named, one after another, as each appears: the harness opens a row, picks a bonus, opens a dialog. */
 function usePresses(names: string[]) {
@@ -88,7 +100,8 @@ const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const PRESSES: string[] = STATE.has('adamantine') ? ['button:Adamantine Armor', 'button:Choose a base armor', 'button:Use Breastplate']
   : STATE.has('picker') ? ['button:Adamantine Armor', 'button:Choose a base armor', 'button:Use Chain Mail', 'css:.library-field']
   : STATE.has('give') ? ['button:Chain Mail', 'radio:+1', 'button:Give to a character']
-  : STATE.has('inventory') ? []
+  : STATE.has('openrow') ? ['button:Details of Wand of Fire', 'button:Change charges of Wand of Fire']
+  : SHEET || STATE.has('rules') ? []
   : ['button:Breastplate', 'radio:+1'];
 
 export default function ItemVariants() {
@@ -96,12 +109,15 @@ export default function ItemVariants() {
   const [inventory] = useState(INVENTORY);
   return (
     <CampaignContext.Provider value={CONTEXT}>
-      {STATE.has('inventory') ? (
+      {SHEET ? (
         <main className="min-h-page bg-canvas px-4 py-6 text-ink">
           <div data-sheet-root className="mx-auto max-w-[36rem] rounded-2xl bg-surface p-4" style={sheetAccentVariables(undefined)}>
-            <InventoryList inventory={inventory} campaignId={CAMPAIGN} showWeight={false} strengthScore={16} live={LIVE} />
+            <InventoryList inventory={inventory} campaignId={CAMPAIGN} showWeight={false} strengthScore={16} proficiencies={PROFICIENCIES}
+              live={STATE.has('reader') ? undefined : LIVE} />
           </div>
         </main>
+      ) : STATE.has('rules') ? (
+        <main className="min-h-page bg-canvas px-4 py-6 text-ink"><div className="mx-auto max-w-[60rem]"><RulesSettings /></div></main>
       ) : (
         <main className="min-h-page bg-canvas">
           <ItemLibrary isOpen onClose={noop} />

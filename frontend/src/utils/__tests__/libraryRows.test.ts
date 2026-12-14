@@ -158,6 +158,8 @@ describe('inventoryParts: the key values of an inventory row', () => {
     expect(inventoryParts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16, bonus: 1 }, libraryBonus: 1 }, chain)).toEqual(['Heavy', 'AC 17']);
     expect(inventoryParts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14 + Dex']);
     expect(inventoryParts({ name: 'Shield', armor: { kind: 'shield', base: 2 } }, null)).toEqual(['AC +2']);
+    // Named by hand, no bonus of its own: the name's, as the sheet's AC counts it; never twice.
+    expect(inventoryParts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16 } }, null)).toEqual(['Heavy', 'AC 17']);
   });
   it('gives a weapon its kind and its to-hit bonus, else its damage', () => {
     expect(inventoryParts({ name: '+2 Longsword', libraryBonus: 2 }, sword)).toEqual(['Martial', '+2 to hit']);

@@ -122,15 +122,13 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   );
 };
 
-/** An item's charges by hand, one at a time as the slot gems are: spend one, or get one back (a mistaken Use undone). Each tap is saved. */
+/** An item's charges by hand, one at a time as the slot gems are: spend one, or get one back (a mistaken Use undone). Each tap is saved. In the open row's text column, no frame of its own (p12). */
 const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number; used: number; recharge: FeatureUses['recharge'] }; live: SheetLive; onClose: () => void }> = ({ name, index, uses, live, onClose }) => (
-  <div role="group" aria-label={`Change charges of ${name}`} data-charges-editor
-    className="mb-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-1.5"
+  <div role="group" aria-label={`Change charges of ${name}`} data-charges-editor className="flex flex-wrap items-center gap-2"
     onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-    <span className="mr-1 text-sm font-semibold text-ink">Charges</span>
     {/* The same pips and tag as a feature's uses; a tap spends it or gives it back, each saved. */}
     <UsePips name={name} uses={uses} noun="charge" onSet={(used) => live.setCharges(index, name, used)} />
-    <button type="button" className={cn(SHEET_CHIP, 'ml-auto min-h-9')} onClick={onClose}><span className={CAP}>Done</span></button>
+    <Button variant="soft" className="ml-auto" onClick={onClose}>Done</Button>
   </div>
 );
 
@@ -215,7 +213,7 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
     >
       {open && (
         // In the text column: the 40 px symbol and its 12 px gap.
-        <Block id={panelId} className="pb-3 pl-13">
+        <Block id={panelId} className="pb-2.5 pl-13">
           {unproficient && (
             <div data-proficiency-warning className="text-sm text-warning-ink">
               <p className="font-semibold">Not proficient. Fine if your DM allows it.</p>

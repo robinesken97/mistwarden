@@ -84,7 +84,9 @@ export function armorParts(armor: FifthEditionInventoryItem['armor']): string[] 
  * typed by hand: what its notes say (shortParts).
  */
 export function inventoryParts(row: FifthEditionInventoryItem, linked: ItemSummary | null): string[] {
-  const armor = armorParts(row.armor);
+  // A "+N" in the name counts where the row sets no bonus of its own, as the sheet's AC reads it (fifthEdition.ts armorOfRow).
+  const own = !!row.armor?.bonus || !!row.acBonus;
+  const armor = armorParts(row.armor && { ...row.armor, bonus: own ? row.armor.bonus : magicNameBonus(row.name) || undefined });
   if (armor) return armor;
   const text = (linked && itemSummary(linked)) || row.notes || '';
   const bonus = row.libraryBonus ?? magicNameBonus(row.name);
