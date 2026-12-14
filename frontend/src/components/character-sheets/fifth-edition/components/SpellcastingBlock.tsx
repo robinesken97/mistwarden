@@ -260,7 +260,7 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
           )}
           {heal && self > 0 && (
             auto ? (
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <div className="text-base leading-5 font-medium text-ink">Heals another creature</div>
                   <p id={`${noteId}-self`} className="mt-1.5 text-[13px] leading-[18px] text-ink-muted">{heal.selfTerms.map((t) => t.label).join(', ')}: you regain {self} HP as well.</p>
