@@ -20,3 +20,8 @@ export { PanelHeader, SectionHeader, type PanelHeaderProps, type SectionHeaderPr
 export { default as ListRow, type ListRowProps } from './ListRow';
 export { default as StatusPill, type StatusPillProps, type StatusPillTone } from './StatusPill';
 export { SettingsPage, SettingsCard, SettingsRow, SettingsSegRow, SettingsSplitRow, SettingsField, OnOff, PAGE_PAD, CAP, EX, FIELD, type SettingsTab } from './SettingsBlocks';
+export { Block, BlockHeader, BlockStack, Hint, type BlockHeaderProps } from './Block';
+export { FeedLine, Who, What, type FeedLineProps } from './FeedLine';
+export { default as EffectRow, type EffectRowProps, type EffectRowAction } from './EffectRow';
+export { default as LibraryField, type LibraryFieldProps } from './LibraryField';
+export { default as PromptCard, type PromptCardProps, type PromptAction } from './PromptCard';
