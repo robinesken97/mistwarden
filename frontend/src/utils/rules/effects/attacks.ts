@@ -108,6 +108,12 @@ export function magicNameBonus(name: string): number {
   return m ? Number(m[1] ?? m[2]) : 0;
 }
 
+/** A magic item's name as it is shown: the bonus after the name, "+2 Longsword" is "Longsword +2". Stored names stay as they are; the rules read those. */
+export function itemDisplayName(name: string): string {
+  const m = /^\s*\+([1-3])\s+(.+?)\s*$/.exec(name);
+  return m && magicNameBonus(name) ? `${m[2]} +${m[1]}` : name;
+}
+
 /** The name as the SRD table lists it: no article, no bonus, singular, "Crossbow, light" → "light crossbow". */
 function tableName(name: string): string {
   const plain = name.trim().toLowerCase()

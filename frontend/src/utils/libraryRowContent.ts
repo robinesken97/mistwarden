@@ -15,7 +15,6 @@ import { ITEM_KINDS, type ItemSummary } from '@/types/items';
 import { CHALLENGE_RATINGS, armorOf } from '@/utils/rules/fifthEdition';
 import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, spellScope } from '@/utils/spells';
-import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { filledStructure } from '@/utils/rules/effects/itemFields';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import type { DamageType } from '@/utils/rules/effects/model';
@@ -148,11 +147,8 @@ function subtypeWord(subtype: string): string {
   return capital(word.trim());
 }
 
-/** A magic item's name as it is shown: the bonus after the name, "+2 Longsword" is "Longsword +2". Stored names stay as they are; the rules read those. */
-export function itemDisplayName(name: string): string {
-  const m = /^\s*\+([1-3])\s+(.+?)\s*$/.exec(name);
-  return m && magicNameBonus(name) ? `${m[2]} +${m[1]}` : name;
-}
+/** A magic item's name as it is shown (effects/attacks.ts, beside magicNameBonus, which the rules read on the stored name). */
+export { itemDisplayName } from '@/utils/rules/effects/attacks';
 
 /** One part of an item's meta line; a weapon's die carries its damage type, drawn as the type's symbol before it. */
 export interface MetaPart {

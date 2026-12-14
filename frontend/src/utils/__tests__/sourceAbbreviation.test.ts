@@ -9,10 +9,12 @@ describe('a book key as an abbreviation', () => {
       .toEqual(['XGtE', 'TCoE', 'MToF', 'VGtM', 'SCAG', 'ERLW', 'GGR', 'EEPC', 'PHB', 'DMG', 'MM', 'VRGtR']);
   });
 
+  it('knows the keys the instance stores in its own spelling (ttp, scx)', () => {
+    expect(['ttp', 'scx', 'SCX'].map(sourceAbbreviation)).toEqual(['TTP', 'SCoC', 'SCoC']);
+  });
+
   it('shows an unknown lower-case key in capitals, never raw, and keeps one written in mixed case', () => {
     expect(sourceAbbreviation('tome')).toBe('TOME');
-    expect(sourceAbbreviation('ttp')).toBe('TTP');
-    expect(sourceAbbreviation('scx')).toBe('SCX');
     expect(sourceAbbreviation('MyBook-2')).toBe('MyBook-2');
   });
 
