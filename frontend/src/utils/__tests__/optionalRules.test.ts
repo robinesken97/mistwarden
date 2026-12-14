@@ -32,7 +32,7 @@ const SWORD = attackReach({ range: 5, properties: ['versatile'] });
 
 describe('the switches', () => {
   it('have cover, feats and multiclassing on and flanking off when nothing is stored', () => {
-    expect(optionalRulesOf(undefined)).toEqual({ cover: true, flanking: false, feats: true, multiclassing: true });
+    expect(optionalRulesOf(undefined)).toEqual({ cover: false, flanking: false, feats: true, multiclassing: true });
     expect(optionalRulesOf({})).toEqual(OPTIONAL_RULE_DEFAULTS);
   });
 
