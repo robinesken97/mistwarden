@@ -71,6 +71,10 @@ export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
 export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
+/** A dice box: the number box a little wider, five or six characters ("10d10", "4d6+10"), never the card's width. */
+export const DICE_BOX = NUMBER_BOX.replace('w-14', 'w-18');
+/** A save DC's box: two digits (DCs run to 30). */
+const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
 /** A group under a lilac sub-header: the group break of every row list (index.css .block-group, ROWS): a hairline 16 px of ink under what is above, 16 to the sub-header's capitals. */
 const GROUP = 'block-group';
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
@@ -389,7 +393,7 @@ export default function SpellAreaCard({
                 </Select>
               </>
             </BlockRow>
-            <BlockRow label="Follows" hint="The area moves with this token">
+            <BlockRow label="Follows" hint="Moves with this token">
               <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_ROW}>
                 <option value="" data-hint="Stays where placed">Nobody</option>
                 {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
@@ -408,7 +412,8 @@ export default function SpellAreaCard({
             onChange={(v) => v !== null && choices.setEffect(v as 'none' | 'slowed' | 'damage')}
           />
           {choices.effect !== 'none' && (
-            <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+            // The dice box sized for its longest usual dice ("10d10", "2d4+2"), as the size box above it; the type beside it.
+            <div className="flex items-center gap-3">
               <input
                 type="text"
                 value={choices.dice}
@@ -417,35 +422,15 @@ export default function SpellAreaCard({
                 aria-label="Damage dice"
                 spellCheck={false}
                 autoComplete="off"
-                className={cn(TEXT_BOX, 'px-3!')}
+                className={DICE_BOX}
               />
-              <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="text-base" />
-            </div>
-          )}
-          {choices.effect !== 'none' && (
-            // The save and its DC on one 44 px line; an empty DC is the followed caster's spell save DC (the server's areaSaveDc).
-            <div className="flex items-center gap-3">
-              <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 min-h-11! w-auto text-base">
-                <option value="">No save</option>
-                {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save`}</option>)}
-              </Select>
-              {choices.saveAbility && (
-                <input
-                  type="number"
-                  min={AREA_LIMITS.minSaveDc}
-                  max={AREA_LIMITS.maxSaveDc}
-                  value={choices.saveDc ?? ''}
-                  placeholder="DC"
-                  aria-label="Save DC"
-                  onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
-                  className={NUMBER_BOX}
-                />
-              )}
+              <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="-ml-3 w-auto text-base" />
             </div>
           )}
           {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
           <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm</Hint>
           <BlockRows ruleFirst>
+            {choices.effect !== 'none' && <SaveRow choices={choices} />}
             <BlockRow label="Difficult terrain" hint="Moving through it costs double">
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
@@ -500,6 +485,38 @@ export default function SpellAreaCard({
         </CardButton>
       )}
     </BlockStack>
+  );
+}
+
+/**
+ * The save as a settings row (Robin 14.12.: no lone control in a gap): Save, what it does, and at the row's end the ability
+ * (a ghost select) and, with one, its DC. An empty DC is the followed caster's spell save DC (the server's areaSaveDc); a
+ * trigger follows nobody, so its DC is typed (`dcTyped`).
+ */
+export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dcTyped?: boolean }) {
+  // Short enough for one line at 360 beside the select and the DC.
+  const hint = !choices.saveAbility ? 'Full damage' : dcTyped ? 'Type the DC' : 'Half damage';
+  return (
+    <BlockRow label="Save" hint={hint}>
+      <>
+        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={choices.saveAbility ? GHOST_IN_ROW.replace('-mr-2', '-mr-0') : GHOST_IN_ROW}>
+          <option value="">None</option>
+          {ABILITY_KEYS.map((k) => <option key={k} value={k}>{ABILITY_LABELS[k]}</option>)}
+        </Select>
+        {choices.saveAbility && (
+          <input
+            type="number"
+            min={AREA_LIMITS.minSaveDc}
+            max={AREA_LIMITS.maxSaveDc}
+            value={choices.saveDc ?? ''}
+            placeholder="DC"
+            aria-label="Save DC"
+            onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
+            className={DC_BOX}
+          />
+        )}
+      </>
+    </BlockRow>
   );
 }
 
