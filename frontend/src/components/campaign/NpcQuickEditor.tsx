@@ -1095,13 +1095,13 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               ))}
               {/* -mt-1: the first row's 4 px of padding, so the switches start 16 px under the last note, ink to ink. */}
               <div className="-mt-1">
-                <SettingsRow className="py-1!" label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
+                <SettingsRow label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
                   <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
                 </SettingsRow>
-                <SettingsRow className="py-1!" label="Sees invisible" hint="Invisible creatures and objects show up" hintId={`${token.id}-invisible-help`}>
+                <SettingsRow label="Sees invisible" hint="Invisible creatures and objects show up" hintId={`${token.id}-invisible-help`}>
                   <OnOff label="Sees invisible" checked={current.seesInvisible === true} onChange={(v) => { if (v !== (current.seesInvisible === true)) void saveUpdate({ seesInvisible: v }); }} describedBy={`${token.id}-invisible-help`} />
                 </SettingsRow>
-                <SettingsRow className="py-1!" label="Ignores magical darkness" hint="Darkvision works in Darkness spells" hintId={`${token.id}-darkness-help`}>
+                <SettingsRow label="Ignores magical darkness" hint="Darkvision works in Darkness spells" hintId={`${token.id}-darkness-help`}>
                   <OnOff label="Ignores magical darkness" checked={current.ignoresMagicalDarkness === true} onChange={(v) => { if (v !== (current.ignoresMagicalDarkness === true)) void saveUpdate({ ignoresMagicalDarkness: v }); }} describedBy={`${token.id}-darkness-help`} />
                 </SettingsRow>
               </div>

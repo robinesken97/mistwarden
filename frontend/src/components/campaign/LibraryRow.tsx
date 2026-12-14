@@ -34,7 +34,7 @@ import { cn } from '@/utils/cn';
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
 const MAX_CELLS = 5;
 const CELL_GAP = 16;
-const LINE_2 = 'library-row-l2 text-[13px] leading-[18px]';
+const LINE_2 = 'library-row-l2 text-sm';
 const TYPE_PILL = 'library-row-type text-[11px] leading-4 font-semibold tracking-[.02em]';
 const SOURCE_PILL = 'library-row-source text-xs leading-[26px]';
 
@@ -58,7 +58,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
   const cells = [line.value, ...line.facts];
   const lines = separators(cells);
   return (
-    <li className={cn('border-t border-ink/12 first:border-t-0', className)}>
+    <li data-row-item="" className={className}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row', source.own && 'library-row-own')}>
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
@@ -107,13 +107,13 @@ export function RarityRing({ kind, rarity, className = 'size-10' }: { kind: stri
  */
 export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle, children }: ItemRowProps) {
   return (
-    <li className="border-t border-ink/12 first:border-t-0">
+    <li data-row-item="">
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         <span className="sr-only">{rarity}</span>
         <span className="library-row-price text-base">{price}</span>
-        <span className="library-row-parts text-[13px] leading-[18px]">
+        <span className="library-row-parts text-sm">
           {parts.map((part) => <span key={part}>{part}</span>)}
         </span>
       </button>
@@ -156,7 +156,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
  */
 export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, extra, className, children, ...li }: StaticLibraryRowProps) {
   return (
-    <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
+    <li data-row-item="" className={cn('library-row-static-li', className)} {...li}>
       <div
         className={cn('library-row library-row-static', slots && 'library-row-slots')}
         // In rem, so the slots grow with the text on a wide screen.
@@ -167,7 +167,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
-          ? parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+          ? parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
           : <span className={LINE_2}><span>{line}</span></span>}
         {slots && extra && <span className="library-row-extra">{extra}</span>}
         {slots
@@ -233,16 +233,17 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
 }
 
 /**
- * A filter select of a tab's filter row (LibraryFilterRow). The closed select
- * shows `short`, centred between its left edge and the chevron (8 px of room
- * on either side): "CR", "Level", the choice made ("Lv 3") in the same words.
+ * A filter select of a tab's filter row (LibraryFilterRow): a ghost select as
+ * wide as its words, placed by the row (first flush left, middle centred, last
+ * flush right). The closed select shows `short`: "CR", "Level", the choice
+ * made ("Lv 3") in the same words.
  * The menu, the value a screen reader reads and the aria-label stay the full
  * words.
  */
 export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
   return (
     <div className="relative min-w-0">
-      <Select {...props} display={short} className={cn('pl-2! text-center! text-sm', className)} />
+      <Select {...props} display={short} className={cn('w-auto text-sm', className)} />
     </div>
   );
 }

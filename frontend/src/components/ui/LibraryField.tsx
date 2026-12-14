@@ -52,8 +52,8 @@ const LibraryField = forwardRef<HTMLButtonElement, LibraryFieldProps>(function L
       {picked ? (
         <>
           <span className="col-start-1 row-span-2 row-start-1 size-10 self-center">{symbol}</span>
-          <span className="col-start-2 row-start-1 text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{name}</span>
-          {parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
+          <span className="col-start-2 row-start-1 text-base leading-5 font-bold text-ink [overflow-wrap:break-word] [text-box:trim-both_cap_alphabetic]">{name}</span>
+          {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
         </>
       ) : (
         <span className="col-span-2 col-start-1 row-span-2 row-start-1 text-base leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{placeholder}</span>

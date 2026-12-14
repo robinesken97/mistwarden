@@ -31,14 +31,14 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import LibraryField from '@/components/ui/LibraryField';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
-import { CAP, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { CAP, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { PickerDialog, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SymbolDisc } from './TokenSymbol';
-import { GHOST_IN_BLOCK, LABEL, NUMBER_BOX } from './map/SpellAreaCard';
+import { GHOST_IN_BLOCK, NUMBER_BOX } from './map/SpellAreaCard';
 
 export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
 export interface Span { unit: DurationUnit; count: number }
@@ -277,14 +277,14 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           {durationHint && <Hint>{durationHint}</Hint>}
         </Block>
 
-        <div>
-          <SettingsRow label="Concentration" hint={`Ends when ${sourceName}'s concentration breaks`} className="pt-0! pb-2!">
+        <BlockRows>
+          <SettingsRow label="Concentration" hint={`Ends when ${sourceName}'s concentration breaks`}>
             <OnOff label="Concentration" checked={concentration} onChange={setConcentration} />
           </SettingsRow>
-          <SettingsRow label="Hidden" hint="Players do not see the effect" className="pt-2! pb-0!">
+          <SettingsRow label="Hidden" hint="Players do not see the effect">
             <OnOff label="Hidden" checked={hidden} onChange={setHidden} />
           </SettingsRow>
-        </div>
+        </BlockRows>
 
         {condition && (
           <Block>
@@ -299,20 +299,20 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         {/* Control: a group of its own, set apart by a hairline (mock 8). */}
         <Block className="-mt-3 border-t border-ink/12 pt-6">
           <BlockHeader tone="sub" as="h3" id={ids.control}>Control</BlockHeader>
-          <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" className="border-t-0! py-0!">
+          <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" bare>
             <OnOff label="Hands over control" checked={control} onChange={setControl} />
           </SettingsRow>
           {control && (<>
             <div className="grid grid-cols-2 gap-3">
               <Block>
-                <div className={LABEL}><span className={CAP}>Controlled by</span></div>
+                <FieldLabel as="div">Controlled by</FieldLabel>
                 <Select aria-label="Controlled by" value={controlledBy} onChange={(e) => setControlledBy(e.target.value)} className={GHOST_IN_BLOCK}>
                   <option value="">DM</option>
                   {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               </Block>
               <Block>
-                <div className={LABEL}><span className={CAP}>Returns to</span></div>
+                <FieldLabel as="div">Returns to</FieldLabel>
                 <Select aria-label="Returns to" value={returnsShown} onChange={(e) => setReturnsTo(e.target.value)} className={GHOST_IN_BLOCK}>
                   <option value="">DM</option>
                   {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -321,7 +321,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             </div>
             {/* A field group of its own: 16 px from the selects above, as between blocks. */}
             <Block className="mt-1">
-              <label htmlFor={`${ids.control}-for`} className={LABEL}><span className={CAP}>For</span></label>
+              <FieldLabel htmlFor={`${ids.control}-for`}>For</FieldLabel>
               <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
               <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>
             </Block>
@@ -329,7 +329,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         </Block>
 
         {control && (
-          <SettingsRow label="Ends when it takes damage" hint="Damage gives the target a new save against the spell" className="border-t-0! py-0!">
+          <SettingsRow label="Ends when it takes damage" hint="Damage gives the target a new save against the spell" bare>
             <OnOff label="Ends when it takes damage" checked={endsOnDamage} onChange={setEndsOnDamage} />
           </SettingsRow>
         )}

@@ -915,32 +915,143 @@ select:not([multiple], [size]) {
   .seek-slider:not(:hover, :focus-visible, :active)::-moz-range-thumb { opacity: 0; }
 }
 
+/* ===== ROWS: the one row of the app (Robin 14.12., "alles möglichst einheitlich bei den Zeilen"; ui-design-rules.md
+   "ROWS – single source"; mock-src/base.css ROWS, approved on mock-overview and mock-libitems). components/ui/Row.tsx
+   draws it; SettingsRow, BlockRow, Binary, the library rows and the inventory groups are wrappers of it or read these
+   tokens. Text sizes are classes (ui/Row ROW_TITLE, ROW_LINE: 16 and 14 px), which the touch rules can read. Change a value here and every row in the app follows. In rem, so a wide screen's larger root scales them.
+     leading slot (40 px ring or none) | text block (title 16/20 over a second line 14/20 muted, 8 px of ink apart) | trailing slots
+   Ink rhythm: 12 px of ink above and below every row; leading and trailing slots centred on the text block (30 px: the
+   29.2 px ink block, title caps 11.3 + 8 + second line 9.9, on whole pixels). An unfilled trailing control (a switch, a
+   ghost select) gives its overhang back, so it never sets the row height; a filled box keeps 12 px to the hairline from
+   its frame and the row grows. Hairlines: over every row that follows a row, nowhere else. A group after a group: a
+   hairline with 16 px of ink on both sides (row air + 4), then the sub-header, then 12 px to the first row's highest ink. */
+:root {
+  --row-air: .75rem;
+  --row-l2: .5rem;
+  --row-l2-lh: 1.25rem;
+  --row-tb: 1.875rem;
+  --row-ring: 2.5rem;
+  --row-col-gap: 1rem;
+  --row-lead-gap: .75rem;
+  /* Text to a control stacked under it, and between trailing slots. */
+  --row-in: .75rem;
+  --grp-line: calc(var(--row-air) + .25rem);
+  /* A sub-header's box: its 11.3 px capitals end .3 px under it, so the first row's air reads 12 px of ink. */
+  --row-sub: .6875rem;
+  /* A card's head to its note: 8 px of ink, as title to second line. */
+  --row-note: var(--row-l2);
+  --row-rule: rgb(var(--rgb-ink) / 0.12);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--row-col-gap);
+  align-items: center;
+  padding-block: var(--row-air);
+  color: var(--color-ink);
+}
+.row.row-lead { grid-template-columns: var(--row-ring) minmax(0, 1fr) auto; column-gap: var(--row-lead-gap); }
+.row > .row-ring { display: grid; place-items: center; width: var(--row-ring); height: var(--row-ring); }
+.row-text { display: flex; flex-direction: column; min-width: 0; }
+.row > .row-text { justify-content: center; min-height: var(--row-tb); }
+.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
+.row-lead .row-title { font-weight: 700; }
+/* A title with a tag beside it: one capital-high line, the tag centred on it and overhanging. */
+.row-title.row-title-tag { display: flex; align-items: center; gap: .5rem; height: var(--row-sub); text-box: none; }
+.row-cap { text-box: trim-both cap alphabetic; min-width: 0; }
+.row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
+.row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
+/* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
+.row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
+.row.row-stack > .row-trail { justify-content: flex-start; }
+@media not all and (min-width: 48rem) {
+  .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
+  .row.row-stack-phone > .row-trail { justify-content: flex-start; }
+}
+/* A text or field at the left and a 240 px action at the right from the tablet up, under it on a phone. */
+.row.row-split { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
+@media (min-width: 48rem) { .row.row-split { grid-template-columns: minmax(0, 1fr) 15rem; } }
+/* A lone row inside a form or a block, whose own gaps space it: no row air and no hairline. */
+.row.row-flush { padding-block: 0; }
+.row.row-off .row-title { color: var(--color-ink-muted); }
+.row.row-off > .row-ring { opacity: .55; }
+/* The one hairline rule: over every row that follows a row. A list item that holds a row and its opened details (a library
+   row, data-row-item) draws it over its row. */
+:is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
+[data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
+/* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
+.row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
+.row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
+.row-group:has(+ .row-group) { padding-bottom: calc(var(--grp-line) - var(--row-air)); }
+/* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
+.row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
+.row-group + .row-group.row-group-ruled { margin-top: 0; }
+.row-sub { height: var(--row-sub); }
+/* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any
+   other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
+.row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }
+.row-list.row-list-ruled { margin-top: 0; }
+/* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
+.row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
+/* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
+.block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
+/* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
+   whatever the weight (the chosen one is semibold), one line with an ellipsis; 2 px over the capitals and 4 under the baseline
+   kept in the padding (given back by the margins), so the clip leaves accents and descenders whole. */
+.segment-label { text-box: trim-both cap alphabetic; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: .125rem .25rem; margin-block: -.125rem -.25rem; }
+/* The Library's filter row (LibraryFilterRow): equal columns over the full width, the first ghost select's words on the left
+   edge, the middle one centred, the last one's chevron on the right edge (the ghost's own padding given back). */
+.library-filters > * { justify-self: center; }
+.library-filters > :first-child { justify-self: start; margin-left: -.75rem; }
+.library-filters > :last-child { justify-self: end; margin-right: -.5rem; }
+/* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): muted 14,
+   its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. */
+.field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }
+.field-label > * { text-box: trim-both cap alphabetic; min-width: 0; }
+.field-label > b { font-weight: 600; color: var(--color-ink-secondary); font-variant-numeric: tabular-nums lining-nums; }
+/* Over a slider: its 4 px track sits in the middle of the 40 px hit area, 12 px of ink under the label. */
+.field-label.field-label-slider { margin-bottom: -1.125rem; }
+/* A rail card's body (cardParts RailCard): one column, 12 px of ink between its parts. A row there brings its own 12 px of
+   air, so it gives the column's gap back on both sides; a group line (Sep) has 16 px of ink on both sides. */
+:root { --card-pad-top: .5rem; }
+[data-card-body] { gap: var(--row-in); }
+[data-card-body] > .row { margin-block: calc(-1 * var(--row-in)); }
+[data-card-body] > .row + .row { margin-top: 0; }
+[data-card-body] > [data-sep] { margin-block: calc(var(--grp-line) - var(--row-in)); }
+/* A card's note under its 24 px head (SettingsCard): 8 px of ink from the title's baseline (its 16 px capitals centred in the head) to the note's capitals. */
+.card-note { margin-top: calc(var(--row-note) - .75rem + 1cap * 4 / 7); text-box: trim-both cap alphabetic; }
+.row.row-end { align-items: end; }
+
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
    draws it: the 40 px circle | the name over line 2 | on Spells and Items
-   (.library-rows-typed) the type pill | the source pill. The name's line is
-   20 px, line 2's 18 px, 6 px apart; circle and pills
-   are centred on the two, and on a row of three lines or more. The pill
+   (.library-rows-typed) the type pill | the source pill. The row primitive's
+   values (ROWS above): name 16/20 and line 2 14/20, 8 px of ink apart, 12 px of
+   ink above and below; circle and pills are centred on the two, and on a row of
+   three lines or more. The pill
    columns and line 2's are as wide as useLibraryColumns measures. The
    campaign's own rows have no source pill: on Creatures and Tokens their
    name and line 2 run on to the right edge. The text sizes are LibraryRow's
    classes, which the touch rules can read (touchFormControls.test.ts). */
 .library-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) var(--library-source, auto);
-  column-gap: 12px;
+  grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--library-source, auto);
+  column-gap: var(--row-lead-gap);
+  /* The lines in the middle tracks, a 1fr track above and below them: the ring (and every slot) spans all five, so the
+     room it needs beyond the text goes equally above and below the lines, and the text block stays centred on it. */
+  grid-template-rows: 1fr auto auto auto 1fr;
   align-items: start;
   width: 100%;
-  padding: 10px 16px 10px 16px;
+  padding: var(--row-air) 16px;
   text-align: left;
   transition: background-color 150ms;
 }
-.library-rows-typed .library-row { grid-template-columns: 40px minmax(0, 1fr) var(--library-type, auto) var(--library-source, auto); }
+.library-rows-typed .library-row { grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--library-type, auto) var(--library-source, auto); }
 .library-row:hover { background-color: rgb(var(--rgb-brand) / 0.05); }
 .library-row:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
-.library-row-symbol { grid-column: 1; grid-row: 1 / 3; align-self: center; width: 40px; height: 40px; }
-.library-row-name { grid-column: 2; grid-row: 1; color: var(--color-ink); overflow-wrap: anywhere; }
+.library-row-symbol { grid-column: 1; grid-row: 1 / -1; align-self: center; width: var(--row-ring); height: var(--row-ring); }
+.library-row-name { grid-column: 2; grid-row: 2; color: var(--color-ink); overflow-wrap: anywhere; text-box: trim-both cap alphabetic; }
 .library-row-type, .library-row-source {
-  grid-row: 1 / 3;
+  grid-row: 1 / -1;
   align-self: center;
   border-radius: 9999px;
   text-align: center;
@@ -972,19 +1083,25 @@ select:not([multiple], [size]) {
    cell alone on the line truncates with an ellipsis. */
 .library-row-l2 {
   grid-column: 2;
-  grid-row: 2;
-  margin-top: 6px;
+  grid-row: 3;
+  margin-top: var(--row-l2);
   display: flex;
   column-gap: 16px;
   color: var(--color-ink-muted);
+  line-height: var(--row-l2-lh);
 }
+/* Each cell cap-trimmed (8 px of ink under the name); 2 px over its capitals and 4 under its baseline kept in its padding and
+   given back by its margin, so a clipping box (the cell's ellipsis, the line's one-line clip) leaves accents and descenders whole. */
+.library-row-l2 > * { text-box: trim-both cap alphabetic; padding-block: .125rem .25rem; margin-block: -.125rem -.25rem; }
 .library-row > .library-row-l2 {
   flex-wrap: wrap;
   column-gap: 0;
+  /* A cell that wraps starts a full line further down, out of the clip. */
+  row-gap: var(--row-l2-lh);
   min-width: 0;
 }
 /* Clipped to one line; Options' one free-text cell may wrap instead (below). */
-.library-row > .library-row-l2:not(:has(> :only-child)) { max-height: 18px; overflow: hidden; }
+.library-row > .library-row-l2:not(:has(> :only-child)) { max-height: var(--row-l2-lh); overflow: hidden; padding-block: .125rem .25rem; margin-block: calc(var(--row-l2) - .125rem) -.25rem; }
 .library-row > .library-row-l2 > * { box-sizing: border-box; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-row > .library-row-l2 > :not(:first-child) { padding-left: 16px; }
 .library-row > .library-row-l2 > :nth-child(1) { flex: var(--library-l2-0, 0 0 auto); }
@@ -996,16 +1113,18 @@ select:not([multiple], [size]) {
 .library-row-own .library-row-name, .library-row-own .library-row-l2 { grid-column: 2 / 4; }
 .library-rows-typed .library-row-own .library-row-name, .library-rows-typed .library-row-own .library-row-l2 { grid-column: 2; }
 /* No line 2: the name centred on the symbol. */
-.library-row:has(> .library-row-l2 > :only-child:empty) > .library-row-name { grid-row: 1 / 3; align-self: center; }
+.library-row:has(> .library-row-l2 > :only-child:empty) > .library-row-name { grid-row: 1 / -1; align-self: center; }
+.library-row > .library-row-l2:has(> :only-child:empty) { display: none; }
 /* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
 .library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
+.library-rows-wrap .library-row > .library-row-l2 { row-gap: 0; }
 /* A hairline, 1 x 14 px, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). */
 .library-row-l2 > [data-sep] { position: relative; }
 .library-row-l2 > [data-sep]::before {
   content: '';
   position: absolute;
   left: 7.5px;
-  top: 2px;
+  top: 0;
   width: 1px;
   height: 14px;
   background: rgb(var(--rgb-ink) / 0.18);
@@ -1015,21 +1134,25 @@ select:not([multiple], [size]) {
    line at .46875rem, 1 x .875rem, as .library-row-l2 draws it); the line is pulled 1rem left and clipped at the text edge, so a part that starts a line shows no hairline, and whole
    parts wrap to the next line. */
 .library-row-item {
-  grid-template-columns: 2.5rem minmax(0, 1fr) var(--item-price, 5.75rem);
-  column-gap: .75rem; padding: .625rem 1rem;
+  grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--item-price, 5.75rem);
+  column-gap: var(--row-lead-gap); padding: var(--row-air) 1rem;
 }
-.library-row-item > .library-row-symbol { width: 2.5rem; height: 2.5rem; }
-.library-row-item .library-row-price { grid-column: 3; grid-row: 1 / 3; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
+.library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts {
-  grid-column: 2; grid-row: 2; margin-top: .375rem; color: var(--color-ink-muted);
-  display: flex; flex-wrap: wrap; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem); clip-path: inset(0 0 0 1rem);
+  /* The row's second line (ROWS): 14/20 muted, 8 px of ink under the name, cap-trimmed; its parts flow as inline blocks, so a
+     part that does not fit wraps whole onto the next 20 px line. 4 px of padding above and below (given back by the margins)
+     keep accents and descenders inside the clip. */
+  grid-column: 2; grid-row: 2; margin-block: calc(var(--row-l2) - .25rem) -.25rem; padding-block: .25rem; color: var(--color-ink-muted);
+  display: block; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem); clip-path: inset(0 0 0 1rem);
+  line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic;
   font-variant-numeric: lining-nums;
 }
+.library-row > .library-row-parts { grid-row: 3; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > * {
-  position: relative; flex: 0 0 auto; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere;
+  display: inline-block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere;
 }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before {
-  content: ''; position: absolute; left: .46875rem; top: .125rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
+  content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
 }
 
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,
@@ -1044,9 +1167,9 @@ select:not([multiple], [size]) {
   --role: 4.75rem;
   --role-gap: 0px;
   --name-pad: 6px 12px;
-  grid-template-columns: 40px minmax(0, 1fr) calc(var(--role) + var(--role-gap)) 2.75rem;
+  grid-template-columns: var(--row-ring) minmax(0, 1fr) calc(var(--role) + var(--role-gap)) 2.75rem;
   column-gap: 0;
-  padding: .625rem 0;
+  padding: var(--row-air) 0;
   align-content: center;
 }
 @container (min-width: 320px) {
@@ -1061,7 +1184,7 @@ select:not([multiple], [size]) {
 .library-row-static > .library-row-name { overflow-wrap: break-word; }
 /* The role slot: a slim pill, the pills' label (DM, Invited: no chevron) centred on the whole pill, the picker's label centred in the room left of its chevron. */
 .library-row-static > .library-row-pill,
-.library-row-static > .library-row-role { grid-column: 3; grid-row: 1 / 3; align-self: center; margin-right: var(--role-gap); }
+.library-row-static > .library-row-role { grid-column: 3; grid-row: 1 / -1; align-self: center; margin-right: var(--role-gap); }
 /* A pill in the role slot is as big as the picker beside it: 44 px, the same round border, its label at the picker's centre line (the chevron's room reserved, empty). */
 .library-row-static > .library-row-pill { box-sizing: border-box; width: auto; height: 2.75rem; border-radius: 9999px; border-color: color-mix(in oklab, var(--color-ink-muted) 30%, transparent); background-color: transparent; background-clip: padding-box; padding-inline: .375rem; letter-spacing: 0; justify-items: center; text-align: center; }
 /* The role in the DM's own row: the same frame as every pill, the On pills' brand tint inside. */
@@ -1069,19 +1192,15 @@ select:not([multiple], [size]) {
 /* The role picker as a pill: 44 px, a 10 px chevron 6 px from the right edge, the short form (DM, PC, SP) centred in the room left of it; its menu reads the full words. */
 .library-row-role > button { height: 2.75rem; padding: 0 .375rem; gap: .375rem; }
 .library-row-role > button > svg { width: .625rem; height: .625rem; }
-.library-row-static > .library-row-slot { grid-column: 4; grid-row: 1 / 3; align-self: center; justify-self: center; }
+.library-row-static > .library-row-slot { grid-column: 4; grid-row: 1 / -1; align-self: center; justify-self: center; }
 /* A static row with trailing slots (StaticLibraryRow slots): ring | name over line 2 | each slot its own fixed width (--slots), 12 px apart, centred on
    the text block, its control at the slot's right; an empty slot keeps its width. The name block needs no padding of its own here. */
-.library-row-static.library-row-slots { grid-template-columns: 2.5rem minmax(0, 1fr) var(--slots,); column-gap: .75rem; --name-pad: 0px; }
-/* A third line (StaticLibraryRow extra: an effect row's chips), 6 px under line 2; symbol and slots centre on all three lines. */
-.library-row-slots > .library-row-extra { grid-column: 2; grid-row: 3; margin-top: .375rem; display: flex; flex-wrap: wrap; gap: .375rem; min-width: 0; }
-.library-row-slots:has(> .library-row-extra) > :is(.library-row-symbol, .library-row-cell) { grid-row: 1 / 4; }
+.library-row-static.library-row-slots { grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--slots,); column-gap: var(--row-lead-gap); --name-pad: 0px; }
+/* A third line (StaticLibraryRow extra: an effect row's chips), 8 px under line 2; symbol and slots centre on all three lines. */
+.library-row-slots > .library-row-extra { grid-column: 2; grid-row: 4; margin-top: var(--row-l2); display: flex; flex-wrap: wrap; gap: .375rem; min-width: 0; }
 /* No line 2 and no third line (StaticLibraryRow parts: []): the name alone, centred on the symbol. */
-.library-row-slots:not(:has(> .library-row-parts, > .library-row-extra)) > .library-row-name { grid-row: 1 / 3; align-self: center; }
-.library-row-slots > .library-row-cell { grid-row: 1 / 3; align-self: center; display: flex; justify-content: flex-end; min-width: 0; }
-/* In rem as the item row, so on a wide screen the ring and the meta line grow with the name and the 2.75rem controls: text block and controls stay one height. */
-.library-row-slots > .library-row-symbol { width: 2.5rem; height: 2.5rem; }
-.library-row-slots > .library-row-parts { line-height: 1.125rem; }
+.library-row-slots:not(:has(> .library-row-parts, > .library-row-extra)) > .library-row-name { grid-row: 1 / -1; align-self: center; }
+.library-row-slots > .library-row-cell { grid-row: 1 / -1; align-self: center; display: flex; justify-content: flex-end; min-width: 0; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }

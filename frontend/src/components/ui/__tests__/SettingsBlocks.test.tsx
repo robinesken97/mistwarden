@@ -64,8 +64,8 @@ describe('SettingsBlocks', () => {
     expect(screen.getByText('Shown to everyone')).toBeTruthy();
   });
 
-  it('puts a text and its action in one row', () => {
+  it('puts a text and its action in one row, the app\'s row (ui/Row)', () => {
     render(<SettingsSplitRow action={<button type="button">Reset</button>}><p>Puts things back</p></SettingsSplitRow>);
-    expect(screen.getByRole('button', { name: 'Reset' }).parentElement!.className).toContain('py-4');
+    expect(screen.getByRole('button', { name: 'Reset' }).parentElement).toHaveClass('row', 'row-split');
   });
 });

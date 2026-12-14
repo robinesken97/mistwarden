@@ -245,7 +245,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             {TRAITS.map((key) => {
               const fromWeapon = weapon?.traits[key] === true;
               return (
-                <SettingsRow key={key} label={TRAIT_NAME[key]} hint={weapon ? (fromWeapon || !byHand[key] ? `From the ${weapon.name}` : 'Set by hand') : undefined} className="min-h-13 py-1! first:border-t-0">
+                <SettingsRow key={key} label={TRAIT_NAME[key]} hint={weapon ? (fromWeapon || !byHand[key] ? `From the ${weapon.name}` : 'Set by hand') : undefined}>
                   <OnOff
                     label={TRAIT_NAME[key]}
                     checked={traits[key]}

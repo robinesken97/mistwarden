@@ -6,8 +6,8 @@
 // (`.card.rx`), as round 5 left it: the card surface with the hairline border
 // and a deep shadow (r5 G2 took the accent rim away), the dialog title 20/26
 // (24 from 640 px) in a 44 px head, a countdown ring at the head's right when
-// the prompt runs out; the lead line 16/22 (who in the accent, what bold:
-// FeedLine's Who and What), a muted 14/20 line 6 px under it, then the one
+// the prompt runs out; the lead line 16/20 (who in the accent, what bold:
+// FeedLine's Who and What), a muted 14/20 line 8 px of ink under it (the row's text block), then the one
 // library row the prompt is about, then two equal buttons, the main action
 // first in the accent. Under them, if given, a hint or an AutomationHint.
 // Content blocks are 16 px apart (round 7).
@@ -18,6 +18,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import Button from './Button';
+import { RowText } from './Row';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -78,10 +79,8 @@ export default function PromptCard({ title, countdown, lead, note, row, primary,
         <h2 className={cn('m-0 min-w-0 font-heading text-xl leading-[26px] font-bold text-ink sm:text-2xl', CAP)}>{title}</h2>
         {countdown && <Countdown {...countdown} />}
       </div>
-      <div className="-mt-2.5 flex flex-col gap-1.5">
-        <p className="m-0 text-base leading-[22px] text-ink-muted">{lead}</p>
-        {note && <p className="m-0 text-sm leading-5 text-ink-muted">{note}</p>}
-      </div>
+      {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 8 px of ink apart. */}
+      <div className="-mt-2.5 text-ink-muted"><RowText title={lead} line={note} /></div>
       {row && <ul className="-my-2.5">{row}</ul>}
       <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>

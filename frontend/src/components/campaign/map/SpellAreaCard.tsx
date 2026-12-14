@@ -34,7 +34,7 @@ import { Select } from '@/components/ui/Input';
 import { Block, BlockHeader, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import EffectRow from '@/components/ui/EffectRow';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import type { SpellAoE } from '@/utils/spells';
@@ -62,9 +62,6 @@ const elementIcon = (element: string) => (element === 'water'
   ? <Droplet className="size-4 text-info-ink" aria-hidden="true" />
   : (DAMAGE_TYPES as readonly string[]).includes(element) ? <DamageTypeIcon type={element as DamageType} /> : null);
 
-/** A field's label under a group header: muted 14, its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
-export const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
-const CAP = '[text-box:trim-both_cap_alphabetic]';
 /**
  * A closed ghost select in a block: 44 px, its words on the text edge, and the 16 px of air over and under its
  * capitals given back, so label, value and hint keep the 12 px ink rhythm (mock base.css r7 `.field>.sel`).
@@ -73,11 +70,8 @@ export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
 export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
-/**
- * A group under a lilac sub-header: a hairline 12 px below what is above (BlockStack's 24 less 12), then 24 px to the sub-header's
- * capitals, so a new group reads larger than a row (GROUP GAP > ROW GAP, Robin 14.12.).
- */
-const GROUP = '-mt-3 border-t border-ink/12 pt-6';
+/** A group under a lilac sub-header: the group break of every row list (index.css .block-group, ROWS): a hairline 16 px of ink under what is above, 16 to the sub-header's capitals. */
+const GROUP = 'block-group';
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
 const GHOST_IN_ROW = '-my-2.5 -mr-2 min-h-11! w-auto shrink-0 text-base';
 
@@ -242,7 +236,7 @@ export default function SpellAreaCard({
     <BlockStack>
       {isGM && mayDraw && (
         <Block>
-          <div className={LABEL}><span className={CAP}>Place</span></div>
+          <FieldLabel as="div">Place</FieldLabel>
           <Seg size="field" label="Place" caption={null} options={[{ value: 'area', label: 'Area' }, { value: 'trigger', label: 'Trigger' }]} value={choices.kind} onChange={(v) => v !== null && place(v as 'area' | 'trigger')} />
           <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature</Hint>
         </Block>
@@ -251,7 +245,7 @@ export default function SpellAreaCard({
       {!trigger && (<>
       {campaignId && <SpellAreaPicker campaignId={campaignId} chosen={choices.spell} onPick={onSpell} item={choices.fromItem} />}
       <Block>
-        <div className={LABEL}><span className={CAP}>Shape</span></div>
+        <FieldLabel as="div">Shape</FieldLabel>
         <Seg
           size="field"
           label="Shape"
@@ -262,7 +256,7 @@ export default function SpellAreaCard({
         />
       </Block>
       <Block>
-        <label htmlFor="spell-area-size" className={LABEL}><span className={CAP}>{`${sizeLabel} in feet`}</span></label>
+        <FieldLabel htmlFor="spell-area-size">{`${sizeLabel} in feet`}</FieldLabel>
         {/* The typed number and the common sizes on one 44 px line (mock legend 7). */}
         <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-3">
           <input
@@ -290,7 +284,7 @@ export default function SpellAreaCard({
       </Block>
       {config.shape === 'line' && (
         <Block>
-          <label htmlFor="spell-area-width" className={LABEL}><span className={CAP}>Width in feet</span></label>
+          <FieldLabel htmlFor="spell-area-width">Width in feet</FieldLabel>
           <input
             id="spell-area-width"
             type="number"
@@ -305,12 +299,12 @@ export default function SpellAreaCard({
       )}
       {/* Alt's free placement, for a finger or a pen. */}
       <Block>
-        <div className={LABEL}><span className={CAP}>Snap</span></div>
+        <FieldLabel as="div">Snap</FieldLabel>
         <Seg size="field" label="Snap" caption={null} options={GRID_OR_OFF} value={snap} onChange={(v) => v !== null && setSnap(v)} />
       </Block>
       {/* Place for everyone: a stored area the whole table sees, in an element's look. */}
       {mayDraw && (
-        <SettingsRow label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape" className="border-t-0! py-0!">
+        <SettingsRow bare label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape">
           <OnOff label="Place for everyone" checked={persist} onChange={(on) => { setPersist(on); clearAnchor(); }} />
         </SettingsRow>
       )}
@@ -319,7 +313,7 @@ export default function SpellAreaCard({
           {/* The DM's label heads two controls (a sub-header), a player's only the field. */}
           {isGM
             ? <BlockHeader as="label" htmlFor="spell-area-label" tone="sub">Label and who sees it</BlockHeader>
-            : <label htmlFor="spell-area-label" className={LABEL}><span className={CAP}>Label</span></label>}
+            : <FieldLabel htmlFor="spell-area-label">Label</FieldLabel>}
           <input
             id="spell-area-label"
             type="text"
@@ -341,7 +335,7 @@ export default function SpellAreaCard({
           )}
         </Block>
         <Block>
-          <div className={LABEL}><span className={CAP}>Look</span></div>
+          <FieldLabel as="div">Look</FieldLabel>
           <Select aria-label="Element" value={choices.element} onChange={(e) => choices.setElement(e.target.value as AreaElement)} optionIcon={elementIcon} menuColumns={2} className={GHOST_IN_BLOCK}>
             {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
           </Select>
@@ -349,12 +343,13 @@ export default function SpellAreaCard({
         {/* Stays on the map: Duration and Follows as settings rows, the control at the right (terrain mock 17). */}
         <Block className={GROUP}>
           <BlockHeader as="h4" tone="sub">Stays on the map</BlockHeader>
-          <BlockRows underHeader>
+          <BlockRows>
             <BlockRow
               label="Duration"
               hint={choices.unit === 'none' ? 'It stays until it is ended' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Then it ends by itself'}
             >
-              <div className="flex shrink-0 items-center gap-2">
+              {/* The row's trailing slots (ui/Row): the number box, then the unit. */}
+              <>
                 {choices.unit !== 'none' && (
                   <input
                     id="spell-area-rounds"
@@ -373,7 +368,7 @@ export default function SpellAreaCard({
                   <option value="minutes">Minutes</option>
                   <option value="hours">Hours</option>
                 </Select>
-              </div>
+              </>
             </BlockRow>
             <BlockRow label="Follows" hint="The area moves with this token">
               <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_ROW}>

@@ -69,7 +69,7 @@ describe('line 2 of a Library row (index.css)', () => {
 
   it('wraps its cells and clips the second line, so trailing columns drop', () => {
     expect(rule('.library-row > .library-row-l2 {')).toContain('flex-wrap: wrap');
-    expect(rule('.library-row > .library-row-l2:not(:has(> :only-child))')).toMatch(/max-height: 18px;\s*overflow: hidden/);
+    expect(rule('.library-row > .library-row-l2:not(:has(> :only-child))')).toMatch(/max-height: var\(--row-l2-lh\);\s*overflow: hidden/);
   });
 
   it('truncates a cell that fills the line with an ellipsis, and never lets it overflow', () => {
@@ -106,8 +106,8 @@ describe('the hairline and the pills (index.css)', () => {
     expect(rule('.library-row-l2 > [data-sep]::before')).toMatch(/width: 1px;[^}]*height: 14px|height: 14px;[^}]*width: 1px/);
   });
 
-  it('sets line 2 6 px under the name, grey', () => {
-    expect(rule('.library-row-l2 {')).toContain('margin-top: 6px');
+  it('sets line 2 under the name by the row primitive\'s gap (ROWS), grey', () => {
+    expect(rule('.library-row-l2 {')).toContain('margin-top: var(--row-l2)');
     expect(rule('.library-row-l2 {')).toContain('color: var(--color-ink-muted)');
   });
 });

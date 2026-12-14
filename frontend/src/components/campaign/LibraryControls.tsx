@@ -10,8 +10,9 @@
 // "Search creatures", "New creature", "Import ...".
 //
 // The filter row is the first row of the tab's scrolling list
-// (LibraryScroll), one flush row of equal-width selects (FilterSelect, in
-// LibraryRow.tsx), 8 px apart.
+// (LibraryScroll): ghost selects (FilterSelect, in LibraryRow.tsx) in equal
+// columns across the full width, the first flush left, the middle centred, the
+// last flush right with its chevron on the edge (index.css .library-filters).
 //
 // A tab's segment switch (Options) is the first thing in its scrolling list:
 // the house's segmented track, each segment as wide as its label (not equal
@@ -66,7 +67,7 @@ export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, ch
 
 /** A tab's filters: equal columns, one flush row, 8 px between, 12 px above and below. */
 export function LibraryFilterRow({ children }: { children: ReactNode }) {
-  return <div className="grid auto-cols-fr grid-flow-col gap-2 px-4 py-3">{children}</div>;
+  return <div className="library-filters grid auto-cols-fr grid-flow-col gap-2 px-4 py-3">{children}</div>;
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

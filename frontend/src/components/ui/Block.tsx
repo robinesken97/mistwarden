@@ -20,6 +20,7 @@
 import { isValidElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { Row } from './Row';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -42,7 +43,7 @@ export interface BlockHeaderProps {
 export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className }: BlockHeaderProps) {
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
   return (
-    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold', tone === 'sub' ? 'text-brand-ink' : 'text-ink', className)}>
+    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold', tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
       {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
       {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}
@@ -67,40 +68,22 @@ export function Hint({ children, className, id, as: Tag = 'p' }: { children: Rea
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.
 /**
- * A settings row inside a card (mock `.srow`): the title 16 (a 12 px cap box) over a muted 13/18 line 10 px of ink
- * below, the control at the right centred on the text block, 12 px between them, 12 px above and below the row.
- * A filled 44 px control keeps the 12 px to the hairlines; a ghost select (no fill) overhangs the padding (-my-2.5 on it).
+ * A settings row inside a card: the app's one row (ui/Row, index.css ROWS), the control at the right centred on the
+ * text block. A filled 44 px control keeps the 12 px to the hairlines; a ghost select (no fill) overhangs the padding.
  */
 export function BlockRow({ label, hint, hintId, children, className }: { label: ReactNode; hint?: ReactNode; hintId?: string; children?: ReactNode; className?: string }) {
-  return (
-    // A grid as the mock's .srow: the text block one cell, the control the other, centred on the whole block.
-    <div data-block-row className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-3', className)}>
-      <div className="min-w-0">
-        <div className="flex h-3 items-center text-base leading-5 text-ink"><span className={CAP}>{label}</span></div>
-        {/* Its 18 px lines kept (whole pixels, wrapped or not), the air over its capitals and under its baseline given back (mock .srow .mt.w). */}
-        {hint && <p id={hintId} className="mt-1.5 -mb-1 text-[13px] leading-[18px] text-ink-muted">{hint}</p>}
-      </div>
-      {children}
-    </div>
-  );
+  return <Row data-block-row="" title={label} line={hint} lineId={hintId} trailing={children} className={className} />;
 }
 
 /**
- * Settings rows one after another (BlockRow), a hairline between them. `ruleFirst`: one above the first too, as
- * under a note or a control (mock hairline rule a: every row has one, except the first right under a sub-header or
- * the tab line). `underHeader`: the first takes back the gap, so sub-header ink to row ink is 12 + 12. The last row's
- * padding is given back down to the gap, so what follows sits 12 px from the row's text. `gap`: the stack's own gap,
- * 12 in a Block, 8 in a rail card's body (cardParts RailCard), where a GroupHeading keeps 4 more of its own.
+ * Settings rows one after another (BlockRows) in a column with a 12 px gap (a Block, a BlockStack, a rail card's body):
+ * the hairline rule of every row list (a line over every row after a row), and the first and last rows' air given back,
+ * so the column's gap spaces the list like any other part (12 px of ink from a sub-header to the first row). `ruleFirst`:
+ * a line above the first row too, as under a note or a control. `underTabs`: first in a card under its tab line.
  */
-export function BlockRows({ children, underHeader = false, ruleFirst = false, gap = 12, className }: { children: ReactNode; underHeader?: boolean; ruleFirst?: boolean; gap?: 8 | 12; className?: string }) {
+export function BlockRows({ children, ruleFirst = false, underTabs = false, className }: { children: ReactNode; ruleFirst?: boolean; underTabs?: boolean; className?: string }) {
   return (
-    <div className={cn(
-      'flex flex-col [&>*]:border-ink/12',
-      ruleFirst ? '[&>*]:border-t' : '[&>*+*]:border-t',
-      gap === 8 ? '-mb-2' : '-mb-3',
-      underHeader ? '-mt-3' : ruleFirst && gap === 8 && 'mt-1',
-      className,
-    )}>
+    <div className={cn('row-list', ruleFirst && 'row-list-ruled', underTabs && 'row-list-tabs', className)}>
       {children}
     </div>
   );

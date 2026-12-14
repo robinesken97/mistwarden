@@ -131,7 +131,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
         </Hint>
       </Block>
       {inFight && (
-        <SettingsRow label="Vanishes for 1 round" hint="Off: arrives at once. On: the token is hidden until its next turn starts" className="min-h-11 border-t-0! py-0!">
+        <SettingsRow label="Vanishes for 1 round" hint="Off: arrives at once. On: the token is hidden until its next turn starts" bare>
           <OnOff label="Vanishes for 1 round" checked={teleport.vanish} onChange={teleport.setVanish} />
         </SettingsRow>
       )}
