@@ -9,7 +9,12 @@ export type TokenMovedEvent = {
   to: { x: number; y: number };
   path?: Array<{ x: number; y: number }>;
   byUserId?: string;
-  kind: 'move' | 'drop' | 'put';
+  /**
+   * How it moved. `teleport` (token.teleport, services/teleport.ts) is no walk:
+   * it provokes no opportunity attack and costs no movement, but every other
+   * listener (a grapple ended, an area entered) takes it as a move.
+   */
+  kind: 'move' | 'drop' | 'put' | 'teleport';
 };
 
 type Listener = (event: TokenMovedEvent) => void | Promise<void>;

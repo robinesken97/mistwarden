@@ -35,6 +35,7 @@ import { registerEconomyHandlers } from './handlers/economy';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerAreaZoneHooks } from '../services/areaZones';
+import { registerMovementHooks } from '../services/movement';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -55,6 +56,8 @@ export function registerEventHandlers(io: Server): void {
   registerReactionHooks();
   // Zones and auras follow token moves (services/areaZones.ts).
   registerAreaZoneHooks();
+  // Feet moved on a turn count into its economy (services/movement.ts).
+  registerMovementHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

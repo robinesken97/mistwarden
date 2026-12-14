@@ -1,0 +1,107 @@
+// Added for Mistwarden on 2026-12-14 (C-p08).
+// ============================================
+// Movement on a square grid: what a move costs, and the turn's budget
+// (SRD 5.1, Movement and Position: Difficult Terrain; Actions in Combat: Dash).
+//
+// The same file, byte for byte, in backend/src/utils and frontend/src/utils
+// (visionParity.test.ts). The server counts the feet a combatant moved on its
+// turn with it (services/movement.ts); the measure tool draws the same costs
+// square by square, so the two never disagree.
+//
+// Cells are grid squares as token positions count them: x from the left, y
+// from the bottom. A token's footprint is its size in squares from there.
+// ============================================
+
+export interface Cell {
+  x: number;
+  y: number;
+}
+
+export interface MoveRules {
+  feetPerSquare: number;
+  /** flat: every diagonal one square (5E); alternating: every second diagonal two (Fantasy d20). */
+  diagonalRule?: 'flat' | 'alternating';
+  /** The map's difficult squares (difficultCellSet). */
+  difficult: ReadonlySet<string>;
+  /** The moving token's size in squares; 1 by 1 when missing. */
+  size?: { width: number; height: number } | null;
+}
+
+export const cellKey = (cell: Cell): string => `${cell.x},${cell.y}`;
+
+/** A map's stored difficult squares as a set of cellKey, the malformed ones left out. */
+export function difficultCellSet(stored: unknown): Set<string> {
+  const cells = Array.isArray(stored) ? stored : [];
+  const keys = new Set<string>();
+  for (const c of cells) {
+    if (c && typeof c === 'object' && Number.isInteger((c as Cell).x) && Number.isInteger((c as Cell).y)) keys.add(cellKey(c as Cell));
+  }
+  return keys;
+}
+
+/**
+ * The squares a token's origin passes on a straight line from `from` to `to`:
+ * one per step, a diagonal step counting one, `to` included and `from` not.
+ * Positions between squares are taken to the nearest square first.
+ */
+export function straightPath(from: Cell, to: Cell): Cell[] {
+  const a = { x: Math.round(from.x), y: Math.round(from.y) };
+  const b = { x: Math.round(to.x), y: Math.round(to.y) };
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy));
+  const path: Cell[] = [];
+  for (let i = 1; i <= steps; i++) path.push({ x: a.x + Math.round((dx * i) / steps), y: a.y + Math.round((dy * i) / steps) });
+  return path;
+}
+
+/** Whether any square of a token's footprint at `cell` is difficult terrain. */
+function entersDifficult(cell: Cell, rules: MoveRules): boolean {
+  const width = Math.max(1, Math.ceil(rules.size?.width ?? 1));
+  const height = Math.max(1, Math.ceil(rules.size?.height ?? 1));
+  for (let dx = 0; dx < width; dx++) {
+    for (let dy = 0; dy < height; dy++) {
+      if (rules.difficult.has(cellKey({ x: cell.x + dx, y: cell.y + dy }))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * What each step of `path` costs in feet, from `from`: a square is the map's
+ * feet per square, twice that where the token's footprint enters difficult
+ * terrain; on the alternating rule every second diagonal counts two squares.
+ */
+export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): number[] {
+  let prev = { x: Math.round(from.x), y: Math.round(from.y) };
+  let diagonals = 0;
+  return path.map((cell) => {
+    let squares = 1;
+    if (cell.x !== prev.x && cell.y !== prev.y) {
+      diagonals += 1;
+      if (rules.diagonalRule === 'alternating' && diagonals % 2 === 0) squares = 2;
+    }
+    prev = cell;
+    return squares * rules.feetPerSquare * (entersDifficult(cell, rules) ? 2 : 1);
+  });
+}
+
+/** The feet a move along `path` from `from` costs (stepCosts added up). */
+export function pathCostFt(from: Cell, path: readonly Cell[], rules: MoveRules): number {
+  return stepCosts(from, path, rules).reduce((sum, ft) => sum + ft, 0);
+}
+
+/** The feet of a straight line from `from` to `to`, terrain left out: how far a spell's range reaches. */
+export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRule?: 'flat' | 'alternating'): number {
+  return pathCostFt(from, straightPath(from, to), { feetPerSquare, diagonalRule, difficult: new Set() });
+}
+
+/** The feet a combatant may move this turn: its speed, doubled while it has taken Dash. */
+export function movementBudgetFt(speedFt: number, economy: { dashed?: boolean }): number {
+  return speedFt * (economy.dashed ? 2 : 1);
+}
+
+/** The feet left this turn; below 0 once a move went past the budget (allowed, and shown as over). */
+export function movementLeftFt(speedFt: number, economy: { dashed?: boolean; movementFt: number }): number {
+  return movementBudgetFt(speedFt, economy) - economy.movementFt;
+}

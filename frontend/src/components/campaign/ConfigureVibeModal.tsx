@@ -19,6 +19,7 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { periodPicture } from '@/utils/periodPicture';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Default presets (mirrors backend vibe-presets.ts)
@@ -32,7 +33,6 @@ const DEFAULT_PERIODS: VibePeriod[] = [
 ];
 
 const PICTURE_CHOICES = [['day', 'Day'], ['night', 'Night']] as const;
-const LIGHTS_DECIDE_CHOICES = [['off', 'Off'], ['on', 'On']] as const;
 
 // ============================================
 // Filter string helpers
@@ -130,16 +130,9 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
 
       {/* Global light off on every scene while it is in force */}
       <div>
-        <ChoiceSegments
-          label="Lights decide"
-          value={period.lightsDecide === true ? 'on' : 'off'}
-          options={LIGHTS_DECIDE_CHOICES}
-          onChange={(v) => onChange(index, { ...period, lightsDecide: v === 'on' })}
-          describedBy={lightsHelpId}
-        />
-        <p id={lightsHelpId} className="mt-1 text-xs text-ink-muted">
-          On: Global light is off on every scene while this period is active, so only lights and darkvision show players the map. Only on scenes with dynamic lighting.
-        </p>
+        <SettingsRow bare label="Lights decide" hint="On: Global light is off on every scene while this period is active, so only lights and darkvision show players the map. Only on scenes with dynamic lighting." hintId={lightsHelpId}>
+          <OnOff label="Lights decide" checked={period.lightsDecide === true} onChange={(v) => onChange(index, { ...period, lightsDecide: v })} describedBy={lightsHelpId} />
+        </SettingsRow>
       </div>
 
       {/* Hue color + preview */}
@@ -446,13 +439,9 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
 
           {/* Add Period */}
           {periods.length < 20 && (
-            <button
-              onClick={handleAddPeriod}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-dashed border-moss-green/30 text-brand-ink hover:border-moss-green/60 hover:bg-moss-green/5 transition-colors mb-6"
-            >
-              <Plus className="w-4 h-4" />
+            <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full mb-6">
               Add Period
-            </button>
+            </Button>
           )}
         </div>
       </Modal>

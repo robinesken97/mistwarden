@@ -97,12 +97,13 @@ describe('Modal on a phone', () => {
     ]));
   });
 
-  it('gives its X 44 px on a touch screen around its drawn box, its icon on the padding edge', () => {
+  it('gives its X a 44 px soft filled box for every pointer, no frame', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
-    // touch-hit keeps the 36-px box (p-2 round a 20-px icon) and adds the 44-px area; -mr-2 hangs the padding past the edge.
-    expect(classes(close)).toEqual(expect.arrayContaining(['touch-hit', 'p-2', '-mr-2']));
-    expect(classes(close)).not.toContain('touch-target');
+    // Style B: the X is drawn 44 by 44 with a mouse too, so no separate touch area is needed.
+    expect(classes(close)).toEqual(expect.arrayContaining(['size-11', 'bg-fill']));
+    expect(classes(close)).not.toContain('touch-hit');
+    expect(classes(close).some((c) => c.startsWith('border'))).toBe(false);
   });
 });
 

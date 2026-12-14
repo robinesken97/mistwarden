@@ -13,6 +13,7 @@ import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema } from './campaigns';
 import { EditionSchema } from './librarySources';
+import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
 import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
@@ -319,6 +320,8 @@ export const ImportMapSchema = z.object({
   fogEnabled: z.boolean().optional().catch(undefined),
   globalIllumination: z.boolean().optional().catch(undefined),
   explorationEnabled: z.boolean().optional().catch(undefined),
+  // Absent before difficult terrain, or unusable: none.
+  difficultCells: DifficultCellsSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

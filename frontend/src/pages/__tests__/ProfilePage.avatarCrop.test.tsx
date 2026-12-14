@@ -212,8 +212,9 @@ describe('the Crop Avatar window on a small screen', () => {
     expect(dialog).toContain('sm:p-u24');
     expect(dialog).toContain('max-w-2xl');
     expect(header).toContain('mb-u16');
-    // Drawn 36 px with its 44-px touch area around it, so the header row stays 32 px.
-    expect(close).toContain('touch-hit');
+    // Drawn 44 px for every pointer, its margins pulling it onto the 32 px title line, so the header row stays 32 px.
+    expect(close).toContain('size-11');
+    expect(close).toContain('-my-1.5');
     // 90% of 360 is 324; less 118 for the padding, border and header leaves
     // 206, and the picture takes 204.
     expect(picture).toContain('w-[min(300px,calc(90dvh-7.5rem))]');

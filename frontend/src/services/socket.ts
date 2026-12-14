@@ -8,6 +8,7 @@ import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
+import type { DifficultCellsUpdatedEvent, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
   CampaignMap,
   TokenMoveStartEvent,
@@ -995,6 +996,20 @@ class SocketClient {
 
   onReactionResolved(callback: EventCallback<ReactionResolved>) {
     this.addListener('reaction.resolved', callback);
+  }
+
+  // ============================================
+  // Movement and teleport (types/movement.ts)
+  // ============================================
+
+  /** Teleport a token by a spell; `preview: true` only checks range and line of sight. The map comes again as `map.changed`. */
+  teleportToken(data: TeleportRequest): Promise<TeleportAck> {
+    return this.askFor<TeleportAck>('token.teleport', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The GM painted the map's difficult squares (PUT /maps/:id `difficultCells`). */
+  onDifficultCellsUpdated(callback: EventCallback<DifficultCellsUpdatedEvent>) {
+    this.addListener('map:difficult:updated', callback);
   }
 
   // ============================================

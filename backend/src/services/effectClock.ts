@@ -59,6 +59,7 @@ import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
+import { revealVanished } from './teleport';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -347,6 +348,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
   });
+  // A token a teleport hid comes back as its turn starts (services/teleport.ts).
+  await revealVanished(io, campaignId, change.next);
 }
 
 /** What a rest is worth on the clock, in minutes, and which `until` it ends. */

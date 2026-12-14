@@ -1,8 +1,8 @@
 // ============================================
 // ChoiceSegments: a caption over two or more choices side by side, one on
 //
-// The house's segmented control: equal columns in a tinted track, the chosen
-// one tinted and outlined in the brand colour; 32 px segments in a 40 px track with a mouse, 44 px segments on
+// The house's segmented control: equal columns in a grey track, the chosen
+// one filled a shade lighter (style B, Robin 13.12.); 36 px segments in a 40 px track with a mouse, 44 px segments on
 // a touch screen. A radiogroup: the arrows move the choice, Tab reaches only
 // the chosen segment.
 // ============================================
@@ -11,11 +11,11 @@ import { useId, useRef } from 'react';
 import { cn } from '@/utils/cn';
 
 /** The track and a segment's chosen and plain look, for rows that keep their own markup (aria-pressed, icons, two lines). */
-export const SEGMENT_TRACK = 'gap-1 rounded-xl bg-ink/5 p-1';
-export const SEGMENT_ON = 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]';
-export const SEGMENT_OFF = 'font-medium text-ink-muted hover:text-ink';
-/** A segment's box: at least 32 px with a mouse, 44 px on a touch screen, its content centred; a long label wraps. */
-export const SEGMENT_BUTTON = 'flex min-h-8 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-1 text-center text-sm leading-tight transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
+export const SEGMENT_TRACK = 'gap-0.5 rounded-[10px] bg-fill p-0.5';
+export const SEGMENT_ON = 'bg-fill-on font-semibold text-ink';
+export const SEGMENT_OFF = 'font-medium text-ink-secondary hover:text-ink';
+/** A segment's box: at least 36 px with a mouse, 44 px on a touch screen (16 px text there), its content centred; a long label wraps. */
+export const SEGMENT_BUTTON = 'flex min-h-9 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-1 text-center text-sm pointer-coarse:text-[1rem] leading-tight transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
 
 export interface ChoiceSegmentsProps<T extends string> {
   /** The caption above, which names the group. */
@@ -50,7 +50,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
 
   return (
     <div className={className}>
-      <div id={labelId} className={hideLabel ? 'sr-only' : 'mb-1 text-xs font-medium text-ink-muted'}>{label}</div>
+      <div id={labelId} className={hideLabel ? 'sr-only' : 'mb-1.5 text-sm font-medium text-ink-muted'}>{label}</div>
       <div
         ref={group}
         role="radiogroup"
@@ -73,7 +73,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               disabled={disabled || disabledValues?.includes(v)}
               onClick={() => onChange(v)}
               className={cn(
-                'flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
+                'flex h-9 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
                 on ? SEGMENT_ON : SEGMENT_OFF,
               )}

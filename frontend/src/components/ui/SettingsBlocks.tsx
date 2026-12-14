@@ -46,11 +46,11 @@ export const BLOCK_ROW = 'flex flex-col justify-center border-t border-ink/10 py
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
 export const SEG_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
 /** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
-const SEG_FILLED = '[&_[role=radio]]:h-9 [&_[role=radio]]:min-h-9 [&_[role=radio]]:pointer-coarse:h-11 [&_[role=radio]]:pointer-coarse:min-h-11 [&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-ink/20 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
+const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-fill-on [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
-export const TRACK = cn('bg-ink/10! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
+export const TRACK = cn('bg-fill! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
 /** The same track on a segment control inside a row: the wrapper's radiogroup. */
-export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-ink/10 [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
+export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-fill [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
 /** A segment control in a row: 336 px wide from the tablet up, the row's width on a phone. */
 export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
 /** A text box in a settings card: 48 px high. */
@@ -178,13 +178,13 @@ export function Tag({ children }: { children: React.ReactNode }) {
 }
 
 /** A row's label (16/20) with its grey line (14/20) 4 px under it and an optional tag beside the label. */
-export function RowLabel({ label, hint, tag }: { label: React.ReactNode; hint?: React.ReactNode; tag?: string }) {
+export function RowLabel({ label, hint, hintId, tag, small }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string; /** A form's scale: the grey line 12 px, as a field's hint. */ small?: boolean }) {
   if (!hint && !tag) return <span className={cn('min-w-0', EX)}>{label}</span>;
   return (
     <span className="flex min-w-0 flex-col gap-1">
       {/* The first line is 20 px high with or without a tag, and the label is plain text in it, so labels line up across rows. */}
       <span className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">{label}{tag && <Tag>{tag}</Tag>}</span>
-      {hint && <span className={SUB_LINE}>{hint}</span>}
+      {hint && <span id={hintId} className={small ? 'text-xs text-ink-muted' : SUB_LINE}>{hint}</span>}
     </span>
   );
 }
@@ -192,18 +192,22 @@ export function RowLabel({ label, hint, tag }: { label: React.ReactNode; hint?: 
 interface SettingsRowProps {
   label: string;
   /** A grey line under the label. */
-  hint?: string;
+  hint?: React.ReactNode;
+  /** The grey line's id, for a control it describes. */
+  hintId?: string;
   /** A muted pill beside the label. */
   tag?: string;
+  /** A row among a form's fields: no hairline and no padding, the form's own gaps space it, and the form's type scale (label 14 as a field label, grey line 12 as a hint). */
+  bare?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, tag, className, children }: SettingsRowProps) {
+export function SettingsRow({ label, hint, hintId, tag, bare, className, children }: SettingsRowProps) {
   return (
-    <div className={cn(ROW, className)}>
-      <RowLabel label={label} hint={hint} tag={tag} />
+    <div className={cn(ROW, bare && 'min-h-11 border-t-0! py-0! text-sm! font-medium text-ink-muted!', className)}>
+      <RowLabel label={label} hint={hint} hintId={hintId} tag={tag} small={bare} />
       {children}
     </div>
   );
@@ -233,12 +237,14 @@ export function SettingsSegRow({ label, hint, tag, children }: { label: React.Re
  * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
-export function OnOff({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
+export function OnOff({ label, checked, onChange, disabled, describedBy, title }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-label={label}
+      aria-describedby={describedBy}
+      title={title}
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}

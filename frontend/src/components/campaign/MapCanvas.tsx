@@ -5529,7 +5529,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             aria-label="Area label"
             className="input-field h-10 pointer-coarse:h-11 w-full shrink-0 text-sm pointer-coarse:text-base"
           />
-          {isGM && <Binary label="Who sees it" off="Everyone" on="Only me" value={areaGmOnly} onChange={setAreaGmOnly} />}
+          {isGM && <Binary label="Who sees it" off="Everyone" on="Only me" choices value={areaGmOnly} onChange={setAreaGmOnly} />}
         </>)}
       </>)}
       <Help>

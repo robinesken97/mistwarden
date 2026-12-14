@@ -105,7 +105,9 @@ describe('Edit Map, Align on map', () => {
 
   it('says a map has its own grid, for everyone', async () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    const own = screen.getByRole('switch', { name: 'Map has its own grid' });
+    expect(own).not.toBeChecked();
+    fireEvent.click(own);
     fireEvent.click(screen.getByText('Save Changes'));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({ gridLinesHidden: true });

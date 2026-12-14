@@ -229,11 +229,12 @@ describe('the button utilities in index.css', () => {
     expect(danger).not.toMatch(/\b(?:bg|ring)-red-\d/);
   });
 
-  it('write the secondary button in readable brand text, and its hover label on brand', () => {
+  it('write the secondary button in ink on the one fill (style B), never in the brand fill, a step lighter on hover', () => {
     const secondary = utility('btn-secondary');
-    expect(secondary).toMatch(/\btext-brand-ink\b/);
+    expect(secondary).toMatch(/\bbg-fill\b/);
+    expect(secondary).toMatch(/\btext-ink\b/);
     expect(secondary).not.toMatch(/\btext-brand(?![-\w])/);
-    expect(secondary).toMatch(/\bhover:text-brand-text\b/);
+    expect(secondary).toMatch(/\bhover:bg-fill-on\b/);
   });
 });
 

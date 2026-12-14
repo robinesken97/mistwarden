@@ -21,6 +21,7 @@ import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
 import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Select } from '@/components/ui/Input';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
@@ -49,7 +50,7 @@ export function DisplaySettings() {
   return (
     <div className="space-y-3">
       <div>
-        <label htmlFor={fogId} className="block text-sm font-semibold text-ink">Fog</label>
+        <label htmlFor={fogId} className="block text-sm font-medium text-ink-muted">Fog</label>
         <Select
           id={fogId}
           aria-describedby={`${fogId}-help`}
@@ -62,7 +63,7 @@ export function DisplaySettings() {
         <p id={`${fogId}-help`} className="mt-1 text-xs text-ink-muted">Drifting mist, the same mist held still, or plain dark fog for a slower device.</p>
       </div>
       <div>
-        <label htmlFor={diceId} className="block text-sm font-semibold text-ink">Dice animation</label>
+        <label htmlFor={diceId} className="block text-sm font-medium text-ink-muted">Dice animation</label>
         <Select
           id={diceId}
           aria-describedby={`${diceId}-help`}
@@ -75,17 +76,12 @@ export function DisplaySettings() {
         <p id={`${diceId}-help`} className="mt-1 text-xs text-ink-muted">How rolls tumble across the screen. The result in the log is the same either way.</p>
       </div>
       <div>
-        <ChoiceSegments
-          label="Dice sound"
-          value={sound ? 'on' : 'off'}
-          onChange={(v) => { setSound(v === 'on'); setDiceSound(v === 'on'); }}
-          options={[['off', 'Off'], ['on', 'On']]}
-          describedBy={`${soundId}-help`}
-        />
-        <p id={`${soundId}-help`} className="mt-1 text-xs text-ink-muted">A short rattle when a roll you can see lands, while this tab is open. It follows the device's volume and silent switch.</p>
+        <SettingsRow bare label="Dice sound" hint="A short rattle when a roll you can see lands, while this tab is open. It follows the device's volume and silent switch." hintId={`${soundId}-help`}>
+          <OnOff label="Dice sound" checked={sound} onChange={(v) => { setSound(v); setDiceSound(v); }} describedBy={`${soundId}-help`} />
+        </SettingsRow>
       </div>
       <div>
-        <label htmlFor={namesId} className="block text-sm font-semibold text-ink">Token names</label>
+        <label htmlFor={namesId} className="block text-sm font-medium text-ink-muted">Token names</label>
         <Select
           id={namesId}
           aria-describedby={`${namesId}-help`}
@@ -98,34 +94,19 @@ export function DisplaySettings() {
         <p id={`${namesId}-help`} className="mt-1 text-xs text-ink-muted">A name under each token, under the one pointed at or tapped, or none. Too small a token shows none.</p>
       </div>
       <div>
-        <ChoiceSegments
-          label="HP numbers"
-          value={hpNumbers ? 'on' : 'off'}
-          onChange={(v) => { setHpNumbers(v === 'on'); setHpNumbersShown(v === 'on'); }}
-          options={[['off', 'Off'], ['on', 'On']]}
-          describedBy={`${hpId}-help`}
-        />
-        <p id={`${hpId}-help`} className="mt-1 text-xs text-ink-muted">The hit points written in the bar under a token, where you may see them. Off, a thin bar shows how much is left.</p>
+        <SettingsRow bare label="HP numbers" hint="The hit points written in the bar under a token, where you may see them. Off, a thin bar shows how much is left." hintId={`${hpId}-help`}>
+          <OnOff label="HP numbers" checked={hpNumbers} onChange={(v) => { setHpNumbers(v); setHpNumbersShown(v); }} describedBy={`${hpId}-help`} />
+        </SettingsRow>
       </div>
       <div>
-        <ChoiceSegments
-          label="Lights follow while dragging"
-          value={follow ? 'on' : 'off'}
-          onChange={(v) => { setFollow(v === 'on'); setLightsFollowDrag(v === 'on'); }}
-          options={[['off', 'Off'], ['on', 'On']]}
-          describedBy={`${lightsId}-help`}
-        />
-        <p id={`${lightsId}-help`} className="mt-1 text-xs text-ink-muted">A torch a token carries moves with it as it is dragged. Off, the light moves when the token is put down.</p>
+        <SettingsRow bare label="Lights follow while dragging" hint="A torch a token carries moves with it as it is dragged. Off, the light moves when the token is put down." hintId={`${lightsId}-help`}>
+          <OnOff label="Lights follow while dragging" checked={follow} onChange={(v) => { setFollow(v); setLightsFollowDrag(v); }} describedBy={`${lightsId}-help`} />
+        </SettingsRow>
       </div>
       <div>
-        <ChoiceSegments
-          label="Animate spell areas"
-          value={animate ? 'on' : 'off'}
-          onChange={(v) => { setAnimate(v === 'on'); setAnimateAreas(v === 'on'); }}
-          options={[['off', 'Off'], ['on', 'On']]}
-          describedBy={`${areasId}-help`}
-        />
-        <p id={`${areasId}-help`} className="mt-1 text-xs text-ink-muted">Fire burns, frost glints and lightning strikes in a placed area. Off, or with reduced motion, each shows as a still picture.</p>
+        <SettingsRow bare label="Animate spell areas" hint="Fire burns, frost glints and lightning strikes in a placed area. Off, or with reduced motion, each shows as a still picture." hintId={`${areasId}-help`}>
+          <OnOff label="Animate spell areas" checked={animate} onChange={(v) => { setAnimate(v); setAnimateAreas(v); }} describedBy={`${areasId}-help`} />
+        </SettingsRow>
       </div>
       <div>
         <ChoiceSegments

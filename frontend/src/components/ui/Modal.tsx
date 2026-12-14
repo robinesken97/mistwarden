@@ -90,6 +90,9 @@ export const DIALOG_ACTIONS = cn(
   'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
 );
 
+/** The X: a soft filled 44 px square (style B), the ring for the keyboard only, so the focus trap's first focus draws no frame. */
+const CLOSE_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[0.625rem] bg-fill hover:bg-fill-on transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-brand';
+
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
@@ -164,7 +167,7 @@ export default function Modal({
               transition={{ duration: 0.2 }}
               className={cn(
                 'w-full relative rounded-ui-lg border shadow-2xl',
-                panelClassName ?? cn('p-u16 sm:p-u24 border-brand/20 bg-surface-light/95 backdrop-blur-panel', SIZE_CLASSES[size]),
+                panelClassName ?? cn('p-u16 sm:p-u24 border-ink/10 bg-surface', SIZE_CLASSES[size]),
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'
               )}
@@ -193,7 +196,7 @@ export default function Modal({
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className="grid size-11 shrink-0 place-items-center rounded-[0.625rem] border border-ink/12 hover:bg-ink/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand"
+                    className={CLOSE_BUTTON}
                     aria-label="Close dialog"
                   >
                     <X className="size-[1.125rem] text-ink" aria-hidden="true" />
@@ -203,7 +206,7 @@ export default function Modal({
               <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
                 <div className="flex items-start gap-u12 min-w-0">
                   {Icon && (
-                    <div className="p-2 rounded-lg bg-brand/10 shrink-0" aria-hidden="true">
+                    <div className="p-2 rounded-lg bg-fill shrink-0" aria-hidden="true">
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
@@ -216,19 +219,15 @@ export default function Modal({
                   </h2>
                 </div>
 
-                {/* Drawn 36 px for every pointer; a finger gets 44 (touch-hit), as the panel header's buttons do. */}
+                {/* 44 px for every pointer, its middle on the icon chip or on the title's first 32 px line. */}
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(
-                    'touch-hit -mr-2 shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors',
-                    'disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand',
-                    Icon ? 'mt-0.5' : '-my-0.5',
-                  )}
+                  className={cn(CLOSE_BUTTON, Icon ? '-my-0.5' : '-my-1.5')}
                   aria-label="Close dialog"
                 >
-                  <X className="w-5 h-5 text-ink-muted" aria-hidden="true" />
+                  <X className="size-[1.125rem] text-ink" aria-hidden="true" />
                 </button>
               </div>
               )}

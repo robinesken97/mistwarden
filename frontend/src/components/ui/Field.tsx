@@ -43,7 +43,7 @@ export default function Field({ label, required, hint, error, className, childre
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-sm font-semibold text-ink mb-2">
+      <label htmlFor={id} className="block text-sm font-medium text-ink-muted mb-1.5">
         {label}
         {required && (
           <>

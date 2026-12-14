@@ -67,6 +67,7 @@ import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
+import { DifficultCellsSchema } from '../validators/movement';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
@@ -1153,6 +1154,7 @@ export const MAP_FIELDS_THAT_DO_NOT_RESEND_THE_MAP = {
   gridLineWidth: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
   gridLinesHidden: 'reaches every reader in map:settings:updated, and only changes whether the grid is drawn',
   isTemplate: 'set when the map is made, and never changed',
+  difficultCells: 'reaches every reader in map:difficult:updated, and decides no token',
 } as const satisfies Partial<Record<keyof MapRow, string>>;
 
 /**
@@ -1192,7 +1194,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned, difficultCells } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1393,6 +1395,16 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData.explorationEnabled = explorationEnabled;
     }
 
+    // Mistwarden, 2026-12-14 (C-p08): the squares of difficult terrain, the whole list as painted; each square once, on the map.
+    if (difficultCells !== undefined) {
+      const cells = DifficultCellsSchema.safeParse(difficultCells);
+      if (!cells.success) return res.status(400).json({ error: 'Validation Error', message: `difficultCells: ${cells.error.issues[0]?.message ?? 'invalid'}` });
+      const across = typeof updateData.width === 'number' ? updateData.width : existingMap.width;
+      const down = typeof updateData.height === 'number' ? updateData.height : existingMap.height;
+      if (cells.data.some((c) => c.x >= across || c.y >= down)) return res.status(400).json({ error: 'Validation Error', message: 'difficultCells: every square must be on the map' });
+      updateData.difficultCells = toJson([...new Map(cells.data.map((c) => [`${c.x},${c.y}`, c])).values()]);
+    }
+
     if (snapTokens !== undefined) {
       if (typeof snapTokens !== 'boolean') {
         return res.status(400).json({ error: 'Validation Error', message: 'snapTokens must be a boolean' });
@@ -1555,6 +1567,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       await tellMapReadersAs(campaignId, id, 'lights:replaced', (role) => lightsReplacedSentTo(role, id, moved.lightsBefore, moved.lights));
       if (moved.drawingsScaled > 0) await resendDrawings(campaignId, id);
       if (moved.areasScaled > 0) await resendAreas(campaignId, id);
+    }
+
+    if (updateData.difficultCells !== undefined) {
+      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells });
     }
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
@@ -1817,6 +1833,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           fogEnabled: source.fogEnabled,
           globalIllumination: source.globalIllumination,
           explorationEnabled: source.explorationEnabled,
+          difficultCells: toJson(source.difficultCells),
           isTemplate,
           // The source's folder, unless the request names one.
           folder: source.folder,
