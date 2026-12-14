@@ -28,7 +28,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { toJson } from '../utils/prisma-json';
-import { armorOf } from '../utils/rules/fifthEdition';
+import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
 import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
 } from '../utils/rules/effects/itemVariants';
@@ -81,6 +81,7 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
     requiresAttunement: item.requiresAttunement,
     attuned: false,
     ...(armor && { armor }),
+    ...itemRowData(item),
     ...(rarityOf(item.rarity) && { rarity: rarityOf(item.rarity) }),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
@@ -100,7 +101,7 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
   return {
     ...row,
     name: variantName(base.name, bonus),
-    ...(row.armor && { armor: { ...row.armor, bonus } }),
+    ...(row.armor ? { armor: { ...row.armor, bonus } } : { bonus }),
     ...(family?.costCp != null && { value: family.costCp / 100 }),
     ...(rarity && { rarity }),
     requiresAttunement: family?.requiresAttunement ?? false,
@@ -112,8 +113,11 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
 export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
+  // SRD 5.1, Mithral Armor: no Strength requirement and no disadvantage on Stealth, where the base has them.
+  const armor = row.armor && /\bmithral\b/i.test(entry.name) ? (({ strengthReq: _s, stealthDisadvantage: _d, ...rest }) => rest)(row.armor) : row.armor;
   return {
     ...row,
+    ...(armor && { armor }),
     name: dependentName(entry.name, base.name),
     ...(entry.costCp !== null && { value: entry.costCp / 100 }),
     ...(rarity && { rarity }),

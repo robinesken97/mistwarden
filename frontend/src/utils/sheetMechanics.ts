@@ -25,7 +25,7 @@ import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { equipConflicts, fifthEditionArmorClass, fifthEditionSpeed, takeOffRows, type EffectiveStat } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
-export { spellCostKind, type SpellCostKind, equipConflicts, equipSlotsMode, equipSlotWarnings } from '@/utils/rules/fifthEdition';
+export { spellCostKind, type SpellCostKind, equipConflicts, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
 /** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
 export const ATTUNEMENT_MAX = 3;
@@ -358,6 +358,12 @@ export function setItemQuantity(sheet: Sheet, index: number, name: string, quant
   const row = itemNamed(sheet, index, name);
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number of at least one.');
   return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
+}
+
+/** The hands a weapon is held in, from its row's Two-handed switch (rules/fifthEdition.ts equipSlotUse); the row checked as `toggleItemStatus` checks it. */
+export function setItemHands(sheet: Sheet, index: number, name: string, hands: 1 | 2): Sheet {
+  const row = itemNamed(sheet, index, name);
+  return row.hands === hands ? sheet : withItem(sheet, index, { ...row, hands });
 }
 
 /** A coin count changed by `delta`, never below none. */

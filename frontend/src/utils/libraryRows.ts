@@ -7,7 +7,7 @@
 // ============================================
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
@@ -111,6 +111,9 @@ export function itemSummary(item: ItemSummary): string {
   ].filter(Boolean).join('; ');
 }
 
+/** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData); its kind is one the server's validators/items.ts allows. */
+export const libraryRowData = (item: ItemSummary) => itemRowData(item) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus'>;
+
 /** The library's fields as the row holds them, and the link to the row they came from. */
 function itemFields(item: ItemSummary) {
   return {
@@ -121,6 +124,7 @@ function itemFields(item: ItemSummary) {
     equippable: canEquip({ name: item.name, requiresAttunement: item.requiresAttunement, armor: armorOf(item) }, item),
     requiresAttunement: item.requiresAttunement,
     ...(armorOf(item) ? { armor: armorOf(item) } : {}),
+    ...libraryRowData(item),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt,

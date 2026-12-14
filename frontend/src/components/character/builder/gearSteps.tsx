@@ -9,6 +9,8 @@ import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { spellsByLevel, type BuilderState } from '@/utils/characterBuilder';
+import { armorOf } from '@/utils/rules/fifthEdition';
+import { libraryRowData } from '@/utils/libraryRows';
 import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { CARD, CARD_TITLE, DotList } from './ui';
@@ -99,7 +101,8 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
       </Aside>
       {picking && (
         <ItemPicker campaignId={campaignId} onClose={() => setPicking(false)} onPick={(row) => {
-          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id }] });
+          const armor = armorOf(row);
+          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
           return `Added ${row.name}`;
         }} />
       )}
