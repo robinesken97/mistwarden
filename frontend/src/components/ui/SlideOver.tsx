@@ -325,8 +325,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
       countLabel={countLabel}
       actions={
         <HeaderClose
-          // A compact layout's sheet (finger-controls) draws it 44 px: 2 px further out keeps the icon 16 px in.
-          className="touch-hit in-[.finger-controls]:-mr-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+          className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
           iconClassName="w-4 h-4"
         />
       }
