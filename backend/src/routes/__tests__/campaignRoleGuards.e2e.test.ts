@@ -45,6 +45,8 @@ const GM_ONLY = [
   'DELETE /api/campaigns/:campaignId/documents/:assetId',
   'POST /api/campaigns/:campaignId/gallery',
   'PATCH /api/campaigns/:campaignId/documents/:assetId',
+  'PUT /api/campaigns/:campaignId/gallery/folders',
+  'PATCH /api/campaigns/:campaignId/gallery/folders/rename',
   'PATCH /api/campaigns/:campaignId/gallery/:pictureId',
   'DELETE /api/campaigns/:campaignId/gallery/:pictureId',
   'POST /api/campaigns/:campaignId/ai/write',

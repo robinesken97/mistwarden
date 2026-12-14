@@ -25,6 +25,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
+import { GalleryFolderOrderSchema } from './gallery';
 import { tidyTags, isDrawnMapTag } from './assets';
 import { AssetFramingSchema } from './assetFraming';
 
@@ -169,6 +170,8 @@ export const CampaignSettingsSchema = z.object({
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
+  galleryFolderOrder: GalleryFolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
   playlists: z.array(z.object({
     // Absent before moods: then no mood can name it.

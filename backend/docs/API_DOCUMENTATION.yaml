@@ -5651,7 +5651,8 @@ paths:
         gets only the pictures shown to them, without folder or the other
         players. A gallery picture is a MAP asset of the campaign, and the
         map-picture rule opens its file and thumbnail exactly for the players
-        it is shown to.
+        it is shown to. The GM also gets `folders`, every folder a picture is
+        in, in the GM's order; a player never gets it.
       operationId: listGalleryPictures
       security:
         - cookieAuth: []
@@ -5679,6 +5680,13 @@ paths:
                         url: { type: string }
                         thumbnailUrl: { type: string }
                         updatedAt: { type: string, format: date-time }
+                  folders:
+                    type: array
+                    items: { type: string }
+                    description: >-
+                      GM only. The folders in order: stored order first, a
+                      folder never ordered where its name falls. The top
+                      level ("") is not listed.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5720,6 +5728,101 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Already in the gallery
+
+  # Mistwarden, 2026-12-14: the gallery's folder order and folder rename.
+  /api/campaigns/{campaignId}/gallery/folders:
+    put:
+      tags:
+        - Gallery
+      summary: Order the gallery folders
+      description: >-
+        GM only. The order of the gallery's folders, kept on the campaign and
+        never sent to a player. A folder is one name ("/" nests nothing).
+        Duplicates are dropped; a folder not in the list goes after the last
+        one whose name comes before its own. The campaign's room receives
+        `gallery.changed`.
+      operationId: orderGalleryFolders
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 500
+                  items: { type: string, minLength: 1, maxLength: 80 }
+            example:
+              folders: ['Act 2', 'Act 1']
+      responses:
+        '200':
+          description: The folders in their new order, as GET /gallery lists them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders: { type: array, items: { type: string } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/gallery/folders/rename:
+    patch:
+      tags:
+        - Gallery
+      summary: Rename a gallery folder
+      description: >-
+        GM only. Every picture in `from` moves to `to` in one transaction,
+        joining `to` if it already holds pictures; who sees each picture does
+        not change. The folder keeps its place in the order (or `to`'s, if
+        `to` was already ordered). No picture in `from` answers 404; `from`
+        equal to `to` answers 400. The campaign's room receives
+        `gallery.changed`.
+      operationId: renameGalleryFolder
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [from, to]
+              properties:
+                from: { type: string, minLength: 1, maxLength: 80 }
+                to: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  moved: { type: integer, description: The pictures moved }
+                  folders: { type: array, items: { type: string }, description: The folders in order, as GET /gallery lists them }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/campaigns/{campaignId}/gallery/{pictureId}:
     patch:
