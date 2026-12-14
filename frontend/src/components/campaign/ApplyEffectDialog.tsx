@@ -1,0 +1,359 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// Apply effect (approved ctrl mock, card 2; night briefs §0.5 and p06): the
+// GM puts an effect from a spell on creatures of the map. Opened from a
+// token's card, whose token is the source (its turn counts the rounds, its
+// concentration holds the effect). The spell, picked in the shared picker,
+// fills the duration, concentration, the condition it gives (srdSpells.ts)
+// and, for a Dominate spell, the Control section: who moves and acts with
+// the target, who gets it back, for how long, and whether damage gives the
+// target a new save (services/effectControl.ts on the server).
+//
+// Sent as one `effect.apply`; a refusal is said in the dialog, which stays
+// open. GM only, spells only (a hand-made effect is the sheet's).
+// ============================================
+
+import { useId, useState } from 'react';
+import { WandSparkles, Plus, X } from 'lucide-react';
+import { CampaignRole, TokenType, type Token } from '@/types';
+import type { EffectApplyRequest, CreatureRef } from '@/types/effects';
+import type { SpellSummary } from '@/types/spells';
+import type { Effect, EffectCondition } from '@/utils/rules/effects/model';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { durationRounds, levelInWords } from '@/utils/spells';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { conditionState } from '@/utils/tokenStates';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { CONDITION_TEXTS } from '@/constants/conditionTexts';
+import socket from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import Modal from '@/components/ui/Modal';
+import Button from '@/components/ui/Button';
+import { Select } from '@/components/ui/Input';
+import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import LibraryField from '@/components/ui/LibraryField';
+import StatusPill from '@/components/ui/StatusPill';
+import StateIcon from '@/components/ui/StateIcon';
+import { CAP, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { PickerDialog, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { SymbolDisc } from './TokenSymbol';
+import { GHOST_IN_BLOCK, LABEL, NUMBER_BOX } from './map/SpellAreaCard';
+
+export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
+export interface Span { unit: DurationUnit; count: number }
+const PER: Record<Exclude<DurationUnit, 'none'>, number> = { rounds: 1, minutes: 10, hours: 600 };
+/** The longest clock `effect.apply` takes (validators/effects.ts): a day. */
+const ROUNDS_MAX = 14400;
+const TARGETS_MAX = 20;
+
+/** Rounds in the unit that reads best: whole hours, whole minutes from 10 minutes up, else rounds. Null: until ended. */
+export function spanOf(rounds: number | null): Span {
+  if (rounds === null) return { unit: 'none', count: 1 };
+  if (rounds >= 600 && rounds % 600 === 0) return { unit: 'hours', count: rounds / 600 };
+  if (rounds >= 100 && rounds % 10 === 0) return { unit: 'minutes', count: rounds / 10 };
+  return { unit: 'rounds', count: rounds };
+}
+const roundsOf = (span: Span): number | null => (span.unit === 'none' ? null : Math.min(ROUNDS_MAX, Math.max(1, span.count) * PER[span.unit]));
+
+/** The SRD spells that hand the creature over: Control starts on, with a new save on damage. */
+const HANDS_OVER = /^dominate (beast|person|monster)$/i;
+
+/** What a spell puts on its targets: the SRD table's effect, else its name alone (the duration and condition are set here). */
+export const spellEffect = (spell: Pick<SpellSummary, 'name'>): Effect =>
+  srdSpellEffect(spell.name) ?? { name: spell.name, source: { kind: 'spell', name: spell.name }, modifiers: [] };
+
+/** The condition an effect gives (Charmed), if it gives one. */
+export const effectCondition = (effect: Effect): EffectCondition | undefined =>
+  effect.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition] : []))[0];
+
+export interface ApplyChoices {
+  effect: Effect;
+  source: Pick<Token, 'id'>;
+  targets: Array<Pick<Token, 'id' | 'characterId'>>;
+  duration: Span;
+  concentration: boolean;
+  hidden: boolean;
+  /** Null: the effect hands nothing over. `controlledBy` / `returnsTo`: a player's user id, or null for the DM. */
+  control: { controlledBy: string | null; returnsTo: string | null; time: Span; endsOnDamage: boolean } | null;
+}
+
+/** The `effect.apply` the dialog sends: each target once (its character where it has one), at most 20; the dialog's duration and concentration on the effect. */
+export function applyRequest(c: ApplyChoices): EffectApplyRequest {
+  const rounds = roundsOf(c.duration);
+  const { concentration: _spells, duration: _theirs, ...base } = c.effect;
+  const seen = new Set<string>();
+  const targets: CreatureRef[] = [];
+  for (const t of c.targets) {
+    const ref: CreatureRef = t.characterId ? { characterId: t.characterId } : { tokenId: t.id };
+    const key = 'characterId' in ref ? `c:${ref.characterId}` : `t:${ref.tokenId}`;
+    if (!seen.has(key) && targets.length < TARGETS_MAX) { seen.add(key); targets.push(ref); }
+  }
+  const controlRounds = c.control && roundsOf(c.control.time);
+  return {
+    targets,
+    effect: { ...base, duration: rounds === null ? { until: 'manual' } : { rounds }, ...(c.concentration && { concentration: true }) },
+    sourceTokenId: c.source.id,
+    ...(c.concentration && { concentration: true }),
+    ...(c.hidden && { hidden: true }),
+    ...(c.control && {
+      control: {
+        controlledBy: c.control.controlledBy,
+        returnsTo: c.control.returnsTo,
+        ...(controlRounds !== null && { rounds: controlRounds }),
+        endsOnDamage: c.control.endsOnDamage,
+      },
+    }),
+  };
+}
+
+/** A spell's duration as the hint says where it came from: "1 minute" for "Concentration, up to 1 minute". */
+const spellDuration = (duration: string | null) => (duration ?? '').replace(/^concentration,\s*up to\s*/i, '').trim();
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const DONE_QUERY = { isLoading: false, isError: false, error: null };
+
+/** A number and its unit (rounds, minutes, hours) or Until ended / As long as the effect; the number box hides for the last. */
+function SpanField({ id, span, onChange, none, label }: { id: string; span: Span; onChange: (span: Span) => void; none: string; label: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      {span.unit !== 'none' && (
+        <input
+          id={id}
+          type="number"
+          min={1}
+          max={999}
+          value={span.count}
+          aria-label={`${label}, number`}
+          onChange={(e) => onChange({ ...span, count: Math.max(1, parseInt(e.target.value) || 1) })}
+          className={NUMBER_BOX}
+        />
+      )}
+      <Select aria-label={`${label}, unit`} value={span.unit} onChange={(e) => onChange({ ...span, unit: e.target.value as DurationUnit })} className="-ml-3 w-auto self-start text-base">
+        <option value="rounds">Rounds</option>
+        <option value="minutes">Minutes</option>
+        <option value="hours">Hours</option>
+        <option value="none">{none}</option>
+      </Select>
+    </div>
+  );
+}
+
+/** A target: its name and a remove button, 44 px; Add target is the same chip with a plus. */
+const CHIP = 'inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/30 text-base text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+
+export interface ApplyEffectDialogProps {
+  /** The token whose card opened it: the effect's source. */
+  source: Token;
+  onClose: () => void;
+  /** Filled in at the start (the dev page): a spell and targets. */
+  initialSpell?: SpellSummary;
+  initialTargetIds?: string[];
+}
+
+export default function ApplyEffectDialog({ source, onClose, initialSpell, initialTargetIds = [] }: ApplyEffectDialogProps) {
+  const campaign = useOptionalCampaign()?.campaign ?? null;
+  const tokens = useGameStore((s) => s.tokens);
+  const players = (campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER)
+    .map((m) => ({ id: m.userId, name: m.user?.displayName ?? 'Player' }));
+  const isPlayer = (id: string | null | undefined) => !!id && players.some((p) => p.id === id);
+  const sourceName = tokenDisplayName(source);
+
+  const [spell, setSpell] = useState<SpellSummary | null>(initialSpell ?? null);
+  const [effect, setEffect] = useState<Effect | null>(initialSpell ? spellEffect(initialSpell) : null);
+  const [targetIds, setTargetIds] = useState<string[]>(initialTargetIds);
+  const [duration, setDuration] = useState<Span>(() => spanOf(initialSpell ? durationRounds(initialSpell.duration) : 10));
+  const [concentration, setConcentration] = useState(!!initialSpell && (initialSpell.concentration || !!spellEffect(initialSpell).concentration));
+  const [hidden, setHidden] = useState(false);
+  const [control, setControl] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
+  // The caster commands the creature (Dominate), so the source's player by default.
+  const [controlledBy, setControlledBy] = useState(isPlayer(source.controlledBy) ? source.controlledBy! : '');
+  // Null until chosen: whoever controls the first target now.
+  const [returnsTo, setReturnsTo] = useState<string | null>(null);
+  const [controlTime, setControlTime] = useState<Span>({ unit: 'none', count: 3 });
+  const [endsOnDamage, setEndsOnDamage] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
+  const [picking, setPicking] = useState<'spell' | 'targets' | null>(null);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ids = { duration: useId(), hint: useId(), control: useId() };
+
+  const targets = targetIds.map((id) => tokens[id]).filter((t): t is Token => !!t);
+  const firstController = targets[0]?.controlledBy;
+  const returnsShown = returnsTo ?? (isPlayer(firstController) ? firstController! : '');
+  const condition = effect && effectCondition(effect);
+
+  const pickSpell = (picked: SpellSummary) => {
+    const fx = spellEffect(picked);
+    const rounds = durationRounds(picked.duration) ?? (fx.duration && 'rounds' in fx.duration ? fx.duration.rounds : null);
+    setSpell(picked);
+    setEffect(fx);
+    setDuration(spanOf(rounds));
+    setConcentration(picked.concentration || !!fx.concentration);
+    const hands = HANDS_OVER.test(picked.name);
+    setControl(hands);
+    setEndsOnDamage(hands);
+    setPicking(null);
+    return '';
+  };
+
+  const apply = async () => {
+    if (!effect || targets.length === 0) return;
+    setBusy(true);
+    setError('');
+    const answer = await socket.emitEffectApply(applyRequest({
+      effect, source, targets, duration, concentration, hidden,
+      control: control ? { controlledBy: controlledBy || null, returnsTo: returnsShown || null, time: controlTime, endsOnDamage } : null,
+    })).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : 'No answer from the server' }));
+    setBusy(false);
+    if (answer.ok) onClose();
+    else setError(answer.error);
+  };
+
+  const others = Object.values(tokens).filter((t) => t.type !== TokenType.OBJECT && !targetIds.includes(t.id));
+  const wanted = search.trim().toLowerCase();
+  const found = others.filter((t) => tokenDisplayName(t).toLowerCase().includes(wanted));
+  const durationHint = [
+    spell && spellDuration(spell.duration) && `${capital(spellDuration(spell.duration))}, from the spell`,
+    duration.unit !== 'none' && `Counts down at the start of ${sourceName}'s turn`,
+  ].filter(Boolean).join('. ');
+  const conditionWords = condition && CONDITION_TEXTS[capital(condition)]?.summary;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Apply effect"
+      closeDisabled={busy}
+      footer={<>
+        <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button type="button" variant="soft-accent" onClick={apply} loading={busy} disabled={!effect || targets.length === 0}
+          aria-label={effect ? `Apply ${effect.name} to ${targets.length} ${targets.length === 1 ? 'creature' : 'creatures'}` : undefined}>
+          {`Apply to ${targets.length}`}
+        </Button>
+      </>}
+    >
+      <BlockStack>
+        <Block>
+          <BlockHeader as="div" icon={WandSparkles}>Effect or spell</BlockHeader>
+          <LibraryField
+            aria-label={spell ? `Effect or spell: ${spell.name}` : 'Effect or spell'}
+            aria-describedby={ids.hint}
+            placeholder="Choose a spell"
+            name={spell?.name}
+            symbol={spell && <SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}
+            parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
+            onClick={() => setPicking('spell')}
+          />
+          <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control</Hint>
+        </Block>
+
+        <Block>
+          <BlockHeader as="div" count={targets.length} className="justify-between">Targets</BlockHeader>
+          <ul aria-label="Targets" className="flex flex-wrap gap-2">
+            {targets.map((t) => (
+              <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>
+                <span className={CAP}>{tokenDisplayName(t)}</span>
+                <button type="button" aria-label={`Remove ${tokenDisplayName(t)}`} onClick={() => setTargetIds((list) => list.filter((id) => id !== t.id))}
+                  className="grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+            {targets.length < TARGETS_MAX && (
+              <li>
+                <button type="button" onClick={() => setPicking('targets')} aria-haspopup="dialog" className={`${CHIP} pr-4 pl-3`}>
+                  <Plus className="size-3.5 text-ink-muted" aria-hidden="true" />
+                  <span className={CAP}>Add target</span>
+                </button>
+              </li>
+            )}
+          </ul>
+        </Block>
+
+        <Block>
+          <BlockHeader as="label" htmlFor={ids.duration}>Duration</BlockHeader>
+          <SpanField id={ids.duration} label="Duration" span={duration} onChange={setDuration} none="Until ended" />
+          {durationHint && <Hint>{durationHint}</Hint>}
+        </Block>
+
+        <div>
+          <SettingsRow label="Concentration" hint={`Ends when ${sourceName}'s concentration breaks`} className="pt-0! pb-2!">
+            <OnOff label="Concentration" checked={concentration} onChange={setConcentration} />
+          </SettingsRow>
+          <SettingsRow label="Hidden" hint="Players do not see the effect" className="pt-2! pb-0!">
+            <OnOff label="Hidden" checked={hidden} onChange={setHidden} />
+          </SettingsRow>
+        </div>
+
+        {condition && (
+          <Block>
+            <BlockHeader as="div">Condition it applies</BlockHeader>
+            <div className="flex flex-wrap gap-1.5">
+              <StatusPill size="md" tone="brand" icon={<StateIcon name={conditionState(condition).icon} size={12} />}>{`${capital(condition)} by ${sourceName}`}</StatusPill>
+            </div>
+            <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1)}` : ''}`}</Hint>
+          </Block>
+        )}
+
+        {/* Control: a group of its own, set apart by a hairline (mock 8). */}
+        <Block className="border-t border-ink/12 pt-4">
+          <BlockHeader as="h3" id={ids.control}>Control</BlockHeader>
+          <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" className="border-t-0! py-0!">
+            <OnOff label="Hands over control" checked={control} onChange={setControl} />
+          </SettingsRow>
+          {control && (<>
+            <div className="grid grid-cols-2 gap-3">
+              <Block>
+                <div className={LABEL}><span className={CAP}>Controlled by</span></div>
+                <Select aria-label="Controlled by" value={controlledBy} onChange={(e) => setControlledBy(e.target.value)} className={GHOST_IN_BLOCK}>
+                  <option value="">DM</option>
+                  {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </Block>
+              <Block>
+                <div className={LABEL}><span className={CAP}>Returns to</span></div>
+                <Select aria-label="Returns to" value={returnsShown} onChange={(e) => setReturnsTo(e.target.value)} className={GHOST_IN_BLOCK}>
+                  <option value="">DM</option>
+                  {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </Block>
+            </div>
+            <label htmlFor={`${ids.control}-for`} className={LABEL}><span className={CAP}>For</span></label>
+            <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
+            <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>
+          </>)}
+        </Block>
+
+        {control && (
+          <SettingsRow label="Ends when it takes damage" hint="Damage gives the target a new save against the spell" className="border-t-0! py-0!">
+            <OnOff label="Ends when it takes damage" checked={endsOnDamage} onChange={setEndsOnDamage} />
+          </SettingsRow>
+        )}
+
+        {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+      </BlockStack>
+
+      {picking === 'spell' && (
+        <SpellPicker campaignId={campaign?.id ?? null} title="Choose a spell" action="Use" chosenId={spell?.id} onPick={pickSpell} onClose={() => setPicking(null)} />
+      )}
+      {picking === 'targets' && (
+        <PickerDialog
+          title="Add targets"
+          what="creatures"
+          search={search}
+          onSearch={setSearch}
+          filters={null}
+          query={DONE_QUERY}
+          total={others.length}
+          rows={found.map((t) => ({ id: t.id, name: tokenDisplayName(t), group: t.type === TokenType.PLAYER ? 'Players' : 'Creatures' }))
+            .sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))}
+          onPick={(id) => {
+            setTargetIds((list) => (list.includes(id) || list.length >= TARGETS_MAX ? list : [...list, id]));
+            return `Added ${tokenDisplayName(tokens[id])}`;
+          }}
+          onClose={() => { setPicking(null); setSearch(''); }}
+        />
+      )}
+    </Modal>
+  );
+}

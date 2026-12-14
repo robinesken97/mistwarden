@@ -46,6 +46,7 @@ import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
+import StatusPill from '@/components/ui/StatusPill';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem } from '@/components/ui/menu';
@@ -73,10 +74,11 @@ function dispositionColor(entry: CombatantEntry): string {
   return 'text-stone-gray';
 }
 
+/** As large as the row's symbol (28 px, ctrl mock 12). */
 function dispositionIcon(entry: CombatantEntry) {
-  if (entry.type === 'player') return <User className="w-3 h-3" />;
-  if (entry.disposition === 'hostile') return <Skull className="w-3 h-3" />;
-  return <Shield className="w-3 h-3" />;
+  if (entry.type === 'player') return <User className="size-7" strokeWidth={1.5} />;
+  if (entry.disposition === 'hostile') return <Skull className="size-7" strokeWidth={1.5} />;
+  return <Shield className="size-7" strokeWidth={1.5} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +197,8 @@ interface CombatantRowProps {
   onOpenSheet: (tokenId: string) => void;
   /** Given (the GM, on a creature with a stat block), a press on the name opens its stat block card. */
   onOpenStatBlock?: () => void;
+  /** Who controls the creature now through an effect (Dominate Person): a badge after the name (ctrl mock 12). */
+  controller?: string;
 }
 
 interface MoveButtonsProps {
@@ -254,7 +258,7 @@ function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onRemove,
   onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet, onOpenStatBlock,
+  hasMenu, hasSheet, onOpenMenu, onOpenSheet, onOpenStatBlock, controller,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -273,6 +277,8 @@ function CombatantRow({
   // free to open the menu: an iPad's own drag would otherwise lift the row
   // at about the same moment.
   const rowDrags = isGM && !coarsePointer;
+  // Beside the controller's badge the name sits on its cap band, centred with the badge's words and the row's symbols (ui rules: text beside a pill).
+  const nameTrim = controller ? '[text-box:trim-both_cap_alphabetic]' : '';
 
   useEffect(() => {
     if (editing) {
@@ -407,9 +413,10 @@ function CombatantRow({
         )}
       </div>
 
-      {/* Name + disposition. On a touch screen the name keeps 80 pixels
+      {/* Name + disposition; a long name wraps, never cut off. On a touch screen the name keeps 80 pixels
           before the die and bin go to a line of their own. */}
       <div className="flex-1 min-w-0 pointer-coarse:basis-20">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 [&>:first-child]:min-w-0">
         {onOpenStatBlock ? (
           // Dotted, with a scroll, so it reads as a way in; its menu stays on a right-click or a long-press.
           <button
@@ -419,7 +426,7 @@ function CombatantRow({
             onClick={onOpenStatBlock}
             className={`inline-flex max-w-full touch-target items-center gap-2 text-left text-sm font-medium rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
           >
-            <span className="truncate underline decoration-dotted underline-offset-4">{name}</span>
+            <span className={`[overflow-wrap:anywhere] underline decoration-dotted underline-offset-4 ${nameTrim}`}>{name}</span>
             <ScrollText className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
           </button>
         ) : hasMenu ? (
@@ -436,15 +443,18 @@ function CombatantRow({
               const rect = e.currentTarget.getBoundingClientRect();
               onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
             }}
-            className={`block max-w-full touch-target text-left text-sm font-medium truncate rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
+            className={`block max-w-full touch-target text-left text-sm font-medium [overflow-wrap:anywhere] rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
           >
-            {name}
+            {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
+            <span className={`block ${nameTrim}`}>{name}</span>
           </button>
         ) : (
-          <div className={`text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
+          <div className={`text-sm font-medium [overflow-wrap:anywhere] ${nameTrim} ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
             {name}
           </div>
         )}
+        {controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
+        </div>
         {(entry.hp || down) && (
           <div className="text-xs text-stone-gray">
             {entry.hp && `HP ${entry.hp.current}/${entry.hp.max}`}
@@ -458,7 +468,7 @@ function CombatantRow({
         {dispositionIcon(entry)}
       </span>
 
-      {/* Initiative value — editable for GM */}
+      {/* Initiative value — editable for GM; 20 px, as large as the side symbol (ctrl mock 12) */}
       <div className="shrink-0 w-12 text-right">
         {isGM && editing ? (
           <input
@@ -472,13 +482,13 @@ function CombatantRow({
               if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
             }}
             aria-label={`Initiative for ${name}`}
-            className="w-12 text-center text-sm font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
+            className="w-12 text-center text-xl font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
           />
         ) : isGM ? (
           <button
             ref={valueButtonRef}
             type="button"
-            className={`touch-target inline-flex items-center justify-center text-sm font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+            className={`touch-target inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
             onClick={() => setEditing(true)}
             aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
             title="Click to edit initiative value"
@@ -486,7 +496,7 @@ function CombatantRow({
             {entry.initiative !== null ? entry.initiative : '—'}
           </button>
         ) : (
-          <span className={`text-sm font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
+          <span className={`text-xl font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
             {entry.initiative !== null ? entry.initiative : '—'}
           </span>
         )}
@@ -596,6 +606,13 @@ export default function InitiativeTracker() {
   const membership = campaign?.memberships?.find((m) => m.userId === user?.id);
 
   const tokenOf = (tokenId: string): Token | undefined => tokens.find((t) => t.id === tokenId);
+  // A creature an effect hands over (Dominate Person): the badge names who controls it now, the DM or a player.
+  const effects = useGameStore((s) => s.effects);
+  const controllerOf = (entry: CombatantEntry): string | undefined => {
+    const held = effects.find((e) => e.control && !e.pending && (entry.characterId ? e.targetCharacterId === entry.characterId : e.targetTokenId === entry.tokenId));
+    if (!held?.control) return undefined;
+    return held.control.controlledBy === null ? 'DM' : campaign?.memberships?.find((m) => m.userId === held.control!.controlledBy)?.user?.displayName ?? 'A player';
+  };
   const combatantOf = (tokenId: string): CombatantEntry | undefined => combatState.combatants.find((c) => c.tokenId === tokenId);
   const offersSheet = (entry: CombatantEntry | undefined): boolean => !!entry && campaignHasCharacter(campaign, entry.characterId);
   const offersCharacterRolls = (token: Token | undefined): boolean => !!token && canRollTokenCharacter(user, campaign, token);
@@ -906,6 +923,7 @@ export default function InitiativeTracker() {
                       menuOpenings.current += 1;
                       setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
                     }}
+                    controller={controllerOf(entry)}
                     onOpenSheet={(tokenId) => {
                       // A double-click on the name: its first click opened the menu.
                       setMenu(null);

@@ -1,0 +1,175 @@
+// Added for Mistwarden on 2026-12-14.
+/**
+ * Control and Dominate (page p06): the Apply effect dialog's request, the
+ * dialog sending it from the token card, the controller's Controlling block
+ * with Give back, the effect row naming the controller, and the initiative
+ * badge.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, cleanup, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { CampaignRole, TokenLayer, TokenType, type CombatantEntry, type Token } from '@/types';
+import type { EffectView } from '@/types/effects';
+import type { SpellSummary } from '@/types/spells';
+import { useGameStore } from '@/stores/gameStore';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import ApplyEffectDialog, { applyRequest, spanOf, spellEffect } from '../ApplyEffectDialog';
+import TokenDetailsCard from '../TokenDetailsCard';
+import InitiativeTracker from '../InitiativeTracker';
+
+const io = vi.hoisted(() => ({ emitEffectApply: vi.fn(), emitEffectGiveBack: vi.fn() }));
+vi.mock('@/services/socket', () => ({ default: io }));
+
+const member = (userId: string, displayName: string, role: CampaignRole) => ({ id: `m-${userId}`, userId, campaignId: 'c', role, characterIds: [], joinedAt: '', user: { id: userId, displayName } });
+const table = vi.hoisted(() => ({ role: 'GM' }));
+vi.mock('@/contexts/CampaignContext', () => {
+  const value = () => ({
+    campaign: { id: 'c', memberships: [member('u-dm', 'DM', CampaignRole.GM), member('u-ilse', 'Ilse', CampaignRole.PLAYER), member('u-odo', 'Odo', CampaignRole.PLAYER)] },
+    userRole: table.role, currentMap: { id: 'map-1' }, viewedMap: { id: 'map-1' },
+  });
+  return { useCampaign: value, useOptionalCampaign: value };
+});
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u-dm', platformRole: 'USER' } }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn() }, isConnected: true }) }));
+
+const token = (id: string, name: string, extra: Partial<Token> = {}) => ({
+  id, name, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
+  type: TokenType.NPC, disposition: 'hostile', conditions: [], rotation: 0, controlledBy: null, characterId: null, ...extra,
+}) as unknown as Token;
+const ilse = token('ilse', 'Ilse', { type: TokenType.PLAYER, disposition: 'friendly', controlledBy: 'u-ilse', characterId: 'char-ilse' } as Partial<Token>);
+const captain = token('captain', 'Bandit Captain');
+
+const DOMINATE = { id: 'dp', name: 'Dominate Person', level: 5, school: 'Enchantment', duration: 'Concentration, up to 1 minute', concentration: true, saveAbility: 'wisdom' } as unknown as SpellSummary;
+const dominated = (extra: Partial<EffectView> = {}): EffectView => ({
+  id: 'dom', targetTokenId: 'captain', remainingRounds: 9, pending: false, concentration: true, canEnd: true, canAccept: false,
+  effect: srdSpellEffect('Dominate Person')!, control: { controlledBy: 'u-odo', remainingRounds: 3, endsOnDamage: true }, canGiveBack: true, ...extra,
+});
+
+beforeEach(() => {
+  cleanup();
+  table.role = 'GM';
+  io.emitEffectApply.mockReset();
+  io.emitEffectGiveBack.mockReset();
+  useGameStore.getState().clearGameState();
+  useGameStore.getState().setTokens([ilse, captain]);
+});
+
+describe('applyRequest', () => {
+  const base = { effect: spellEffect(DOMINATE), source: ilse, duration: spanOf(10), concentration: true, hidden: false, control: null };
+
+  it('names each target once, by its character where it has one, the source token, and the clock and concentration on the effect', () => {
+    const request = applyRequest({ ...base, targets: [captain, captain, ilse] });
+    expect(request.targets).toEqual([{ tokenId: 'captain' }, { characterId: 'char-ilse' }]);
+    expect(request.sourceTokenId).toBe('ilse');
+    expect(request.effect).toMatchObject({ name: 'Dominate Person', duration: { rounds: 10 }, concentration: true, modifiers: [{ kind: 'condition', condition: 'charmed' }] });
+    expect(request.concentration).toBe(true);
+    expect(request).not.toHaveProperty('control');
+    expect(request).not.toHaveProperty('hidden');
+  });
+
+  it('drops the spell’s concentration when switched off, and reads Until ended as a hand-ended effect', () => {
+    const request = applyRequest({ ...base, targets: [captain], concentration: false, duration: { unit: 'none', count: 1 }, hidden: true });
+    expect(request.effect.concentration).toBeUndefined();
+    expect(request.effect.duration).toEqual({ until: 'manual' });
+    expect(request.hidden).toBe(true);
+  });
+
+  it('sends the control: its rounds only where it has its own, never past a day', () => {
+    const control = { controlledBy: 'u-odo', returnsTo: null, time: { unit: 'rounds' as const, count: 3 }, endsOnDamage: true };
+    expect(applyRequest({ ...base, targets: [captain], control }).control).toEqual({ controlledBy: 'u-odo', returnsTo: null, rounds: 3, endsOnDamage: true });
+    expect(applyRequest({ ...base, targets: [captain], control: { ...control, time: { unit: 'none', count: 3 } } }).control).toEqual({ controlledBy: 'u-odo', returnsTo: null, endsOnDamage: true });
+    expect(applyRequest({ ...base, targets: [captain], control: { ...control, time: { unit: 'hours', count: 99 } } }).control?.rounds).toBe(14400);
+  });
+
+  it('puts rounds in the unit that reads best', () => {
+    expect(spanOf(10)).toEqual({ unit: 'rounds', count: 10 });
+    expect(spanOf(100)).toEqual({ unit: 'minutes', count: 10 });
+    expect(spanOf(600)).toEqual({ unit: 'hours', count: 1 });
+    expect(spanOf(null)).toEqual({ unit: 'none', count: 1 });
+  });
+});
+
+describe('the Apply effect dialog', () => {
+  it('fills Control from a Dominate spell and sends one effect.apply, then closes', async () => {
+    io.emitEffectApply.mockResolvedValue({ ok: true, applied: ['r1'], pending: [] });
+    const onClose = vi.fn();
+    render(<ApplyEffectDialog source={ilse} onClose={onClose} initialSpell={DOMINATE} initialTargetIds={['captain']} />);
+    expect(screen.getByRole('switch', { name: 'Hands over control' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: 'Ends when it takes damage' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Charmed by Ilse')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Apply Dominate Person to 1 creature' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(io.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({
+      targets: [{ tokenId: 'captain' }], sourceTokenId: 'ilse',
+      // The caster's player commands it; the captain goes back to the DM.
+      control: { controlledBy: 'u-ilse', returnsTo: null, endsOnDamage: true },
+    }));
+  });
+
+  it('says a refusal and stays open', async () => {
+    io.emitEffectApply.mockResolvedValue({ ok: false, error: 'That creature is already controlled' });
+    const onClose = vi.fn();
+    render(<ApplyEffectDialog source={ilse} onClose={onClose} initialSpell={DOMINATE} initialTargetIds={['captain']} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Apply Dominate Person/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That creature is already controlled');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('cannot apply without a target', () => {
+    render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={DOMINATE} />);
+    expect(screen.getByRole('button', { name: /^Apply Dominate Person/ })).toBeDisabled();
+  });
+
+  it('opens from the GM’s open token card, beside Stat block', async () => {
+    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove gmView onClose={vi.fn()} onStatBlock={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply effect' }));
+    expect(screen.getByRole('dialog', { name: 'Apply effect' })).toBeInTheDocument();
+  });
+
+  it('is not offered on a player’s card nor on the hover card', () => {
+    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Apply effect' })).toBeNull();
+    cleanup();
+    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove gmView />);
+    expect(screen.queryByRole('button', { name: 'Apply effect' })).toBeNull();
+  });
+});
+
+describe('a controlled creature', () => {
+  it('names its controller and the control’s rounds on the effect row', () => {
+    useGameStore.setState({ effects: [dominated()] });
+    render(<TokenDetailsCard token={captain} square={captain.position} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={vi.fn()} />);
+    const row = within(screen.getByRole('list', { name: 'Effects' })).getByText('Dominate Person').closest('li')!;
+    expect(row.textContent).toContain('Odo');
+    expect(row.textContent).toContain('3 rounds');
+    // The GM's card has no Controlling block.
+    expect(screen.queryByRole('list', { name: 'Controlling' })).toBeNull();
+  });
+
+  it('gives its controller Controlling with Give back, which hands it back', async () => {
+    io.emitEffectGiveBack.mockResolvedValue({ ok: true });
+    useGameStore.setState({ effects: [dominated()] });
+    render(<TokenDetailsCard token={captain} square={captain.position} hp={null} mayMove onClose={vi.fn()} onEndEffect={vi.fn()} />);
+    const block = screen.getByRole('list', { name: 'Controlling' });
+    expect(block.textContent).toContain('Ends on damage');
+    await userEvent.click(within(block).getByRole('button', { name: 'Give back Bandit Captain' }));
+    expect(io.emitEffectGiveBack).toHaveBeenCalledWith('dom');
+  });
+
+  it('shows no Controlling to a member who may not give it back', () => {
+    useGameStore.setState({ effects: [dominated({ canGiveBack: undefined })] });
+    render(<TokenDetailsCard token={captain} square={captain.position} hp={null} mayMove onClose={vi.fn()} />);
+    expect(screen.queryByRole('list', { name: 'Controlling' })).toBeNull();
+  });
+
+  it('carries its controller’s badge in the initiative', async () => {
+    const entry = (tokenId: string, name: string, initiative: number): CombatantEntry => ({ tokenId, mapId: 'map-1', name, imageUrl: '', initiative, hp: null, type: 'npc', disposition: 'hostile', characterId: null });
+    useGameStore.getState().setCombatState({ active: true, round: 3, currentTokenId: null, combatants: [entry('ilse', 'Ilse', 18), entry('captain', 'Bandit Captain', 13)] });
+    useGameStore.setState({ effects: [dominated()] });
+    render(<InitiativeTracker />);
+    expect(screen.getByText('Odo')).toBeInTheDocument();
+    useGameStore.setState({ effects: [dominated({ control: { controlledBy: null, remainingRounds: null, endsOnDamage: false } })] });
+    expect(await screen.findByText('DM')).toBeInTheDocument();
+  });
+});

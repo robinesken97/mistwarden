@@ -17,8 +17,8 @@
 // renders nothing; a page fills its own slot file and leaves this one alone.
 // ============================================
 
-import type { ReactNode } from 'react';
-import { ScrollText, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ScrollText, Sparkles, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
@@ -27,6 +27,9 @@ import { tokenIcon } from './map/tokenSymbols';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { placeholderColor } from './map/layers/drawTokens';
 import FramedPicture from '@/components/assets/FramedPicture';
+import Button from '@/components/ui/Button';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
 import ConditionsSection from './tokenCard/ConditionsSection';
 import EffectsSection from './tokenCard/EffectsSection';
@@ -80,10 +83,13 @@ interface TokenDetailsCardProps {
   above?: ReactNode;
   /**
    * The GM's way to the token's stat block (or its character's sheet): a
-   * button before Close, named `statBlockLabel`, an icon alone on a phone.
+   * soft button under the head, named `statBlockLabel`, sharing its row with
+   * Apply effect (ctrl mock 1). `statBlockIconOnly` no longer applies: the
+   * row has room for the words at every width.
    */
   onStatBlock?: () => void;
   statBlockLabel?: string;
+  /** shortcut: kept because MapCanvas still passes it (p08 owns MapCanvas this wave); drop it with that line. */
   statBlockIconOnly?: boolean;
   /**
    * What the buttons of the effects list do (the card that stays open only):
@@ -136,12 +142,24 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', statBlockIconOnly = false, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
   const classIcons = useCharacterIcons();
   const inTurnOrder = initiative !== undefined;
+  // Apply effect: the GM's, on the card that stays open, at a table (it names the campaign's players).
+  const atTable = !!useOptionalCampaign()?.campaign;
+  const mayApply = gmView && !!onClose && atTable;
+  const [applying, setApplying] = useState(false);
+  // Stat block and Apply effect share one row under the head, in equal halves (ctrl mock 1).
+  const actions = (onStatBlock || mayApply) && (
+    <div className="pointer-events-auto mt-4 grid auto-cols-fr grid-flow-col gap-3">
+      {onStatBlock && <Button type="button" variant="soft" icon={ScrollText} onClick={onStatBlock} aria-label={statBlockLabel}>{statBlockLabel}</Button>}
+      {mayApply && <Button type="button" variant="soft" icon={Sparkles} onClick={() => setApplying(true)} aria-haspopup="dialog">Apply effect</Button>}
+    </div>
+  );
+  const dialog = applying && <ApplyEffectDialog source={token} onClose={() => setApplying(false)} />;
   const sections = (className: string) => (
     <Sections
       className={className}
@@ -204,32 +222,22 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               {!mayMove && <span>Not yours to move</span>}
             </div>
           </div>
-          {onStatBlock && (
-            <button
-              type="button"
-              onClick={onStatBlock}
-              aria-label={statBlockLabel}
-              title={statBlockLabel}
-              className={`pointer-events-auto inline-flex h-10 pointer-coarse:h-11 min-w-10 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink/5 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand ${statBlockIconOnly ? 'px-0' : 'px-3'}`}
-            >
-              <ScrollText className="size-4 shrink-0" aria-hidden="true" />
-              {!statBlockIconOnly && statBlockLabel}
-            </button>
-          )}
           {onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Close details"
               title="Close details"
-              // A box like Stat block's, 8 px after it, its edge as far from the card's as the symbol's.
-              className={`pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand${onStatBlock ? ' -ml-1' : ''}`}
+              // Its edge as far from the card's as the symbol's.
+              className="pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
           )}
         </div>
+        {actions}
         {sections('w-[24rem] max-w-[calc(100%+0.5rem)]')}
+        {dialog}
       </div>
     );
   }
@@ -296,7 +304,9 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
 
         </div>
+        {actions}
         {sections('')}
+        {dialog}
       </div>
     </>
   );

@@ -10,7 +10,9 @@
 // switch), then End (Decline for a proposal), each where this viewer may.
 // ============================================
 
+import type { ReactNode } from 'react';
 import { useGameStore } from '@/stores/gameStore';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
 import type { Token } from '@/types';
 import { effectLeft } from '@/utils/effectView';
@@ -42,6 +44,12 @@ function timeLeft(view: EffectView): string {
   return view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view);
 }
 
+/** Line 2 of an effect that hands its creature over (ctrl mock 10): who controls it now, in the accent, and the control's rounds left (else the effect's). */
+function controlParts(view: EffectView, controller: string): ReactNode[] {
+  const rounds = view.control?.remainingRounds;
+  return [<span key="by" className="text-brand-ink">{controller}</span>, rounds != null ? `${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : timeLeft(view)];
+}
+
 export interface EffectsSectionProps extends TokenCardSlotProps {
   effects: EffectView[];
   onEnd?: (id: string) => void;
@@ -52,6 +60,8 @@ export interface EffectsSectionProps extends TokenCardSlotProps {
 export default function EffectsSection({ effects, interactive, onEnd, onAccept, onHide }: EffectsSectionProps) {
   const tokens = useGameStore((s) => s.tokens);
   const areas = useAreasOnScreen((s) => s.areas);
+  const memberships = useOptionalCampaign()?.campaign?.memberships;
+  const controllerName = (id: string | null) => (id === null ? 'DM' : memberships?.find((m) => m.userId === id)?.user?.displayName ?? 'A player');
   if (effects.length === 0) return null;
   const shown = effects.slice(0, EFFECTS_SHOWN);
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
@@ -85,6 +95,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
               name={view.effect.name}
               parts={zone
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
+                : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
                 : [view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
               chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
               actions={actionsOf(view)}
