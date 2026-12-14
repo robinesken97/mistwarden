@@ -1226,6 +1226,8 @@ model SpellTemplate {
   attackType      String?
   /// Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip's step ("cantrip:1d10")
   higherLevel     String?
+  /// Hit points the spell gives back: dice, a flat bonus and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15", "70"); grown by higherLevel like damage
+  healing         String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
   castingTimeKind String?
   /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known

@@ -18763,7 +18763,11 @@ components:
         higherLevel:
           type: string
           nullable: true
-          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10"); read from the description when left out.'
+          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10"); a healing spell may give a flat step ("10"); read from the description when left out.'
+        healing:
+          type: string
+          nullable: true
+          description: 'The hit points a healing spell gives back: dice, a flat bonus, and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15"), or a flat amount ("70"); grown by higherLevel; read from the description when left out.'
     SpellSummary:
       type: object
       properties:
@@ -18821,6 +18825,10 @@ components:
         higherLevel:
           type: string
           nullable: true
+        healing:
+          type: string
+          nullable: true
+          description: 'The hit points a healing spell gives back ("1d8+mod", "4d8+15", "70"); see SpellInput.'
         castingTimeKind:
           type: string
           nullable: true

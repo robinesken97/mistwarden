@@ -54,7 +54,7 @@ interface Creature {
   size: { width: number; height: number } | null; disposition: string | null; displayMode: string | null; statBlock: { hpMax?: number } | null;
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
-interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; classes?: string[] }
+interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; healing?: string | null; classes?: string[] }
 interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string }
 interface LightRow { id: string; x: number; y: number; brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface FogState { fogCols: number; fogRows: number; revealed: boolean[] }
@@ -906,7 +906,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   const listSpells = async (campaignId: string) => (await ctx.api.json<{ spells: Spell[] }>('GET', `/api/campaigns/${campaignId}/spells`)).spells;
   const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
-  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
+  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), healing (the hit points a healing spell gives back: "1d8+mod" is 1d8 plus the spellcasting ability modifier, "4d8+15", "70"), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
     campaignId: campaignIdArg,
     query: z.string().max(200).optional().describe('Part of the name.'),
     level: z.number().int().min(0).max(9).optional().describe('0 for cantrips.'),
@@ -919,7 +919,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       total: found.length,
       spells: found.slice(0, limit ?? 50).map((s) => ({
         id: s.id, name: s.name, source: s.source, level: s.level, school: s.school, area: s.area, element: s.element, concentration: s.concentration,
-        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, classes: s.classes ?? [],
+        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, healing: s.healing ?? null, classes: s.classes ?? [],
       })),
     };
   }, true);

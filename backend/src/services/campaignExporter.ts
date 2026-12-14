@@ -343,6 +343,7 @@ export async function prepareCampaignExport(
     saveAbility: spell.saveAbility,
     attackType: spell.attackType,
     higherLevel: spell.higherLevel,
+    healing: spell.healing,
     classes: spell.classes,
   }));
 

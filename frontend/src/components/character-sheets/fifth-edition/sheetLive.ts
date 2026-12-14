@@ -7,6 +7,7 @@
  */
 import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 import type { HandEffectUntil, SlotAutomation, SlotPool } from '@/utils/sheetMechanics';
+import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
 
 export interface CastRequest {
@@ -20,6 +21,12 @@ export interface CastRequest {
   spend: boolean;
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
   damage?: { expression: string; purpose: string };
+  /**
+   * Healing rolled with the cast (utils/spellHeal.ts): the spell's dice plus the ability modifier plus Disciple of Life, dice at their highest
+   * with Supreme Healing (`maximizedBy`). `selfTerms` is what Blessed Healer heals the caster when the target is another creature; the sheet
+   * has no target, so the roll only says it and the UI that knows the target applies it.
+   */
+  heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[] };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
