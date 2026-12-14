@@ -48,6 +48,14 @@ const ITEMS: ItemSummary[] = [
   item('flame', 'Flame Tongue', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', damage: '1d8 slashing', costCp: 500000, source: 'custom:xgte' }),
   item('holy', 'Holy Avenger', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'legendary', damage: '1d8 slashing', costCp: 2500000 }),
   item('potion', 'Potion of Healing', { kind: 'potion', rarity: 'common', costCp: 5000, weightLb: 0.5 }),
+  // The longest weapon and armor lines (a d12, Half Plate), and one row per other kind of the meta schema (Robin 14.12.).
+  item('greataxe', 'Greataxe', { kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d12 slashing', properties: ['Heavy', 'Two-handed'], costCp: 3000, weightLb: 7 }),
+  item('halfplate', 'Half Plate', { kind: 'armor', subtype: 'Medium armor', armorClass: '15 + Dex modifier (max 2)', stealthDisadvantage: true, costCp: 75000, weightLb: 40 }),
+  item('mithral', 'Mithral Armor', { kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)', rarity: 'uncommon', costCp: 80000 }),
+  item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', costCp: 500000, weightLb: 1 }),
+  item('scroll', 'Spell Scroll', { kind: 'scroll', rarity: 'varies' }),
+  item('ring', 'Ring of Protection', { kind: 'ring', rarity: 'rare', requiresAttunement: true }),
+  item('arrows', 'Arrows', { kind: 'gear', subtype: 'Ammunition', costCp: 100, weightLb: 1 }),
 ];
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -65,9 +73,11 @@ Object.assign(api, {
   giveItem: async () => undefined,
 });
 
+// ?weight: a campaign that tracks encumbrance (the meta line adds the weight).
+const WEIGHT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('weight');
 const CONTEXT = {
-  campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
-  trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
+  campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: WEIGHT, rules: {}, automation: {} },
+  trackEncumbrance: WEIGHT, userRole: 'GM', refreshCampaign: async () => {},
 } as never;
 
 const INVENTORY: FifthEditionInventoryItem[] = [
@@ -77,6 +87,11 @@ const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Potion of Healing', quantity: 3, libraryItemId: 'potion', useRoll: '2d4+2', consumable: true, weight: 0.5 },
   { name: 'Wand of Fire', quantity: 1, equipped: true, requiresAttunement: true, attuned: true, rarity: 'rare', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '1d4+1', notes: 'A slender wand of red wood' },
   { name: 'Ring Mail', quantity: 1, equipped: true, equippable: true, armor: { kind: 'heavy', base: 14 }, weight: 40 },
+  { name: 'Greataxe', quantity: 1, equippable: true, libraryItemId: 'greataxe', weight: 7 },
+  { name: 'Half Plate', quantity: 1, equippable: true, armor: { kind: 'medium', base: 15 }, libraryItemId: 'halfplate', weight: 40 },
+  { name: 'Wand of Magic Missiles', quantity: 1, rarity: 'uncommon', libraryItemId: 'wand', charges: { max: 7, used: 0, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' },
+  { name: 'Spell Scroll', quantity: 1, libraryItemId: 'scroll', consumable: true },
+  { name: 'Ring of Protection', quantity: 1, equipped: true, requiresAttunement: true, attuned: true, rarity: 'rare', libraryItemId: 'ring' },
 ];
 /** The character knows light armor only: the Ring Mail is worn without proficiency. */
 const PROFICIENCIES = { armor: 'Light armor', weapons: 'Simple weapons, martial weapons' };

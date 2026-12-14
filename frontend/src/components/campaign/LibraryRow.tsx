@@ -21,7 +21,8 @@ import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { importedSourceOptions, itemSymbol, itemType, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import { importedSourceOptions, itemSymbol, itemType, LIBRARY_SORTS, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
 import Tooltip from '@/components/ui/Tooltip';
@@ -77,8 +78,8 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
 export interface ItemRowProps {
   symbol: ReactNode;
   name: string;
-  /** Line 2 as whole parts, the kind first (itemMeta). */
-  parts: string[];
+  /** Line 2 as whole parts (itemMeta, drawn by metaNodes). */
+  parts: ReactNode[];
   /** The rarity's word, for a screen reader only: the ring shows it. */
   rarity: string;
   /** The price as plain text, or a <Price>; empty leaves the slot empty. */
@@ -114,12 +115,31 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
         <span className="sr-only">{rarity}</span>
         <span className="library-row-price text-base">{price}</span>
         <span className="library-row-parts text-sm">
-          {parts.map((part) => <span key={part}>{part}</span>)}
+          {parts.map((part, i) => <span key={i}>{part}</span>)}
         </span>
       </button>
       {children}
     </li>
   );
+}
+
+/** A symbol inline in 14/20 text, on its cap band (as AttacksList's damage types). */
+const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+
+/**
+ * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: a weapon's die with its damage type's symbol
+ * before it, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
+ */
+export function metaNodes(parts: readonly MetaPart[]): ReactNode[] {
+  return parts.map((part) => (part.damageType ? (
+    <span className="whitespace-nowrap">
+      {/* Named by role and label, not by hidden text: no text node but the die's sits on the line. */}
+      <Tooltip content={damageTypeName(part.damageType)} className={INLINE_SYMBOL}>
+        <span role="img" aria-label={damageTypeName(part.damageType)}><DamageTypeIcon type={part.damageType} size={14} /></span>
+      </Tooltip>
+      {part.text}
+    </span>
+  ) : part.text));
 }
 
 /** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */

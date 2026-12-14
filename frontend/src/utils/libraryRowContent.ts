@@ -12,9 +12,13 @@ import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import { ITEM_KINDS, type ItemSummary } from '@/types/items';
-import { CHALLENGE_RATINGS } from '@/utils/rules/fifthEdition';
+import { CHALLENGE_RATINGS, armorOf } from '@/utils/rules/fifthEdition';
 import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, spellScope } from '@/utils/spells';
+import { magicNameBonus } from '@/utils/rules/effects/attacks';
+import { filledStructure } from '@/utils/rules/effects/itemFields';
+import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
+import type { DamageType } from '@/utils/rules/effects/model';
 
 /** The source pill: a book's tag in capitals; the campaign's own entry (`own`) has none, its label is for screen readers. */
 export interface RowSource {
@@ -129,13 +133,13 @@ export function spellLine(s: Pick<SpellSummary, 'level' | 'range'>): RowLine {
   return { value: levelInWords(s.level), facts: [rangeInBrief(s.range)] };
 }
 
-/** Kind | price; the rarity is the type pill. */
-export function itemLine(i: Pick<ItemSummary, 'kind' | 'costCp'>): RowLine {
-  return { value: capital(i.kind), facts: [priceInBrief(i.costCp)] };
-}
-
-/** An item's kind as its row's first word: "Wondrous item", else the kind itself ("Armor"). */
+/** An item's kind as a word: "Wondrous item", else the kind itself ("Armor"). */
 export const itemKindWord = (kind: string) => (kind === 'wondrous' ? 'Wondrous item' : capital(kind));
+
+/** The builder's shopping columns: kind | price, the kind in the meta line's words (itemKindWord); the rarity is the ring. */
+export function itemLine(i: Pick<ItemSummary, 'kind' | 'costCp'>): RowLine {
+  return { value: itemKindWord(i.kind), facts: [priceInBrief(i.costCp)] };
+}
 
 /** "Heavy armor" is "Heavy", "Weapon (any sword that deals slashing damage)" is "Sword": what a subtype says beyond its kind. */
 function subtypeWord(subtype: string): string {
@@ -144,17 +148,105 @@ function subtypeWord(subtype: string): string {
   return capital(word.trim());
 }
 
+/** A magic item's name as it is shown: the bonus after the name, "+2 Longsword" is "Longsword +2". Stored names stay as they are; the rules read those. */
+export function itemDisplayName(name: string): string {
+  const m = /^\s*\+([1-3])\s+(.+?)\s*$/.exec(name);
+  return m && magicNameBonus(name) ? `${m[2]} +${m[1]}` : name;
+}
+
+/** One part of an item's meta line; a weapon's die carries its damage type, drawn as the type's symbol before it. */
+export interface MetaPart {
+  text: string;
+  damageType?: DamageType;
+}
+
+/** What an item's meta line is made of, from the Library row or a sheet's row (libraryItemFacts, libraryRows.ts inventoryFacts). */
+export interface ItemFacts {
+  /** The Library's kind; '' for a row typed by hand. */
+  kind: string;
+  subtype?: string | null;
+  weaponCategory?: string | null;
+  damageDice?: string | null;
+  damageType?: DamageType | null;
+  /** Body armor's weight class and AC, a shield's AC, the magic bonus included. */
+  armor?: { kind: 'light' | 'medium' | 'heavy' | 'shield'; base: number; bonus?: number } | null;
+  /** A base-dependent armor (Adamantine, Mithral): the weight classes its base may be, "Medium or heavy". */
+  baseWeights?: string | null;
+  useRoll?: string | null;
+  /** "7 charges"; a sheet's row its charges left, "5 / 7 charges". */
+  charges?: string | null;
+  attunement?: 'needs' | 'attuned' | null;
+  weightLb?: number | null;
+}
+
+const pounds = (lb: number) => `${Number(lb.toFixed(2))} lb`;
+const armorWord = (f: ItemFacts) => (f.armor && f.armor.kind !== 'shield' ? capital(f.armor.kind) : f.baseWeights ?? null);
+const acPart = (f: ItemFacts) => (f.armor && f.armor.kind !== 'shield' ? `AC ${f.armor.base + (f.armor.bonus ?? 0)}` : null);
+const diePart = (f: ItemFacts): MetaPart | null => (f.damageDice ? { text: f.damageDice, ...(f.damageType && { damageType: f.damageType }) } : null);
+const attunementWord = (f: ItemFacts) => (f.attunement === 'attuned' ? 'Attuned' : f.attunement ? 'Attunement' : null);
+const usesPart = (f: ItemFacts) => f.charges ?? (f.subtype ? subtypeWord(f.subtype) : null);
+
 /**
- * An item row's meta line as whole parts: the kind first, then what is worth a glance ("Armor", "Heavy", "AC 16"; a weapon only its subtype, "Martial Ranged").
- * The subtype loses what the kind says ("armor", "weapons", "(any sword)" becomes "Sword"); the AC is its number, so "14 + Dex" stays in the open row.
+ * The meta line per kind (Robin 14.12.): one line of key facts, the same schema for every item of a kind, never a sentence.
+ * It must fit at 360 px beside the row's trailing columns (the inventory's text column is 112 px there), so each kind keeps
+ * its one or two facts that decide play; the rest (a weapon's properties, an armor's "+ Dex", weight in the inventory) is in the open row.
+ *   weapon     category | die with its damage type's symbol     Martial | 1d8 (a base-dependent weapon: its subtype, Sword)
+ *              A magic weapon's bonus is in its shown name (Longsword +2), not repeated here.
+ *   armor      weight class | AC                                Heavy | AC 17 (Adamantine, Mithral: Medium or heavy)
+ *   shield     AC                                               AC +2
+ *   potion     the roll it makes                                2d4+2
+ *   scroll     (no spell level is stored: the kind word)        Scroll
+ *   wand, rod, staff   charges                                  7 charges, on a sheet 5 / 7 charges
+ *   ring, wondrous     attunement                               Attunement, on a sheet Attuned
+ *   gear, tool, ...    its charges, else its subtype            Ammunition
+ * A kind with none of its facts shows its kind word ("Potion"). `weight` (the campaign tracks encumbrance) adds the weight.
  */
-export function itemMeta(i: Pick<ItemSummary, 'kind' | 'subtype' | 'armorClass' | 'damage'>): string[] {
-  const kind = itemKindWord(i.kind);
-  const subtype = subtypeWord(i.subtype ?? '');
-  const ac = /^[+-]?\d+/.exec((i.armorClass ?? '').trim())?.[0];
-  // A weapon's subtype says it is one ("Martial Ranged", "Sword"); its damage differs between like weapons, so it waits in the open row (Robin 13.12.).
-  const parts = (i.kind === 'weapon' && subtype ? [subtype] : [kind, subtype, ac ? `AC ${ac}` : '']).filter(Boolean);
-  return parts.filter((part, n) => parts.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === n);
+const KIND_FACTS: Record<string, (f: ItemFacts) => Array<MetaPart | string | null | undefined>> = {
+  weapon: (f) => [f.weaponCategory ? capital(f.weaponCategory) : f.subtype && /\(/.test(f.subtype) ? subtypeWord(f.subtype) : null, diePart(f)],
+  armor: (f) => [armorWord(f), acPart(f)],
+  shield: (f) => [f.armor ? `AC +${f.armor.base + (f.armor.bonus ?? 0)}` : null],
+  potion: (f) => [f.useRoll],
+  scroll: () => [],
+  wand: (f) => [f.charges],
+  rod: (f) => [f.charges],
+  staff: (f) => [f.charges],
+  ring: (f) => [attunementWord(f)],
+  // A row typed by hand: the one fact it holds as data, its charges, else the damage its notes name, else its attunement.
+  '': (f) => [f.charges ?? diePart(f) ?? attunementWord(f)],
+};
+KIND_FACTS.wondrous = KIND_FACTS.ring;
+
+export function itemMeta(facts: ItemFacts, options: { weight?: boolean } = {}): MetaPart[] {
+  const read = KIND_FACTS[facts.kind] ?? ((f: ItemFacts) => [usesPart(f)]);
+  const parts = read(facts).filter((p): p is MetaPart | string => !!p).map((p) => (typeof p === 'string' ? { text: p } : p));
+  if (!parts.length && facts.kind) parts.push({ text: itemKindWord(facts.kind) });
+  if (options.weight && facts.weightLb) parts.push({ text: pounds(facts.weightLb) });
+  return parts;
+}
+
+/** "Armor (medium or heavy, but not hide)": the weight classes it names, "Medium or heavy"; null for none. */
+function baseWeightsOf(subtype: string | null): string | null {
+  const named = (/\(([^)]*)\)/.exec(subtype ?? '')?.[1] ?? '').toLowerCase().match(/\b(?:light|medium|heavy)\b/g);
+  return named ? capital(named.join(' or ')) : null;
+}
+
+/** A Library item's facts: its structured fields (read from its text where the backfill has not reached it), its AC with the bonus, an SRD wand's charges. */
+export function libraryItemFacts(i: ItemSummary): ItemFacts {
+  const s = filledStructure(i, { ...i, properties: i.properties ?? [] });
+  const armor = armorOf({ ...i, ...s });
+  const charged = srdChargedItem(i.name);
+  return {
+    kind: i.kind,
+    subtype: i.subtype,
+    weaponCategory: s.weaponCategory,
+    damageDice: s.damageDice,
+    damageType: s.damageType,
+    armor: armor ? { kind: armor.kind, base: armor.base, bonus: armor.bonus } : null,
+    baseWeights: i.kind === 'armor' && !armor ? baseWeightsOf(i.subtype) : null,
+    charges: charged ? `${charged.charges.max} charges` : null,
+    attunement: i.requiresAttunement ? 'needs' : null,
+    weightLb: i.weightLb,
+  };
 }
 
 /**
@@ -264,7 +356,7 @@ export function optionSymbol(kind: OptionKind, halfFeat = false): { src: string;
 
 export const CR_WORDS = [...CHALLENGE_RATINGS.map((cr) => `CR ${cr}`), NO_CR];
 export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
-export const KIND_WORDS = ITEM_KINDS.map(capital);
+export const KIND_WORDS = ITEM_KINDS.map(itemKindWord);
 export const TOKEN_PLANES = ['Material', 'Spirit'];
 export const SCHOOL_WORDS = Object.keys(SCHOOL_COLOURS).map(capital);
 export const RARITY_WORDS = Object.keys(RARITY_COLOURS).map((r) => itemType(r).label);

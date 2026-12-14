@@ -237,13 +237,14 @@ describe('Library › Items', () => {
     const plus2 = await screen.findByRole('radio', { name: '+2' });
     expect(screen.getByRole('radio', { name: 'Base' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(plus2);
-    expect(screen.getByText('+2 Chain Mail').parentElement).toHaveTextContent('+2 Chain Mail AC 18');
+    // The bonus after the name, as every item name is shown (Robin 14.12.); the request names the stored item.
+    expect(screen.getByText('Chain Mail +2').parentElement).toHaveTextContent('Chain Mail +2 AC 18');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Give +2 Chain Mail' });
+    const dialog = await screen.findByRole('dialog', { name: 'Give Chain Mail +2' });
     await within(dialog).findByLabelText('Character');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'chain', quantity: 1, bonus: 2 }));
-    expect(await screen.findByText('Gave 1 × +2 Chain Mail to Wren.')).toBeInTheDocument();
+    expect(await screen.findByText('Gave 1 × Chain Mail +2 to Wren.')).toBeInTheDocument();
   });
 
   it('gives a base-dependent entry on a base picked from the items that fit it, with no bonus', async () => {

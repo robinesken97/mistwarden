@@ -47,6 +47,7 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import { itemDisplayName } from '@/utils/libraryRowContent';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
 import { SHEET_CHIP, SHEET_LINE, SHEET_TITLE, CAP } from '../sheetStyle';
@@ -299,7 +300,7 @@ const AttackEntry: React.FC<{
   return (
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3">
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
-        <span className={NAME}>{attack.name}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
+        <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
         {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
         {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
         {properties.length > 0 && <> {properties.join(', ')}.</>}

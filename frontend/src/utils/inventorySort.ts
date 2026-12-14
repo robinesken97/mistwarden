@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { optionalStorage } from '@/utils/optionalStorage';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
+import { itemDisplayName } from '@/utils/libraryRowContent';
 
 export const INVENTORY_SORTS = ['type', 'name', 'weight', 'recent'] as const;
 export type InventorySort = (typeof INVENTORY_SORTS)[number];
@@ -57,7 +58,8 @@ const kindGroupOf = (entry: InventoryEntry) => {
   return at < 0 ? OTHER : at;
 };
 
-const byName = (a: InventoryEntry, b: InventoryEntry) => a.item.name.localeCompare(b.item.name, undefined, { sensitivity: 'base', numeric: true }) || a.index - b.index;
+// By the shown name, so "+2 Longsword" (shown "Longsword +2") sorts under L.
+const byName = (a: InventoryEntry, b: InventoryEntry) => itemDisplayName(a.item.name).localeCompare(itemDisplayName(b.item.name), undefined, { sensitivity: 'base', numeric: true }) || a.index - b.index;
 const rowWeight = ({ item }: InventoryEntry) => (item.weight ?? 0) * (item.quantity ?? 1);
 
 /** Whether Weight is offered: the campaign tracks encumbrance. Without it a kept "weight" reads as Type. */

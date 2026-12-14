@@ -27,7 +27,9 @@ import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords, spellOnClassList } from '@/utils/spells';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { metaNodes } from '@/components/campaign/LibraryRow';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { priceInBrief } from '@/utils/itemCost';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
@@ -42,8 +44,8 @@ interface Row {
   name: string;
   /** The key facts as one part; `parts` instead for several. */
   meta?: string;
-  /** The key facts, whole, with short hairlines between them. */
-  parts?: string[];
+  /** The key facts, whole, with short hairlines between them; a node for a die with its damage type's symbol (metaNodes). */
+  parts?: React.ReactNode[];
   /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
@@ -80,6 +82,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** `title`, `action`, `chosenId` and the first `kind` for a field that takes one item (the hand damage's Weapon: "Use", weapons first). */
 export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from library', action, chosenId, kind: firstKind = '' }: PickerProps<ItemSummary> & { title?: string; action?: string; chosenId?: string; kind?: string }) {
   const query = useCampaignItemsQuery(campaignId, true);
+  const trackEncumbrance = useOptionalCampaign()?.trackEncumbrance ?? false;
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState(firstKind);
   const [rarity, setRarity] = useState('');
@@ -91,7 +94,7 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
     contains(i.name, search)
     && (kind === '' || i.kind === kind)
     && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)))
-    .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+    .sort((a, b) => a.kind.localeCompare(b.kind) || itemDisplayName(a.name).localeCompare(itemDisplayName(b.name)));
   return (
     <PickerDialog
       campaignId={campaignId}
@@ -114,8 +117,9 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
       total={items.length}
       rows={shown.map((i) => ({
         id: i.id,
-        name: i.name,
-        parts: [i.subtype ?? capital(i.kind), i.rarity && capital(i.rarity), priceInBrief(i.costCp)].filter((p): p is string => !!p),
+        name: itemDisplayName(i.name),
+        // The meta line of the Library's row (the ring is the rarity), then the price, as the Library's price column says it.
+        parts: [...metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance })), priceInBrief(i.costCp)].filter(Boolean),
         group: capital(i.kind),
         symbol: itemSymbol(i.kind, i.rarity),
       }))}
@@ -244,11 +248,12 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
                   <li key={r.id} className={cn('border-t', chosen || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
-                    <div className={cn('grid items-center gap-x-3 rounded-lg py-2.5', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
+                    {/* ROWS: the row air (12 px of ink, the 44 px button's frame included), the name cap-trimmed so the meta sits 8 px under it and the symbol and button centre on the text block. */}
+                    <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
-                        <span className="block text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{r.name}</span>
-                        {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
+                        <span className="row-title block text-base font-bold text-ink">{r.name}</span>
+                        {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
                         <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}

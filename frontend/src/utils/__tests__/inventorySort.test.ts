@@ -32,6 +32,11 @@ describe('grouping the inventory by type', () => {
     ]);
   });
 
+  it('sorts a magic item by its shown name: "+2 Longsword" is shown "Longsword +2", under L', () => {
+    expect(names([{ name: 'Mace', kind: 'weapon' }, { name: '+2 Longsword', kind: 'weapon' }, { name: 'Dagger', kind: 'weapon' }], 'name'))
+      .toEqual([['Backpack', ['Dagger', '+2 Longsword', 'Mace']]]);
+  });
+
   it('shows an equipped item only under Equipped, and leaves out empty groups', () => {
     const groups = groupInventory(entries(ROWS), 'type', true);
     expect(groups.flatMap((g) => g.entries.map((e) => e.item.name)).filter((n) => n === 'Longsword')).toHaveLength(1);

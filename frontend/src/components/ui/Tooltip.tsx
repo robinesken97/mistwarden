@@ -28,10 +28,12 @@ export interface TooltipProps {
   side?: 'top' | 'bottom';
   /** A tap or click toggles it (a symbol that is no control); the wrapper takes the focus. */
   tap?: boolean;
+  /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
+  className?: string;
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', tap = false, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
@@ -70,7 +72,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
   return (
     <span
       ref={wrapRef}
-      className="relative inline-flex"
+      className={cn('relative inline-flex', className)}
       onMouseEnter={show}
       onMouseLeave={hide}
       onFocus={show}
