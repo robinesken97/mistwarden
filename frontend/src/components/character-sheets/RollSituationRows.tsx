@@ -1,0 +1,73 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// The Situation rows of a roll (approved mock ctx 4 and 12): what the app
+// cannot see, told by the table with a switch. Library rows: a 40 px grey
+// ring with the condition's symbol, the name, one meta line saying what it
+// does, the switch in a 44 px slot. The sheet's roll popup and the campaign's
+// roll picker both draw them, so the two never drift apart.
+// ============================================
+
+import type { ReactNode } from 'react';
+import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import StateIcon from '@/components/ui/StateIcon';
+import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
+import type { RollSituation } from '@/utils/rules/fifthEdition';
+
+/** The mock's grey ring (`.r-gry`). */
+const GREY_RING = '#8d8b96';
+
+type Prone = NonNullable<RollSituation['targetProne']>;
+
+export interface RollSituationRowsProps {
+  value: RollSituation;
+  onChange: (next: RollSituation) => void;
+  /** Offers "Fear source in sight": the roller is frightened. */
+  frightened: boolean;
+  /** Offers the prone target rows: the roll is an attack. */
+  attack: boolean;
+  /** The prone row the app switched on from the chosen target: its meta line says so. */
+  setByApp?: Prone;
+  /** More rows of the same list, after these (the sheet's Inspiration). */
+  children?: ReactNode;
+}
+
+/** One row: symbol, name, what it does, the switch. */
+export function SituationRow({ icon, ring = GREY_RING, name, meta, on, onChange }: { icon: ReactNode; ring?: string; name: string; /** One part, or whole parts with hairlines between them. */ meta: string | string[]; on: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <StaticLibraryRow
+      symbol={<SymbolDisc ring={ring} className="size-10">{icon}</SymbolDisc>}
+      name={name}
+      parts={typeof meta === 'string' ? [meta] : meta}
+      slots={[{ width: 44, node: <OnOff label={name} checked={on} onChange={onChange} /> }]}
+    />
+  );
+}
+
+const symbol = (name: StateIconName) => <StateIcon name={name} size={20} />;
+
+export default function RollSituationRows({ value, onChange, frightened, attack, setByApp, children }: RollSituationRowsProps) {
+  const prone = (at: Prone, name: string, meta: string) => (
+    <SituationRow
+      key={at}
+      icon={symbol('prone')}
+      name={name}
+      meta={setByApp === at && value.targetProne === at ? 'Set by the app' : meta}
+      on={value.targetProne === at}
+      // The two are one choice: switching one on switches the other off.
+      onChange={(on) => onChange({ ...value, targetProne: on ? at : undefined })}
+    />
+  );
+  return (
+    <ul aria-label="Situation">
+      {frightened && (
+        <SituationRow icon={symbol('frightened')} name="Fear source in sight" meta="Disadvantage" on={!!value.fearSourceInSight}
+          onChange={(on) => onChange({ ...value, fearSourceInSight: on })} />
+      )}
+      {attack && prone('within5ft', 'Prone target within 5 ft', 'Melee: advantage')}
+      {attack && prone('farther', 'Prone target farther', 'Ranged: disadvantage')}
+      {children}
+    </ul>
+  );
+}

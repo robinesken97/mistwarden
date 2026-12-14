@@ -25,9 +25,11 @@ export interface RollEntryProps {
   dieAttrs?: Record<string, string>;
   /** The line under the formula. */
   children?: ReactNode;
+  /** With advantage or disadvantage: two d20 on the die (DieButton `mode`, the roll popup, mock ctx 8). */
+  mode?: 'adv' | 'dis';
 }
 
-export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children }: RollEntryProps) {
+export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode }: RollEntryProps) {
   const text = (
     <div className="min-w-0">
       <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
@@ -39,7 +41,7 @@ export default function RollEntry({ expression, headline, at, label, onRoll, die
   if (dieForExpression(expression) === null) return text;
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
-      <DieButton expression={expression} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" {...dieAttrs} />
+      <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" {...dieAttrs} />
       {text}
     </div>
   );

@@ -77,7 +77,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   };
   const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, memberships: [], characters: [] };
   return {
-    // The token card reads the campaign where a provider is above (Apply effect, a controller's name); none here.
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
     useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);

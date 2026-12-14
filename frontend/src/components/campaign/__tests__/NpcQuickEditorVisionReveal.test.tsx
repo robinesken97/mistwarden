@@ -76,6 +76,23 @@ it('turns the token\'s vision off and on', () => {
   expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'cultist', { visionEnabled: false });
 });
 
+// p09: blindsight and truesight in squares, and the two sense switches, each saved on its own.
+it('sets the token\'s blindsight, truesight and the two sense switches', () => {
+  open({ blindsightRadius: 0, seesInvisible: false });
+  const blindsight = screen.getByLabelText('Blindsight in grid squares');
+  fireEvent.change(blindsight, { target: { value: '2' } });
+  fireEvent.blur(blindsight);
+  expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'cultist', { blindsightRadius: 2 });
+  const truesight = screen.getByLabelText('Truesight in grid squares');
+  fireEvent.change(truesight, { target: { value: '6' } });
+  fireEvent.keyDown(truesight, { key: 'Enter' });
+  expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'cultist', { truesightRadius: 6 });
+  fireEvent.click(screen.getByRole('switch', { name: 'Sees invisible' }));
+  expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'cultist', { seesInvisible: true });
+  fireEvent.click(screen.getByRole('switch', { name: 'Ignores magical darkness' }));
+  expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'cultist', { ignoresMagicalDarkness: true });
+});
+
 it('offers the players, and only while the token is obscured', () => {
   open({ obscured: false, revealedTo: ['rex'] });
   expect(screen.queryByRole('group', { name: 'Show its identity to' })).not.toBeInTheDocument();
