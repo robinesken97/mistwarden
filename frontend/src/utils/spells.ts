@@ -7,6 +7,9 @@ import { createContext } from 'react';
 import type { AoEConfig } from '@/components/campaign/map/layers';
 import type { AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import { damageParts } from './spellDice';
 
 /**
  * Whose spell it is, from the most particular: a campaign's own, the
@@ -100,17 +103,74 @@ export interface SpellAoE {
   element: AreaElement;
   label: string;
   spellId: string;
+  /** What a placed area keeps of the spell, where the library says (Mistwarden p04). Left out by a caller that has only the area. */
+  zone?: SpellZone;
+  /** What the Spell area card's From spell field shows of it: its level, school, and short facts ("15 ft", "10 min"). */
+  about?: { level: number; school: string | null; parts: string[] };
+}
+
+/** A placed area's clock, dice and save, from its spell. */
+export interface SpellZone {
+  /** Rounds it lasts on the round clock; null for a spell without a clock (instantaneous, until dispelled). */
+  rounds: number | null;
+  /** The first damage entry's dice ("3d8") and type, which the area deals to a creature in it. */
+  damage: string | null;
+  damageType: DamageType | null;
+  saveAbility: AbilityKey | null;
+}
+
+const ROUNDS_PER: Record<string, number> = { round: 1, minute: 10, hour: 600, day: 14400 };
+
+/** A spell's duration on the round clock ("Concentration, up to 10 minutes" is 100); null for one without a number (instantaneous, until dispelled). */
+export function durationRounds(duration: string | null | undefined): number | null {
+  const read = (duration ?? '').toLowerCase().match(/(\d+)\s*(round|minute|hour|day)s?/);
+  return read ? Number(read[1]) * ROUNDS_PER[read[2]] : null;
+}
+
+/** A spell's duration, short for a meta line: "10 min", "8 hours", "1 round", "Until used", "Instant". */
+export function durationInBrief(duration: string | null | undefined): string | null {
+  const text = (duration ?? '').toLowerCase();
+  const read = text.match(/(\d+)\s*(round|minute|hour|day)s?/);
+  if (read) return read[2] === 'minute' ? `${read[1]} min` : `${read[1]} ${read[2]}${read[1] === '1' ? '' : 's'}`;
+  if (text.includes('triggered')) return 'Until used';
+  if (text.includes('until dispelled')) return 'Until ended';
+  if (text.includes('instant')) return 'Instant';
+  return null;
+}
+
+/** A spell's area short, for a meta line: "15 ft" (a radius), "60 ft cone", "100 ft line", "10 ft cube". */
+export function areaInBrief(area: SpellArea): string {
+  return area.shape === 'sphere' || area.shape === 'cylinder' ? `${area.sizeFt} ft` : `${area.sizeFt} ft ${area.shape}`;
+}
+
+/** A placed area's rounds in words for a meta line: "8 rounds", "9 min", "2 hours". */
+export function roundsInWords(rounds: number): string {
+  if (rounds >= 600 && rounds % 600 === 0) return `${rounds / 600} ${rounds === 600 ? 'hour' : 'hours'}`;
+  if (rounds >= 10 && rounds % 10 === 0) return `${rounds / 10} min`;
+  return `${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
 }
 
 /** The AoE panel's settings for a spell with an area; null for one without. */
-export function spellAoE(spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'element'>): SpellAoE | null {
+export function spellAoE(spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'element'> & Partial<Pick<SpellSummary, 'level' | 'school' | 'duration' | 'damage' | 'saveAbility'>>): SpellAoE | null {
   if (!spell.area) return null;
   const { shape, sizeFt, widthFt } = spell.area;
+  const [hit] = damageParts(spell.damage);
+  const type = hit?.type.toLowerCase();
   return {
     config: shape === 'line' ? { shape, sizeFt, widthFt: widthFt ?? 5 } : { shape, sizeFt },
     element: spell.element,
     label: spell.name,
     spellId: spell.id,
+    zone: {
+      rounds: durationRounds(spell.duration),
+      damage: hit?.expression ?? null,
+      damageType: (DAMAGE_TYPES as readonly string[]).includes(type ?? '') ? type as DamageType : null,
+      // The library's "wisdom" is the rules' "wis".
+      saveAbility: spell.saveAbility ? spell.saveAbility.slice(0, 3) as AbilityKey : null,
+    },
+    ...(spell.level !== undefined && {
+      about: { level: spell.level, school: spell.school ?? null, parts: [areaInBrief(spell.area), durationInBrief(spell.duration)].filter((p): p is string => !!p) },
+    }),
   };
 }
 

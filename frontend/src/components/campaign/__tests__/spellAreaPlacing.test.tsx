@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import SpellAreaPicker from '../map/SpellAreaPicker';
 import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
-import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
+import { durationInBrief, durationRounds, PLACE_SPELL_AREA_EVENT, roundsInWords, SpellAreaCampaign, spellAoE, type SpellAoE } from '@/utils/spells';
 import type { SpellSummary } from '@/types/spells';
 import { chooseOption } from '@/test/select';
 
@@ -55,35 +55,62 @@ describe('From spell in the AoE panel', () => {
       spell({ id: 'srd-gale', name: 'Glass Gale', area: { shape: 'cone', sizeFt: 30 }, element: 'cold' }),
     ]);
     const onPick = vi.fn<(aoe: SpellAoE) => void>();
-    wrap(<SpellAreaPicker campaignId="c1" onPick={onPick} />);
-    await userEvent.click(screen.getByRole('button', { name: /From spell/ }));
-    const [imported] = await screen.findAllByRole('button', { name: /Glass Gale/ });
+    wrap(<SpellAreaPicker campaignId="c1" chosen={null} onPick={onPick} />);
+    await userEvent.click(screen.getByRole('button', { name: 'From spell' }));
+    const [imported] = await screen.findAllByRole('button', { name: 'Use Glass Gale' });
     await userEvent.click(imported);
-    expect(onPick).toHaveBeenCalledWith({ config: { shape: 'cone', sizeFt: 30 }, element: 'cold', label: 'Glass Gale', spellId: 'imp-gale' });
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ config: { shape: 'cone', sizeFt: 30 }, element: 'cold', label: 'Glass Gale', spellId: 'imp-gale' }));
   });
 
-  it('fills the template, look and label from a cone spell, and greys a spell with no area', async () => {
+  it('fills the template, look and label from a cone spell, and lists a spell with no area only under Any spell', async () => {
     const onPick = vi.fn<(aoe: SpellAoE) => void>();
-    wrap(<SpellAreaPicker campaignId="c1" onPick={onPick} />);
-    await userEvent.click(screen.getByRole('button', { name: /From spell/ }));
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Spell name' }), 'cone');
-    await userEvent.click(await screen.findByRole('button', { name: /Cone of Cold/ }));
-    expect(onPick).toHaveBeenCalledWith({ config: { shape: 'cone', sizeFt: 60 }, element: 'cold', label: 'Cone of Cold', spellId: 'cone' });
+    wrap(<SpellAreaPicker campaignId="c1" chosen={null} onPick={onPick} />);
+    await userEvent.click(screen.getByRole('button', { name: 'From spell' }));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search spells' }), 'cone');
+    await userEvent.click(await screen.findByRole('button', { name: 'Use Cone of Cold' }));
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ config: { shape: 'cone', sizeFt: 60 }, element: 'cold', label: 'Cone of Cold', spellId: 'cone' }));
+    // A pick closes the dialog.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    await userEvent.clear(screen.getByRole('searchbox', { name: 'Spell name' }));
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Spell name' }), 'missile');
-    const missile = await screen.findByRole('button', { name: /Magic Missile/ });
-    expect(missile).toBeDisabled();
-    expect(missile).toHaveTextContent('no area');
+    await userEvent.click(screen.getByRole('button', { name: 'From spell' }));
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Search spells' }));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search spells' }), 'missile');
+    expect(screen.queryByRole('button', { name: 'Use Magic Missile' })).not.toBeInTheDocument();
+    chooseOption(screen.getByRole('combobox', { name: 'Area' }), 'Any spell');
+    await userEvent.click(screen.getByRole('button', { name: 'Use Magic Missile' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Magic Missile has no area');
+    expect(onPick).toHaveBeenCalledTimes(1);
   });
 
   it('narrows the list by level', async () => {
-    wrap(<SpellAreaPicker campaignId="c1" onPick={() => {}} />);
-    await userEvent.click(screen.getByRole('button', { name: /From spell/ }));
-    await screen.findByRole('button', { name: /Cone of Cold/ });
+    wrap(<SpellAreaPicker campaignId="c1" chosen={null} onPick={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'From spell' }));
+    await screen.findByRole('button', { name: 'Use Cone of Cold' });
     chooseOption(screen.getByRole('combobox', { name: 'Spell level' }), '5');
-    expect(screen.getByRole('button', { name: /Cone of Cold/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Magic Missile/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use Cone of Cold' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use Fireball' })).not.toBeInTheDocument();
+  });
+
+  it('names the spell the area came from in the field, with its level, size and duration', async () => {
+    const aoe = spellAoE(spell({ id: 'sg', name: 'Spirit Guardians', school: 'Conjuration', area: { shape: 'sphere', sizeFt: 15 }, duration: 'Concentration, up to 10 minutes' }));
+    wrap(<SpellAreaPicker campaignId="c1" chosen={aoe} onPick={() => {}} />);
+    const field = screen.getByRole('button', { name: 'From spell: Spirit Guardians' });
+    expect(field).toHaveTextContent('Spirit GuardiansLevel 315 ft10 min');
+  });
+});
+
+describe('what an area keeps of its spell', () => {
+  it('reads the clock, the first dice and their type, and the save from the library', () => {
+    expect(spellAoE(spell({ id: 'sg', name: 'Spirit Guardians', area: { shape: 'sphere', sizeFt: 15 }, element: 'radiant', duration: 'Concentration, up to 10 minutes', damage: '3d8 radiant', saveAbility: 'wisdom' }))?.zone)
+      .toEqual({ rounds: 100, damage: '3d8', damageType: 'radiant', saveAbility: 'wis' });
+    expect(spellAoE(spell({ id: 'f', name: 'Fog Cloud', area: { shape: 'sphere', sizeFt: 20 }, duration: 'Concentration, up to 1 hour' }))?.zone)
+      .toEqual({ rounds: 600, damage: null, damageType: null, saveAbility: null });
+    expect(durationRounds('Instantaneous')).toBeNull();
+    expect(durationInBrief('Until dispelled or triggered')).toBe('Until used');
+    expect(durationInBrief('8 hours')).toBe('8 hours');
+    expect(roundsInWords(90)).toBe('9 min');
+    expect(roundsInWords(8)).toBe('8 rounds');
+    expect(roundsInWords(1200)).toBe('2 hours');
   });
 });
 

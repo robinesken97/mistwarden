@@ -11,6 +11,8 @@ import { TokenLayer, TokenType, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import { useGameStore } from '@/stores/gameStore';
 import TokenDetailsCard from '../TokenDetailsCard';
+import { useAreasOnScreen } from '../map/areasOnScreen';
+import type { MapArea } from '@/types/areas';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectHide: vi.fn() };
 
@@ -121,5 +123,26 @@ describe('the rows (approved token mock, cards 7 and 8)', () => {
     expect(poisoned.textContent).toContain('Disadvantage on attacks and checks');
     expect(within(poisoned).getByText('Hidden')).toBeTruthy();
     expect(within(list).getByText('marked by the hag').closest('li')!.textContent).not.toContain('Hidden');
+  });
+});
+
+describe('a zone or aura the token stands in (p04)', () => {
+  it('says whom the area follows and what it does, and has no End: it ends when the token leaves', () => {
+    useGameStore.setState({
+      tokens: { 'tok-tamsin': token({ id: 'tok-tamsin', name: 'Tamsin', type: TokenType.PLAYER }), 'tok-ilse': token({ id: 'tok-ilse', name: 'Ilse', type: TokenType.PLAYER }) },
+      effects: [
+        effect('z1', 'Aura of Protection', { remainingRounds: null, canEnd: false, sourceTokenId: 'tok-tamsin', effect: { name: 'Aura of Protection', source: { kind: 'area', name: 'Aura of Protection', id: 'a1' }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 3 }] } }),
+        effect('z2', 'Spirit Guardians', { remainingRounds: null, canEnd: false, sourceTokenId: 'tok-ilse', effect: { name: 'Spirit Guardians', source: { kind: 'area', name: 'Spirit Guardians', id: 'a2' }, modifiers: [] } }),
+        effect('e1', 'Bless'),
+      ],
+    });
+    useAreasOnScreen.setState({ areas: [{ id: 'a2', effect: 'slowed', damage: '3d8', damageType: 'radiant' } as MapArea] });
+    show(token(), { onClose: vi.fn() });
+    const rowOf = (name: string) => within(screen.getByRole('list', { name: 'Effects' })).getByText(name).closest('li')!;
+    expect(rowOf('Aura of Protection').querySelector('.library-row-parts')?.textContent).toBe('Tamsin+3 saves');
+    expect(rowOf('Spirit Guardians').querySelector('.library-row-parts')?.textContent).toBe('IlseSpeed halved');
+    expect(within(rowOf('Spirit Guardians')).queryByRole('button')).toBeNull();
+    expect(within(rowOf('Bless')).getByRole('button', { name: 'End Bless' })).toBeTruthy();
+    useAreasOnScreen.setState({ areas: [] });
   });
 });
