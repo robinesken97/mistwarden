@@ -19,6 +19,7 @@ import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
 import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, spellDie } from './rules/effects/dice';
+import type { AutomationMode } from './rules/hitPoints';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
 export type Spent = { ok: true; character: Character } | Refusal;
@@ -120,6 +121,12 @@ export async function takeExtraD20Use(tx: Prisma.TransactionClient, characterId:
   });
   if (typeof data === 'string') return refused(data);
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }) };
+}
+
+/** Campaign.automation.slotsOnCast; `auto` where the campaign never set it (as the frontend's slotsOnCastMode). */
+export function slotsOnCastMode(automation: unknown): AutomationMode {
+  const mode = (automation as { slotsOnCast?: unknown } | null | undefined)?.slotsOnCast;
+  return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
 }
 
 type SlotCount = { total: number; expended: number };
