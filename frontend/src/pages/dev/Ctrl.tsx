@@ -56,7 +56,7 @@ const COMBAT = {
   active: true, round: 3, currentTokenId: null,
   combatants: [
     { tokenId: 'ilse', mapId: 'map', name: 'Ilse', imageUrl: '', initiative: 18, hp: { current: 27, max: 27, temp: 0 }, type: 'player', disposition: 'friendly', characterId: null },
-    { tokenId: 'captain', mapId: 'map', name: 'Bandit Captain', imageUrl: '', initiative: 13, hp: null, type: 'npc', disposition: 'hostile', characterId: null },
+    { tokenId: 'captain', mapId: 'map', name: 'Bandit Captain', imageUrl: '', initiative: 13, hp: { current: 65, max: 65, temp: 0 }, type: 'npc', disposition: 'hostile', characterId: null },
     { tokenId: 'odo', mapId: 'map', name: 'Odo', imageUrl: '', initiative: 12, hp: { current: 31, max: 38, temp: 0 }, type: 'player', disposition: 'friendly', characterId: null },
   ],
 } as const;

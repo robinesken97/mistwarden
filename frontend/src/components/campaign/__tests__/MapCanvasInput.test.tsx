@@ -55,6 +55,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const noop = () => undefined;
   const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, memberships: [], characters: [] };
   return {
+    // The token card reads the campaign where a provider is above (Apply effect, a controller's name); none here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {

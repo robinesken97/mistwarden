@@ -79,6 +79,8 @@ describe('applyRequest', () => {
     const control = { controlledBy: 'u-odo', returnsTo: null, time: { unit: 'rounds' as const, count: 3 }, endsOnDamage: true };
     expect(applyRequest({ ...base, targets: [captain], control }).control).toEqual({ controlledBy: 'u-odo', returnsTo: null, rounds: 3, endsOnDamage: true });
     expect(applyRequest({ ...base, targets: [captain], control: { ...control, time: { unit: 'none', count: 3 } } }).control).toEqual({ controlledBy: 'u-odo', returnsTo: null, endsOnDamage: true });
+    // Returns to left as it came: each token goes back to whoever controls it now (the server's default).
+    expect(applyRequest({ ...base, targets: [captain], control: { controlledBy: null, time: { unit: 'none', count: 1 }, endsOnDamage: false } }).control).toEqual({ controlledBy: null, endsOnDamage: false });
     expect(applyRequest({ ...base, targets: [captain], control: { ...control, time: { unit: 'hours', count: 99 } } }).control?.rounds).toBe(14400);
   });
 
@@ -102,8 +104,8 @@ describe('the Apply effect dialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(io.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({
       targets: [{ tokenId: 'captain' }], sourceTokenId: 'ilse',
-      // The caster's player commands it; the captain goes back to the DM.
-      control: { controlledBy: 'u-ilse', returnsTo: null, endsOnDamage: true },
+      // The caster's player commands it; Returns to untouched, so the server gives it back to whoever controls it now.
+      control: { controlledBy: 'u-ilse', endsOnDamage: true },
     }));
   });
 

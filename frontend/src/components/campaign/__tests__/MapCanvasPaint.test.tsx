@@ -105,6 +105,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, (map) => h.set({ currentMap: map }));
   const noop = () => undefined;
   return {
+    // The token card reads the campaign where a provider is above (Apply effect, a controller's name); none here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {

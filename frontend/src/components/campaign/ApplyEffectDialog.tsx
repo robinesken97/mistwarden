@@ -74,8 +74,8 @@ export interface ApplyChoices {
   duration: Span;
   concentration: boolean;
   hidden: boolean;
-  /** Null: the effect hands nothing over. `controlledBy` / `returnsTo`: a player's user id, or null for the DM. */
-  control: { controlledBy: string | null; returnsTo: string | null; time: Span; endsOnDamage: boolean } | null;
+  /** Null: the effect hands nothing over. `controlledBy` / `returnsTo`: a player's user id, or null for the DM; `returnsTo` left out, each token goes back to whoever controls it now (the server's default). */
+  control: { controlledBy: string | null; returnsTo?: string | null; time: Span; endsOnDamage: boolean } | null;
 }
 
 /** The `effect.apply` the dialog sends: each target once (its character where it has one), at most 20; the dialog's duration and concentration on the effect. */
@@ -99,7 +99,7 @@ export function applyRequest(c: ApplyChoices): EffectApplyRequest {
     ...(c.control && {
       control: {
         controlledBy: c.control.controlledBy,
-        returnsTo: c.control.returnsTo,
+        ...(c.control.returnsTo !== undefined && { returnsTo: c.control.returnsTo }),
         ...(controlRounds !== null && { rounds: controlRounds }),
         endsOnDamage: c.control.endsOnDamage,
       },
@@ -168,7 +168,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const [control, setControl] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
   // The caster commands the creature (Dominate), so the source's player by default.
   const [controlledBy, setControlledBy] = useState(isPlayer(source.controlledBy) ? source.controlledBy! : '');
-  // Null until chosen: whoever controls the first target now.
+  // Null until chosen: each target goes back to whoever controls it now; the select shows the first target's.
   const [returnsTo, setReturnsTo] = useState<string | null>(null);
   const [controlTime, setControlTime] = useState<Span>({ unit: 'none', count: 3 });
   const [endsOnDamage, setEndsOnDamage] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
@@ -203,7 +203,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
     setError('');
     const answer = await socket.emitEffectApply(applyRequest({
       effect, source, targets, duration, concentration, hidden,
-      control: control ? { controlledBy: controlledBy || null, returnsTo: returnsShown || null, time: controlTime, endsOnDamage } : null,
+      control: control ? { controlledBy: controlledBy || null, ...(returnsTo !== null && { returnsTo: returnsTo || null }), time: controlTime, endsOnDamage } : null,
     })).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : 'No answer from the server' }));
     setBusy(false);
     if (answer.ok) onClose();
@@ -290,7 +290,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           <Block>
             <BlockHeader as="div">Condition it applies</BlockHeader>
             <div className="flex flex-wrap gap-1.5">
-              <StatusPill size="md" tone="brand" icon={<StateIcon name={conditionState(condition).icon} size={12} />}>{`${capital(condition)} by ${sourceName}`}</StatusPill>
+              <StatusPill size="md" tone="brand" icon={<StateIcon name={conditionState(condition).icon} size={14} />}>{`${capital(condition)} by ${sourceName}`}</StatusPill>
             </div>
             <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1)}` : ''}`}</Hint>
           </Block>

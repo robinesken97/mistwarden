@@ -77,6 +77,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get memberships() { return h.state.memberships; },
   };
   return {
+    // The token card reads the campaign where a provider is above (Apply effect, a controller's name); none here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {

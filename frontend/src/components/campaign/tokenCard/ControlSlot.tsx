@@ -57,7 +57,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
         />
       </ul>
       {/* The row's 10 px under its text count in the 12 px to the note (mock r7: row + hint). */}
-      <Hint className="-mt-3.5">You move and act with this creature on its turn. Give back hands it back now</Hint>
+      <Hint className="-mt-3.5">{`You move and act with this creature on its turn${interactive ? '. Give back hands it back now' : ''}`}</Hint>
       {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
     </Block>
   );
