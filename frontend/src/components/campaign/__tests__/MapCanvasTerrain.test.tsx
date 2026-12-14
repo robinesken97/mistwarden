@@ -139,7 +139,7 @@ describe('Paint difficult terrain', () => {
     mouse.down(surface(), { clientX: 75, clientY: 75 }, 0);
     mouse.up(surface(), { clientX: 75, clientY: 75 }, 0);
     // Map pixel (75, 75): the second square from the left, the second from the top of 20 (y counts from the bottom).
-    await waitFor(() => expect(mapService.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { difficultCells: [{ x: 1, y: 18 }] }));
+    await waitFor(() => expect(mapService.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { difficultCells: [{ x: 1, y: 18 }], opId: expect.any(String) }));
     expect(screen.getByText('1 square marked')).toBeInTheDocument();
   });
 
