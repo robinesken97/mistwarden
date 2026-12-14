@@ -126,7 +126,8 @@ function ItemLibraryContent() {
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return items.filter((i) =>
-      (!wanted || i.name.toLowerCase().includes(wanted))
+      // The stored name or the shown one ("+2 Longsword", "Longsword +2").
+      (!wanted || i.name.toLowerCase().includes(wanted) || itemDisplayName(i.name).toLowerCase().includes(wanted))
       && (origin === '' || (origin === 'hidden' ? i.hidden : origin === 'imported' ? i.source.startsWith('custom:') : itemOrigin(i) === origin || i.source === origin))
       && (kind === '' || i.kind === kind)
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));

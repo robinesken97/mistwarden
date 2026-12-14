@@ -30,7 +30,6 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { metaNodes } from '@/components/campaign/LibraryRow';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { priceInBrief } from '@/utils/itemCost';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -91,7 +90,7 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
   const rarities = useMemo(() => [...new Set(items.flatMap((i) => (i.rarity ? [i.rarity] : [])))], [items]);
   // By kind, then name: the picker lists them under their kind.
   const shown = items.filter((i) =>
-    contains(i.name, search)
+    (contains(i.name, search) || contains(itemDisplayName(i.name), search))
     && (kind === '' || i.kind === kind)
     && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)))
     .sort((a, b) => a.kind.localeCompare(b.kind) || itemDisplayName(a.name).localeCompare(itemDisplayName(b.name)));
@@ -118,8 +117,8 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
       rows={shown.map((i) => ({
         id: i.id,
         name: itemDisplayName(i.name),
-        // The meta line of the Library's row (the ring is the rarity), then the price, as the Library's price column says it.
-        parts: [...metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance })), priceInBrief(i.costCp)].filter(Boolean),
+        // The Library row's meta line (the ring is the rarity). No price: with it the line does not fit the 360 px dialog beside Add.
+        parts: metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance })),
         group: capital(i.kind),
         symbol: itemSymbol(i.kind, i.rarity),
       }))}
@@ -232,16 +231,18 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
         )}
         {grouped(shownRows).map(({ group, rows: list }, g, groups) => (
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
-          <section key={group ?? ''} aria-label={group} className={cn('relative border-t first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
-              // 24 px from the group's hairline to its capitals, 12 to the first row: a new group reads larger than a row (Robin 14.12.).
+              // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 12 from the
+              // sub-header's baseline to the first row's ink (that row's own air). flow-root: the first group's margin stays inside it, under its count.
               // The count muted 16/400 on the header's baseline, outside the heading so the heading names the group alone.
               <>
-                <BlockHeader tone="sub" as="h3" className="mt-6 mb-2.5 pr-11">{group}</BlockHeader>
-                <span className="absolute top-6 right-0 flex h-3 items-center text-base leading-5 text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span></span>
+                <BlockHeader tone="sub" as="h3" className="row-sub mt-(--grp-line) mb-0 pr-11">{group}</BlockHeader>
+                <span className="absolute top-(--grp-line) right-0 flex h-(--row-sub) items-center text-base leading-5 text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span></span>
               </>
             )}
-            <ul className={cn(!group && '[&>li:first-child]:border-t-0')}>
+            {/* No hairline over the first row, under a sub-header or not (ROWS). */}
+            <ul className="[&>li:first-child]:border-t-0">
               {list.map((r, i) => {
                 const chosen = r.id === chosenId;
                 const parts = r.parts ?? (r.meta ? [r.meta] : []);

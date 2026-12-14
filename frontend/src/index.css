@@ -1155,7 +1155,9 @@ select:not([multiple], [size]) {
      part that does not fit wraps whole onto the next 20 px line. 4 px of padding above and below (given back by the margins)
      keep accents and descenders inside the clip. */
   grid-column: 2; grid-row: 2; margin-block: calc(var(--row-l2) - .25rem) -.25rem; padding-block: .25rem; color: var(--color-ink-muted);
-  display: block; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem); clip-path: inset(0 0 0 1rem);
+  display: block; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem);
+  /* Only the strip left of the text column is clipped, beside the line's own height (a line-start hairline); a part's tooltip (a damage type's name) shows above it. */
+  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, 1rem 100%, 1rem 0, -100vw 0);
   line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic;
   font-variant-numeric: lining-nums;
 }

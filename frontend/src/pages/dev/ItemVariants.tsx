@@ -15,6 +15,8 @@
 //   /dev/items?rarities    the list, no row open: the ring is the rarity (tooltip on hover)
 //   /dev/items?raritymenu  the Rarity filter open: each rarity with a dot in its ring colour
 //   /dev/items?rules       Rules (campaign settings), Track encumbrance off
+//   /dev/items?additem     the sheet's Add item from library (ItemPicker): the meta line of every kind with its price
+//   ?weight                with any of them: a campaign that tracks encumbrance
 // Item names are SRD 5.1; the character and player names are invented.
 // ============================================
 
@@ -24,6 +26,7 @@ import { CampaignContext } from '@/contexts/CampaignContext';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
 import RulesSettings from '@/components/campaign/RulesSettings';
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
+import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
@@ -126,7 +129,7 @@ const PRESSES: string[] = STATE.has('adamantine') ? ['button:Adamantine Armor', 
   // The weapon row's Two-handed switch (Mistwarden, 2026-12-14).
   : STATE.has('hands') ? ['button:Details of +2 Longsword']
   : STATE.has('raritymenu') ? ['button:Rarity']
-  : SHEET || STATE.has('rules') || STATE.has('rarities') ? []
+  : SHEET || STATE.has('rules') || STATE.has('rarities') || STATE.has('additem') ? []
   : ['button:Breastplate', 'radio:+1'];
 
 export default function ItemVariants() {
@@ -141,6 +144,8 @@ export default function ItemVariants() {
               live={STATE.has('reader') ? undefined : LIVE} />
           </div>
         </main>
+      ) : STATE.has('additem') ? (
+        <main className="min-h-page bg-canvas"><ItemPicker campaignId={CAMPAIGN} onClose={noop} onPick={() => ''} /></main>
       ) : STATE.has('rules') ? (
         <main className="min-h-page bg-canvas px-4 py-6 text-ink"><div className="mx-auto max-w-[60rem]"><RulesSettings /></div></main>
       ) : (
