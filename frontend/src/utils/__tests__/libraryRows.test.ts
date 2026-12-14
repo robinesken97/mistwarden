@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, shortLine,
+  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, shortParts, inventoryParts,
 } from '../libraryRows';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
@@ -137,16 +137,36 @@ describe('canEquip: only what is worn or wielded offers Equip', () => {
   });
 });
 
-describe('shortLine: damage and range, or AC, no semicolon', () => {
-  it('keeps damage and range of a weapon, and an armor\'s AC', () => {
-    expect(shortLine('1d8 piercing; Ammunition (range 150/600), heavy, two-handed')).toBe('1d8 piercing · 150/600 ft');
-    expect(shortLine('1d6 bludgeoning; Versatile (1d8)')).toBe('1d6 bludgeoning');
-    expect(shortLine('AC 11 + Dex modifier')).toBe('AC 11 + Dex modifier');
-    expect(shortLine('AC 14')).toBe('AC 14');
+describe('shortParts: damage and range, or AC, no semicolon', () => {
+  it('keeps damage and range of a weapon, and an armor\'s AC, as whole parts', () => {
+    expect(shortParts('1d8 piercing; Ammunition (range 150/600), heavy, two-handed')).toEqual(['1d8 piercing', '150/600 ft']);
+    expect(shortParts('1d6 bludgeoning; Versatile (1d8)')).toEqual(['1d6 bludgeoning']);
+    expect(shortParts('AC 11 + Dex modifier')).toEqual(['AC 11 + Dex modifier']);
+    expect(shortParts('AC 14')).toEqual(['AC 14']);
   });
-  it('gives other text back as written, with its semicolons set apart', () => {
-    expect(shortLine('Bought in the market; a gift')).toBe('Bought in the market · a gift');
-    expect(shortLine('')).toBe('');
+  it('gives other text back as one part, its semicolons turned to commas', () => {
+    expect(shortParts('Bought in the market; a gift')).toEqual(['Bought in the market, a gift']);
+    expect(shortParts('')).toEqual([]);
+  });
+});
+
+// Mistwarden, 2026-12-14 (p12): an inventory row's meta line, its own values and not its link's.
+describe('inventoryParts: the key values of an inventory row', () => {
+  const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', damage: null, properties: [] });
+  const sword = item({ id: 'sword', name: 'Longsword', kind: 'weapon', subtype: 'Martial', damage: '1d8 slashing', properties: ['Versatile (1d10)'] });
+  it('reads an armor variant\'s AC with its bonus, and a shield\'s as a bonus', () => {
+    expect(inventoryParts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16, bonus: 1 }, libraryBonus: 1 }, chain)).toEqual(['Heavy', 'AC 17']);
+    expect(inventoryParts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14 + Dex (max 2)']);
+    expect(inventoryParts({ name: 'Shield', armor: { kind: 'shield', base: 2 } }, null)).toEqual(['AC +2']);
+  });
+  it('gives a weapon its kind and its to-hit bonus, else its damage', () => {
+    expect(inventoryParts({ name: '+2 Longsword', libraryBonus: 2 }, sword)).toEqual(['Martial', '+2 to hit']);
+    expect(inventoryParts({ name: 'Longsword' }, sword)).toEqual(['Martial', '1d8 slashing']);
+    expect(inventoryParts({ name: 'Longbow', notes: '1d8 piercing; Ammunition (range 150/600)' }, null)).toEqual(['1d8 piercing', '150/600 ft']);
+  });
+  it('gives anything else the library\'s kind and the dice it rolls', () => {
+    const potion = item({ id: 'p', name: 'Potion of Healing', kind: 'potion', subtype: null, damage: null, properties: [] });
+    expect(inventoryParts({ name: 'Potion of Healing', useRoll: '2d4+2' }, potion)).toEqual(['Potion', '2d4+2']);
   });
 });
 

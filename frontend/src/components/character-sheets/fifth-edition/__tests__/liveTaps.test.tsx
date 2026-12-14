@@ -246,19 +246,21 @@ describe('inventory', () => {
   it('steps an item through its status, and drinks a potion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={character()} live={l} />);
-    expect(screen.getByRole('button', { name: /^Dagger: Equip \(/ })).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(screen.getByRole('button', { name: /^Dagger: Equip \(/ }));
+    // The row's Equipped switch (mock itemvar 18), off in the backpack.
+    expect(screen.getByRole('switch', { name: 'Dagger: equipped' })).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(screen.getByRole('switch', { name: 'Dagger: equipped' }));
     expect(l.toggleItemStatus).toHaveBeenLastCalledWith(0, 'Dagger', 'equip');
-    // The ring is worn and not attuned: two pills, each showing its own state.
-    expect(screen.getByRole('button', { name: /^Ring of Warmth: Equipped/ })).toHaveAttribute('aria-pressed', 'true');
-    // Attune waits behind the chevron: the row's one slot holds Equip.
-    expect(screen.queryByRole('button', { name: /^Ring of Warmth: Attune \(/ })).toBeNull();
+    // The ring is worn and not attuned: two switches, each showing its own state.
+    expect(screen.getByRole('switch', { name: 'Ring of Warmth: equipped' })).toHaveAttribute('aria-checked', 'true');
+    // Attune waits in the open row: the row's switch is Equipped.
+    expect(screen.queryByRole('switch', { name: 'Ring of Warmth: attuned' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Details of Ring of Warmth' }));
-    expect(screen.getByRole('button', { name: /^Ring of Warmth: Attune \(/ })).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(screen.getByRole('button', { name: /^Ring of Warmth: Attune \(/ }));
+    expect(screen.getByRole('switch', { name: 'Ring of Warmth: attuned' })).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(screen.getByRole('switch', { name: 'Ring of Warmth: attuned' }));
     expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'attune');
-    await userEvent.click(screen.getByRole('button', { name: /^Ring of Warmth: Equipped/ }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Ring of Warmth: equipped' }));
     expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'equip');
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Potion of Healing' }));
     await userEvent.click(screen.getByRole('button', { name: 'Drink Potion of Healing' }));
     expect(l.drinkItem).toHaveBeenCalledWith(2, 'Potion of Healing');
   });

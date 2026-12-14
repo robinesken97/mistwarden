@@ -8,6 +8,8 @@
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import { armorOf } from '@/utils/rules/fifthEdition';
+import { magicNameBonus } from '@/utils/rules/effects/attacks';
+import { itemMeta } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -46,20 +48,48 @@ export function canEquip(row: Pick<FifthEditionInventoryItem, 'name' | 'equippab
     || DAMAGE.test(row.notes ?? '') || ARMOR_CLASS.test(row.notes ?? '') || (attunes && WORN.test(row.name)));
 }
 
-/** UI text has no semicolons: the library writes "1d8 slashing; Versatile (1d10)". */
-export const noSemicolons = (text: string) => text.replace(/\s*;\s*/g, ' · ');
+/** UI text has no semicolons (and no middle dots): the library writes "1d8 slashing; Versatile (1d10)", the sheet "1d8 slashing, Versatile (1d10)". */
+export const noSemicolons = (text: string) => text.replace(/\s*;\s*/g, ', ');
 
 /**
- * The grey line of a row: a weapon's damage and range ("1d8 piercing · 150/600 ft"), or an armor's AC. The other properties (ammunition,
- * heavy, two-handed) are for the row's details. Text with neither (an item typed by hand, a plain item) is given back as written.
+ * The grey line of a row as whole parts: a weapon's damage and range (["1d8 piercing", "150/600 ft"]), or an armor's AC. The other
+ * properties (ammunition, heavy, two-handed) are for the row's details. Text with neither (an item typed by hand, a plain item) is one part,
+ * as written.
  */
-export function shortLine(text: string): string {
+export function shortParts(text: string): string[] {
   const damage = DAMAGE.exec(text)?.[0];
   const range = RANGE.exec(text)?.[1];
   const ac = ARMOR_CLASS.exec(text)?.[0];
-  if (!damage && !ac) return noSemicolons(text);
-  return [damage ?? ac, damage && range ? `${range} ft` : null].filter(Boolean).join(' · ');
+  if (!damage && !ac) return text.trim() ? [noSemicolons(text.trim())] : [];
+  return [damage ?? ac!, damage && range ? `${range} ft` : null].filter((part): part is string => !!part);
 }
+
+/** An armor row's AC as the sheet reads it (`armor`), its magic bonus added: "AC 17", "AC 15 + Dex (max 2)", a shield's "AC +3". */
+export function armorClassPart(armor: NonNullable<FifthEditionInventoryItem['armor']>): string {
+  const ac = armor.base + (armor.bonus ?? 0);
+  if (armor.kind === 'shield') return `AC +${ac}`;
+  return `AC ${ac}${armor.kind === 'light' ? ' + Dex' : armor.kind === 'medium' ? ' + Dex (max 2)' : ''}`;
+}
+
+/**
+ * An inventory row's meta line (mock itemvar 18): only its key values, the row's own and not its library row's, so "+1 Chain Mail"
+ * reads AC 17 where its link (Chain Mail) says 16. Armor: its weight class and AC; a shield its AC; a weapon its kind (Martial) and
+ * its "+N to hit", else its damage and range; anything else the Library's kind words and the dice it rolls (a potion's 2d4+2). A row
+ * typed by hand: what its notes say (shortParts).
+ */
+export function inventoryParts(row: FifthEditionInventoryItem, linked: ItemSummary | null): string[] {
+  if (row.armor) return row.armor.kind === 'shield' ? [armorClassPart(row.armor)] : [capitalWord(row.armor.kind), armorClassPart(row.armor)];
+  const text = (linked && itemSummary(linked)) || row.notes || '';
+  const bonus = row.libraryBonus ?? magicNameBonus(row.name);
+  if (linked?.kind === 'weapon' || (!linked && DAMAGE.test(text))) {
+    const [damage, range] = shortParts(text);
+    return [...(linked ? itemMeta(linked) : []), ...(bonus ? [`+${bonus} to hit`] : [damage, range])].filter((part): part is string => !!part);
+  }
+  if (!linked) return shortParts(text);
+  return [...itemMeta(linked), row.useRoll ?? ''].filter(Boolean);
+}
+
+const capitalWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the row says without the library. */
 export function itemSummary(item: ItemSummary): string {

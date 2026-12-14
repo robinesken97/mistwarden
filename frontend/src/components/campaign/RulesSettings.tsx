@@ -207,7 +207,7 @@ export default function RulesSettings() {
             <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
               v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
           </SettingsRow>
-          <SettingsRow label="Track encumbrance" hint="carried weight and capacity on the sheet">
+          <SettingsRow label="Track encumbrance" hint="item weights and the carry line, hidden everywhere when off">
             <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
               v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>

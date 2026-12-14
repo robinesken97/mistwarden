@@ -9,8 +9,7 @@
  * itself: value, notes, and what the library says of it.
  */
 
-import React, { useState } from 'react';
-import { ChevronDown, TriangleAlert } from 'lucide-react';
+import React, { useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
 import { ATTUNEMENT_MAX, chargesLine } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
@@ -20,12 +19,17 @@ import { Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
-import { canEquip, itemSummary, libraryChanged, noSemicolons, shortLine } from '@/utils/libraryRows';
+import { canEquip, inventoryParts, itemSummary, libraryChanged, noSemicolons, shortParts } from '@/utils/libraryRows';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
+import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import Button from '@/components/ui/Button';
+import QuantitySelect from '@/components/ui/QuantitySelect';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
-import { ROW_ACTION, ROW_EXPAND, ROW_META, ROW_NAME, ROW_PILL, ROW_PILL_OFF, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
+import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
 import type { SheetLive } from '../sheetLive';
 
@@ -130,149 +134,130 @@ const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number
   </div>
 );
 
-/**
- * An on/off pill showing the current state: accent border and tint when on, grey border and muted text when off. `warn` (on only): the
- * warning colours and a small icon at a fixed left position, the label centred between the icon and the right edge; the width stays.
- */
-const StatusPill: React.FC<{ on: boolean; onLabel: string; offLabel: string; name: string; hint: string; warn?: string; onClick: () => void }> = ({ on, onLabel, offLabel, name, hint, warn, onClick }) => (
-  <button type="button" onClick={onClick} aria-pressed={on} aria-label={`${name}: ${on ? (warn ? `${onLabel}, ${warn}` : onLabel) : offLabel} (${hint})`}
-    className={cn(on ? ROW_PILL : ROW_PILL_OFF, warn && on && 'relative border-warning-ink bg-warning/15 pr-2 pl-4 text-warning-ink', 'w-full cursor-pointer pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}>
-    {warn && on && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2" />}
-    <span className={CAP}>{on ? onLabel : offLabel}</span>
-  </button>
-);
-
 /** What a row's one action says: a potion is drunk, anything else consumable is used. */
 const DRINKABLE = /\b(potion|elixir)\b/i;
 
+/** The two trailing slots (mock itemvar 18): the quantity select, 64 px, and the Equipped switch, 44 px. */
+const QUANTITY_SLOT = 64;
+const SWITCH_SLOT = 44;
+
 /**
- * One item: symbol | name over its grey line (a weapon's damage and range, an
- * armor's AC) | quantity | the one action slot | open. The columns are the
- * same at every width, so the quantities, the actions and the short separators
- * line up from row to row; a phone only makes them narrower. The slot holds one
- * control: Use for what has charges, else Equip for what is worn or wielded,
- * else Use or Drink for what is used up, else it stays empty. What does not fit
- * (Attune, Attack, Equip on a wand) waits behind the chevron.
+ * One item, a library row (StaticLibraryRow slots, mock itemvar 18): symbol | the name over one meta line of key values (inventoryParts)
+ * | the quantity, its own small select | the Equipped switch, empty for what is not worn or wielded. The slots are the same at every
+ * width, so each kind lines up in its own column. A tap on the row opens it: details and the row's other actions (Use, Drink, Attack,
+ * Attune, charges by hand), in the text column, 12 px apart.
  */
-const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; proficiencies?: InventoryListProps['proficiencies']; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live }) => {
+const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; proficiencies?: InventoryListProps['proficiencies']; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight }) => {
   const [open, setOpen] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
-  const symbol = linked ? itemSymbol(linked.kind, linked.rarity) : itemSymbol('', null);
+  const panelId = useId();
+  // A variant links to its plain base ("+1 Chain Mail" to Chain Mail): the row's own rarity rings it.
+  const symbol = itemSymbol(linked?.kind ?? '', item.rarity ?? linked?.rarity ?? null);
   const charges = readFeatureUses(item.charges);
-  // "5 / 7 charges" leads the grey line, as the mockup writes it.
   const chargeCount = chargesLine(item);
   const fullLine = (linked && itemSummary(linked)) || item.notes || '';
-  const restLine = shortLine(fullLine);
-  const line = [chargeCount, restLine].filter(Boolean).join(' · ');
   const quantity = item.quantity ?? 1;
-  const weight = item.weight != null ? `${pounds(item.weight * quantity)} lb` : null;
   // Equipped without proficiency: said, never refused.
   const proficiency = proficiencies && item.equipped ? equipProficiency(item, linked, proficiencies) : null;
   const unproficient = proficiency && !proficiency.proficient ? proficiency : null;
+  const parts = [chargeCount, item.attuned ? 'Attuned' : null, unproficient ? 'Not proficient' : null, ...inventoryParts(item, linked)].filter((part): part is string => !!part);
   const details = [
-    weight,
+    // Weight only where the campaign tracks encumbrance (mock itemvar 23).
+    showWeight && item.weight != null ? `${pounds(item.weight * quantity)} lb` : null,
     charges && item.charges && charges.recharge !== 'none'
       ? `Regains ${item.charges.rechargeRoll ? `${item.charges.rechargeRoll} charges` : 'all its charges'} at ${charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`}`
       : null,
     item.value != null ? `Value ${item.value} gp` : null,
     item.requiresAttunement && !item.attuned ? 'Requires attunement' : null,
     // The rest of a hand-typed row's line (ammunition, heavy, two-handed); a linked row's is read from the library below.
-    !linked && fullLine && restLine !== noSemicolons(fullLine) ? noSemicolons(fullLine) : null,
+    !linked && fullLine && shortParts(fullLine)[0] !== noSemicolons(fullLine.trim()) ? noSemicolons(fullLine) : null,
     linked && item.notes ? item.notes : null,
-  ].filter(Boolean);
+  ].filter((part): part is string => !!part);
   const changed = !!linked && libraryChanged(item, linked);
-  // Read-only: the one state shown, Attuned over Equipped.
-  const status = item.attuned ? 'Attuned' : item.equipped ? 'Equipped' : null;
-  const equippable = canEquip(item, linked, !!attack);
+  const equippable = !!live && canEquip(item, linked, !!attack);
   const consumable = !!live && quantity >= 1 && (!!item.consumable || DRINKABLE.test(item.name) || linked?.kind === 'potion' || linked?.kind === 'scroll' || /\bscroll\b/i.test(item.name));
   const drinks = consumable && (DRINKABLE.test(item.name) || linked?.kind === 'potion');
   const uses = !!live && !!charges;
   const attunes = !!live && (!!item.requiresAttunement || !!item.attuned);
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
-  // The slot's one control: Use (charges), else Equip, else Drink or Use (used up). The others go behind the chevron.
-  const slot: 'equip' | 'charge' | 'consume' | null = !live ? null : uses ? 'charge' : equippable ? 'equip' : consumable ? 'consume' : null;
-  const consume = (): void => (live!.useUpItem ?? live!.drinkItem)(index, item.name);
-  const more = (!!live && equippable && slot !== 'equip') || attunes || attacks || (uses && slot !== 'charge') || (consumable && slot !== 'consume');
-  const opens = details.length > 0 || !!linked || more || !!unproficient;
+  const actions = uses || consumable || attacks;
+  const opens = details.length > 0 || !!linked || actions || attunes || !!unproficient || changed;
 
-  const chargeButton = (
-    <button type="button" className={ROW_ACTION} disabled={!charges || charges.used >= charges.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges ? charges.max - charges.used : 0} charges left`}
-      onClick={() => live!.useItem(index, item.name)}><span className={CAP}>Use</span></button>
-  );
-  const consumeButton = (
-    <button type="button" className={ROW_ACTION} aria-label={`${drinks ? 'Drink' : 'Use'} ${item.name}`} onClick={drinks ? () => live!.drinkItem(index, item.name) : consume}><span className={CAP}>{drinks ? 'Drink' : 'Use'}</span></button>
-  );
+  const disc = <SymbolDisc {...symbol} className="size-10" />;
+  const slots: RowSlot[] = [
+    {
+      width: QUANTITY_SLOT,
+      node: live?.setItemQuantity
+        ? <QuantitySelect value={quantity} onChange={(n) => live.setItemQuantity!(index, item.name, n)} aria-label={`Quantity of ${item.name}`} />
+        : <span data-item-qty className="pr-3 text-base text-ink-secondary lining-nums tabular-nums"><span className={CAP}>{quantity}</span></span>,
+    },
+    {
+      width: SWITCH_SLOT,
+      node: equippable && (
+        <OnOff label={`${item.name}: equipped${unproficient ? ', not proficient' : ''}`} checked={!!item.equipped} onChange={() => live!.toggleItemStatus(index, item.name, 'equip')}
+          title={unproficient ? 'Not proficient. Fine if your DM allows it.' : undefined} />
+      ),
+    },
+  ];
 
   return (
-    <li className="border-t border-ink/8">
-      {/* --chev: the open button's column, 32 px with a mouse, 44 px on a touch screen. */}
-      <div className="grid min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)] items-center gap-x-2.5 py-2 [--chev:2rem] pointer-coarse:grid-cols-[2.5rem_minmax(0,1fr)_2rem_1px_5.75rem_var(--chev)] pointer-coarse:gap-x-1.5 pointer-coarse:[--chev:2.75rem]">
-        <SymbolDisc {...symbol} className="size-10" />
-        <span className="min-w-0 py-0.5">
-          <span className={cn(ROW_NAME, 'block', linked?.rarity && 'italic')}>{item.name}</span>
-          {line && (
-            <span className={cn(ROW_META, 'block')}>
-              {chargeCount && (live
-                // The count is a button: it opens the charges by hand. Its touch area reaches past the words without growing the line.
-                ? <button type="button" aria-expanded={editingCharges} aria-label={`Change charges of ${item.name}, ${chargeCount}`} onClick={() => setEditingCharges(!editingCharges)}
-                  className="relative cursor-pointer text-ink pointer-coarse:block pointer-coarse:w-fit pointer-coarse:text-left pointer-coarse:text-base underline decoration-dotted underline-offset-2 hover:decoration-solid pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">{chargeCount}</button>
-                : chargeCount)}
-              {chargeCount && restLine ? <span className="pointer-coarse:hidden"> · </span> : ''}{restLine}
-            </span>
-          )}
-        </span>
-        <span data-item-qty className="text-center text-[13px] leading-none text-ink-secondary lining-nums tabular-nums"><span className={CAP}>×{quantity}</span></span>
-        <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />
-        {/* One fixed slot (84 px): Equip, Use or Drink; empty for an item with no action, so every kind of control lines up in its own column. */}
-        <span data-item-slot className="grid">
-          {slot === 'equip' ? (
-            <StatusPill on={!!item.equipped} onLabel="Equipped" offLabel="Equip" warn={unproficient ? 'not proficient' : undefined} name={item.name} hint={item.equipped ? 'tap to put it away' : 'tap to equip it'} onClick={() => live!.toggleItemStatus(index, item.name, 'equip')} />
-          ) : slot === 'charge' ? chargeButton : slot === 'consume' ? consumeButton
-            : !live && status ? <span className={cn(ROW_PILL, 'w-full', unproficient && status === 'Equipped' && 'relative border-warning-ink bg-warning/15 pr-2 pl-4 text-warning-ink')}>{unproficient && status === 'Equipped' && <TriangleAlert aria-hidden="true" className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2" />}<span className={CAP}>{status}</span></span> : null}
-        </span>
-        {opens && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`Details of ${item.name}`}
-            onClick={() => setOpen(!open)}
-            className={cn(ROW_EXPAND, open && 'bg-ink/10')}
-          >
-            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
+    <StaticLibraryRow
+      data-item-row
+      // The open button covers the row (its ::after); the slots' controls sit above it.
+      className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
+      symbol={opens ? (
+        <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`Details of ${item.name}`} onClick={() => setOpen(!open)}
+          className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">{disc}</button>
+      ) : disc}
+      name={item.name}
+      parts={parts}
+      slots={slots}
+    >
       {open && (
-        <div className="mb-3 space-y-1.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-sm text-ink">
+        // In the text column: the 40 px symbol and its 12 px gap.
+        <Block id={panelId} className="pb-3 pl-13">
           {unproficient && (
-            <div data-proficiency-warning className="text-warning-ink">
+            <div data-proficiency-warning className="text-sm text-warning-ink">
               <p className="font-semibold">Not proficient. Fine if your DM allows it.</p>
               <p className="text-ink-secondary">{unproficient.effect}</p>
             </div>
           )}
-          {details.length > 0 && <p className="text-ink-secondary">{details.join(' · ')}</p>}
-          {more && (
-            <div className="flex flex-wrap items-center gap-2">
-              {!!live && equippable && slot !== 'equip' && <span className="w-24"><StatusPill on={!!item.equipped} onLabel="Equipped" offLabel="Equip" name={item.name} hint={item.equipped ? 'tap to put it away' : 'tap to equip it'} onClick={() => live.toggleItemStatus(index, item.name, 'equip')} /></span>}
-              {attunes && <span className="w-24"><StatusPill on={!!item.attuned} onLabel="Attuned" offLabel="Attune" name={item.name} hint={item.attuned ? 'tap to end the attunement' : 'tap to attune to it'} onClick={() => live!.toggleItemStatus(index, item.name, 'attune')} /></span>}
-              {attacks && (
-                <span className="w-24"><button type="button" className={ROW_ACTION} aria-label={`Attack with ${item.name}`}
-                  onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}><span className={CAP}>Attack</span></button></span>
+          {details.map((part) => <Hint key={part}>{part}</Hint>)}
+          {actions && (
+            // Style B soft buttons in one row of equal columns, as the Item Library's open row.
+            <div className="grid auto-cols-fr grid-flow-col gap-2">
+              {uses && (
+                <Button variant="soft" className="px-0!" disabled={!charges || charges.used >= charges.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges ? charges.max - charges.used : 0} charges left`}
+                  onClick={() => live!.useItem(index, item.name)}>Use</Button>
               )}
-              {uses && slot !== 'charge' && <span className="w-24">{chargeButton}</span>}
-              {consumable && slot !== 'consume' && <span className="w-24">{consumeButton}</span>}
+              {uses && <Button variant="soft" className="px-0!" aria-expanded={editingCharges} aria-label={`Change charges of ${item.name}, ${chargeCount}`} onClick={() => setEditingCharges(!editingCharges)}>Charges</Button>}
+              {consumable && (
+                <Button variant="soft" className="px-0!" aria-label={`${drinks ? 'Drink' : 'Use'} ${item.name}`}
+                  onClick={() => (drinks ? live!.drinkItem(index, item.name) : (live!.useUpItem ?? live!.drinkItem)(index, item.name))}>{drinks ? 'Drink' : 'Use'}</Button>
+              )}
+              {attacks && (
+                <Button variant="soft" className="px-0!" aria-label={`Attack with ${item.name}`}
+                  onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}>Attack</Button>
+              )}
+            </div>
+          )}
+          {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
+          {attunes && (
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <span className="text-base text-ink">Attuned</span>
+              <OnOff label={`${item.name}: attuned`} checked={!!item.attuned} onChange={() => live!.toggleItemStatus(index, item.name, 'attune')} />
             </div>
           )}
           {changed && <LibraryChangedNotice name={item.name} />}
           {linked && <ItemDetails campaignId={campaignId ?? null} item={linked} />}
-        </div>
+        </Block>
       )}
-    </li>
+    </StaticLibraryRow>
   );
 };
 
-const GROUP_LABEL = 'font-body pt-3 pb-1.5 text-xs tracking-[.08em] text-ink-secondary uppercase';
+/** A short hairline between two parts of a line, as the library rows' meta line draws them. */
+const Hairline = () => <span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" />;
 
 const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, attacks, proficiencies, onRollAttack, live }) => {
   // The schema lets an item go without either: one with no weight weighs
@@ -288,15 +273,16 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
 
   return (
     <section>
-      <h3 className={SECTION_HEADING}>
-        <span>Inventory</span>
-        <span className={SECTION_NOTE} title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          <span className={attuned > MAX_ATTUNEMENT ? 'font-semibold text-warning-ink' : undefined}>{attuned} / {MAX_ATTUNEMENT} attuned</span>{showWeight && <> · {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</>}
+      {/* The card title in the heading face, as Features & Traits (mock itemvar 18), the attunement and the carry line at its right. */}
+      <h3 className="flex flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-2.5 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">
+        <span className="flex min-h-11 items-center">Inventory</span>
+        <span className="font-body text-[13px] leading-[18px] font-normal text-ink-secondary" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+          <span className={attuned > MAX_ATTUNEMENT ? 'font-semibold text-warning-ink' : undefined}>{attuned} / {MAX_ATTUNEMENT} attuned</span>{showWeight && <><Hairline />{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</>}
         </span>
       </h3>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
-      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="-mt-1 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
-      {currency && <Coins currency={currency} live={live} />}
+      {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
+      {currency && <div className="mt-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
@@ -304,10 +290,10 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         <div className="@container">
           {groups.map((group) => (
             <div key={group.label}>
-              <h4 className={GROUP_LABEL}>{group.label}</h4>
+              <BlockHeader as="h4" className="mt-4 mb-1">{group.label}</BlockHeader>
               <ul>
                 {group.entries.map(({ item, index, linked: link }) => (
-                  <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack}
+                  <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}
                     attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === item.name.trim().toLowerCase())} />
                 ))}
               </ul>
