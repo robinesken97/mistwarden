@@ -241,4 +241,11 @@ describe('logic-fixes: what the fixes keep open', () => {
     expect(await call(tabA, 'character.hitdice.spend', { characterId: fighterChar, index: 0, heal: true })).toMatchObject({ ok: false, error: 'No hit dice remaining to spend' });
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(1);
   });
+
+  it('a Hit Die whose roll is refused is given back: taken before the roll, never lost', async () => {
+    await prisma.character.update({ where: { id: fighterChar }, data: { data: toJson(fighterSheet({ hitDice: [{ class: 'Fighter', die: 'dX', maximum: 3, remaining: 1 }] })) } });
+    expect(await call(tabA, 'character.hitdice.spend', { characterId: fighterChar, index: 0, heal: true })).toMatchObject({ ok: false });
+    expect((await sheetOf<{ hitDice: Array<{ remaining: number }> }>(fighterChar)).hitDice[0].remaining).toBe(1);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(0);
+  });
 });

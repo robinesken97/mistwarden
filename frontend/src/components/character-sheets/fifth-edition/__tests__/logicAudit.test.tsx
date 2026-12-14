@@ -93,6 +93,21 @@ describe('a double click on a button that spends', () => {
     expect(spend).toHaveBeenCalledTimes(1);
   });
 
+  it('a cantrip\'s Cast casts once while the first cast is on its way', async () => {
+    // Never settles within the test: the second click lands while the first cast is saving and logging.
+    const cast = vi.fn(() => new Promise(() => undefined));
+    const wizard = fifthEditionCharacter({
+      level: 5, classes: [{ name: 'Wizard', level: 5 }],
+      spellcasting: { ability: 'intelligence', spellSaveDC: 13, spellAttackBonus: 5, slots: {}, spells: [{ name: 'Fire Bolt', level: 0 }] },
+    });
+    render(<FifthEditionCharacterView character={wizard} live={live({ cast })} />);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    const button = screen.getByRole('button', { name: 'Cast Fire Bolt' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(cast).toHaveBeenCalledTimes(1);
+  });
+
   it('Dispel sends one Dispel Magic while the first is unanswered', () => {
     connected = true;
     // Never answered within the test: the second click lands while the first is in flight.

@@ -899,54 +899,66 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       refuse(taken.error ?? 'Failed to spend hit die');
       return false;
     }
-    // A roll or a heal that fails gives the die (and the song) back.
-    const giveBack = () => prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
-      const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
-      const read = fresh?.data as (CharacterHitDiceData & { songOfRestHeard?: unknown }) | undefined;
-      const pool = Array.isArray(read?.hitDice) ? (read!.hitDice as HitDiceEntry[])[index] : undefined;
-      if (!read || !pool) return;
-      const hitDice = (read.hitDice as HitDiceEntry[]).map((entry, at) => (at === index ? { ...entry, remaining: (typeof entry.remaining === 'number' ? entry.remaining : 0) + 1 } : entry));
-      const { songOfRestHeard: _heard, ...rest } = read;
-      await tx.character.update({ where: { id: character.id }, data: { data: toJson(taken.sings ? { ...rest, hitDice } : { ...read, hitDice }) } });
-    });
-    const roller = { campaignId, userId: socket.userId!, role: socket.role };
-    // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
-    const filed = { characterName: character.name, ...context };
-    const rolled = await rollForMember(io, roller, {
-      ...filed, expression: die.expression,
-      purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
-    }, socket);
-    if (!rolled.ok) {
-      await giveBack();
-      refuse(rolled.error);
-      return false;
-    }
-    const healing = hitDieHealing(sheet, Math.max(0, rolled.roll.result));
-    let song = 0;
-    if (taken.sings && extra) {
-      const sung = await rollForMember(io, roller, {
-        ...filed, expression: `${extra.count}d${extra.sides}`, purpose: `${extra.name} (${extra.from})`, kind: 'custom', label: extra.name,
-      }, socket);
-      if (sung.ok) song = Math.max(0, sung.roll.result);
-    }
+    // A roll or a heal that fails gives the die (and the song) back, once.
+    let givenBack = false;
+    const giveBack = async () => {
+      if (givenBack) return;
+      givenBack = true;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+        const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
+        const read = fresh?.data as (CharacterHitDiceData & { songOfRestHeard?: unknown }) | undefined;
+        const pool = Array.isArray(read?.hitDice) ? (read!.hitDice as HitDiceEntry[])[index] : undefined;
+        if (!read || !pool) return;
+        const hitDice = (read.hitDice as HitDiceEntry[]).map((entry, at) => (at === index ? { ...entry, remaining: (typeof entry.remaining === 'number' ? entry.remaining : 0) + 1 } : entry));
+        const { songOfRestHeard: _heard, ...rest } = read;
+        await tx.character.update({ where: { id: character.id }, data: { data: toJson(taken.sings ? { ...rest, hitDice } : { ...read, hitDice }) } });
+      });
+    };
+    // Anything that throws from here on gives the die back too (the handler only logs it).
     const mode = await campaignDeathSavesMode(campaignId);
-    const outcome = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
-      const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
-      if (!fresh) return { error: 'Character not found' } as const;
-      const read = sheetAsRead(character.gameSystem, fresh.data) as CharacterHpData;
-      // Healing stops at the maximum as the effects in force read it (Aid).
-      const maxBonus = await liveHpMaxBonus(tx, campaignId, character.id, character.gameSystem, read);
-      const applied = applyHpDelta(character.gameSystem, read, healing + song, mode, false, false, maxBonus);
-      if ('error' in applied) return applied;
-      const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson(applied.data) } });
-      return { updated, applied };
-    });
-    if ('error' in outcome) {
+    let outcome;
+    try {
+      const roller = { campaignId, userId: socket.userId!, role: socket.role };
+      // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
+      const filed = { characterName: character.name, ...context };
+      const rolled = await rollForMember(io, roller, {
+        ...filed, expression: die.expression,
+        purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
+      }, socket);
+      if (!rolled.ok) {
+        await giveBack();
+        refuse(rolled.error);
+        return false;
+      }
+      const healing = hitDieHealing(sheet, Math.max(0, rolled.roll.result));
+      let song = 0;
+      if (taken.sings && extra) {
+        const sung = await rollForMember(io, roller, {
+          ...filed, expression: `${extra.count}d${extra.sides}`, purpose: `${extra.name} (${extra.from})`, kind: 'custom', label: extra.name,
+        }, socket);
+        if (sung.ok) song = Math.max(0, sung.roll.result);
+      }
+      outcome = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+        const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
+        if (!fresh) return { error: 'Character not found' } as const;
+        const read = sheetAsRead(character.gameSystem, fresh.data) as CharacterHpData;
+        // Healing stops at the maximum as the effects in force read it (Aid).
+        const maxBonus = await liveHpMaxBonus(tx, campaignId, character.id, character.gameSystem, read);
+        const applied = applyHpDelta(character.gameSystem, read, healing + song, mode, false, false, maxBonus);
+        if ('error' in applied) return applied;
+        const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson(applied.data) } });
+        return { updated, applied };
+      });
+      if ('error' in outcome) {
+        await giveBack();
+        refuse(outcome.error ?? 'Failed to spend hit die');
+        return false;
+      }
+    } catch (error) {
       await giveBack();
-      refuse(outcome.error ?? 'Failed to spend hit die');
-      return false;
+      throw error;
     }
     const { applied } = outcome;
     void notifyCharacterChanged(campaignId, character.id);

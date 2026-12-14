@@ -20,7 +20,7 @@
  * Each button waits for its answer (usePending), so a double click sends once.
  */
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { WandSparkles } from 'lucide-react';
 import type { FifthEditionActiveEffect } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
@@ -136,8 +136,8 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   const dispelIt = (view: EffectView) => {
     const cast = caster ? dispelCastLeft(caster) : null;
     if (cast !== null) return sendDispel(view, cast, true);
-    // One level to cast it with (or none, which the server answers): no question to ask.
-    if (dispelLevels.length <= 1) return sendDispel(view, dispelLevels[0]?.level ?? DISPEL_MAGIC_LEVEL, false);
+    // Only its own 3rd level to cast it with (or none, which the server answers): no question to ask. A single higher slot is asked, never spent unseen.
+    if (dispelLevels.length === 0 || (dispelLevels.length === 1 && dispelLevels[0].level === DISPEL_MAGIC_LEVEL)) return sendDispel(view, DISPEL_MAGIC_LEVEL, false);
     setDispelling({ view, level: String(dispelLevels[0].level) });
   };
   const handRow = (effect: FifthEditionActiveEffect) => [
@@ -173,24 +173,28 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
             const markedOn = view.effect.markTargetId ? nameOf(view.effect.markTargetId) : undefined;
             const parts = view.pending ? ['Waiting for the DM'] : markedOn ? [markedOn] : [timeLeft(view), source !== view.effect.name ? source : undefined];
             return (
-              <EffectRow key={view.id} icon={symbol(effectState(view).icon, spellType(schoolOf?.(source))?.color)} ring={GREY_RING}
-                name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
+              <Fragment key={view.id}>
+                <EffectRow icon={symbol(effectState(view).icon, spellType(schoolOf?.(source))?.color)} ring={GREY_RING}
+                  name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
+                {dispelling?.view.id === view.id && (
+                  // The spell list's Cast at choice (SpellcastingBlock CastPicker), for the slot Dispel Magic is cast with; under its row, in the text column.
+                  <li>
+                    <Block data-dispel-picker className="mt-1 mb-2.5 ml-13 pointer-coarse:ml-11.5 text-sm">
+                      <BlockHeader as="div" icon={WandSparkles}>Dispel Magic on {dispelling.view.effect.name}</BlockHeader>
+                      <ChoiceSegments label="Spell slot for Dispel Magic" hideLabel value={dispelling.level} onChange={(level) => setDispelling({ ...dispelling, level })}
+                        options={dispelLevels.map(({ level }) => [String(level), levelName(level).replace(' level', '')] as const)} />
+                      <Hint>{`Pick the spell slot. Left: ${dispelLevels.map(({ level, left }) => `${left === 0 ? 'none' : left} at ${levelName(level).replace(' level', '')}`).join(', ')}.`}</Hint>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button variant="soft-accent" loading={inFlight.pending(`dispel:${dispelling.view.id}`)} onClick={() => sendDispel(dispelling.view, Number(dispelling.level), false)}>Dispel</Button>
+                        <Button variant="soft" onClick={() => setDispelling(null)}>Cancel</Button>
+                      </div>
+                    </Block>
+                  </li>
+                )}
+              </Fragment>
             );
           })}
         </ul>
-      )}
-      {dispelling && (
-        // The spell list's Cast at choice (SpellcastingBlock CastPicker), for the slot Dispel Magic is cast with.
-        <Block data-dispel-picker className="mt-3">
-          <BlockHeader as="div" icon={WandSparkles}>Dispel Magic on {dispelling.view.effect.name}</BlockHeader>
-          <ChoiceSegments label="Spell slot for Dispel Magic" hideLabel value={dispelling.level} onChange={(level) => setDispelling({ ...dispelling, level })}
-            options={dispelLevels.map(({ level }) => [String(level), levelName(level).replace(' level', '')] as const)} />
-          <Hint>{`Pick the spell slot. Left: ${dispelLevels.map(({ level, left }) => `${left === 0 ? 'none' : left} at ${levelName(level).replace(' level', '')}`).join(', ')}.`}</Hint>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="soft-accent" loading={inFlight.pending(`dispel:${dispelling.view.id}`)} onClick={() => sendDispel(dispelling.view, Number(dispelling.level), false)}>Dispel</Button>
-            <Button variant="soft" onClick={() => setDispelling(null)}>Cancel</Button>
-          </div>
-        </Block>
       )}
       {rowProblem && <p role="alert" className="mt-3 text-sm text-danger-ink">{rowProblem}</p>}
       {move && <Hint className="mt-3">Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP</Hint>}
