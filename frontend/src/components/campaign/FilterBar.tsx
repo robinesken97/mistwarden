@@ -109,7 +109,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const choose = (i: number) => { if (field && rows[i]) { field.onChange(rows[i].value); close(true); } };
 
   return (
-    <div className="px-4 pt-3">
+    <div className="px-4 pt-3 pb-2.5">
       <div ref={wrap} className="@container relative">
         {/* Pulled out by the segments' 8 px inner air, so their words sit on the text edge of the search and the rows. */}
         <div role="group" aria-label="Filters" className="-mx-2 grid grid-cols-3 gap-2">

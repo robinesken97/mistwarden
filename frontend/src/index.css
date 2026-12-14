@@ -1042,7 +1042,9 @@ select:not([multiple], [size]) {
 .library-row-item-stacked { grid-template-columns: 2.5rem minmax(0, 1fr) var(--item-slot, 5.75rem); }
 .library-row-item-stacked > .library-row-stack { grid-column: 3; }
 .library-row-item-stacked .library-row-type { width: 4.75rem; }
-.library-row-item-stacked .library-row-price { display: flex; justify-content: flex-end; align-self: flex-end; min-height: 1.25rem; } /* a row without a price keeps its pill on the line of the priced rows' */
+/* The price line is as tall as the meta line's 18 px plus the name's extra .125rem, so the slot is exactly the name, gap and meta line at every root size
+   (1920 px scales the rem parts, not the 18 px meta line), and a row without a price keeps its pill on the line of the priced rows'. */
+.library-row-item-stacked .library-row-price { display: flex; justify-content: flex-end; align-items: center; align-self: flex-end; height: calc(.125rem + 18px); }
 .library-row-stack { grid-row: 1 / 3; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: .375rem; min-width: 0; }
 .library-row-stack > * { align-self: flex-end; }
 
