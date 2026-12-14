@@ -93,12 +93,12 @@ describe('Library › Items', () => {
   });
 
   it("names an armor's Strength requirement in the open row, not the AC and subtype the row already shows", async () => {
-    renderLibrary([item({ id: 'a1', name: 'Chain Mail', kind: 'armor', subtype: 'heavy', armorClass: '16', strengthReq: 13, costCp: 7500, weightLb: 55 })]);
+    renderLibrary([item({ id: 'a1', name: 'Chain Mail', kind: 'armor', subtype: 'heavy', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500, weightLb: 55 })]);
     const row = await screen.findByRole('button', { name: /^Chain Mail/ });
     expect(within(row).getByText('AC 16')).toBeInTheDocument();
     fireEvent.click(row);
     expect(await screen.findByText('Requirement: Str 13')).toBeInTheDocument();
-    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 1355 lb$/);
+    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 13Disadvantage on Stealth checks55 lb$/);
   });
 
   it("saves a server item's new price as the campaign's own version of it", async () => {

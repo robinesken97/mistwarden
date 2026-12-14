@@ -51,7 +51,7 @@ export interface FilterField {
 
 // A minimum, so a wrapped tag makes the bar taller; important, as the touch rule for buttons in index.css is unlayered.
 const SEGMENT =
-  'relative grid min-h-[3.25rem]! min-w-0 grid-cols-[minmax(0,1fr)_0.875rem] content-center items-center gap-x-1 gap-y-2 rounded-[10px] px-2 pb-0.5 text-left transition-colors ' +
+  'relative -mb-2.5 grid min-h-[3.25rem]! min-w-0 grid-cols-[minmax(0,1fr)_0.875rem] content-center items-center gap-x-1 gap-y-2 rounded-[10px] px-2 pb-0.5 text-left transition-colors ' +
   'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const base = useId();
@@ -107,8 +107,9 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const choose = (i: number) => { if (field && rows[i]) { field.onChange(rows[i].value); close(true); } };
 
   return (
-    <div className="px-4 pt-3 pb-2.5">
-      <div ref={wrap} className="@container relative">
+    <div className="px-4 pt-3">
+      {/* The 10 px under the bar is the segments' own air under their values, given back (-mb-2.5), so the row hairline sits right under them, as the mock draws it; the menu still opens under the whole segment. */}
+      <div ref={wrap} className="@container relative pb-2.5">
         {/* Pulled out by the segments' 8 px inner air, so their words sit on the text edge of the search and the rows. */}
         <div role="group" aria-label="Filters" className="-mx-2 grid grid-cols-3 gap-2">
           {fields.map((f, n) => {

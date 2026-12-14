@@ -331,6 +331,7 @@ export function ItemDescription({ campaignId, item, inRow = false }: { campaignI
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
     item.damage, item.properties.length > 0 && item.properties.join(', '), !inRow && item.armorClass && `AC ${item.armorClass}`,
     item.strengthReq && `Requirement: Str ${item.strengthReq}`,
+    item.stealthDisadvantage && 'Disadvantage on Stealth checks',
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
     item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
