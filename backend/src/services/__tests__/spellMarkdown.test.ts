@@ -148,6 +148,17 @@ More text after the marker.
     expect(familiar).toMatchObject({ status: 'skipped', reason: SKIPPED_NO_CASTING_TIME });
   });
 
+  it('leaves out other comments, joining the sentence one broke, and still ends at a page marker', () => {
+    const file = LEVELLED.replace('make a Dexterity saving throw', 'make a Dexterity\n\n<!-- Book p. 3 -->\n\nsaving throw')
+      .replace('**At Higher Levels.**', 'A crea-\nture that fails is pushed back.\n\n**At Higher Levels.**')
+      + '\n<!-- p. 3 -->\n\nLore after the marker.\n';
+    const spell = spellOf(file);
+    expect(spell.spell.description).toMatch(/must make a Dexterity saving throw, taking/);
+    expect(spell.spell.description).toMatch(/^A creature that fails is pushed back\.$/m);
+    expect(spell.spell.description).not.toMatch(/<!--|Lore after/);
+    expect(spell.warnings).toEqual([expect.stringMatching(/^Ends at the page marker on line \d+: 1 line\(s\) after it/)]);
+  });
+
   it('refuses a block with no level line or with two spells in it, and says why', () => {
     const noLevel = LEVELLED.replace('*3rd-level evocation*  \n', '');
     expect(readSpellMarkdown(noLevel).rows[0]).toMatchObject({ status: 'error', errors: [expect.stringMatching(/^No level and school line/)] });
