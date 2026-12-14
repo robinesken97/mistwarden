@@ -100,11 +100,11 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Prices" note="A coin in its metal, the number, the unit muted">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-base">
-            <Price costCp={500000} />
-            <Price costCp={3000000} exact />
-            <Price costCp={1250000} />
-            <Price costCp={150} />
-            <Price costCp={7} />
+            <Price costCp={500000} named />
+            <Price costCp={3000000} exact named />
+            <Price costCp={1250000} named />
+            <Price costCp={150} named />
+            <Price costCp={7} named />
           </div>
           <div className="mt-3 text-[13px] leading-[18px] text-ink-muted">
             <Price costCp={5000} small />

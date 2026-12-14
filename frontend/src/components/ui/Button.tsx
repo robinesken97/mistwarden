@@ -87,7 +87,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         ref={ref}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        className={cn(soft, iconOnly && 'w-11 px-0', 'touch-target disabled:opacity-50 disabled:cursor-not-allowed', className)}
+        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target disabled:opacity-50 disabled:cursor-not-allowed', className)}
         {...rest}
       >
         {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}

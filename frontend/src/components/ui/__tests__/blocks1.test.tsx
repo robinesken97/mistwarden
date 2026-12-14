@@ -19,7 +19,7 @@ import Button from '../Button';
 import StatusPill from '../StatusPill';
 import Tooltip from '../Tooltip';
 import AutomationHint from '../AutomationHint';
-import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { chooseOption, optionLabels } from '@/test/select';
 import { deriveReadableTokens, PRESET_THEMES } from '@/themes';
 
@@ -42,7 +42,7 @@ describe('dice', () => {
 
   it('has a die on its own for chips and rider rows, named when it stands for a term', () => {
     render(<><DieIcon face={6} label="+1d6" /><DieIcon face={8} /></>);
-    expect(screen.getByRole('img', { name: '+1d6' })).toHaveAttribute('width', '20');
+    expect(screen.getByRole('img', { name: '+1d6' }).getAttribute('style')).toContain('width: 1.25rem');
     expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 });
@@ -89,7 +89,7 @@ describe('effect symbols', () => {
 
 describe('price', () => {
   it('is a coin naming its metal, the number, and the unit muted', () => {
-    render(<Price costCp={500000} />);
+    render(<Price costCp={500000} named />);
     expect(screen.getByRole('img', { name: 'Gold' })).toHaveClass('bg-coin-gp');
     expect(screen.getByText('gp')).toHaveClass('text-ink-muted');
     expect(screen.getByText('gp').parentElement).toHaveTextContent('5000 gp');
@@ -100,10 +100,24 @@ describe('price', () => {
     expect(container).toHaveTextContent('160k gp');
     rerender(<Price costCp={3000000} exact />);
     expect(container).toHaveTextContent('30.000 gp');
-    rerender(<Price costCp={150} />);
+    rerender(<Price costCp={150} named />);
     expect(screen.getByRole('img', { name: 'Silver' })).toBeInTheDocument();
     rerender(<Price costCp={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('price in a row', () => {
+  it('stacks rarity over price; inside the row button the coin is decoration, no tab stop, and a press opens the row', () => {
+    const onToggle = vi.fn();
+    render(<ul><ItemRow symbol={<span />} name="Flame Tongue" parts={['Weapon']} type={{ label: 'Rare', color: 'blue' }} price={<Price costCp={500000} />} stacked expanded={false} onToggle={onToggle} /></ul>);
+    const row = screen.getByRole('button', { name: /Flame Tongue/ });
+    expect(row).toHaveClass('library-row-item-stacked');
+    expect(row.querySelector('.library-row-stack')).toHaveTextContent('Rare5000 gp');
+    expect(row.querySelector('[tabindex]')).toBeNull();
+    fireEvent.click(row.querySelector('i')!);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });
 
@@ -140,7 +154,7 @@ describe('chip', () => {
     render(<><StatusPill size="md" tone="ok" icon={<DieIcon face={8} size={14} />}>Maximised</StatusPill><StatusPill size="md" tone="warn">Used</StatusPill></>);
     const ok = screen.getByText('Maximised').parentElement!;
     expect(ok.className.split(/\s+/)).toEqual(expect.arrayContaining(['h-6', 'text-success-ink']));
-    expect(ok.querySelector('svg')).toHaveAttribute('width', '14');
+    expect(ok.querySelector('svg')?.getAttribute('style')).toContain('width: 0.875rem');
     expect(screen.getByText('Used').parentElement!.className).toContain('text-warning-ink');
   });
 });

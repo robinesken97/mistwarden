@@ -17,7 +17,7 @@ import { cn } from '@/utils/cn';
 
 export interface GlyphIconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   glyph: StateIconGlyph;
-  /** Width and height in px. */
+  /** Width and height in px at the browser's text size (set in rem). */
   size?: number;
   /** The symbol's name when it stands alone: a tooltip and its accessible name. */
   label?: string;
@@ -27,8 +27,6 @@ export default function GlyphIcon({ glyph, size = 16, label, strokeWidth = 1.6, 
   const svg = (
     <svg
       viewBox={`${glyph.x} ${glyph.y} 24 24`}
-      width={size}
-      height={size}
       fill="none"
       stroke="currentColor"
       strokeWidth={strokeWidth}
@@ -37,6 +35,8 @@ export default function GlyphIcon({ glyph, size = 16, label, strokeWidth = 1.6, 
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       className={cn('block shrink-0', className)}
       {...rest}
+      // In rem, so a symbol grows with the text on a wide screen (the root font is 125 % from 1920 px).
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, ...rest.style }}
     >
       {glyph.parts.map((part, i) => (
         <path
