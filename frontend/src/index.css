@@ -1056,9 +1056,9 @@ select:not([multiple], [size]) {
 @layer components {
   .sheet-title + * { margin-top: var(--row-in); text-box: trim-start cap alphabetic; }
   .sheet-title + :is(:has(> :is(.row, [data-row], [data-row-item]):first-child), .row, [data-row], [data-row-item]) { margin-top: 0; text-box: none; }
-  /* The title's words on whole pixels (their capitals rounded), so the head and all under it stay on the pixel grid. A head with
+  /* The title's words on whole pixels (their capitals rounded down, the fraction given to the air above), so the head and all under it stay on the pixel grid. A head with
      a control beside the title is as tall as the control. */
-  .sheet-title > :only-child { margin-top: calc(round(1cap, 1px) - 1cap); }
+  .sheet-title > :only-child { margin-top: calc(round(down, 1cap, 1px) - 1cap); }
   /* A section's list of rows owns its air, to its first row's highest ink and its last row's lowest ink: each row keeps 12 px of
      air to its highest and lowest ink (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 16 px of ink
      from the note's baseline. Ending the section (one or two levels down: Features & Traits' last group): its last row's air given
