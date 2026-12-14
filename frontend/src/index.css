@@ -1100,6 +1100,18 @@ select:not([multiple], [size]) {
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }
 
+/* Three-tier rhythm (Robin 14.12.): a row's title to its grey line is 10 px of ink, baseline to cap top, in every row kind
+   (library rows, item rows, static rows with slots, the library field, the picker, spell rows). The title gives back the air under
+   its baseline (text-box), the grey line keeps its line box, as its hairlines are drawn in it; the margin is what is left of the 10.
+   The row keeps its height and its centring: what the title and the gap gave back goes half above the title, half under the line. */
+:is(.library-row-name, .library-field > .row-start-1.col-start-2, .library-picker-text > :first-child, .spell-row-text > :first-child):has(~ :is(.library-row-l2, .library-row-parts)):not(:has(~ .library-row-l2 > :only-child:empty)) {
+  text-box: trim-end cap alphabetic; margin-top: var(--row-title-back);
+}
+:is(.library-row, .library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) { --row-meta-gap: 5.25px; --row-title-back: 2.35px; }
+:is(.library-row, .library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > :is(.library-row-l2, .library-row-parts) {
+  margin-top: var(--row-meta-gap); margin-bottom: var(--row-title-back);
+}
+
 /* Library › Options › Species: a species' subraces under its text (OptionsLibrary.tsx, SubraceList), as the approved mockup draws them.
    One grid for the list: [ability, at least 3rem and as wide as the widest] [the dot, 14 px] [key trait] [the book's pill, in the
    species' pill column]. Every row is a subgrid of it, so the dots stand in one column and the pills right under the species' pills. */

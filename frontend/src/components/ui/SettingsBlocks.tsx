@@ -26,11 +26,13 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 export const EX = '[text-box:trim-both_ex_alphabetic]';
 /** A field label: cap top to the bottom of the letters that hang (y, p, g), so the 6 px to the field are measured from its ink. */
 const LABEL = '[text-box:trim-both_cap_text]';
+/** A grey line under a title: its top trimmed to its capitals, so the gap above it is ink (RowLabel). */
+const TITLE_TO_LINE = '[text-box:trim-start_cap_alphabetic]';
 
 // The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
 //   head   the bold heading, 24 px high; an action at its right (a 44 px button) overhangs it by 10 px above and below, so titles line up across sections
-//   note   14/20 grey, 6 px under the heading, then 8 px to the first row
-//   row    16 px above and below its text block (label 16/20, grey line 14/20 4 px under it), a hairline between rows and none above the first; the control sits at the right, 16 px from the label, centred on the text block
+//   note   14/20 grey, 10 px of ink under the heading (baseline to cap top, three-tier rhythm), then 8 px to the first row
+//   row    16 px above and below its text block (label 16/20, grey line 14/20 10 px of ink under it), a hairline between rows and none above the first; the control sits at the right, 16 px from the label, centred on the text block
 //   field  SettingsField: label, 6 px, control, 6 px, hint; the next field 12 px below
 //   list   library rows keep their 10 px padding: the body closes with -mb-2.5
 // Sections sit 24 px apart. Hairlines have the same space above and below. ui-check SPACING reads all of it.
@@ -144,7 +146,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
         {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
         {action && <div className="-my-2.5">{action}</div>}
       </div>
-      {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1.5')}>{note}</p>}
+      {/* Title -> its grey line: 10 px of ink (three-tier rhythm), the line's air over its capitals trimmed. */}
+      {note && <p id={noteId} className={cn(CARD_SUB, 'mt-1', TITLE_TO_LINE)}>{note}</p>}
       <div className={cn('mt-2 flex flex-1 flex-col', BODY[body])}>{children}</div>
     </section>
   );
@@ -177,14 +180,17 @@ export function Tag({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
 }
 
-/** A row's label (16/20) with its grey line (14/20) 4 px under it and an optional tag beside the label. */
+/**
+ * A row's label (16/20) with its grey line (14/20) 10 px of ink under it (baseline to cap top, three-tier rhythm, Robin 14.12.)
+ * and an optional tag beside the label. The grey line gives back the air over its capitals (text-box); the gap is the rest of the 10.
+ */
 export function RowLabel({ label, hint, hintId, tag, small }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string; /** A form's scale: the grey line 12 px, as a field's hint. */ small?: boolean }) {
   if (!hint && !tag) return <span className={cn('min-w-0', EX)}>{label}</span>;
   return (
-    <span className="flex min-w-0 flex-col gap-1">
+    <span className={cn('flex min-w-0 flex-col', small ? 'gap-[5px]' : 'gap-1.5')}>
       {/* The first line is 20 px high with or without a tag, and the label is plain text in it, so labels line up across rows. */}
       <span className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">{label}{tag && <Tag>{tag}</Tag>}</span>
-      {hint && <span id={hintId} className={small ? 'text-xs text-ink-muted' : SUB_LINE}>{hint}</span>}
+      {hint && <span id={hintId} className={cn(small ? 'text-xs text-ink-muted' : SUB_LINE, TITLE_TO_LINE)}>{hint}</span>}
     </span>
   );
 }
