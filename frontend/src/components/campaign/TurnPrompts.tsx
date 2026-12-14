@@ -278,8 +278,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       <div className="flex h-11 items-center">
         <h2 className={cn('m-0 font-heading text-xl leading-6 font-bold text-brand-ink lining-nums', CAP)}>{name}</h2>
       </div>
-      {/* 10 px of ink under the title's baseline (title -> its grey line, three-tier rhythm): the caps sit centred in the 44 px head. */}
-      <p className="-mt-[1.3125rem] text-sm leading-5 text-ink-muted [text-box:trim-start_cap_alphabetic]">
+      <p className="-mt-2.5 text-sm leading-5 text-ink-muted">
         <Who>{attacker.name}</Who> {contest.kind === 'grapple' ? 'grapples' : 'shoves'} <What>{target.name}</What>, contested Athletics
       </p>
       {sides}

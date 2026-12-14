@@ -312,9 +312,10 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
       ) : (
         // The rows' columns follow the section's width, not the screen's.
         <div className="@container">
-          {groups.map((group) => (
-            <div key={group.label}>
-              <BlockHeader tone="sub" as="h4" className="mt-2.5 -mb-0.5">{group.label}</BlockHeader>
+          {/* A new group starts larger than a row (Robin 14.12.): a hairline, then 24 px to the sub-header's capitals. */}
+          {groups.map((group, g) => (
+            <div key={group.label} className={cn(g > 0 && 'border-t border-ink/12 pt-6')}>
+              <BlockHeader tone="sub" as="h4" className={cn(g === 0 && 'mt-2.5', '-mb-0.5')}>{group.label}</BlockHeader>
               <ul>
                 {group.entries.map(({ item, index, linked: link }) => (
                   <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}

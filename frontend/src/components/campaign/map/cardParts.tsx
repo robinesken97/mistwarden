@@ -30,11 +30,11 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
 
 /**
  * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The sub-header
- * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px from what is above and below it, ink to ink, in the card's 8 px gap.
+ * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px of ink to its first row, 24 from the hairline that starts its group.
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  // After a Sep the hairline's own 12 px is the space: 12 over the line, 12 under it, 24 between the groups.
-  return <div data-group-head="" className="my-1 [[data-sep]+&]:mt-0"><BlockHeader tone="sub" as="div">{children}</BlockHeader></div>;
+  // After a Sep: 24 px from the line to the capitals, so a new group reads larger than the air between two rows (Robin 14.12.).
+  return <div data-group-head="" className="my-1 [[data-sep]+&]:mt-3"><BlockHeader tone="sub" as="div">{children}</BlockHeader></div>;
 }
 
 /** Help under the control it explains: 13 px, muted, left. */

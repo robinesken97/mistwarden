@@ -230,10 +230,9 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
           <section key={group ?? ''} aria-label={group} className={cn('border-t first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
-              <div className="flex h-8 items-center justify-between gap-3">
-                <BlockHeader tone="sub" as="h3">{group}</BlockHeader>
-                <span className="text-[13px] text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span>
-              </div>
+              // 24 px from the group's hairline to its capitals, 12 to the first row: a new group reads larger than a row (Robin 14.12.).
+              // The count muted 16/400 on the header's baseline.
+              <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} className="mt-6 mb-2.5 justify-between">{group}</BlockHeader>
             )}
             <ul className={cn(!group && '[&>li:first-child]:border-t-0')}>
               {list.map((r, i) => {

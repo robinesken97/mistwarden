@@ -120,7 +120,8 @@ export function DisplaySettings() {
           <OnOff label="Animate spell areas" checked={animate} onChange={(v) => { setAnimate(v); setAnimateAreas(v); }} describedBy={`${areasId}-help`} />
         </SettingsRow>
       </div>
-      <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-3">
+      {/* A new group starts larger than a row (Robin 14.12.): the hairline, then 24 px to the sub-header's capitals. */}
+      <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-6">
         <BlockHeader tone="sub" as="h3" id={showId}>Show on map</BlockHeader>
         <Hint>Only on your screen. Hides the drawing, the effects still apply</Hint>
         <div className="flex flex-col gap-3">

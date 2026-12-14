@@ -297,7 +297,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         )}
 
         {/* Control: a group of its own, set apart by a hairline (mock 8). */}
-        <Block className="-mt-3 border-t border-ink/12 pt-3">
+        <Block className="-mt-3 border-t border-ink/12 pt-6">
           <BlockHeader tone="sub" as="h3" id={ids.control}>Control</BlockHeader>
           <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" className="border-t-0! py-0!">
             <OnOff label="Hands over control" checked={control} onChange={setControl} />
