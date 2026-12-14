@@ -41,6 +41,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   optionIcon?: (value: string) => React.ReactNode;
   /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
   menuColumns?: 2;
+  /** A muted line at the foot of the menu (MenuPanel note). */
+  note?: string;
 }
 
 interface Row {
@@ -74,7 +76,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, menuColumns, style, ...rest },
+  { className, invalid, children, display, optionIcon, menuColumns, note, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -306,6 +308,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           anchor={buttonRef}
           items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value) }))}
           columns={menuColumns}
+          note={note}
           active={active}
           onActive={setActive}
           onChoose={choose}

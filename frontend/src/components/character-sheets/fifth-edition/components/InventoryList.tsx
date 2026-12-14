@@ -1,9 +1,10 @@
 /**
  * InventoryList Component
  *
- * The sheet's Inventory section: attunement and weight against what the
- * character can carry, the five coins, then the items, Equipped first and
- * the Backpack after, drawn as the Library draws its rows (symbol, bold name,
+ * The sheet's Inventory section: the Sort field (Type, Name, Weight, Recent;
+ * utils/inventorySort.ts), attunement and weight against what the character
+ * can carry, the five coins, then the items, Equipped first and the rest
+ * grouped by the sort, drawn as the Library draws its rows (symbol, bold name,
  * grey line below). An item linked to the Item Library takes its symbol and
  * line from there; one typed by hand shows its notes. Each row opens below
  * itself: value, notes, and what the library says of it.
@@ -21,13 +22,15 @@ import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { canEquip, inventoryParts, itemSummary, libraryChanged, noSemicolons, shortParts } from '@/utils/libraryRows';
-import { itemSymbol } from '@/utils/libraryRowContent';
+import { itemKindWord, itemSymbol } from '@/utils/libraryRowContent';
+import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import QuantitySelect from '@/components/ui/QuantitySelect';
+import { Select } from '@/components/ui/Select';
 import { OnOff, RowLabel } from '@/components/ui/SettingsBlocks';
 import ChargeSpend from './ChargeSpend';
 import { PlaceItemArea } from './PlaceSpellArea';
@@ -52,6 +55,8 @@ interface InventoryListProps {
   /** The sheet's Armor and Weapons proficiencies, as free text: what an equipped item is checked against. */
   proficiencies?: { armor: string; weapons: string };
   onRollAttack?: (expression: string, purpose: string) => void;
+  /** The sheet's id: the Sort field's choice is kept for it, per device. Absent, the choice lasts as long as the page. */
+  characterId?: string | null;
   /** The owner's and the GM's taps: Equip, Attune, Drink and the coins. Absent, the list is read-only. */
   live?: SheetLive;
 }
@@ -153,11 +158,13 @@ const SWITCH_SLOT = 44;
 const ItemRow: React.FC<{
   item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; proficiencies?: InventoryListProps['proficiencies'];
   onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean;
+  /** The kind word of the group the row is under ("Potion"): its sub-header says it, so the grey line leaves it out. */
+  dropKind?: string;
   /** What equipping it would take off (Equipment slots); null when it fits. */
   conflict: ReturnType<typeof equipConflicts>;
   /** Past the slots ("Two armors equipped"): said on the row, never refused. */
   slotWarning?: string;
-}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, conflict, slotWarning }) => {
+}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, conflict, slotWarning }) => {
   const [open, setOpen] = useState(false);
   const areaCampaign = useContext(SpellAreaCampaign);
   // Suggest asks in the row before equipping what takes something off.
@@ -174,7 +181,8 @@ const ItemRow: React.FC<{
   // Equipped without proficiency: said, never refused.
   const proficiency = proficiencies && item.equipped ? equipProficiency(item, linked, proficiencies) : null;
   const unproficient = proficiency && !proficiency.proficient ? proficiency : null;
-  const parts = [chargeCount, item.attuned ? 'Attuned' : null, unproficient ? 'Not proficient' : null, ...inventoryParts(item, linked)].filter((part): part is string => !!part);
+  const parts = [chargeCount, item.attuned ? 'Attuned' : null, unproficient ? 'Not proficient' : null, ...inventoryParts(item, linked)]
+    .filter((part): part is string => !!part && part !== dropKind);
   const details = [
     // Weight only where the campaign tracks encumbrance (mock itemvar 23).
     showWeight && item.weight != null ? `${pounds(item.weight * quantity)} lb` : null,
@@ -300,28 +308,38 @@ const ItemRow: React.FC<{
 /** A short hairline between two parts of a line, as the library rows' meta line draws them. */
 const Hairline = () => <span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" />;
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, attacks, proficiencies, onRollAttack, live }) => {
+const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
+
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
   const attuned = rows.filter((item) => item.attuned).length;
   const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore) : null;
+  const [kept, setSort] = useInventorySort(characterId);
+  const sort = effectiveSort(kept, showWeight);
   const shown = rows.map((item, index) => ({ item, index, linked: linked[index] }));
   const slotWarnings = equipSlotWarnings(rows);
-  const groups = [
-    { label: 'Equipped', entries: shown.filter(({ item }) => item.equipped) },
-    { label: 'Backpack', entries: shown.filter(({ item }) => !item.equipped) },
-  ].filter((group) => group.entries.length > 0);
+  const groups = groupInventory(shown, sort, showWeight);
 
   return (
     <section>
-      {/* The card title in the heading face, as Features & Traits (mock itemvar 18), the attunement and the carry line at its right. */}
-      <h3 className="flex flex-wrap items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-2.5 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">
-        <span className="flex min-h-11 items-center">Inventory</span>
-        <span className="font-body text-[13px] leading-[18px] font-normal text-ink-secondary" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          <span className={attuned > MAX_ATTUNEMENT ? 'font-semibold text-warning-ink' : undefined}>{attuned} / {MAX_ATTUNEMENT} attuned</span>{showWeight && <><Hairline />{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</>}
-        </span>
-      </h3>
+      {/* The card title in the heading face, as Features & Traits (mock itemvar 18), the Sort field at its right (mock invsort); the attunement and the carry line one line below, whatever the width. */}
+      {/* 12 of air above the hairline; the sub-header's own 10 under it plus this 1 px (not rem, so it holds at 1920 px) read as 12 as well. */}
+      <header className="mb-px border-b border-(--sheet-accent)/45 pb-3">
+        <div className="flex h-11 items-baseline justify-between gap-x-3">
+          <h3 className="font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">Inventory</h3>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
+            display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>} note="Equipped always stays first"
+            className="min-h-11! w-auto gap-1.5 py-0! pr-1! pl-3! text-base">
+            {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
+          </Select>
+        </div>
+        <p className="-mt-1.5 flex h-[0.5625rem] items-center text-[13px] leading-[18px] text-ink-secondary lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+          <span className={cn(CAP, attuned > MAX_ATTUNEMENT && 'font-semibold text-warning-ink')}>{attuned} / {MAX_ATTUNEMENT} attuned</span>
+          {showWeight && <><Hairline /><span className={CAP}>{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</span></>}
+        </p>
+      </header>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
       {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
       {live?.equipNote && <Hint className="mt-3 mb-1">{live.equipNote}</Hint>}
@@ -333,14 +351,18 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         <div className="@container">
           {/* A new group starts larger than a row (Robin 14.12.): a hairline, then 24 px to the sub-header's capitals. */}
           {groups.map((group, g) => (
-            <div key={group.label} className={cn(g > 0 && 'border-t border-ink/12 pt-6')}>
-              <BlockHeader tone="sub" as="h4" className={cn(g === 0 && 'mt-2.5')}>{group.label}</BlockHeader>
+            <div key={group.label} data-inventory-group={group.label} className={cn(g > 0 && 'border-t border-ink/12 pt-6')}>
+              <BlockHeader tone="sub" as="h4" count={group.entries.length} className={cn(g === 0 && 'mt-2.5')}>{group.label}</BlockHeader>
               <ul>
-                {group.entries.map(({ item, index, linked: link }) => (
-                  <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}
-                    conflict={live?.equipSlots === 'suggest' ? equipConflicts(rows, index) : null} slotWarning={slotWarnings.get(index)}
-                    attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === item.name.trim().toLowerCase())} />
-                ))}
+                {group.entries.map((entry) => {
+                  const kind = group.byKind ? entryKind(entry) : undefined;
+                  return (
+                    <ItemRow key={entry.index} item={entry.item} index={entry.index} linked={entry.linked} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}
+                      dropKind={kind ? itemKindWord(kind) : undefined}
+                      conflict={live?.equipSlots === 'suggest' ? equipConflicts(rows, entry.index) : null} slotWarning={slotWarnings.get(entry.index)}
+                      attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === entry.item.name.trim().toLowerCase())} />
+                  );
+                })}
               </ul>
             </div>
           ))}

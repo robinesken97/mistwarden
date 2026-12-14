@@ -55,7 +55,8 @@ describe('the inventory', () => {
       />
     );
     expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent(/^0 \/ 3 attuned9 lb$/);
-    expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '2', '1']);
+    // By name (all are Other): Bedroll, Rope, Torch.
+    expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '1', '2']);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
     expect(screen.getByText('2 lb')).toBeInTheDocument();
   });
@@ -107,10 +108,11 @@ describe('the inventory', () => {
     expect(screen.getByText(/Ammunition \(range 150\/600\), heavy, two-handed/)).toBeInTheDocument();
   });
 
-  it('groups the equipped items before the backpack, and marks the attuned', () => {
+  it('groups the equipped items before the rest, and marks the attuned', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Ring', attuned: true, equipped: true }, { name: 'Staff', equipped: true }]} />);
     const groups = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    expect(groups).toEqual(['Equipped', 'Backpack']);
+    // Typed by hand: no kind, so the rest is under Other (the sort's default is Type); each header says how many rows it holds.
+    expect(groups).toEqual(['Equipped2', 'Other1']);
     const items = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toContain('Ring');
     expect(items[0]).toContain('Attuned');
