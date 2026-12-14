@@ -40,10 +40,10 @@ export function zoneRowParts(effect: Effect, by: string | undefined, area: MapAr
  * whom it follows in the accent; then the time left.
  */
 export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] {
-  // A trigger (p10): its dice, whether it goes once it fired, and Hidden while the players are not sent it.
+  // A trigger (p10): its dice, Stays where it is kept after it fired (once only is the default), and Hidden while the players are not sent it.
   if (area.kind === 'trigger') {
     // The save stays in the card: the row keeps to one line beside End.
-    return [...triggerParts(area.damage, area.damageType, null), area.onceOnly ? 'Once only' : 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && 'Hidden'].filter(Boolean);
+    return [...triggerParts(area.damage, area.damageType, null), !area.onceOnly && 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && 'Hidden'].filter(Boolean);
   }
   const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
   const type = damageType(area.damageType);

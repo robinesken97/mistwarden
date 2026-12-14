@@ -72,8 +72,8 @@ const CONTEXT = {
 } as never;
 
 /** A roll as the dice log gets it: the purposes the server's trigger roll and the sheet's charged Use send (unchanged by p10). */
-const roll = (characterName: string, purpose: string, expression: string, sides: number, results: number[], flat: number): DiceRolledEvent => ({
-  userId: 'u1', userName: 'Robin', characterName, expression, purpose, timestamp: new Date().toISOString(), result: results.reduce((a, b) => a + b, flat),
+const roll = (characterName: string, purpose: string, expression: string, sides: number, results: number[], flat: number, kind: string | null = null): DiceRolledEvent => ({
+  userId: 'u1', userName: 'Robin', characterName, expression, purpose, kind, timestamp: new Date().toISOString(), result: results.reduce((a, b) => a + b, flat),
   breakdown: {
     expression, total: results.reduce((a, b) => a + b, flat), formula: '',
     rolls: [{ type: 'dice' as const, notation: `${results.length}d${sides}`, sides, count: results.length, results }, ...(flat ? [{ type: 'modifier' as const, value: flat }] : [])],
@@ -186,8 +186,8 @@ export default function TrigItem() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Dice log (DiceResult as is)</h2>
             <div className="flex flex-col gap-2">
-              <DiceResult isCurrentUser roll={roll('Brann', 'Glyph of Warding damage (fire)', '5d8', 8, [6, 3, 8, 5, 4], 0)} />
-              <DiceResult isCurrentUser roll={roll('Ilse', 'Wand of Magic Missiles, 2 charges (force)', '4d4+4', 4, [3, 1, 4, 2], 4)} />
+              <DiceResult dense isCurrentUser roll={roll('Brann', 'Glyph of Warding damage (fire)', '5d8', 8, [6, 3, 8, 5, 4], 0, 'damage')} />
+              <DiceResult dense isCurrentUser roll={roll('Ilse', 'Wand of Magic Missiles, 2 charges (force)', '4d4+4', 4, [3, 1, 4, 2], 4)} />
             </div>
           </section>
           <section className="flex flex-col gap-2">
