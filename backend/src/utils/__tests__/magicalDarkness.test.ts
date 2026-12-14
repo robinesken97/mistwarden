@@ -6,7 +6,7 @@
  * (spirit-layer.ts playerSightOnLitMap), with the area read by
  * services/areaZones.ts withMagicalDarkness.
  */
-import { filterTokensByLighting } from '../spirit-layer';
+import { filterTokensByLighting, tokensSentTo } from '../spirit-layer';
 import { darknessOutlines, type AreaFrame } from '../areaGeometry';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { prisma } from '../../config/database';
@@ -110,6 +110,23 @@ describe('light', () => {
 
   it('a viewer\'s own token is always sent', () => {
     expect(seen([token('mine', 9, 9, { controlledBy: 'p1' })])).toContain('mine');
+  });
+});
+
+describe('what a member is sent of the map (tokensSentTo, which the map, the initiative order and seenBy ask)', () => {
+  const tokens = [token('mine', 2, 9, { controlledBy: 'p1', sightRadius: 14 }), token('goblin', 8, 9)];
+  const map = (magicalDarkness?: typeof DARK) => ({
+    ...FRAME, tokens, lightingEnabled: true, wallSegments: [], lights: [], globalIllumination: false, magicalDarkness,
+  }) as unknown as Parameters<typeof tokensSentTo>[0];
+  const ids = (m: Parameters<typeof tokensSentTo>[0], role = 'PLAYER') => tokensSentTo(m, role, false, 'p1').map((t) => t.id);
+
+  it('a player is not sent a creature in the darkness the map carries', () => {
+    expect(ids(map())).toContain('goblin');
+    expect(ids(map(DARK))).not.toContain('goblin');
+  });
+
+  it('the GM is sent everything', () => {
+    expect(ids(map(DARK), 'GM')).toContain('goblin');
   });
 });
 

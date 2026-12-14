@@ -94,13 +94,13 @@ describe('magical darkness', () => {
   });
 
   it('light does not illuminate it, but lights what lies beyond', () => {
-    const lamp = torch({ cx: 500, cy: 100, brightRadius: 400, dimRadius: 500 });
+    const lamp = torch({ cx: 500, cy: 100, brightPx: 400, dimPx: 500 });
     expect(at(350, 100, viewer(), [lamp])).toBe('dark');
     expect(at(550, 100, viewer(), [lamp])).toBe('bright');
   });
 
   it('a light inside it is smothered', () => {
-    const lamp = torch({ cx: 350, cy: 100, brightRadius: 400, dimRadius: 500 });
+    const lamp = torch({ cx: 350, cy: 100, brightPx: 400, dimPx: 500 });
     expect(at(250, 100, viewer(), [lamp])).toBe('dark');
   });
 
