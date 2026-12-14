@@ -8,6 +8,7 @@
 // does not change with a search (LibraryRow's useLibraryColumns).
 // ============================================
 
+import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import { ITEM_KINDS, type ItemSummary } from '@/types/items';
@@ -35,7 +36,7 @@ export interface RowLine {
 
 const IMPORTED = 'custom:';
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const tagOf = (source: string) => source.slice(IMPORTED.length).toUpperCase();
+const tagOf = (source: string) => sourceAbbreviation(source.slice(IMPORTED.length));
 
 export function creatureSource(c: Pick<CreatureTemplate, 'source' | 'campaignId'>): RowSource {
   if (c.campaignId !== null) return { label: 'Campaign', own: true };

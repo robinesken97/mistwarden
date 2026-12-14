@@ -222,7 +222,7 @@ export default function BlocksGallery() {
               { name: 'Potion of Healing', parts: ['Potion'], rarity: 'common', cost: 5000 },
               { name: 'Cloak of Displacement', parts: ['Wondrous item'], rarity: 'rare', cost: 1600000 },
             ].map((item, i) => (
-              <ItemRow key={item.name} symbol={ring('glyph')} name={item.name} parts={item.parts} type={itemType(item.rarity)} price={<Price costCp={item.cost} />} stacked expanded={open === i} onToggle={() => setOpen(open === i ? null : i)} />
+              <ItemRow key={item.name} symbol={ring('glyph')} name={item.name} parts={item.parts} rarity={itemType(item.rarity).label} price={<Price costCp={item.cost} />} expanded={open === i} onToggle={() => setOpen(open === i ? null : i)} />
             ))}
           </ul>
         </SettingsCard>

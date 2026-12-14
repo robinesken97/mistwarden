@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / accept / hide / mark / giveBack, effects.request_state, time.pass.
+// effect.apply / end / dispel / accept / hide / mark / giveBack, effects.request_state, time.pass.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -11,9 +11,10 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { EffectApplySchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
+import { EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
+import { dispelEffect } from '../../services/effectDispel';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import { ackFrom, refuseRequest } from '../ack';
@@ -64,6 +65,28 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     } catch (error) {
       logger.error('effect.end failed', { err: error });
       refuse('Failed to end the effect');
+    }
+  });
+
+  /**
+   * EFFECT.DISPEL — Dispel Magic on one spell effect (services/effectDispel.ts).
+   * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus? }`. A spell of a level above the slot needs an ability check with the
+   * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` or `{ ok: false, error }`.
+   */
+  socket.on('effect.dispel', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.dispel', ack)) return;
+      const parsed = EffectDispelSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) and slotLevel (3 to 9) are required');
+      const outcome = await dispelEffect(io, member(), parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true, ended: outcome.ended, ...(outcome.check && { check: outcome.check }) });
+    } catch (error) {
+      logger.error('effect.dispel failed', { err: error });
+      refuse('Failed to dispel the effect');
     }
   });
 

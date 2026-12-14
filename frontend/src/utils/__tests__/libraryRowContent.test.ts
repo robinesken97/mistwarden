@@ -63,7 +63,7 @@ describe("a Library row's line 2", () => {
   it("names an item's source in full", () => {
     const titles = new Map<string, string | null>([['custom:vault', 'The Vault Of Odds'], ['custom:bare', null]]);
     expect(itemSourceTitle({ source: 'custom:vault', campaignId: null, baseItemId: null }, titles)).toBe('The Vault Of Odds');
-    expect(itemSourceTitle({ source: 'custom:bare', campaignId: null, baseItemId: null }, titles)).toBe('BARE');
+    expect(itemSourceTitle({ source: 'custom:bare', campaignId: null, baseItemId: null }, titles)).toBe('bare');
     expect(itemSourceTitle({ source: 'srd', campaignId: null, baseItemId: null }, titles)).toBe('System Reference Document 5.1');
     expect(itemSourceTitle({ source: 'custom', campaignId: null, baseItemId: null }, titles)).toBe('Server');
     expect(itemSourceTitle({ source: 'custom', campaignId: 'c', baseItemId: null }, titles)).toBe('This campaign');
@@ -84,14 +84,14 @@ describe("a Library row's line 2", () => {
 });
 
 describe("a Library row's source", () => {
-  it("shows a book's tag in capitals and marks the campaign's own, which has no pill", () => {
-    expect(creatureSource({ source: 'custom:bst', campaignId: null })).toEqual({ label: 'BST', own: false });
+  it("shows a book's tag as stored and marks the campaign's own, which has no pill", () => {
+    expect(creatureSource({ source: 'custom:bst', campaignId: null })).toEqual({ label: 'bst', own: false });
     expect(creatureSource({ source: 'srd', campaignId: null })).toEqual({ label: 'SRD', own: false });
     expect(creatureSource({ source: 'custom', campaignId: 'c' })).toEqual({ label: 'Campaign', own: true });
-    expect(spellSource({ source: 'custom:arc', campaignId: null })).toEqual({ label: 'ARC', own: false });
+    expect(spellSource({ source: 'custom:arc', campaignId: null })).toEqual({ label: 'arc', own: false });
     expect(spellSource({ source: 'custom', campaignId: 'c' })).toEqual({ label: 'Campaign', own: true });
     expect(spellSource({ source: 'custom', campaignId: null })).toEqual({ label: 'Server', own: false });
-    expect(itemSource({ source: 'custom:vault', campaignId: null, baseItemId: null })).toEqual({ label: 'VAULT', own: false });
+    expect(itemSource({ source: 'custom:vault', campaignId: null, baseItemId: null })).toEqual({ label: 'vault', own: false });
     expect(itemSource({ source: 'custom', campaignId: 'c', baseItemId: null })).toEqual({ label: 'Campaign', own: true });
     expect(itemSource({ source: 'custom:vault', campaignId: 'c', baseItemId: 'b' })).toEqual({ label: 'Changed', own: true });
   });
@@ -133,22 +133,22 @@ describe("a Library row's symbol", () => {
 describe("a Library tab's source filter", () => {
   it('lists each import once, by its tag as the source pill shows it, in order', () => {
     expect(importedSourceOptions(['custom:tome', 'srd', 'custom', 'custom:ledger', 'custom:tome', 'custom:grimoire-2'])).toEqual([
-      { value: 'custom:grimoire-2', label: 'GRIMOIRE-2', short: 'GRIMOIRE-2' },
-      { value: 'custom:ledger', label: 'LEDGER', short: 'LEDGER' },
-      { value: 'custom:tome', label: 'TOME', short: 'TOME' },
+      { value: 'custom:grimoire-2', label: 'grimoire-2', short: 'grimoire-2' },
+      { value: 'custom:ledger', label: 'ledger', short: 'ledger' },
+      { value: 'custom:tome', label: 'tome', short: 'tome' },
     ]);
   });
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
     expect(importedSourceOptions(['custom:tome', 'custom:ledger'], new Map([['custom:tome', 'Tome of Tests'], ['custom:ledger', null]]))).toEqual([
-      { value: 'custom:ledger', label: 'LEDGER', short: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests', short: 'TOME' },
+      { value: 'custom:ledger', label: 'ledger', short: 'ledger' }, { value: 'custom:tome', label: 'Tome of Tests', short: 'tome' },
     ]);
   });
 
   it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
     expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:tome'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
-      'Source', 'Own', 'Server', 'SRD', 'Imports', 'TOME',
+      'Source', 'Own', 'Server', 'SRD', 'Imports', 'tome',
     ]);
   });
 });
