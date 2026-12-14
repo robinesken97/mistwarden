@@ -9,6 +9,7 @@
  */
 
 import { useState } from 'react';
+import { usePending } from '@/hooks/usePending';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import type { TimePassRequest } from '@/types/effects';
 import { BlockHeader } from '@/components/ui/Block';
@@ -31,12 +32,14 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 export default function PassTime() {
   const { socket } = useWebSocket();
   const [said, setSaid] = useState('');
-  const pass = (step: Step) => {
-    socket.emitTimePass(step.request);
-    setSaid(step.said);
-  };
+  // One pass at a time: a double click lets the time pass once.
+  const passing = usePending();
+  const pass = (step: Step) => void passing.run('', async () => {
+    const answer = await socket.emitTimePass(step.request);
+    if (answer.ok) setSaid(step.said);
+  });
   const button = (step: Step, span: string) => (
-    <button key={step.label} type="button" className={`${BUTTON} ${span}`} onClick={() => pass(step)}><span className={CAP}>{step.label}</span></button>
+    <button key={step.label} type="button" className={`${BUTTON} ${span}`} disabled={passing.pending()} onClick={() => pass(step)}><span className={CAP}>{step.label}</span></button>
   );
   return (
     <section aria-labelledby="pass-time-heading" data-pass-time className="flex flex-col gap-2">

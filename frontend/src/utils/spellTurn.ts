@@ -57,4 +57,26 @@ export function noteCast(characterId: string, turn: string | null, cast: TurnCas
 }
 
 /** For tests: forget every turn's casts. */
-export const forgetCasts = (): void => casts.clear();
+export const forgetCasts = (): void => { casts.clear(); dispelCasts.clear(); };
+
+/**
+ * Dispel Magic cast from the spell list, its slot spent there: the effect row's Dispel within DISPEL_CAST_MS
+ * is that same cast, so the server spends nothing more (`slotSpent`). One charge per cast, whichever way it starts.
+ * shortcut: held in this browser like the turn's casts; a Dispel pressed on another device spends again.
+ */
+export const DISPEL_CAST_MS = 60_000;
+const dispelCasts = new Map<string, { level: number; at: number }>();
+
+/** Note a Dispel Magic the sheet cast with a slot of `level`. */
+export function noteDispelCast(characterId: string, level: number): void {
+  dispelCasts.set(characterId, { level, at: Date.now() });
+}
+
+/** The slot level of the character's Dispel Magic cast from the list that no Dispel has used yet, or null. */
+export function dispelCastLeft(characterId: string): number | null {
+  const cast = dispelCasts.get(characterId);
+  return cast && Date.now() - cast.at <= DISPEL_CAST_MS ? cast.level : null;
+}
+
+/** The noted cast is used by a Dispel. */
+export const forgetDispelCast = (characterId: string): void => { dispelCasts.delete(characterId); };

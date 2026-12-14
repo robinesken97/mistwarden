@@ -68,7 +68,7 @@ export interface SheetLive {
   setMaxHitPoints: (maximum: number) => void;
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
-  cast: (request: CastRequest) => void;
+  cast: (request: CastRequest) => void | Promise<unknown>;
   slotsOnCast: SlotAutomation;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
