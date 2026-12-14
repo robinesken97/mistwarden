@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:analyze": "ANALYZE=true vite build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.scripts.json",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
     "lint:design-report": "node scripts/design-report.ts",

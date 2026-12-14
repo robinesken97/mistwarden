@@ -12,9 +12,14 @@
  *    never sizes. An arbitrary value (`mt-[7px]`) is reported even on the
  *    scale; one built on a variable (`p-[var(--row-air)]`, `p-(--row-air)`) is
  *    the token route and is left alone, as is a negative margin that cancels
- *    an equal padding in the same class list (a hit area).
+ *    an equal padding in the same class list (a hit area). Placement offsets
+ *    (inset/top/bottom/left/right/start/end) are not the gap scale and get a
+ *    bucket of their own, as do steps beyond the scale (more than 24 px, a
+ *    layout reservation rather than a gap).
  *  - UI text: semicolons, the ellipsis character, the middle dot, "Challenge"
- *    where CR is meant, and tooltips whose last sentence has no final period.
+ *    where CR is meant, and tooltips whose last sentence has no final period
+ *    (short labels of two to four words and single words each in a bucket of
+ *    their own).
  *
  * Runs in Node (type stripping) and under Vitest, so it imports nothing but
  * the TypeScript compiler.
@@ -24,23 +29,33 @@ import ts from 'typescript';
 export type Rule =
   | 'spacing: arbitrary value'
   | 'spacing: literal off scale'
+  | 'spacing: beyond scale (>24 px)'
+  | 'spacing: position offset'
   | 'css spacing: literal off scale'
+  | 'css spacing: beyond scale (>24 px)'
+  | 'css spacing: position offset'
   | 'text: semicolon'
   | 'text: ellipsis character'
   | 'text: middle dot'
   | 'text: "Challenge" for CR'
   | 'tooltip: no final period'
+  | 'tooltip: short label, no period'
   | 'tooltip: one word, no final period';
 
 export const RULES: Rule[] = [
   'spacing: arbitrary value',
   'spacing: literal off scale',
+  'spacing: beyond scale (>24 px)',
+  'spacing: position offset',
   'css spacing: literal off scale',
+  'css spacing: beyond scale (>24 px)',
+  'css spacing: position offset',
   'text: semicolon',
   'text: ellipsis character',
   'text: middle dot',
   'text: "Challenge" for CR',
   'tooltip: no final period',
+  'tooltip: short label, no period',
   'tooltip: one word, no final period',
 ];
 
@@ -114,12 +129,29 @@ export function lengthToPx(length: string): number | null {
 
 const pxLabel = (px: number) => `${Number(px.toFixed(3))}px`;
 
-/** What a spacing class breaks, if anything: an arbitrary length, or a numeric step off the scale. */
+/** Placement offsets: not the gap scale, reported in a bucket of their own. */
+const OFFSET_PREFIXES = new Set(['inset', 'inset-x', 'inset-y', 'top', 'bottom', 'left', 'right', 'start', 'end']);
+
+/** The largest step on the scale, in px. */
+const SCALE_MAX_PX = SCALE_PX[SCALE_PX.length - 1];
+
+/**
+ * What a spacing class breaks, if anything: an arbitrary length, or a numeric
+ * step off the scale. An offset goes to "position offset" whatever its kind
+ * (the note says which); a numeric step beyond 24 px to "beyond scale".
+ */
 export function checkSpacingClass(cls: string): { rule: Rule; note: string } | null {
   const parsed = parseSpacingClass(cls);
   if (!parsed) return null;
-  const { value } = parsed;
+  const hit = checkSpacingValue(parsed.value);
+  if (!hit) return null;
+  if (OFFSET_PREFIXES.has(parsed.prefix)) {
+    return { rule: 'spacing: position offset', note: `${hit.rule === 'spacing: arbitrary value' ? 'arbitrary' : 'step'}: ${hit.note}` };
+  }
+  return hit;
+}
 
+function checkSpacingValue(value: string): { rule: Rule; note: string } | null {
   // `p-(--row-air)` is Tailwind v4's shorthand for a variable.
   if (/^\(--[\w-]+\)$/.test(value)) return null;
 
@@ -141,7 +173,8 @@ export function checkSpacingClass(cls: string): { rule: Rule; note: string } | n
   if (value === 'px') return { rule: 'spacing: literal off scale', note: '1px' };
   if (!/^\d+(\.\d+)?$/.test(value)) return null; // full, auto, 1/2, …
   if (Number(value) === 0 || SCALE_STEPS.includes(value)) return null;
-  return { rule: 'spacing: literal off scale', note: `step ${value} = ${pxLabel(Number(value) * 4)}` };
+  const px = Number(value) * 4;
+  return { rule: px > SCALE_MAX_PX ? 'spacing: beyond scale (>24 px)' : 'spacing: literal off scale', note: `step ${value} = ${pxLabel(px)}` };
 }
 
 /** The padding prefixes that put space on the sides a negative margin prefix takes back. */
@@ -192,6 +225,7 @@ export function looksLikeClassList(text: string): boolean {
   return words.length > 0 && words.every((w) => CLASS_TOKEN.test(w)) && words.some((w) => parseSpacingClass(w) !== null);
 }
 
+const CSS_OFFSET_PROPERTY = /^(top|bottom|left|right|inset(-(inline|block)(-(start|end))?)?)$/;
 const CSS_SPACING_PROPERTY = /^(margin|padding)(-(top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$|^(gap|row-gap|column-gap|top|bottom|left|right|inset|inset-inline|inset-block|inset-inline-start|inset-inline-end|inset-block-start|inset-block-end)$/;
 
 /** Blanks comments, keeping every line break so line numbers still match. */
@@ -216,7 +250,9 @@ function withoutVars(value: string): string {
 /**
  * Off-scale px (and rem) in the spacing declarations of a stylesheet. Custom
  * properties are the token definitions and are not checked; a value on the
- * scale is not reported, and neither is 0.
+ * scale is not reported, and neither is 0. Offsets (top, inset, …) go to
+ * "position offset"; a declaration whose off-scale lengths are all above
+ * 24 px to "beyond scale".
  */
 export function checkCss(css: string): Finding[] {
   const text = blankCssComments(css);
@@ -230,7 +266,8 @@ export function checkCss(css: string): Finding[] {
       .filter(({ px }) => px !== 0 && !SCALE_PX.includes(px));
     if (off.length === 0) continue;
     findings.push({
-      rule: 'css spacing: literal off scale',
+      rule: CSS_OFFSET_PROPERTY.test(property) ? 'css spacing: position offset'
+        : off.every(({ px }) => px > SCALE_MAX_PX) ? 'css spacing: beyond scale (>24 px)' : 'css spacing: literal off scale',
       line: text.slice(0, m.index).split('\n').length,
       snippet: `${property}: ${value.replace(/\s+/g, ' ')}`,
       note: off.map((o) => (o.literal.endsWith('rem') ? `${o.literal} = ${pxLabel(o.px)}` : o.literal)).join(', '),
@@ -259,14 +296,19 @@ export function checkText(raw: string): { rule: Rule; note?: string }[] {
 
 /**
  * A tooltip's last sentence must end with a period (or ? or !, a closing
- * quote or bracket after it allowed). One word without one is its own bucket:
- * often a name ("Bless") rather than a sentence.
+ * quote or bracket after it allowed). One word without one is its own bucket,
+ * often a name ("Bless"); so are two to four words with no clause punctuation
+ * inside (a short label, "Delete campaign"). Five words or more, or a short
+ * one shaped as a sentence ("Drag to resize; tap"), stay "no final period".
  */
 export function checkTooltip(raw: string): Rule | null {
   const text = stripEntities(raw).replace(/\s+/g, ' ').trim();
   if (!text || !/[A-Za-z]/.test(text)) return null;
   if (/[.?!][)"'’”\]]*$/.test(text)) return null;
-  return /\s/.test(text) ? 'tooltip: no final period' : 'tooltip: one word, no final period';
+  const words = text.split(' ').length;
+  if (words === 1) return 'tooltip: one word, no final period';
+  if (words <= 4 && !/[,:;.!?\u2014\u2013]/.test(text)) return 'tooltip: short label, no period';
+  return 'tooltip: no final period';
 }
 
 /** Props whose string is read by a person (spoken or shown). */

@@ -16,15 +16,30 @@ describe('spacing classes', () => {
     expect(checkSpacingClass('gap-[10px]')?.note).toBe('10px is off the scale');
     expect(checkSpacingClass('md:py-[3px]')?.rule).toBe('spacing: arbitrary value');
     expect(checkSpacingClass('px-[8px]')?.note).toBe('8px is on the scale: use step 2 or a token');
-    expect(checkSpacingClass('top-[0.375rem]')?.note).toContain('6px is on the scale');
     expect(checkSpacingClass('-translate-y-[1px]')?.rule).toBe('spacing: arbitrary value');
-    expect(checkSpacingClass('bottom-[calc(8px+env(safe-area-inset-bottom))]')?.note).toBe('computed length');
+    expect(checkSpacingClass('pb-[calc(8px+env(safe-area-inset-bottom))]')?.note).toBe('computed length');
   });
 
   it('reports numeric steps off the scale and px', () => {
-    for (const cls of ['p-0.5', 'mt-2.5', 'gap-3.5', 'px-7', 'space-y-10', 'top-11', 'hover:pl-9', 'mb-px', '-mt-0.5', 'translate-y-0.5']) {
+    for (const cls of ['p-0.5', 'mt-2.5', 'gap-3.5', 'hover:pl-2.5', 'mb-px', '-mt-0.5', 'translate-y-0.5']) {
       expect(checkSpacingClass(cls)?.rule, cls).toBe('spacing: literal off scale');
     }
+  });
+
+  it('puts steps above 24 px in "beyond scale"', () => {
+    for (const cls of ['px-7', 'p-8', 'space-y-10', 'md:pr-28', '-mt-9']) {
+      expect(checkSpacingClass(cls)?.rule, cls).toBe('spacing: beyond scale (>24 px)');
+    }
+    expect(checkSpacingClass('pl-[54px]')?.rule).toBe('spacing: arbitrary value');
+  });
+
+  it('puts placement offsets in "position offset", arbitrary or numeric', () => {
+    expect(checkSpacingClass('top-[0.375rem]')).toEqual({ rule: 'spacing: position offset', note: 'arbitrary: 6px is on the scale: use step 1.5 or a token' });
+    expect(checkSpacingClass('right-[74px]')?.rule).toBe('spacing: position offset');
+    expect(checkSpacingClass('top-11')).toEqual({ rule: 'spacing: position offset', note: 'step: step 11 = 44px' });
+    expect(checkSpacingClass('-inset-x-0.5')?.rule).toBe('spacing: position offset');
+    expect(checkSpacingClass('end-px')?.rule).toBe('spacing: position offset');
+    expect(checkSpacingClass('top-2')).toBeNull();
   });
 
   it('leaves the scale, tokens, zero, positions and sizes alone', () => {
@@ -57,8 +72,14 @@ describe('spacing classes', () => {
 
 describe('spacing in stylesheets', () => {
   it('reports off-scale px and rem in spacing declarations', () => {
-    const css = '.a {\n  padding: 0 10px;\n  margin-top: .125rem;\n  top: 7.5px;\n}\n';
-    expect(checkCss(css).map((f) => [f.line, f.note])).toEqual([[2, '10px'], [3, '.125rem = 2px'], [4, '7.5px']]);
+    const css = '.a {\n  padding: 0 10px;\n  margin-top: .125rem;\n  top: 7.5px;\n  padding-right: 2.25rem;\n  padding: 36px 10px;\n}\n';
+    expect(checkCss(css).map((f) => [f.line, f.rule, f.note])).toEqual([
+      [2, 'css spacing: literal off scale', '10px'],
+      [3, 'css spacing: literal off scale', '.125rem = 2px'],
+      [4, 'css spacing: position offset', '7.5px'],
+      [5, 'css spacing: beyond scale (>24 px)', '2.25rem = 36px'],
+      [6, 'css spacing: literal off scale', '36px, 10px'],
+    ]);
   });
 
   it('leaves token definitions, variables, the scale, zero, sizes and comments alone', () => {
@@ -87,8 +108,13 @@ describe('UI text', () => {
     expect(checkText('Wait...')).toEqual([]);
   });
 
-  it('asks a tooltip for a final period, and puts one word in its own bucket', () => {
-    expect(checkTooltip('Fold the step away')).toBe('tooltip: no final period');
+  it('asks a tooltip for a final period, with single words and short labels in their own buckets', () => {
+    expect(checkTooltip('Put the panels back in the corner')).toBe('tooltip: no final period');
+    expect(checkTooltip('Fold the step away')).toBe('tooltip: short label, no period');
+    expect(checkTooltip('Delete campaign')).toBe('tooltip: short label, no period');
+    expect(checkTooltip('Undo (Ctrl+Z)')).toBe('tooltip: short label, no period');
+    expect(checkTooltip('Drag to resize; tap')).toBe('tooltip: no final period');
+    expect(checkTooltip('Pinned: stays open')).toBe('tooltip: no final period');
     expect(checkTooltip('Close')).toBe('tooltip: one word, no final period');
     expect(checkTooltip('Fold the step away.')).toBeNull();
     expect(checkTooltip('Leave the table?')).toBeNull();
@@ -102,7 +128,7 @@ describe('UI text', () => {
       const parsed = 'a;b'.split(';');
       export function Probe({ busy }: { busy: boolean }) {
         return (
-          <div className="flex gap-[10px] p-2" title="Fold the panel">
+          <div className="flex gap-[10px] p-2" title="Fold the panel away for now">
             Saving…
             {busy ? 'Wait; please' : 'Ready'}
             <Modal title="Settings" aria-label="Close panel" />
@@ -113,17 +139,17 @@ describe('UI text', () => {
       }`;
     expect(rulesOf(source)).toEqual([
       'spacing: arbitrary value | gap-[10px]',
-      'tooltip: no final period | Fold the panel',
+      'tooltip: no final period | Fold the panel away for now',
       'text: ellipsis character | Saving…',
       'text: semicolon | Wait; please',
-      'tooltip: no final period | Roll {} dice',
+      'tooltip: short label, no period | Roll {} dice',
     ]);
   });
 
   it('reads UI keys of object literals as rendered text', () => {
     expect(rulesOf(`const TABS = [{ label: 'Notes · DM', tooltip: 'Open notes', id: 'a;b' }];`)).toEqual([
       'text: middle dot | Notes · DM',
-      'tooltip: no final period | Open notes',
+      'tooltip: short label, no period | Open notes',
     ]);
   });
 });
