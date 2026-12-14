@@ -153,9 +153,8 @@ function RailCards() {
           <RailPopover label="Grid" onClose={noop} className="static w-[18.5rem] max-w-full py-0">
             <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
               <GroupHeading>Only on your screen</GroupHeading>
-              <Binary label="Grid" off="Hidden" on="Shown" value onChange={noop} />
-              <Binary label="Markers" off="Hidden" on="Shown" value onChange={noop} />
-              <Help>Walls and lights (W). Doors always show, and a wall or light tool shows its own.</Help>
+              <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value onChange={noop} />
+              <Binary label="Markers" hint="Walls and lights (W)" off="Hidden" on="Shown" value onChange={noop} />
               <Sep wide />
               <GroupHeading>For everyone on this scene</GroupHeading>
               <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={GRID_SWATCHES[0].value} onChange={noop} hex={false} />
@@ -180,10 +179,8 @@ function RailCards() {
           <div className="w-72 max-w-full rounded-xl border border-ink/10 bg-paper">
             <div className="flex flex-col gap-2 px-4 pt-2 pb-3">
               <GroupHeading>Display</GroupHeading>
-              <Binary label="Fog tint" value onChange={noop} />
-              <Help>Fog as players see it, as a tint over what it hides.</Help>
-              <Binary label="Hidden tokens" off="Hidden" on="Shown" value onChange={noop} />
-              <Help>Tokens hidden from players. Hidden here, they cannot be clicked either.</Help>
+              <Binary label="Fog tint" hint="Fog as players see it, as a tint" value onChange={noop} />
+              <Binary label="Hidden tokens" hint="Tokens hidden from players" off="Hidden" on="Shown" value onChange={noop} />
             </div>
           </div>
         </section>

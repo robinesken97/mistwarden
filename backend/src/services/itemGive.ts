@@ -29,6 +29,7 @@ import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { toJson } from '../utils/prisma-json';
 import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
+import { itemStructureOf } from '../utils/rules/effects/itemFields';
 import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
 } from '../utils/rules/effects/itemVariants';
@@ -58,10 +59,12 @@ const EQUIPPABLE = new Set(['weapon', 'armor', 'shield']);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the sheet row shows without the library. */
 function summary(item: ItemTemplate): string {
+  // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+  const weapon = item.kind === 'weapon';
   return [
-    item.damage,
-    item.properties.length ? item.properties.join(', ') : null,
-    item.armorClass ? `AC ${item.armorClass}` : null,
+    weapon && item.damage,
+    weapon && item.properties.length ? item.properties.join(', ') : null,
+    (item.kind === 'armor' || item.kind === 'shield') && item.armorClass ? `AC ${item.armorClass}` : null,
   ].filter(Boolean).join('; ');
 }
 
@@ -113,8 +116,11 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
 export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
-  // SRD 5.1, Mithral Armor: no Strength requirement and no disadvantage on Stealth, where the base has them.
-  const armor = row.armor && /\bmithral\b/i.test(entry.name) ? (({ strengthReq: _s, stealthDisadvantage: _d, ...rest }) => rest)(row.armor) : row.armor;
+  // The entry's material on the base's armor (SRD 5.1): Adamantine Armor turns critical hits into normal hits, Mithral Armor
+  // asks no Strength and gives no Stealth disadvantage. The entry's own material, or its name's on a row the backfill has not reached.
+  const material = entry.material !== 'none' ? entry.material : itemStructureOf(entry).material;
+  const { strengthReq: _s, stealthDisadvantage: _d, ...unburdened } = row.armor ?? {};
+  const armor = row.armor && (material === 'adamantine' ? { ...row.armor, adamantine: true as const } : material === 'mithral' ? unburdened : row.armor);
   return {
     ...row,
     ...(armor && { armor }),

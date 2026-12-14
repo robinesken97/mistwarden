@@ -71,6 +71,7 @@ import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
+import { BlockHeader } from '@/components/ui/Block';
 import {
   ENTRY_NAME,
   LINE_LABEL,
@@ -769,7 +770,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <div className="grid gap-4 @min-[40rem]:grid-cols-2">
             {parts.map(([title, body]) => (
               <div key={title}>
-                <h4 className="mb-1 font-body text-xs font-semibold tracking-[.08em] text-ink-secondary uppercase">{title}</h4>
+                <BlockHeader as="h4" tone="sub" className="mb-3">{title}</BlockHeader>
                 {body}
               </div>
             ))}

@@ -758,7 +758,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
           the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
       <h3 className={cn(HEAD_ROW, '@container mt-2.5 mb-2.5')}>
-        <BlockHeader as="div">Spellcasting</BlockHeader>
+        <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
           {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
           {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[22rem]:hidden" />}
@@ -831,7 +831,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         return (
           <div key={level}>
             <h4 className={cn(HEAD_ROW, 'mt-5')}>
-              <BlockHeader as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
+              <BlockHeader tone="sub" as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
               {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools && (
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-3">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
               )}

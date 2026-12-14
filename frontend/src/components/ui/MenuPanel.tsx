@@ -21,6 +21,7 @@ import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef } fr
 import { Check } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
+import { BlockHeader } from '@/components/ui/Block';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -210,9 +211,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           return (
             <Fragment key={i}>
               {heading !== undefined && (
-                // A group's name, muted; its 32 px height is the gap above the group.
-                <div aria-hidden="true" className="col-span-full flex h-8 items-end px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                  <span className={CAP}>{heading}</span>
+                // A group's name, the sub-header (ui/Block); its 32 px height is the gap above the group.
+                <div aria-hidden="true" className="col-span-full flex h-8 items-end px-3 pb-2">
+                  <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
                 </div>
               )}
               <div

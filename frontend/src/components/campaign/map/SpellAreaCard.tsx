@@ -10,11 +10,11 @@
 //
 // Its choices for a placed area are kept by useAreaChoices in MapCanvas, so
 // a placement started here still has them once the card is put away.
-// Blocks 16 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
+// Blocks 24 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
 // muted 14 under the 16/600 group headers (round 7b).
 // Terrain mock (14.12.): the groups (Label and who sees it, Stays on the map,
-// Tokens inside, Walls) are lilac sub-headers, each set apart by a hairline
-// 12 px of ink from both sides; Duration, Follows, Difficult terrain and the
+// Tokens inside, Walls) are lilac sub-headers, each set apart by a hairline,
+// 24 px from the line to the sub-header (GROUP); Duration, Follows, Difficult terrain and the
 // wall switches are settings rows (BlockRow), a hairline above each but the
 // first under its sub-header. Difficult terrain is a switch of its own, apart
 // from Nothing, Slowed and Damage (Spike Growth is both).
@@ -74,10 +74,10 @@ export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base
 export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
 /**
- * A group under a lilac sub-header: a hairline 12 px of ink below what is above (the stack's 16 less 4) and 12 above the sub-header.
- * Once BlockStack is 24 px apart (PR #299, three-tier rhythm) this is -mt-3, as #299's own groups.
+ * A group under a lilac sub-header: a hairline 12 px below what is above (BlockStack's 24 less 12), then 24 px to the sub-header's
+ * capitals, so a new group reads larger than a row (GROUP GAP > ROW GAP, Robin 14.12.).
  */
-const GROUP = '-mt-1 border-t border-ink/12 pt-3';
+const GROUP = '-mt-3 border-t border-ink/12 pt-6';
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
 const GHOST_IN_ROW = '-my-2.5 -mr-2 min-h-11! w-auto shrink-0 text-base';
 
@@ -494,9 +494,9 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
   // The spells of the placed areas, for their school's symbol; asked only where an area came from one.
   const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
   return (
-    <Block className="border-t border-ink/12 pt-4">
-      <BlockHeader as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
-      <ul aria-label="Areas on this scene">
+    <Block className={GROUP}>
+      <BlockHeader tone="sub" as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
+      <ul aria-label="Areas on this scene" className="-mt-2.5">
         {placed.map((area) => {
           const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);
           return (

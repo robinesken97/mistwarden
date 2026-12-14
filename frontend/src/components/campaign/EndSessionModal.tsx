@@ -13,6 +13,7 @@ import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { formatDuration } from '@/utils/format';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { BlockHeader } from '@/components/ui/Block';
 
 /** How long ago, in milliseconds, the session started. */
 function timeSince(startedAt: string): number {
@@ -61,7 +62,7 @@ export default function EndSessionModal({
 
         {/* Session Summary */}
         <div className="space-y-3">
-          <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">Session Summary</p>
+          <BlockHeader as="div" tone="sub">Session summary</BlockHeader>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex items-center gap-2">

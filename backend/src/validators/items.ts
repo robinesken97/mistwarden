@@ -7,6 +7,8 @@
 
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
+import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { ARMOR_CATEGORIES, DAMAGE_DICE, ITEM_MATERIALS, WEAPON_CATEGORIES, WEAPON_HANDS, WEAPON_RANGES } from '../utils/rules/effects/itemFields';
 
 export const ITEM_KINDS = [
   'weapon', 'armor', 'shield', 'gear', 'tool', 'mount', 'vehicle', 'trade',
@@ -29,6 +31,11 @@ export const ITEM_LIMITS = {
   maxStrength: 30,
   /** A magic item's bonus, either way: the SRD's go to +3. */
   maxBonus: 5,
+  /** A weapon's range in feet: a longbow's long range is 600. */
+  maxRangeFt: 5000,
+  /** Body armor's base AC; a shield's bonus at most maxShieldAc. */
+  maxBaseAc: 30,
+  maxShieldAc: 10,
   maxDescriptionLength: 20_000,
 } as const;
 
@@ -36,6 +43,14 @@ const short = (what: string) =>
   z.string({ error: `An item's ${what} is text` }).trim()
     .max(ITEM_LIMITS.maxShortLength, { error: `An item's ${what} is at most ${ITEM_LIMITS.maxShortLength} characters` })
     .transform((s) => (s === '' ? null : s)).nullable().optional();
+
+const feet = (what: string) =>
+  z.number({ error: `A weapon's ${what} is a whole number of feet` }).int().min(0)
+    .max(ITEM_LIMITS.maxRangeFt, { error: `A weapon's ${what} is at most ${ITEM_LIMITS.maxRangeFt} feet` }).nullable().optional();
+
+const dice = (what: string) =>
+  z.string({ error: `A weapon's ${what} is dice, as 1d8` }).trim().toLowerCase()
+    .regex(DAMAGE_DICE, { error: `A weapon's ${what} is one die kind with a count (1d8, 2d6) or a flat number` }).nullable().optional();
 
 const bonusRange = `An item's bonus is from -${ITEM_LIMITS.maxBonus} to +${ITEM_LIMITS.maxBonus}`;
 
@@ -60,6 +75,19 @@ const itemFields = {
     error: `An item's description is at most ${ITEM_LIMITS.maxDescriptionLength.toLocaleString('en-US')} characters`,
   }).optional(),
   hidden: z.boolean().optional(),
+  // The editor's structured fields (utils/rules/effects/itemFields.ts); the server writes the text fields above from them.
+  material: z.enum(ITEM_MATERIALS, { error: `An item's material is one of ${ITEM_MATERIALS.join(', ')}` }).optional(),
+  weaponCategory: z.enum(WEAPON_CATEGORIES, { error: "A weapon's category is simple or martial" }).nullable().optional(),
+  weaponRange: z.enum(WEAPON_RANGES, { error: "A weapon's range is melee or ranged" }).nullable().optional(),
+  rangeNormal: feet('normal range'),
+  rangeLong: feet('long range'),
+  damageDice: dice('damage'),
+  damageType: z.enum(DAMAGE_TYPES, { error: `A damage type is one of ${DAMAGE_TYPES.join(', ')}` }).nullable().optional(),
+  hands: z.enum(WEAPON_HANDS, { error: "A weapon's hands are one, two or versatile" }).nullable().optional(),
+  versatileDie: dice('two-handed die'),
+  armorCategory: z.enum(ARMOR_CATEGORIES, { error: "An armor's category is light, medium or heavy" }).nullable().optional(),
+  baseAc: z.number({ error: "An armor's base AC is a whole number" }).int().min(0).max(ITEM_LIMITS.maxBaseAc, { error: `An armor's base AC is at most ${ITEM_LIMITS.maxBaseAc}` }).nullable().optional(),
+  shieldAc: z.number({ error: "A shield's AC bonus is a whole number" }).int().min(0).max(ITEM_LIMITS.maxShieldAc, { error: `A shield's AC bonus is at most ${ITEM_LIMITS.maxShieldAc}` }).nullable().optional(),
 };
 
 const name = z.string({ error: 'An item needs a name' }).trim()

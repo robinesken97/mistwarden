@@ -40,7 +40,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
   };
   return (
     <Block>
-      <BlockHeader as="div">Controlling</BlockHeader>
+      <BlockHeader tone="sub" as="div">Controlling</BlockHeader>
       <ul aria-label="Controlling">
         <StaticLibraryRow
           symbol={<TokenSymbol icon={tokenIcon(token, classIcons)} type={token.type} disposition={token.disposition} className="size-10" />}
