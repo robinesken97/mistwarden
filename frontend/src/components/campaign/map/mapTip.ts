@@ -1,0 +1,78 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// drawMapTip: a small tooltip label on the map canvas (night briefs B17;
+// mock base.css `.mp .ml`, round 3 "map labels are small tooltips"): the
+// raised card surface, a 1 px border that says the state (grey, accent, green
+// for in reach or seen, red for blocked or out of reach; no side bar), radius
+// 8, a soft drop under it, the words in the ink. 11/14 with 2/8 padding on a
+// small map, 13/16 with 4/10 from 13 px up, as the mock does from 820 px.
+// For area names, path costs and line of sight (p04, p08, p09, p10); the
+// older dark plates (namePlates.ts) stay for token names, the ruler and pings.
+//
+// Canvas, so the colours are the default theme's values written out, as
+// namePlates.ts does (a canvas cannot read a CSS class).
+// ============================================
+
+export type MapTipTone = 'neutral' | 'accent' | 'ok' | 'danger';
+
+/** The default theme's raised surface (--rgb-bg-surface-light), nearly opaque. */
+const TIP_FILL = 'rgba(58, 58, 55, 0.96)';
+// A drop without shadowBlur, which costs a slow iPad on every frame an area moves.
+const TIP_DROP = 'rgba(0, 0, 0, 0.3)';
+const TIP_INK = 'rgb(236, 235, 232)';
+/** The border per state: ink at 20 %, the accent, success, danger (default theme). */
+const TIP_EDGE: Record<MapTipTone, string> = {
+  neutral: 'rgba(236, 235, 232, 0.2)',
+  accent: 'rgb(169, 155, 224)',
+  ok: 'rgb(50, 203, 100)',
+  danger: 'rgb(224, 152, 148)',
+};
+
+export const mapTipFont = (px: number): string => `400 ${px}px 'Inter', system-ui, -apple-system, sans-serif`;
+
+/** The tip's box for `textSize` (in the current units; `unit` is one screen pixel in them): line height and padding by its size on screen. */
+export function mapTipBox(textSize: number, unit: number): { height: number; padX: number } {
+  const large = textSize / unit >= 13;
+  return { height: (large ? 24 : 18) * unit, padX: (large ? 10 : 8) * unit };
+}
+
+export interface MapTipOptions {
+  tone?: MapTipTone;
+  /** 'left': `x` is the tip's left edge; otherwise its centre. */
+  align?: 'center' | 'left';
+}
+
+/**
+ * `text` in a tip centred on `cy`, in `textSize` of the current units, `unit`
+ * being one screen pixel in them. Returns the tip's width.
+ */
+export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: number, cy: number, textSize: number, unit: number, options: MapTipOptions = {}): number {
+  ctx.save();
+  ctx.font = mapTipFont(textSize);
+  const { height: h, padX } = mapTipBox(textSize, unit);
+  const w = ctx.measureText(text).width + padX * 2;
+  const left = options.align === 'left' ? x : x - w / 2;
+  const top = cy - h / 2;
+  const box = (dy: number) => {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(left, top + dy, w, h, 8 * unit);
+    else ctx.rect(left, top + dy, w, h);
+  };
+  box(3 * unit);
+  ctx.fillStyle = TIP_DROP;
+  ctx.fill();
+  box(0);
+  ctx.fillStyle = TIP_FILL;
+  ctx.fill();
+  ctx.strokeStyle = TIP_EDGE[options.tone ?? 'neutral'];
+  ctx.lineWidth = unit;
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
+  ctx.textBaseline = 'alphabetic';
+  const cap = ctx.measureText('H').actualBoundingBoxAscent || textSize * 0.7;
+  ctx.fillStyle = TIP_INK;
+  ctx.fillText(text, left + padX, cy + cap / 2);
+  ctx.restore();
+  return w;
+}

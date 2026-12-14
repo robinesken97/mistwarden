@@ -210,7 +210,7 @@ export default function Modal({
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
-                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1', titleIcon != null && 'flex items-start gap-u8')}>
+                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon ? 'mt-1' : 'mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>
                       {/* As tall as the title's 32-px line, so the icon sits on its middle. */}
                       <span aria-hidden="true" className="flex h-8 shrink-0 items-center">{titleIcon}</span>
@@ -219,12 +219,14 @@ export default function Modal({
                   </h2>
                 </div>
 
-                {/* 44 px for every pointer, its middle on the icon chip or on the title's first 32 px line. */}
+                {/* 44 px for every pointer, its middle on the icon chip or on the title's first 32 px line. Without an icon the head is one
+                    44 px row from the padding edge (spacing rules: the head's control sits P from the top and the side), the title's first
+                    line 6 px down on the X's middle (Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon ? '-my-0.5' : '-my-1.5')}
+                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                   aria-label="Close dialog"
                 >
                   <X className="size-[1.125rem] text-ink" aria-hidden="true" />

@@ -356,7 +356,8 @@ describe("the Spell area card's size", () => {
     mouse.up(canvas, { clientX: 125, clientY: 125 });
 
     const card = screen.getByRole('region', { name: 'Spell area' });
-    expect(classesOf(within(card).getByRole('button', { name: 'Clear placement' }))).toContain('pointer-coarse:h-11');
+    // The soft card button is 44 px for every pointer (Blocks-2, B21).
+    expect(classesOf(within(card).getByRole('button', { name: 'Clear placement' }))).toContain('h-11');
     for (const name of ['10', '15', '20', '30', '60']) expect(classesOf(radio('Common sizes (ft)', name, card))).toContain('pointer-coarse:h-11');
     for (const name of ['Grid', 'Off']) expect(classesOf(radio('Snap', name, card))).toContain('pointer-coarse:h-11');
   });
