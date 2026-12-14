@@ -1112,7 +1112,7 @@ select:not([multiple], [size]) {
    would otherwise size the two rows and pull the lines apart again. They stay centred (align-self), the row's padding holds them. */
 .library-row:has(> :is(.library-row-l2, .library-row-parts)) > :not(.library-row-name, .library-row-l2, .library-row-parts, .library-row-extra, .library-row-symbol) { margin-block: -3px; }
 /* A row with 44 px slots keeps its 64 px: the slots 10 px from its edges as before, the two lines centred between them. */
-.library-row:has(> :is(.library-row-l2, .library-row-parts)):has(> .library-row-cell) { min-height: calc(2.75rem + 20px); align-content: center; }
+.library-row:has(> :is(.library-row-l2, .library-row-parts)):has(> .library-row-cell) { min-height: 4rem; align-content: center; }
 /* The rarity over the price follows the two lines it stands beside: the pill's top on the title's, the price's line on the grey line's. */
 .library-row:has(> :is(.library-row-l2, .library-row-parts)) > .library-row-stack { margin-block: 0; align-self: stretch; justify-content: space-between; gap: 0; }
 
