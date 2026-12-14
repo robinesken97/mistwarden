@@ -4,7 +4,7 @@ import { AUTOMATION_DEFAULTS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRE
 describe('the automation presets', () => {
   it('set every setting, and each derives back to itself', () => {
     for (const [name, values] of Object.entries(AUTOMATION_PRESETS)) {
-      expect(Object.keys(values).sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).sort());
+      expect(Object.keys(values).sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
       expect(deriveAutomationPreset(values)).toBe(name);
     }
   });
@@ -16,6 +16,19 @@ describe('the automation presets', () => {
       dice: 'table', slotsOnCast: 'auto', ammoCharges: 'auto', effectClock: 'auto', conditionsOnRolls: 'auto', deathSaves: 'auto',
       attackDamage: 'suggest', damageDefenses: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', concentration: 'suggest', effects: 'suggest',
     });
+  });
+
+  it('set Standard actions and Opportunity attacks to Auto, Suggest and By hand, and leave the time to react alone', () => {
+    expect([AUTOMATION_PRESETS.digital, AUTOMATION_PRESETS.hybrid, AUTOMATION_PRESETS.table].map((p) => [p.standardActions, p.opportunityAttacks]))
+      .toEqual([['auto', 'auto'], ['suggest', 'suggest'], ['manual', 'manual']]);
+    const values = withAutomationDefaults({ reactionTimeout: '30s' });
+    for (const preset of Object.values(AUTOMATION_PRESETS)) {
+      // What picking a preset saves (AutomationPresetControl): the time to react is kept, and the preset still reads as itself.
+      const picked = { ...values, ...preset };
+      expect(picked.reactionTimeout).toBe('30s');
+      expect(deriveAutomationPreset(picked)).not.toBe('custom');
+    }
+    expect(AUTOMATION_DEFAULTS.reactionTimeout).toBe('none');
   });
 
   it('read Custom after any single change', () => {
@@ -43,10 +56,11 @@ describe('the automation defaults', () => {
 
   it('list every rule on a tile once, and only existing rules as live', () => {
     const keys = AUTOMATION_GROUPS.flatMap((g) => g.rules.map((r) => r.key));
-    expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).sort());
+    // The time to react is a row of its own, not a rule with modes.
+    expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
     for (const live of AUTOMATION_LIVE) expect(keys).toContain(live);
-    // The effect store reads effects; nothing reads dice or reactions yet.
-    expect([...AUTOMATION_LIVE].sort()).toEqual(['concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'slotsOnCast']);
+    // The effect store reads effects, the turn economy standard actions and opportunity attacks; nothing reads dice or reactions yet.
+    expect([...AUTOMATION_LIVE].sort()).toEqual(['concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'opportunityAttacks', 'slotsOnCast', 'standardActions']);
     expect([AUTOMATION_PRESETS.digital.effects, AUTOMATION_PRESETS.hybrid.effects, AUTOMATION_PRESETS.table.effects]).toEqual(['auto', 'suggest', 'manual']);
   });
 });

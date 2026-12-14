@@ -1,0 +1,335 @@
+// Added for Mistwarden on 2026-12-14 (C-p07).
+/**
+ * The turn economy of 5E 2014 (SRD 5.1, Combat): what a combatant has spent
+ * this turn (websocket/initiativeState.ts TurnEconomy), the standard actions
+ * that spend it, and the Grapple and Shove contests.
+ *
+ * - `economy.use` takes a standard action. Its state follows in every mode:
+ *   Dash doubles the movement budget, Disengage asks for no opportunity
+ *   attack this turn, Dodge puts a "Dodging" effect on the creature until its
+ *   next turn starts (attacks against it at disadvantage, Dexterity saves at
+ *   advantage), Ready stores the trigger for the DM to fire (services/reactions.ts).
+ *   Whether the slot is marked spent follows the campaign's
+ *   `automation.standardActions`: `auto` marks it, `suggest` marks it unless
+ *   the client says `spend: false` (the card asked the player), `manual`
+ *   never does; the player marks it by hand (`economy.set`).
+ * - `economy.set` changes the economy by hand (a yellow chip tapped back).
+ * - `contest.start` / `contest.roll`: Grapple and Shove as the 2014 contest,
+ *   the attacker's Athletics against the target's Athletics or Acrobatics,
+ *   the target choosing; a tie keeps the target free. The winner's result is
+ *   put on the target as a table effect from the attacker: "Grappled" (the
+ *   grappled condition; Release is `effect.end`) or "Prone". A push of 5 feet
+ *   is said, and the token is moved by hand. The effect goes through
+ *   applyEffect as the one who started the contest, so the campaign's
+ *   `automation.effects` decides for a player's creature as it does for any
+ *   effect on another creature.
+ *
+ * Who may: the GM, or the player who controls the token (canControlToken).
+ */
+
+import { randomUUID } from 'crypto';
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import { readTokens } from '../utils/prisma-json';
+import { tokenPublicName } from '../utils/tokenDisplayName';
+import { canControlToken } from './permissions';
+import { applyEffect, type EffectMember } from './effects';
+import { rollForMember } from './dice';
+import { resendInitiativeState } from './initiative';
+import { getState, setState, economyOf, type TurnEconomy } from '../websocket/initiativeState';
+import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import type { AuthenticatedFields } from '../websocket/auth';
+import type { Token } from '../websocket/shared';
+import type { EffectApply } from '../validators/effects';
+import type { ContestRoll, ContestStart, EconomySet, EconomyUse } from '../validators/economy';
+
+export type AutomationMode = 'auto' | 'suggest' | 'manual';
+export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
+const refuse = (error: string) => ({ ok: false as const, error });
+
+/** Who acts: a member's socket. */
+export interface EconomyActor { campaignId: string; userId: string; role: string | undefined }
+
+// ── The campaign's settings ──
+
+/** The campaign's stored automation and rule parameters, as raw objects. */
+export async function campaignSettings(campaignId: string): Promise<{ automation: Record<string, unknown>; rules: Record<string, unknown> }> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } });
+  const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  return { automation: obj(campaign?.automation), rules: obj(campaign?.rules) };
+}
+
+/** An automation rule's mode; `suggest` where the campaign never set one (the Rules tab's default). */
+export function modeOf(automation: Record<string, unknown>, rule: 'standardActions' | 'opportunityAttacks'): AutomationMode {
+  const mode = automation[rule];
+  return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
+}
+
+/** Whether taking an action marks its slot spent, by the `standardActions` mode. */
+export function spendsSlot(mode: AutomationMode, spend: boolean | undefined): boolean {
+  return mode === 'auto' || (mode === 'suggest' && spend !== false);
+}
+
+// ── Tokens ──
+
+/** A map's tokens and how many feet a square is, or null where the map is not the campaign's. */
+export async function mapTokens(campaignId: string, mapId: string): Promise<{ tokens: Token[]; feetPerSquare: number } | null> {
+  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, tokens: true, feetPerSquare: true } });
+  if (!map || map.campaignId !== campaignId) return null;
+  return { tokens: readTokens(map.tokens), feetPerSquare: map.feetPerSquare || 5 };
+}
+
+/** Send `event` to the GMs and to the players who control any of `controllers`. Best-effort. */
+export async function emitToTokenPeople(io: Server, campaignId: string, controllers: ReadonlyArray<string | null | undefined>, event: string, payload: unknown): Promise<void> {
+  await bestEffort(event, async () => {
+    for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+      const { role, userId } = s as unknown as AuthenticatedFields;
+      if (role === 'GM' || (role === 'PLAYER' && !!userId && controllers.includes(userId))) s.emit(event, payload);
+    }
+  });
+}
+
+// ── The economy ──
+
+/**
+ * Change one combatant's economy in the fight now: `change` answers the new
+ * economy, or a refusal. Synchronous between the read and the write, so two
+ * requests at once cannot both spend one slot.
+ */
+export function changeEconomy(campaignId: string, tokenId: string, change: (economy: TurnEconomy) => TurnEconomy | string): Outcome<{ economy: TurnEconomy }> {
+  const state = getState(campaignId);
+  const entry = state.active ? state.combatants.find((c) => c.tokenId === tokenId) : undefined;
+  if (!entry) return refuse('Only a creature in the fight has a turn to spend');
+  const next = change({ ...economyOf(entry) });
+  if (typeof next === 'string') return refuse(next);
+  entry.economy = next;
+  setState(campaignId, state);
+  return { ok: true, economy: next };
+}
+
+/** The combatant's token, if the actor may act for it. */
+async function controlledCombatant(actor: EconomyActor, tokenId: string): Promise<Outcome<{ token: Token; mapId: string }>> {
+  const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId);
+  if (!entry) return refuse('Only a creature in the fight has a turn to spend');
+  const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
+  if (!token) return refuse('Token not found');
+  if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only act for your own token');
+  return { ok: true, token, mapId: entry.mapId };
+}
+
+/** What Dodge puts on the creature: until its next turn starts (one round on its own clock). SRD 5.1, Actions in Combat. */
+export const DODGING_EFFECT = {
+  name: 'Dodging',
+  source: { kind: 'feature', name: 'Dodge' },
+  modifiers: [
+    { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' },
+    { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' },
+  ],
+  duration: { rounds: 1 },
+  tone: 'beneficial',
+} as const satisfies EffectApply['effect'];
+
+/** The server puts a rule's own effect on a creature, on the actor's behalf (the GM's reach: a clock token, any target). */
+const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.campaignId, userId: actor.userId, role: 'GM' });
+
+/** Take a standard action (the file's head says what each does). */
+export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy }>> {
+  const found = await controlledCombatant(actor, data.tokenId);
+  if (!found.ok) return found;
+  const mode = modeOf((await campaignSettings(actor.campaignId)).automation, 'standardActions');
+  const slot = data.slot ?? 'action';
+  const spend = spendsSlot(mode, data.spend);
+  const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+    if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn' : 'The action is used this turn';
+    if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
+    return {
+      ...e,
+      ...(spend && { [slot]: true }),
+      ...(data.action === 'dash' && { dashed: true }),
+      ...(data.action === 'disengage' && { disengaged: true }),
+      ...(data.action === 'ready' && { readied: { trigger: data.trigger! } }),
+    };
+  });
+  if (!changed.ok) return changed;
+  await resendInitiativeState(io, actor.campaignId);
+  if (data.action === 'dodge') {
+    const applied = await applyEffect(io, asRules(actor), {
+      targets: [{ tokenId: data.tokenId }], effect: DODGING_EFFECT, sourceTokenId: data.tokenId, clockTokenId: data.tokenId,
+    });
+    if (!applied.ok) return refuse(`The action is marked, but Dodging was not set: ${applied.error}`);
+  }
+  return changed;
+}
+
+/** Change the economy by hand. */
+export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy }>> {
+  const found = await controlledCombatant(actor, data.tokenId);
+  if (!found.ok) return found;
+  const { readied, ...patch } = data.patch;
+  const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+    const next: TurnEconomy = { ...e, ...patch };
+    if (readied === null) delete next.readied;
+    return next;
+  });
+  if (changed.ok) await resendInitiativeState(io, actor.campaignId);
+  return changed;
+}
+
+// ── Grapple and Shove ──
+
+export type ContestSkill = 'athletics' | 'acrobatics';
+export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null }
+
+/** A Grapple or Shove contest, as `contest.state` sends it. */
+export interface Contest {
+  id: string;
+  kind: 'grapple' | 'shove';
+  /** A shove's choice: knock the target prone, or push it 5 feet away. */
+  shove: 'prone' | 'push' | null;
+  mapId: string;
+  attacker: ContestSide;
+  target: ContestSide;
+  /** Set once both have rolled. */
+  result: null | {
+    winner: 'attacker' | 'target';
+    /** What became of the effect: in force, held for the DM (suggest), or to be set by hand (refused, or a push). */
+    effect: 'applied' | 'pending' | 'byHand' | null;
+    text: string;
+  };
+}
+
+interface HeldContest { contest: Contest; campaignId: string; controllers: Array<string | null>; startedBy: EconomyActor; attackerCharacterId: string | null; startedAt: number }
+
+/** Open contests by id. */
+const contests = new Map<string, HeldContest>();
+/** At most this many open contests per campaign. */
+export const OPEN_CONTESTS_MAX = 20;
+/** A contest not rolled out within this long is dropped (when next read), as a proposal is. */
+export const CONTEST_TTL_MS = 10 * 60 * 1000;
+
+/** The open contests of a campaign; those past CONTEST_TTL_MS are dropped here. */
+function campaignContests(campaignId: string): HeldContest[] {
+  const now = Date.now();
+  return [...contests.values()].filter((h) => {
+    if (h.campaignId !== campaignId) return false;
+    if (now - h.startedAt <= CONTEST_TTL_MS) return true;
+    contests.delete(h.contest.id);
+    return false;
+  });
+}
+
+/** The winner of a contest: the attacker only on a higher total (SRD 5.1, Contests: a tie leaves things as they were). */
+export const contestWinner = (attacker: number, target: number): 'attacker' | 'target' => (attacker > target ? 'attacker' : 'target');
+
+const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' : 'Acrobatics');
+
+const sendContest = (io: Server, held: HeldContest) => emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', held.contest);
+
+/** Start a Grapple or Shove: the attacker's action is spent as a standard action's is. */
+export async function startContest(io: Server, actor: EconomyActor, data: ContestStart): Promise<Outcome<{ contest: Contest }>> {
+  if (data.tokenId === data.targetTokenId) return refuse('A creature cannot grapple or shove itself');
+  const { automation, rules } = await campaignSettings(actor.campaignId);
+  if (rules.grapple === '2024-save') return refuse('This campaign uses the 2024 grapple, a saving throw: roll it by hand');
+  const map = await mapTokens(actor.campaignId, data.mapId);
+  const attacker = map?.tokens.find((t) => t.id === data.tokenId);
+  const target = map?.tokens.find((t) => t.id === data.targetTokenId);
+  if (!attacker || !target) return refuse('Token not found');
+  if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
+  if (actor.role !== 'GM' && target.visible === false) return refuse('Token not found');
+  if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
+
+  // In a fight, the attacker spends its action (one attack of it, SRD 5.1); out of one there is nothing to spend.
+  if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
+    const spend = spendsSlot(modeOf(automation, 'standardActions'), data.spend);
+    const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => (spend && e.action ? 'The action is used this turn' : { ...e, ...(spend && { action: true }) }));
+    if (!changed.ok) return changed;
+    if (spend) await resendInitiativeState(io, actor.campaignId);
+  }
+
+  const held: HeldContest = {
+    campaignId: actor.campaignId,
+    controllers: [attacker.controlledBy ?? null, target.controlledBy ?? null],
+    startedBy: actor,
+    attackerCharacterId: attacker.characterId ?? null,
+    startedAt: Date.now(),
+    contest: {
+      id: randomUUID(),
+      kind: data.kind,
+      shove: data.kind === 'shove' ? data.shove ?? 'prone' : null,
+      mapId: data.mapId,
+      attacker: { tokenId: attacker.id, name: tokenPublicName(attacker), skill: 'athletics', total: null },
+      target: { tokenId: target.id, name: tokenPublicName(target), skill: null, total: null },
+      result: null,
+    },
+  };
+  contests.set(held.contest.id, held);
+  await sendContest(io, held);
+  return { ok: true, contest: held.contest };
+}
+
+/** One side rolls its check on the server, as any roll is made and logged; with both in, the contest is decided. */
+export async function rollContest(io: Server, actor: EconomyActor, data: ContestRoll): Promise<Outcome<{ contest: Contest }>> {
+  const held = campaignContests(actor.campaignId).find((h) => h.contest.id === data.contestId);
+  if (!held) return refuse('That contest is over');
+  const { contest } = held;
+  const side = contest[data.side];
+  if (side.total !== null) return refuse('That side has rolled already');
+  if (data.side === 'attacker' && data.skill !== 'athletics') return refuse('The attacker rolls Athletics');
+  const token = (await mapTokens(actor.campaignId, contest.mapId))?.tokens.find((t) => t.id === side.tokenId);
+  if (!token) return refuse('Token not found');
+  if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only roll for your own token');
+
+  const rolled = await rollForMember(io, actor, {
+    expression: data.expression,
+    characterName: token.name,
+    purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})`,
+    kind: 'check',
+    tokenId: token.id,
+    mapId: contest.mapId,
+  });
+  if (!rolled.ok) return refuse(rolled.error);
+  // Read again: the other side may have rolled while this one did.
+  if (!contests.has(contest.id) || side.total !== null) return refuse('That side has rolled already');
+  side.skill = data.skill;
+  side.total = rolled.roll.result;
+
+  if (contest.attacker.total !== null && contest.target.total !== null) {
+    contests.delete(contest.id);
+    contest.result = await decide(io, held, contestWinner(contest.attacker.total, contest.target.total));
+  }
+  await sendContest(io, held);
+  return { ok: true, contest };
+}
+
+/** What winning does, put on the target as an effect from the attacker. */
+async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'target'): Promise<NonNullable<Contest['result']>> {
+  const { contest } = held;
+  const { attacker, target } = contest;
+  if (winner === 'target') return { winner, effect: null, text: `${target.name} resists the ${contest.kind}.` };
+  if (contest.shove === 'push') return { winner, effect: 'byHand', text: `${attacker.name} pushes ${target.name} 5 feet away. Move the token.` };
+  const condition = contest.kind === 'grapple' ? 'grappled' : 'prone';
+  const name = contest.kind === 'grapple' ? 'Grappled' : 'Prone';
+  const gm = held.startedBy.role === 'GM';
+  const applied = await applyEffect(io, held.startedBy, {
+    targets: [{ tokenId: target.tokenId }],
+    effect: { name, source: { kind: 'condition', name: contest.kind === 'grapple' ? 'Grapple' : 'Shove' }, modifiers: [{ kind: 'condition', condition }], duration: { until: 'manual' }, tone: 'harmful' },
+    // The GM names the attacker's token; a player their own character, as applyEffect asks of them.
+    ...(gm ? { sourceTokenId: attacker.tokenId } : held.attackerCharacterId ? { sourceCharacterId: held.attackerCharacterId } : {}),
+  });
+  const did = contest.kind === 'grapple' ? `${attacker.name} grapples ${target.name}` : `${attacker.name} knocks ${target.name} prone`;
+  if (!applied.ok) return { winner, effect: 'byHand', text: `${did}. Set ${name} by hand: ${applied.error}` };
+  if (applied.pending.length) return { winner, effect: 'pending', text: `${did}. ${name} waits for the DM.` };
+  return { winner, effect: 'applied', text: `${did}.` };
+}
+
+/** The open contests a member is part of: every one for the GM, those with a token they control for a player. */
+export function openContests(campaignId: string, role: string | undefined, userId: string | undefined): Contest[] {
+  return campaignContests(campaignId)
+    .filter((h) => role === 'GM' || (role === 'PLAYER' && !!userId && h.controllers.includes(userId)))
+    .map((h) => h.contest);
+}
+
+/** Forget every open contest (tests). */
+export function clearContests(): void {
+  contests.clear();
+}

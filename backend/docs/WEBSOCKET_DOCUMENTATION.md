@@ -814,6 +814,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.hitdice.spend` | 50 a second | `error` once |
 | `character.die.grant` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `economy.use`, `economy.set`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `token.move.start` | 30 a second | `error` once |
 | `token.move.end` | 30 a second, a budget of its own | `error` once |
 | The GM's events: `map.change`, `atmosphere.effect.set`, `atmosphere.audio.set`, `atmosphere.control`, `vibe.update`, `spirit_layer.toggle`, `spirit_layer.style_change`, `spirit_layer.token.toggle`, `initiative.add`, `initiative.remove`, `initiative.set`, `initiative.reorder`, `initiative.start`, `initiative.next`, `initiative.end`, the GM's own `initiative.roll`, `dice.clearHistory`, `exploration:reset`, `time.pass` | 50 a second, each | `error` once |
@@ -1393,6 +1394,8 @@ _Who may send it is read from the shared permission predicates each handler call
 | `chat.message` | Any member | User sends chat message. |
 | `concentration.dismiss` | GM, or the character's owner, never a spectator | CONCENTRATION.DISMISS: the oldest concentration save owed taken off unrolled (rolled at the table by hand, or not wanted). |
 | `concentration.roll` | GM, or the character's owner, never a spectator | CONCENTRATION.ROLL: the oldest Constitution save the 5E character owes for damage taken while concentrating (utils/concentrationSaves.ts), rolled on the server and logged as any roll: 1d20 plus the sheet's Constitution save, in `mode` (the roller's pick), for the token `tokenId` on `mapId` where given (masked or secret as that token's own rolls are, services/dice.ts) and secret with `secret`. |
+| `contest.roll` | GM and players | one side of a contest rolls its check on the server (ContestRollSchema). |
+| `contest.start` | GM and players | start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). |
 | `deathSave.accept` | GM, or the character's owner, never a spectator | DEATHSAVE.ACCEPT: apply a death save outcome the server proposed in `suggest` mode (`proposalId`, an id from `deathSave.proposals`). |
 | `deathSave.dismiss` | GM, or the character's owner, never a spectator | DEATHSAVE.DISMISS: an open proposal (`proposalId`) declined: dropped unapplied, for the owner and the GM alike. |
 | `deathSave.proposals.request` | GM, or the character's owner, never a spectator | DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back as `deathSave.proposals` to this socket alone, for its owner or the GM. |
@@ -1406,6 +1409,8 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawing:preview` | GM, or a player while **Players may draw** is on and the session is live | One frame of a stroke on its way, or of the laser pointer, from someone who may draw there now; nothing is stored. |
 | `drawing:remove` | GM, or the drawing's player | Erase one drawing: the GM any, a player their own, at any time. |
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
+| `economy.set` | GM and players | change a token's economy by hand (EconomySetSchema); answered with the new economy. |
+| `economy.use` | GM and players | take a standard action for a token in the fight (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
 | `effect.end` | Any member | end an effect, or decline a player's proposal. |
@@ -1433,6 +1438,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `map.change` | GM only | GM switches to a different map. |
 | `map.ping` | Any member | user points at a location. |
 | `presence.request` | Any member | — |
+| `reaction.resolve` | GM and players | the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). |
+| `reactions.request_state` | Any member | the open reaction cards and contests of this member, sent again after a reload. |
+| `ready.fire` | GM only | the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). |
 | `spirit_layer.style_change` | GM only | GM changes the realm atmosphere style. |
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
 | `spirit_layer.token.toggle` | GM only | GM toggles visibility of a specific token. |
@@ -1474,6 +1482,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `chat.system` | The campaign | `utils.ts` |
 | `concentration.result` | Members the handler picks | `characters.ts` |
 | `connected` | The sender | `events.ts` |
+| `contest.state` | The GM and the tokens' players; the sender | `economy.ts` |
 | `deathSave.prompt` | Members the handler picks | `deathSavePrompt.ts` |
 | `deathSave.proposals` | Members the handler picks; the sender | `characters.ts` |
 | `deathSave.result` | The campaign | `characters.ts` |
@@ -1505,6 +1514,8 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `map:settings:updated` | Map readers | `maps.ts` |
 | `pong` | The sender | `events.ts` |
 | `presence.state` | The campaign; the sender | `events.ts` |
+| `reaction.offer` | The GM and the tokens' players; the sender | `economy.ts` |
+| `reaction.resolved` | The GM and the tokens' players | `reactions.ts` |
 | `roster.updated` | The campaign | `utils.ts` |
 | `session.ended` | The campaign | `campaigns.ts` |
 | `session.paused` | The campaign | `campaigns.ts` |

@@ -358,6 +358,13 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
+  // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
+  'economy.use': gmEvent('actions'),
+  'economy.set': gmEvent('changes to the turn'),
+  'contest.start': gmEvent('contests'),
+  'contest.roll': gmEvent('contest rolls'),
+  'reaction.resolve': gmEvent('reaction answers'),
+  'ready.fire': gmEvent('readied triggers'),
   // A check that the connection still answers, which the web client never
   // sends; each is answered with a `pong` to the sender.
   ping: {
@@ -396,7 +403,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
   'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'drawings:request', 'areas:request',
-  'presence.request', 'initiative.request_state', 'effects.request_state',
+  'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
 export const TOO_MANY_SOCKET_EVENTS =

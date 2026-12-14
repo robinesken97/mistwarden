@@ -44,6 +44,8 @@ import {
   startSend,
   latestSend,
   markPlayerRolled,
+  freshEconomy,
+  startTurn,
   type CombatantEntry,
   type CombatantSource,
   type CombatState,
@@ -163,7 +165,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId)));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId), r.userId));
   }
 }
 
@@ -306,6 +308,7 @@ export async function addCombatant(io: Server, actor: InitiativeActor, data: { t
     type: token.type ?? 'npc',
     disposition: token.disposition ?? null,
     characterId: token.characterId ?? null,
+    economy: freshEconomy(),
   };
 
   state.combatants = sortCombatants([...state.combatants, entry]);
@@ -636,6 +639,8 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   state.active = true;
   state.round = 1;
   state.currentTokenId = state.combatants[0].tokenId;
+  // A new fight: nobody has spent anything (C-p07 turn economy).
+  for (const c of state.combatants) c.economy = freshEconomy();
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
@@ -662,7 +667,7 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
     state.currentTokenId = state.combatants[nextIndex].tokenId;
   }
 
-  setCombatState(actor.campaignId, state);
+  setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
   await promptDeathSave(io, actor.campaignId);
