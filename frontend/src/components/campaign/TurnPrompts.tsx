@@ -240,10 +240,16 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   const status = (side: 'attacker' | 'target'): 'Rolled' | 'Wins' | 'Waiting' =>
     result?.winner === side ? 'Wins' : contest[side].total !== null ? 'Rolled' : 'Waiting';
-  const part = (side: 'attacker' | 'target', token: Token | undefined) =>
-    contest[side].total === null && !result && mayRoll(token)
-      ? rollBlock(side)
-      : <ul className="-my-2.5"><SideRow side={contest[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} /></ul>;
+  const rolls = (side: 'attacker' | 'target', token: Token | undefined) => contest[side].total === null && !result && mayRoll(token);
+  const row = (side: 'attacker' | 'target', token: Token | undefined) =>
+    <SideRow side={contest[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} />;
+  // Two rows share one list, so a hairline parts them; a side this member rolls for is a roll block instead.
+  const sides = !rolls('attacker', attackerToken) && !rolls('target', targetToken)
+    ? <ul className="-my-2.5">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
+    : (['attacker', 'target'] as const).map((side) => {
+      const token = side === 'attacker' ? attackerToken : targetToken;
+      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className="-my-2.5">{row(side, token)}</ul>;
+    });
 
   // The table's Grappled row on the target, for Release.
   const grappled = result?.effect === 'applied' && contest.kind === 'grapple'
@@ -270,8 +276,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       <p className="-mt-2.5 text-sm leading-5 text-ink-muted">
         <Who>{attacker.name}</Who> {contest.kind === 'grapple' ? 'grapples' : 'shoves'} <What>{target.name}</What>, contested Athletics
       </p>
-      {part('attacker', attackerToken)}
-      {part('target', targetToken)}
+      {sides}
       {result && (
         <>
           <div className="flex flex-col gap-3">
