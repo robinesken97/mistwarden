@@ -20,7 +20,7 @@ import type { CombatState } from '@/types';
 /** How long a spell takes to cast, as the sheet's casting time reads (SpellcastingBlock spellCost); null unknown. */
 export type CastCost = 'action' | 'bonus' | 'reaction' | null;
 
-/** One cast: its spell's level (0 a cantrip), whether a slot paid for it, and its casting time. */
+/** One cast: its spell's level (0 a cantrip), whether a slot was spent on it, and its casting time. */
 export interface TurnCast { level: number; slot: boolean; cost: CastCost }
 
 /** The warning `next` gets after the casts `before` of the same turn, or null. */
