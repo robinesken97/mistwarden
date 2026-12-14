@@ -330,7 +330,9 @@ export type ZoneRow = Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' |
 /** A zone's dice meet one creature: said, proposed or applied as the head of this file says; `mode` in place of the `effects` automation (a trigger's). */
 export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode']): Promise<void> {
   if (!area.damage) return;
-  const mode = given ?? await campaignEffectsMode(campaignId);
+  let mode = given ?? await campaignEffectsMode(campaignId);
+  // Robin 14.12.: a zone a player placed never applies by itself, whatever the tile says; the DM confirms. No author (feature aura, deleted account) counts as the DM's.
+  if (mode === 'auto' && area.authorId && !(await prisma.campaignMembership.findFirst({ where: { campaignId, userId: area.authorId, role: 'GM' }, select: { id: true } }))) mode = 'suggest';
   const name = (row.effect as { name?: string } | null)?.name ?? area.label ?? 'Area';
   const type = (area.damageType as DamageType | null) ?? null;
   const ability = area.saveAbility as AbilityKey | null;

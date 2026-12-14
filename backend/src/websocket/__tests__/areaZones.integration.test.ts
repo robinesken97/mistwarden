@@ -208,6 +208,25 @@ describe('dice on entering', () => {
     expect(await eventually(goblinHp, (hp) => hp !== 60)).toBe(60 - event.amount!);
   });
 
+  it('a zone a player placed is only proposed in auto, the hit points left alone', async () => {
+    await setMode('auto');
+    await place(gm, zone());
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { authorId: playerId } });
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 10, 10);
+    expect(await told).toMatchObject({ mode: 'suggest', applied: false });
+    await sleep(QUIET_MS);
+    expect(await goblinHp()).toBe(60);
+  });
+
+  it('a zone a player placed stays proposed in suggest', async () => {
+    await place(gm, zone());
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { authorId: playerId } });
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 10, 10);
+    expect(await told).toMatchObject({ mode: 'suggest', applied: false });
+  });
+
   it('meet a creature that starts its turn inside', async () => {
     await place(gm, zone());
     await move(goblin, 10, 10);
