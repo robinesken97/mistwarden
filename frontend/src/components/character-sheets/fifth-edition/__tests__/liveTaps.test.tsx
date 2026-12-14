@@ -179,15 +179,29 @@ describe('Cast', () => {
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false });
   });
 
-  it('lists the levels from the spell up, no slot ones disabled, and spends in auto', async () => {
+  it('lists the levels from the spell up, no slot ones disabled, picks the first left, and casts there in auto', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(l.cast).not.toHaveBeenCalled();
     const picker = screen.getByText('Cast at').closest('[data-cast-picker]') as HTMLElement;
-    expect(within(picker).getByRole('button', { name: 'Cast at 3rd level, no slot left' })).toBeDisabled();
-    await userEvent.click(within(picker).getByRole('button', { name: 'Cast at 4th level, 1 left' }));
+    expect(within(picker).getByRole('radio', { name: '3rd' })).toBeDisabled();
+    expect(within(picker).getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
+    expect(picker).toHaveTextContent('Left: none at 3rd, 1 at 4th.');
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+  });
+
+  it('Cancel closes the block without a cast', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={caster()} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    expect(l.cast).not.toHaveBeenCalled();
   });
 
   it('a ritual says so, and offers as ritual or with a slot', async () => {
@@ -195,11 +209,12 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
-    expect(screen.getByRole('button', { name: 'Cast Detect Magic' })).toHaveTextContent('Cast · Ritual');
-    await userEvent.click(screen.getByRole('button', { name: 'As ritual' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Ritual' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false, concentration: { spell: 'Detect Magic' }, keepConcentration: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 1st level, 1 left' }));
+    await userEvent.click(screen.getByRole('radio', { name: '1st' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Detect Magic' }, keepConcentration: false });
   });
 
@@ -208,13 +223,13 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 4th level, 1 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('Spend a 4th-level slot?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Just log it' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 4th level, 1 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
   });
@@ -224,7 +239,8 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level' }));
+    expect(screen.getByRole('radio', { name: '3rd' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: false });
   });
 
