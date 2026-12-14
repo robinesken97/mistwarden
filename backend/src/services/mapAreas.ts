@@ -20,6 +20,9 @@ import { drawingShare } from '../validators/drawings';
 import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, type NewArea } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
+import { followAnchor, frameOf, syncZones } from './areaZones';
+import { readTokens } from '../utils/prisma-json';
+import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
 
 /** An area as the server sends it. */
@@ -41,6 +44,20 @@ export interface AreaSent {
   animated: boolean;
   label: string | null;
   spellId: string | null;
+  /** The token it moves with; its anchor is that token's centre. */
+  followTokenId: string | null;
+  /** Rounds left; null lasts until ended. */
+  remainingRounds: number | null;
+  /** What it does to creatures inside (areaLimits.ts AREA_EFFECTS). */
+  effect: string;
+  /** Dice dealt on entering and at the start of a turn inside, as "3d8". */
+  damage: string | null;
+  damageType: string | null;
+  saveAbility: string | null;
+  saveDc: number | null;
+  /** A wall (a line) that blocks sight, or movement. */
+  blocksSight: boolean;
+  blocksMovement: boolean;
   createdAt: string;
 }
 
@@ -87,6 +104,9 @@ export type AreaOutcome = { ok: true; id?: string } | { ok: false; error: string
 
 export const AREA_MAP_NOT_FOUND = 'Map not found';
 export const AREA_NOT_FOUND = 'Area not found';
+export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
+export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
+export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 
 const AREA_ORDER = [{ createdAt: 'asc' }, { id: 'asc' }] as const satisfies Prisma.MapAreaOrderByWithRelationInput[];
 
@@ -107,6 +127,15 @@ export function areaSent(row: MapArea): AreaSent {
     animated: row.animated,
     label: row.label,
     spellId: row.spellId,
+    followTokenId: row.followTokenId,
+    remainingRounds: row.remainingRounds,
+    effect: row.effect,
+    damage: row.damage,
+    damageType: row.damageType,
+    saveAbility: row.saveAbility,
+    saveDc: row.saveDc,
+    blocksSight: row.blocksSight,
+    blocksMovement: row.blocksMovement,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -133,7 +162,7 @@ export async function areasFor(mapId: string, role: string | undefined, db: Read
 }
 
 const LOCKED_MAP = {
-  campaignId: true, width: true, height: true, gridSize: true,
+  campaignId: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, tokens: true,
   campaign: { select: { status: true, playersMayDraw: true, currentMapId: true } },
 } as const satisfies Prisma.MapSelect;
 
@@ -166,13 +195,22 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     const map = await readableMap(tx, mapId, actor);
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
     if (!canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
-    if (areaOutsideMap(area, map)) return { refused: AREA_OUTSIDE_MAP_MESSAGE };
+    if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
+    // An area that follows a token sits on its centre (services/areaZones.ts).
+    let placed = area;
+    if (area.followTokenId) {
+      const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
+      if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
+      if (actor.role !== 'GM' && token.controlledBy !== actor.userId) return { refused: AREA_FOLLOW_NOT_YOURS };
+      placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
+    }
+    if (areaOutsideMap(placed, map)) return { refused: AREA_OUTSIDE_MAP_MESSAGE };
     const audience = actor.role === 'GM' ? area.audience : 'ALL';
     const gmId = await campaignGmId(tx, actor.campaignId);
     const share = drawingShare({ authorId: actor.userId, audience }, gmId);
     if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
     // The id is the server's, so no client's id ever meets another campaign's row.
-    const row = await tx.mapArea.create({ data: { ...area, audience, mapId, authorId: actor.userId } });
+    const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId } });
     return { done: row };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
@@ -182,6 +220,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader) =>
     drawingSentTo(reader, row) ? { event: 'area:added', data: { mapId, area: sent, ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
+  await afterAreasChanged(actor.campaignId, mapId, row.blocksSight);
   return { ok: true, id: row.id };
 }
 
@@ -205,6 +244,7 @@ export async function removeArea(actor: AreaActor, mapId: string, areaId: string
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:removed', (reader) =>
     drawingSentTo(reader, removed) ? { event: 'area:removed', data: { mapId, areaId, ...labels(actor) } satisfies AreaRemovedBroadcast } : null
   );
+  await afterAreasChanged(actor.campaignId, mapId, removed.blocksSight);
   return { ok: true };
 }
 
@@ -219,20 +259,49 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
     return { ok: false, error: eraseRefusal(actor.role) };
   }
   const where: Prisma.MapAreaWhereInput = isGM ? { mapId } : { mapId, authorId: actor.userId, audience: 'ALL' };
-  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number }>> => {
+  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL' } });
+    const walls = (await tx.mapArea.count({ where: { ...where, blocksSight: true } })) > 0;
     const { count } = await tx.mapArea.deleteMany({ where });
-    return { done: { all: count, forEveryone } };
+    return { done: { all: count, forEveryone, walls } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
-  const { all, forEveryone } = outcome.done;
+  const { all, forEveryone, walls } = outcome.done;
   const cleared = { mapId, ...(isGM ? {} : { authorId: actor.userId }), ...labels(actor) } satisfies AreasClearedBroadcast;
   const io = getSocketInstance();
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'areas:cleared', (reader) =>
     (reader === 'GM' ? all : forEveryone) > 0 ? { event: 'areas:cleared', data: cleared } : null
   );
+  if (all > 0) await afterAreasChanged(actor.campaignId, mapId, walls);
   return { ok: true };
+}
+
+/** After areas were placed or ended: the zones are worked out again, and players' sight where a wall came or went. Never fails the change. */
+async function afterAreasChanged(campaignId: string, mapId: string, wall: boolean): Promise<void> {
+  try {
+    await syncZones(getSocketInstance(), campaignId, mapId);
+  } catch (error) {
+    logger.warn('Zones not worked out again; the area change stands', { err: error, mapId });
+  }
+  if (wall) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
+}
+
+/**
+ * End these areas of one map without a member asking (their clock ran out,
+ * services/areaZones.ts): deleted, and `area:removed` to each reader who had
+ * one. The caller works the zones out again.
+ */
+export async function dropAreas(campaignId: string, mapId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight'>>): Promise<void> {
+  if (rows.length === 0) return;
+  await withMapsLocked([mapId], (tx) => tx.mapArea.deleteMany({ where: { mapId, id: { in: rows.map((r) => r.id) } } }));
+  const io = getSocketInstance();
+  for (const row of rows) {
+    await emitToMapReadersAs(io, campaignId, mapId, 'area:removed', (reader) =>
+      drawingSentTo(reader, row) ? { event: 'area:removed', data: { mapId, areaId: row.id } satisfies AreaRemovedBroadcast } : null
+    );
+  }
+  if (rows.some((r) => r.blocksSight)) resendSightAfterChange(io, campaignId, mapId);
 }
 
 /**

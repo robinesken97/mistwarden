@@ -4,12 +4,14 @@
  */
 
 import { z } from 'zod';
-import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES } from './areaLimits';
+import { AREA_EFFECTS, AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES } from './areaLimits';
+import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { DRAWING_AUDIENCES } from './drawingLimits';
 import { cleanLabel } from './drawings';
 import { geometryRegion, type MapExtent } from './maps';
 
-export { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES } from './areaLimits';
+export { AREA_EFFECTS, AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 
 export const AREA_SHAPE_REFUSAL = `An area must be one of: ${AREA_SHAPES.join(', ')}`;
 export const AREA_ELEMENT_REFUSAL = `An area's element must be one of: ${AREA_ELEMENTS.join(', ')}`;
@@ -20,11 +22,23 @@ export const AREA_ANCHOR_REFUSAL = "An area's anchor is a point in map pixels";
 export const AREA_ANGLE_REFUSAL = "An area's angle is radians from -2π to 2π";
 export const AREA_LABEL_REFUSAL = `An area's label is at most ${AREA_LIMITS.maxLabelLength} characters`;
 export const AREA_SPELL_REFUSAL = `An area's spell is at most ${AREA_LIMITS.maxSpellIdLength} characters`;
+export const AREA_FOLLOW_REFUSAL = 'An area follows a token by its id';
+export const AREA_ROUNDS_REFUSAL = `An area lasts a whole number of rounds from 1 to ${AREA_LIMITS.maxRounds}`;
+export const AREA_EFFECT_REFUSAL = `An area's effect must be one of: ${AREA_EFFECTS.join(', ')}`;
+export const AREA_DAMAGE_REFUSAL = 'An area\'s damage is dice such as 3d8 or 2d10+2';
+export const AREA_DAMAGE_TYPE_REFUSAL = `An area's damage type must be one of: ${DAMAGE_TYPES.join(', ')}`;
+export const AREA_SAVE_REFUSAL = `An area's saving throw is one of: ${ABILITY_KEYS.join(', ')}`;
+export const AREA_DC_REFUSAL = `An area's save DC is a whole number from ${AREA_LIMITS.minSaveDc} to ${AREA_LIMITS.maxSaveDc}`;
+export const AREA_DC_WITHOUT_SAVE_REFUSAL = 'A save DC needs the saving throw it is for';
+export const AREA_WALL_SHAPE_REFUSAL = 'Only a line blocks sight or movement';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
   GM: `This map holds ${AREA_LIMITS.perShare} areas of the DM's already. Erase one, then place it again.`,
   PLAYERS: `The players have placed ${AREA_LIMITS.perShare} areas on this map already. Erase one, then place it again.`,
 } as const;
+
+/** Dice an area deals: up to 99 dice of one kind, and a flat part. */
+export const AREA_DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
 
 const coordinate = z.number({ error: AREA_ANCHOR_REFUSAL }).finite({ error: AREA_ANCHOR_REFUSAL });
 
@@ -52,10 +66,24 @@ export const NewAreaSchema = z
       spellId: z.string({ error: AREA_SPELL_REFUSAL }).min(1, { error: AREA_SPELL_REFUSAL })
         .max(AREA_LIMITS.maxSpellIdLength, { error: AREA_SPELL_REFUSAL }).nullable().default(null),
       audience: z.enum(DRAWING_AUDIENCES).default('ALL'),
+      // Areas, auras and zones (services/areaZones.ts).
+      followTokenId: z.string({ error: AREA_FOLLOW_REFUSAL }).min(1, { error: AREA_FOLLOW_REFUSAL }).max(100, { error: AREA_FOLLOW_REFUSAL }).nullable().default(null),
+      remainingRounds: z.number({ error: AREA_ROUNDS_REFUSAL }).int({ error: AREA_ROUNDS_REFUSAL })
+        .min(1, { error: AREA_ROUNDS_REFUSAL }).max(AREA_LIMITS.maxRounds, { error: AREA_ROUNDS_REFUSAL }).nullable().default(null),
+      effect: z.enum(AREA_EFFECTS, { error: AREA_EFFECT_REFUSAL }).default('none'),
+      damage: z.string({ error: AREA_DAMAGE_REFUSAL }).regex(AREA_DICE, { error: AREA_DAMAGE_REFUSAL }).nullable().default(null),
+      damageType: z.enum(DAMAGE_TYPES, { error: AREA_DAMAGE_TYPE_REFUSAL }).nullable().default(null),
+      saveAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
+      saveDc: z.number({ error: AREA_DC_REFUSAL }).int({ error: AREA_DC_REFUSAL })
+        .min(AREA_LIMITS.minSaveDc, { error: AREA_DC_REFUSAL }).max(AREA_LIMITS.maxSaveDc, { error: AREA_DC_REFUSAL }).nullable().default(null),
+      blocksSight: z.boolean().default(false),
+      blocksMovement: z.boolean().default(false),
     },
     { error: 'Invalid area' }
   )
-  .refine((a) => a.shape === 'line' || a.widthFt === null, { error: AREA_WIDTH_ON_SHAPE_REFUSAL });
+  .refine((a) => a.shape === 'line' || a.widthFt === null, { error: AREA_WIDTH_ON_SHAPE_REFUSAL })
+  .refine((a) => a.saveDc === null || a.saveAbility !== null, { error: AREA_DC_WITHOUT_SAVE_REFUSAL })
+  .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL });
 
 export type NewArea = z.infer<typeof NewAreaSchema>;
 
