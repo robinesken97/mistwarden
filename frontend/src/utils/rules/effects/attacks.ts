@@ -625,7 +625,7 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
-  const magicTerm = b.magic ? [{ label: b.name, amount: b.magic }] : [];
+  const magicTerm = b.magic ? [{ label: itemDisplayName(b.name), amount: b.magic }] : [];
   const toHit = breakdown([
     abilityTerm(data, b.ability),
     ...(b.proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data) }] : []),

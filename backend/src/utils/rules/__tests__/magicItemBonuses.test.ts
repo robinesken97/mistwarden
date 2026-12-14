@@ -31,7 +31,7 @@ describe('a magic weapon attack', () => {
   it("takes the library item's bonus over the name's", () => {
     const [row] = derive([worn('+1 Longsword', { libraryItemId: 'lib' })], [item]);
     expect(row).toMatchObject({ attackBonus: 3 + 3 + 2, damageRoll: '1d8+5' });
-    expect(row.toHit.terms).toContainEqual({ label: '+1 Longsword', amount: 2 });
+    expect(row.toHit.terms).toContainEqual({ label: 'Longsword +1', amount: 2 });
   });
 
   it("reads the name's where the library holds none", () => {
