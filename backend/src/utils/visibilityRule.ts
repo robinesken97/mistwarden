@@ -218,13 +218,16 @@ export function isSeenToken(
  * light must not count either, or what it lights around a corner would let
  * a player follow it through walls. Walls alone decide this, so no light has
  * to be known first, and the browser, which holds only the tokens it is
- * sent, counts the same lights the server does.
+ * sent, counts the same lights the server does. An invisible bearer is
+ * "in sight" only of the viewers that perceive it (perceivesInvisible): one
+ * that is not sent shines for nobody.
  */
 export function carriedLightCounts(
   own: boolean,
   bearer: RulePoint,
   viewers: readonly Viewer[],
-  inside: InsideFn
+  inside: InsideFn,
+  invisible = false
 ): boolean {
-  return own || viewers.some((v) => inside(bearer, v.sight));
+  return own || (invisible ? viewers.filter((v) => perceivesInvisible(v, bearer)) : viewers).some((v) => inside(bearer, v.sight));
 }

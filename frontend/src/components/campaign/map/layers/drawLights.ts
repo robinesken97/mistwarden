@@ -101,7 +101,7 @@ export interface LightingComposite {
   polygons: readonly VisionSource['poly'][];
   /** Each enabled light's x, y, bright radius and dim radius. */
   lights: readonly number[];
-  /** Each viewer token's position, size and senses (blindsight, truesight, ignores darkness), for the square it always sees and what its senses reach. */
+  /** Each viewer token's position, size and senses (darkvision, blindsight, truesight, ignores darkness), for the square it always sees and what its senses reach. */
   viewers: readonly number[];
   globalIllumination: boolean;
   /** The magical darkness, by identity. */
@@ -146,7 +146,7 @@ function compositeOf(state: LightingDrawState, viewport: Viewport, canvases: rea
   for (const token of state.myTokens) {
     // Position and size for the square it always sees; its senses beyond the radius the vision cache keys on.
     const s = sensesOf(token, viewport.gridSize);
-    viewers.push(token.position.x, token.position.y, token.size.width, token.size.height, s.blindsightPx ?? 0, s.truesightPx ?? 0, s.ignoresDark ? 1 : 0);
+    viewers.push(token.position.x, token.position.y, token.size.width, token.size.height, s.darkvisionPx, s.blindsightPx ?? 0, s.truesightPx ?? 0, s.ignoresDark ? 1 : 0);
   }
   return {
     canvases,

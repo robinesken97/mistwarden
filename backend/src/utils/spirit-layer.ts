@@ -582,7 +582,7 @@ export function playerSightOnLitMap(
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
-    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside)) continue;
+    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside, isInvisibleToken(t))) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
@@ -602,10 +602,10 @@ export function playerSightOnLitMap(
     // outright, since a drag asks at each frame's position while `lits`
     // hold the light where the token stood.
     // Not in magical darkness: a torch there is smothered (visibilityRule.ts).
-    // Not an invisible bearer: its torch lights it for nobody who cannot perceive it.
+    // An invisible bearer's torch counts only for the viewers that perceive it.
     seesToken: (t) =>
       t.controlledBy === playerUserId
-      || (t.light?.enabled === true && !isInvisibleToken(t) && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside))
+      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside, isInvisibleToken(t)))
       || isSeenToken(tokenCentre(t, map), isInvisibleToken(t), viewers, lits, globalIllumination, inside, dark),
     seesPoint: (x, y) => viewers.some((v) => {
       const dx = v.cx - x;

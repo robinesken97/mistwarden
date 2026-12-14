@@ -1345,6 +1345,95 @@
         "near"
       ],
       "samples": []
+    },
+    {
+      "name": "an invisible creature's torch lights nothing for a viewer that cannot perceive it",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "ghost",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ],
+          "light": {
+            "enabled": true,
+            "brightRadius": 4,
+            "dimRadius": 8,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "id": "bystander",
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "an invisible creature's torch lights its surroundings for a viewer that sees invisible",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "seesInvisible": true
+        },
+        {
+          "id": "ghost",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ],
+          "light": {
+            "enabled": true,
+            "brightRadius": 4,
+            "dimRadius": 8,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "id": "bystander",
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "ghost",
+        "bystander"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
     }
   ]
 }

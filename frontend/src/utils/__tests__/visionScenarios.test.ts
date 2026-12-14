@@ -57,7 +57,7 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
     for (const t of held) {
       if (t.light?.enabled !== true) continue;
       const c = centre(t, s);
-      if (!carriedLightCounts(t.controlledBy === fixture.viewer, c, viewers, inside)) continue;
+      if (!carriedLightCounts(t.controlledBy === fixture.viewer, c, viewers, inside, (t.conditions ?? []).some((x) => x.trim().toLowerCase() === 'invisible'))) continue;
       lits.push({
         cx: c.x, cy: c.y,
         reach: computeVisibility({ x: c.x, y: c.y }, walls, mapW, mapH, t.light.dimRadius * gridSize),
