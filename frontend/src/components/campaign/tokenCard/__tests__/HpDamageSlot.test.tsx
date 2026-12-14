@@ -138,7 +138,7 @@ describe('a fall', () => {
   afterEach(() => cleanup());
 
   it('rolls 1d6 per 10 ft, deals the total as bludgeoning, and puts Prone on the creature', async () => {
-    render(<HpDamageSlot token={token({ statBlock: {} })} gmView interactive docked={false} />);
+    render(<HpDamageSlot token={token({ statBlock: {} as Token['statBlock'] })} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '35' } });
@@ -152,7 +152,7 @@ describe('a fall', () => {
   });
 
   it('a fall under 10 ft deals nothing and is not offered', () => {
-    render(<HpDamageSlot token={token({ statBlock: {} })} gmView interactive docked={false} />);
+    render(<HpDamageSlot token={token({ statBlock: {} as Token['statBlock'] })} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '5' } });
