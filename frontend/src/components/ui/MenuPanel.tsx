@@ -225,7 +225,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onPointerMove={() => !it.disabled && i !== active && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'col-span-full grid min-h-10 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-2 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  'col-span-full grid min-h-10 cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg py-2 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   (i === active || it.selected) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'
@@ -240,15 +240,21 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                     <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', CAP)}>{it.label}</span>
                   </span>
                 ) : (
-                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots ? EX : CAP)}>{it.label}</span>
+                  // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots && !it.hint ? EX : CAP)}>{it.label}</span>
                 )}
-                {/* The tag on the words' baseline: a 16 px box trimmed as theirs, the 13 px tag on its baseline. */}
+                {/*
+                  The tag in the words' size, muted: two text parts share baseline and cap top (Robin 14.12.; a 13 px tag sat 2.5 px low at
+                  the top). At the top of the row's track, which is the words' box (content-center, the check no taller than a capital), so it
+                  stays on the first line of a title that wraps.
+                */}
                 {hints && (
-                  <span className={cn('justify-self-end whitespace-nowrap', CAP)}>
-                    {it.hint && <span aria-hidden="true" className="text-[13px] text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}
+                  <span className={cn('justify-self-end whitespace-nowrap', !it.icon && 'self-start', CAP)}>
+                    {it.hint && <span aria-hidden="true" className="text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}
                   </span>
                 )}
-                <span className="flex size-4">{it.selected && <Check aria-hidden="true" className="size-4 text-brand-ink" />}</span>
+                {/* As tall as a capital, the 16 px check centred on it, so a one-line row's track is the words' box. */}
+                <span className="flex h-[1cap] w-4 items-center">{it.selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}</span>
               </div>
             </Fragment>
           );

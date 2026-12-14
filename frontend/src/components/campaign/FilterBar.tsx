@@ -25,6 +25,7 @@ import { ChevronDown } from 'lucide-react';
 import { CAP } from '@/components/ui/SettingsBlocks';
 import { MenuPanel } from '@/components/ui/MenuPanel';
 import { cn } from '@/utils/cn';
+import { FILTER_ROW, FILTER_ROW_PAD, FILTER_SEGMENT, FILTER_SET } from './LibraryControls';
 
 export interface FilterChoice {
   value: string;
@@ -51,7 +52,7 @@ export interface FilterField {
 
 // A ghost select's box (ui/Select): 44 px, words and a 20 px chevron 6 px apart; a minimum, never cut.
 const SEGMENT =
-  'relative grid min-h-11 grid-cols-[auto_1.25rem] items-center gap-x-1.5 rounded-[10px] py-1 pl-3 pr-2 text-left text-base transition-colors ' +
+  `relative grid ${FILTER_SEGMENT} grid-cols-[auto_1.25rem] items-center gap-x-1.5 rounded-[10px] py-1 pl-3 pr-2 text-left transition-colors ` +
   'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const base = useId();
@@ -107,10 +108,10 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const choose = (i: number) => { if (field && rows[i]) { field.onChange(rows[i].value); close(true); } };
 
   return (
-    <div className="px-4 pt-1">
+    <div className={FILTER_ROW_PAD}>
       <div ref={wrap} className="relative">
         {/* The Library's filter row (index.css .library-filters): equal columns, first flush left, middle centred, last's chevron on the edge. */}
-        <div role="group" aria-label="Filters" className="library-filters grid grid-cols-3 gap-2">
+        <div role="group" aria-label="Filters" className={FILTER_ROW}>
           {fields.map((f, n) => {
             const on = f.value !== '';
             const chosen = f.choices.find((c) => c.value === f.value);
@@ -128,7 +129,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
                 onClick={() => openAt(isOpen ? null : n)}
                 className={SEGMENT}
               >
-                <span className={cn('whitespace-nowrap', on ? 'font-semibold text-brand-ink' : 'text-ink', CAP)}>{on ? <><span className="sr-only">{f.label}: </span>{shown}</> : f.label}</span>
+                <span className={cn('whitespace-nowrap', on ? FILTER_SET : 'text-ink', CAP)}>{on ? <><span className="sr-only">{f.label}: </span>{shown}</> : f.label}</span>
                 <ChevronDown aria-hidden="true" className="size-5 text-ink-muted" />
               </button>
             );

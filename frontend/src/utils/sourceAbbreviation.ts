@@ -6,7 +6,12 @@ const ABBREVIATIONS = [
 ];
 const BY_KEY = new Map(ABBREVIATIONS.map((a) => [a.toLowerCase(), a]));
 
-/** The abbreviation for a stored book key ("xgte" is XGtE); an unknown key as stored, never forced to capitals. */
+/**
+ * The abbreviation for a stored book key ("xgte" is XGtE). An unknown key in lower case is shown in capitals ("ttp" is TTP, never
+ * a raw "ttp", Robin 14.12.); one an administrator wrote in mixed case ("MyBook") stays as written.
+ */
 export function sourceAbbreviation(key: string): string {
-  return BY_KEY.get(key.trim().toLowerCase()) ?? key;
+  const known = BY_KEY.get(key.trim().toLowerCase());
+  if (known) return known;
+  return key === key.toLowerCase() ? key.toUpperCase() : key;
 }
