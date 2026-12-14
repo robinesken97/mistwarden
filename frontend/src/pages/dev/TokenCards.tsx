@@ -15,6 +15,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { RailCard } from '@/components/campaign/map/cardParts';
 import ActiveEffectsCard from '@/components/campaign/map/ActiveEffectsCard';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
+import SensesSample from './SensesSample';
 
 const token = (id: string, name: string, type: TokenType, disposition: TokenDisposition, conditions: string[] = [], extra: Partial<Token> = {}): Token => ({
   id, name, imageUrl: '', position: { x: 3, y: 4 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
@@ -60,7 +61,14 @@ const noop = () => {};
 /** /dev/tokens?player: the player's card alone, the store holding what a player is sent. */
 const asPlayer = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('player');
 
-export default function TokenCards() {
+/** /dev/tokens?senses (the token card) or ?senses=editor (the DM's token editor): the sense page's sample (p09). */
+const senses = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('senses') : null;
+
+export default function TokenCardsPage() {
+  return senses !== null ? <SensesSample editor={senses === 'editor'} /> : <TokenCards />;
+}
+
+function TokenCards() {
   // Seeded once, before the first render: the cards read the store.
   useState(() => {
     const effects = asPlayer ? EFFECTS.filter((e) => !e.hidden).map((e) => ({ ...e, canEnd: false })) : EFFECTS;

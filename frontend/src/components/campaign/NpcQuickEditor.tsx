@@ -726,7 +726,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       </div>
 
       {/* ── Body ── */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-5">
 
         {/* ── Token Image Picker ── */}
         {showImagePicker && (
@@ -1085,7 +1085,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   sheetFeet={linkedSheet === undefined ? undefined : sheetSenseFeet(linkedSheet, sense)}
                 />
               ))}
-              <div>
+              {/* -mt-1: the first row's 4 px of padding, so the switches start 16 px under the last note, ink to ink. */}
+              <div className="-mt-1">
                 <SettingsRow className="py-1!" label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
                   <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
                 </SettingsRow>

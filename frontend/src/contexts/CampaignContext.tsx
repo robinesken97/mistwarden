@@ -231,7 +231,7 @@ interface CampaignContextState {
 // Context Creation
 // ============================================
 
-const CampaignContext = createContext<CampaignContextState | undefined>(
+export const CampaignContext = createContext<CampaignContextState | undefined>(
   undefined
 );
 

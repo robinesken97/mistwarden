@@ -127,7 +127,7 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
   return (
     <Block>
       <BlockHeader as="label" htmlFor={id}>{text.label} (squares)</BlockHeader>
-      <div className="grid grid-cols-[56px_minmax(0,1fr)_80px] items-center gap-3">
+      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-3">
         <input
           id={id}
           type="number"
