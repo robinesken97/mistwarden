@@ -206,7 +206,8 @@ describe('the automation', () => {
     expect(preset('Digital')).toBeEnabled();
     expect(preset('Custom')).toBeEnabled();
     fireEvent.click(preset('Hybrid'));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: AUTOMATION_PRESETS.hybrid }));
+    // The time to react is no preset's: it is kept as it was.
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.hybrid, reactionTimeout: 'none' } }));
     expect(preset('Hybrid')).toBeChecked();
     expect(screen.getByText(/^Hybrid: dice at the table/)).toBeInTheDocument();
     expect(within(group('Rolls')).getByRole('radio', { name: 'At the table' })).toBeChecked();
@@ -219,7 +220,7 @@ describe('the automation', () => {
     show([SRD], { automation: AUTOMATION_PRESETS.table });
     expect(preset('Table')).toBeChecked();
     fireEvent.click(within(group('Reactions')).getByRole('radio', { name: 'Suggest' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactions: 'suggest' } }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactionTimeout: 'none', reactions: 'suggest' } }));
     await waitFor(() => expect(preset('Custom')).toBeChecked());
   });
 

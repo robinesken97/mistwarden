@@ -1,0 +1,76 @@
+// Added for Mistwarden on 2026-12-14 (C-p07).
+/**
+ * The turn economy's socket payloads (services/turnEconomy.ts,
+ * services/reactions.ts): standard actions, the economy by hand, Grapple and
+ * Shove, reaction cards and Ready.
+ */
+
+import { z } from 'zod';
+
+const id = z.string().min(1).max(100);
+
+/** The standard actions of SRD 5.1 that take no attack roll. Grapple and Shove are contests (contest.start). */
+export const STANDARD_ACTIONS = ['dash', 'disengage', 'dodge', 'help', 'hide', 'ready', 'search', 'useObject'] as const;
+export type StandardAction = (typeof STANDARD_ACTIONS)[number];
+
+/** The longest trigger Ready stores. */
+export const READY_TRIGGER_MAX = 200;
+
+/** `economy.use`: take a standard action; `slot` bonus for Cunning Action and the like; `spend: false` keeps the slot in suggest mode. */
+export const EconomyUseSchema = z.object({
+  tokenId: id,
+  action: z.enum(STANDARD_ACTIONS, { error: `action must be one of ${STANDARD_ACTIONS.join(', ')}` }),
+  slot: z.enum(['action', 'bonus']).optional(),
+  spend: z.boolean().optional(),
+  trigger: z.string().trim().min(1).max(READY_TRIGGER_MAX).optional(),
+}).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' });
+export type EconomyUse = z.infer<typeof EconomyUseSchema>;
+
+/** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
+export const EconomySetSchema = z.object({
+  tokenId: id,
+  patch: z.object({
+    action: z.boolean().optional(),
+    bonus: z.boolean().optional(),
+    reaction: z.boolean().optional(),
+    movementFt: z.number().int().min(0).max(10000).optional(),
+    dashed: z.boolean().optional(),
+    disengaged: z.boolean().optional(),
+    readied: z.null().optional(),
+  }).strict(),
+}).strict();
+export type EconomySet = z.infer<typeof EconomySetSchema>;
+
+/** `contest.start`: Grapple or Shove a creature on the same map. */
+export const ContestStartSchema = z.object({
+  tokenId: id,
+  targetTokenId: id,
+  mapId: id,
+  kind: z.enum(['grapple', 'shove']),
+  shove: z.enum(['prone', 'push']).optional(),
+  spend: z.boolean().optional(),
+}).strict();
+export type ContestStart = z.infer<typeof ContestStartSchema>;
+
+/**
+ * A check's dice: one d20, or two keeping the higher or lower (advantage,
+ * disadvantage), and a modifier of at most 99. The client works the modifier
+ * out from the sheet, as for any roll it sends.
+ */
+export const CHECK_EXPRESSION = /^\s*(?:1d20|2d20k[hl]1)\s*(?:[+-]\s*\d{1,2})?\s*$/i;
+
+/** `contest.roll`: one side's check, rolled on the server (as dice.roll). */
+export const ContestRollSchema = z.object({
+  contestId: id,
+  side: z.enum(['attacker', 'target']),
+  skill: z.enum(['athletics', 'acrobatics']),
+  expression: z.string().max(40).regex(CHECK_EXPRESSION, { error: 'A check is 1d20, 2d20kh1 or 2d20kl1 with its modifier' }),
+}).strict();
+export type ContestRoll = z.infer<typeof ContestRollSchema>;
+
+/** `reaction.resolve`: the holder (or the DM) uses the reaction or lets it pass. */
+export const ReactionResolveSchema = z.object({ id, choice: z.enum(['use', 'skip']) }).strict();
+export type ReactionResolve = z.infer<typeof ReactionResolveSchema>;
+
+/** `ready.fire`: the DM says a readied trigger happened. */
+export const ReadyFireSchema = z.object({ tokenId: id }).strict();

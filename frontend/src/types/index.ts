@@ -16,6 +16,7 @@ import type { GridType } from '@/utils/tokenCentre';
 import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
+import type { TurnEconomy } from './economy';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -2124,6 +2125,8 @@ export interface CombatantEntry {
   characterId: string | null;
   /** The token is down and `hp` is kept from this viewer (Token.down). */
   down?: boolean;
+  /** What it has spent this turn (types/economy.ts); the server sends it on every combatant. */
+  economy?: TurnEconomy;
 }
 
 export interface CombatState {

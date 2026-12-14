@@ -80,6 +80,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'light:update': () => ({ mapId, light: { ...light, brightRadius: 3, dimRadius: 6 } }),
   'lights:replace': () => ({ mapId, lights: [] }),
   'map.change': () => ({ mapId }),
+  'ready.fire': () => ({ tokenId: tokenA }),
   'spirit_layer.style_change': () => ({ style: 'ethereal' }),
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
@@ -117,6 +118,8 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'light:update': 'light:updated',
   'lights:replace': 'lights:replaced',
   'map.change': 'map.changed',
+  // Token A is the player's and has readied an action (beforeEach): its player gets the reaction card.
+  'ready.fire': 'reaction.offer',
   'spirit_layer.style_change': 'spirit_layer.style_changed',
   'spirit_layer.toggle': 'spirit_layer.toggled',
   'spirit_layer.token.toggle': 'map.changed',
@@ -183,7 +186,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await prisma.map.update({ where: { id: mapId }, data: MAP_CONTENTS });
+  // Token A is the player's, for the reaction card ready.fire offers.
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, token(tokenB), token(tokenC)]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -192,7 +196,10 @@ beforeEach(async () => {
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
   clearState(campaignId);
-  setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [entry(tokenA, 15), entry(tokenB, 10)] });
+  setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
+    { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
+    entry(tokenB, 10),
+  ] });
 });
 
 afterAll(async () => {
