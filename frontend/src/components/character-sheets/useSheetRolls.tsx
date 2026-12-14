@@ -5,8 +5,8 @@
  *   attack) rolls it in the sheet's Roll mode; one on a damage roll or a hit
  *   die rolls it as written, since advantage is a rule for tests only.
  * - A right-click on a test, or a finger held on it for half a second, opens
- *   the roll menu (SheetRollPopup) there, whose choice is the roll's mode
- *   whatever Roll mode is set to.
+ *   the roll menu (SheetRollPopup) there, whose die rolls in the mode chosen
+ *   there whatever Roll mode is set to.
  *
  * The press is told apart at the sheet's root, for every row that carries
  * `rollTarget`'s attributes, so a row in a list needs no handler of its own
@@ -21,10 +21,10 @@ import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 're
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
 import { rollKindLabel } from '@/utils/rollKinds';
-import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
+import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { type DieRow, type DieUse } from '@/utils/featureBlocks';
-import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
+import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
 
 /** Roll at the table; resolves whether the roll was made, when the host can tell. */
 export type SheetRollHandler = (expression: string, purpose: string) => void | Promise<boolean>;
@@ -76,8 +76,15 @@ export function notARoll(problem: string) {
 /** What a d20 test is, for the conditions that change it. */
 export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill'>;
 
-/** The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules. */
-export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'>;
+/**
+ * The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules;
+ * its id, for its token on the map, where an attack's target is picked.
+ */
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'> & {
+  characterId?: string;
+  /** The test a roll is, by its purpose (a skill's check names its skill and ability), so the menu's die rolls what a click rolls. */
+  testOf?: (purpose: string) => RollTest | undefined;
+};
 
 interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
 
@@ -109,12 +116,12 @@ export function useSheetRolls(
   onRoll: SheetRollHandler | undefined,
   gameSystem: string | null,
   rollMode: RollMode = 'normal',
-  /** Spends one inspiration; given, the menu offers "Advantage (use Inspiration)", which rolls first and spends only if the roll was made. */
+  /** Spends one inspiration; given, the menu offers an Inspiration switch (advantage), whose roll is made first and spends only if it was. */
   spendInspiration?: () => void,
   /**
    * The character's conditions and exhaustion with the campaign's rules: a
-   * test rolled by click or tap counts them. The roll menu rolls as the
-   * player chooses there, whatever they say.
+   * test rolled by click or tap counts them. The roll menu selects the mode
+   * they give for an attack or a check (Auto), and a tap there overrules it.
    */
   conditions?: SheetRollConditions,
   /** The character's unused foretold d20s: the menu of a plain d20 test offers each as the d20, in place of rolling (utils/foretold.ts). */
@@ -162,18 +169,21 @@ export function useSheetRolls(
     },
   } : {};
 
-  // The one-taps of the roll menu where the rules count (not manual): the fear source in sight for a frightened
-  // character's attack or check, a prone target's distance for an attack. Each rolls as the rules make it.
-  const situations = (() => {
-    if (!open || !conditions || gameSystem !== 'FIFTH_EDITION' || conditionsOnRollsMode(conditions.automation) === 'manual') return [];
+  // The rules on the menu's roll (5E, an attack or a check, as the purpose names it): the mode the app sets and why, what the table tells.
+  const rules: RollRules | undefined = (() => {
+    if (!open || !conditions || gameSystem !== 'FIFTH_EDITION') return undefined;
     const { kind } = rollKindLabel({ purpose: open.purpose });
-    if (kind !== 'attack' && kind !== 'check') return [];
-    const frightened = (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
-    const told: Array<[string, RollSituation]> = [
-      ...(frightened ? [['Fear source in sight', { fearSourceInSight: true }] as [string, RollSituation]] : []),
-      ...(kind === 'attack' ? [['Prone target within 5 ft', { targetProne: 'within5ft' }], ['Prone target farther', { targetProne: 'farther' }]] as Array<[string, RollSituation]> : []),
-    ];
-    return told.map(([label, situation]) => ({ label, ...applyRollMode(open.expression, open.purpose, 'normal', gameSystem, { ...conditions, kind, situation }) }));
+    if (kind !== 'attack' && kind !== 'check') return undefined;
+    const { characterId, testOf, ...counted } = conditions;
+    const test = testOf?.(open.purpose);
+    return {
+      kind,
+      automation: conditionsOnRollsMode(conditions.automation),
+      frightened: (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
+      roll: (mode, situation, target) => applyRollMode(open.expression, open.purpose, mode, gameSystem, { ...counted, kind, ...(test?.kind === kind && test), situation, target }),
+      sheet: conditions.sheet,
+      characterId,
+    };
   })();
 
   const dieRows = open && dice ? dice.rows(open.purpose, open.expression) : [];
@@ -185,7 +195,7 @@ export function useSheetRolls(
       breakdown={open.breakdown}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
-      situations={situations}
+      rules={rules}
       dice={dieRows}
       onDie={(key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice?.use(row.use, open.expression, open.purpose); } }}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}

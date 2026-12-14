@@ -230,7 +230,15 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               >
                 {dots && <i aria-hidden="true" className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} />}
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
-                <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots ? EX : CAP)}>{it.label}</span>
+                {it.icon ? (
+                  // A symbol before the words (a Select's optionIcon): the words on their cap band, centred on it.
+                  <span className="flex min-w-0 items-center gap-2">
+                    {it.icon}
+                    <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', CAP)}>{it.label}</span>
+                  </span>
+                ) : (
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots ? EX : CAP)}>{it.label}</span>
+                )}
                 {/* The tag on the words' baseline: a 16 px box trimmed as theirs, the 13 px tag on its baseline. */}
                 {hints && (
                   <span className={cn('justify-self-end whitespace-nowrap', CAP)}>
