@@ -81,6 +81,8 @@ export interface RolledInMode {
   reasons?: RollModeReason[];
   /** A condition fails the roll outright. */
   autoFail?: boolean;
+  /** With `conditions`, in `auto` and `suggest`: the mode the roll is made in (the roll menu's selected segment). */
+  mode?: RollMode;
 }
 
 /**
@@ -146,13 +148,13 @@ export function applyRollMode(
     }, conditions.situation).mode : mode;
     const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
     const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
-    return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra };
+    return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra, mode: taken };
   }
   if (ruled.autoFail) return { ...autoFailRoll(purpose, ruled.reasons), ...extra };
   const penalised = ruled.modifier ? `${expression}${ruled.modifier}` : expression;
   const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
   const note = why.length ? ruleNote(ruled, why, labels) : '';
-  return { ...rolled, ...(note && { purpose: named(ruled.mode, note) }), ...extra };
+  return { ...rolled, ...(note && { purpose: named(ruled.mode, note) }), ...extra, mode: ruled.mode };
 }
 
 /** What an attack on a mapped target is rolled in, as the campaign's `conditionsOnRolls` says. */

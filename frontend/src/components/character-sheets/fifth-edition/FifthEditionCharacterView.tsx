@@ -243,7 +243,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     });
   });
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);

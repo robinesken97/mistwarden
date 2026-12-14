@@ -30,10 +30,12 @@ export interface ChoiceSegmentsProps<T extends string> {
   describedBy?: string;
   /** Names the group for screen readers only, when the segments say it themselves. */
   hideLabel?: boolean;
+  /** A choice the app suggests but does not pick (Automation "Suggest"): a dashed accent line inside its segment; a tap takes it. */
+  suggested?: T | null;
   className?: string;
 }
 
-export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, className }: ChoiceSegmentsProps<T>) {
+export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, className }: ChoiceSegmentsProps<T>) {
   const labelId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -76,6 +78,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
                 'flex h-9 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
                 on ? SEGMENT_ON : SEGMENT_OFF,
+                !on && v === suggested && 'outline-1 outline-dashed -outline-offset-4 outline-brand text-ink',
               )}
             >
               <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
