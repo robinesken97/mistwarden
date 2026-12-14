@@ -27,8 +27,9 @@
  *   bonus. A heading whose text is only `- **Name:** text` items is a list
  *   of feats, one per item.
  *
- * Page markers (`<!-- … -->`) and rules (`---`) are left out of every text;
- * LaTeX is read as plain text. A heading the reader cannot use comes back
+ * HTML comments (`<!-- p. 12 -->`) and rules (`---`) are left out of every
+ * text, LaTeX is read as plain text, and a word a line wrap split is put back
+ * together (markdownText.ts). A heading the reader cannot use comes back
  * as skipped, with the reason.
  */
 
@@ -37,6 +38,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { transformBackground, speciesNumbers } from './characterOptionSeed';
 import { skillsNamed } from './classSeed';
 import { HeadingNotFoundError, plainLatex } from './statblockMarkdown';
+import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
 
 export type OptionKind = 'species' | 'background' | 'feat';
 
@@ -51,7 +53,7 @@ export const SKIPPED_NO_TEXT = 'No text';
 export const SKIPPED_FEAT_LIST = 'A list of feats: read one per item';
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-const NOISE = /^\s*(?:<!--.*-->|-{3,}|\*{3,}|_{3,})\s*$/;
+const NOISE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 /** `**Label:** value`, `**Label**: value`, either as a list item. */
 const FIELD = /^\s*(?:[-*+]\s+)?\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.*)$/;
 /** `**Name.** text`, `***Name.*** text`, `**_Name._** text`, `- **Name:** text`. */
@@ -66,12 +68,13 @@ const COUNTS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
 interface Heading { at: number; level: number; text: string }
 
 const plainName = (text: string) => text.replace(/[*_]/g, '').replace(/\s+/g, ' ').trim();
-/** Lines as text: page markers and rules out, LaTeX plain, runs of blank lines one. */
-const textOf = (lines: string[]) => lines.filter((l) => !NOISE.test(l)).map(plainLatex).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+/** Lines as text: rules out, LaTeX plain, runs of blank lines one, split words joined. */
+const textOf = (lines: string[], words: Set<string>) =>
+  joinHyphenated(lines.filter((l) => !NOISE.test(l)).map(plainLatex).join('\n').replace(/\n{3,}/g, '\n\n').trim(), words);
 
 /** Read a file's entries of one kind. Throws HeadingNotFoundError when onlyUnderHeading names no heading. */
 export function readOptionMarkdown(kind: OptionKind, markdown: string, options: { onlyUnderHeading?: string } = {}): OptionBlockRow[] {
-  const lines = markdown.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), false);
   let from = 0;
   let to = lines.length;
   if (options.onlyUnderHeading?.trim()) {
@@ -93,10 +96,10 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
   /** Where a heading's own text ends: the next heading of any level. */
   const ownEnd = (h: Heading) => headings.find((o) => o.at > h.at)?.at ?? to;
   const read = kind === 'feat' ? readFeats : kind === 'background' ? readBackgrounds : readSpecies;
-  return read(lines, headings, end, ownEnd);
+  return read(lines, headings, end, ownEnd, wordsOf(markdown));
 }
 
-type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number) => OptionBlockRow[];
+type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, words: Set<string>) => OptionBlockRow[];
 
 /** Every heading not inside an entry (up to its `stop`), as skipped; entries in line order. */
 function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow }>, reason: string): OptionBlockRow[] {
@@ -111,15 +114,15 @@ function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: num
 
 // ---------- backgrounds ----------
 
-const readBackgrounds: Reader = (lines, headings, end, ownEnd) => {
+const readBackgrounds: Reader = (lines, headings, end, ownEnd, words) => {
   const isField = (line: string, label: RegExp) => label.test(FIELD.exec(line)?.[1].trim() ?? '');
   const entries = headings
     .filter((h) => lines.slice(h.at + 1, ownEnd(h)).some((l) => isField(l, /^skill proficienc/i)))
-    .map((h) => ({ h, stop: end(h), row: background(lines, h, headings, end) }));
+    .map((h) => ({ h, stop: end(h), row: background(lines, h, headings, end, words) }));
   return withSkipped(headings, entries, SKIPPED_NOT_BACKGROUND);
 };
 
-function background(lines: string[], h: Heading, headings: Heading[], end: (h: Heading) => number): OptionBlockRow {
+function background(lines: string[], h: Heading, headings: Heading[], end: (h: Heading) => number, words: Set<string>): OptionBlockRow {
   const name = h.text.replace(/^Background:\s*/i, '');
   const warnings: string[] = [];
   const fields: Record<string, string> = {};
@@ -158,13 +161,13 @@ function background(lines: string[], h: Heading, headings: Heading[], end: (h: H
   try {
     const entry = transformBackground({
       name,
-      desc: textOf(description),
+      desc: textOf(description, words),
       skill_proficiencies: fields['skill proficiencies'],
       tool_proficiencies: fields['tool proficiencies'],
       languages: fields.languages,
       equipment: fields.equipment,
       feature,
-      feature_desc: textOf(featureText),
+      feature_desc: textOf(featureText, words),
     });
     // Skills to choose ("Insight and one of your choice", "Choose two from …"): those named before
     // the count are the background's, those after it the ones to choose from.
@@ -187,7 +190,7 @@ function background(lines: string[], h: Heading, headings: Heading[], end: (h: H
 const NUMBER_TRAITS = ['ability score increase', 'age', 'alignment', 'size', 'speed', 'languages', 'language', 'subrace', 'subraces', 'creature type'];
 
 /** The traits in lines: each trait runs on to the next one; text before the first is returned apart. */
-function traitsIn(lines: string[]): { before: string[]; traits: Array<[string, string]> } {
+function traitsIn(lines: string[], words: Set<string>): { before: string[]; traits: Array<[string, string]> } {
   const before: string[] = [];
   const traits: Array<[string, string[]]> = [];
   for (const [i, line] of lines.entries()) {
@@ -196,7 +199,7 @@ function traitsIn(lines: string[]): { before: string[]; traits: Array<[string, s
     else if (traits.length) traits[traits.length - 1][1].push(line);
     else before.push(line);
   }
-  return { before, traits: traits.map(([n, t]) => [n, textOf(t)]) };
+  return { before, traits: traits.map(([n, t]) => [n, textOf(t, words)]) };
 }
 
 /** Open5e's ability bonuses from an "Ability Score Increase" text; "Other" for each the player places. */
@@ -213,7 +216,7 @@ function abilityBonuses(text: string | undefined): Array<{ attributes: string[];
   return out;
 }
 
-const readSpecies: Reader = (lines, headings, end, ownEnd) => {
+const readSpecies: Reader = (lines, headings, end, ownEnd, words) => {
   const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow }> = [];
   for (const [i, h] of headings.entries()) {
     if (entries.some((e) => h.at < e.stop)) continue;
@@ -228,27 +231,27 @@ const readSpecies: Reader = (lines, headings, end, ownEnd) => {
       .find((o) => o.level >= h.level && o.level <= h.level + 1 && names(o));
     if (!t) continue;
     const stop = Math.max(end(h), end(t));
-    entries.push({ h, stop, row: species(lines, h, t, stop, headings, end, ownEnd) });
+    entries.push({ h, stop, row: species(lines, h, t, stop, headings, end, ownEnd, words) });
   }
   return withSkipped(headings, entries, SKIPPED_NOT_SPECIES);
 };
 
-function species(lines: string[], h: Heading, t: Heading, stop: number, headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number): OptionBlockRow {
+function species(lines: string[], h: Heading, t: Heading, stop: number, headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, words: Set<string>): OptionBlockRow {
   const warnings: string[] = [];
   const description = [...lines.slice(h.at + 1, t.at), ...lines.slice(end(t), stop)];
-  const own = traitsIn(lines.slice(t.at + 1, ownEnd(t)));
+  const own = traitsIn(lines.slice(t.at + 1, ownEnd(t)), words);
   description.push(...own.before);
   const traits = [...own.traits];
   const subspecies: Array<{ name: string; intro: string; traits: Array<[string, string]> }> = [];
   for (const sub of headings.filter((o) => o.at > t.at && o.at < end(t))) {
-    const read = traitsIn(lines.slice(sub.at + 1, ownEnd(sub)));
+    const read = traitsIn(lines.slice(sub.at + 1, ownEnd(sub)), words);
     // A table below the traits (a lineage or ancestry table) is the trait before it's; traits after it are the species'.
     const table = read.before.some((l) => l.trim().startsWith('|'));
     if (read.traits.length && !table) {
-      subspecies.push({ name: sub.text.replace(/\s+Traits$/i, ''), intro: textOf(read.before), traits: read.traits });
+      subspecies.push({ name: sub.text.replace(/\s+Traits$/i, ''), intro: textOf(read.before, words), traits: read.traits });
       continue;
     }
-    if (traits.length) traits[traits.length - 1][1] += `\n\n${sub.text}\n\n${textOf(read.before)}`;
+    if (traits.length) traits[traits.length - 1][1] += `\n\n${sub.text}\n\n${textOf(read.before, words)}`;
     else description.push(sub.text, ...read.before);
     traits.push(...read.traits);
   }
@@ -262,7 +265,7 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
   const entry = {
     name: h.text,
     gameSystem: 'FIFTH_EDITION',
-    description: [textOf(description), get(traits, 'age'), get(traits, 'alignment'), get(traits, 'size')].filter(Boolean).join('\n\n'),
+    description: [textOf(description, words), get(traits, 'age'), get(traits, 'alignment'), get(traits, 'size')].filter(Boolean).join('\n\n'),
     data: {
       size: /\b(Tiny|Small|Medium|Large)\b/.exec(get(traits, 'size') ?? '')?.[1],
       speed: feet(get(traits, 'speed')),
@@ -301,10 +304,10 @@ function prerequisiteLine(line: string): string | null | undefined {
   return undefined;
 }
 
-function feat(name: string, body: string[], line: number, heldPrerequisite?: string): OptionBlockRow {
+function feat(name: string, body: string[], line: number, words: Set<string>, heldPrerequisite?: string): OptionBlockRow {
   const first = body.findIndex((l) => l.trim() && !NOISE.test(l));
   const read = first >= 0 ? prerequisiteLine(body[first]) : undefined;
-  const text = textOf(read === undefined ? body : body.filter((_l, i) => i !== first));
+  const text = textOf(read === undefined ? body : body.filter((_l, i) => i !== first), words);
   const prerequisite = heldPrerequisite ?? (read || undefined);
   const abilityBonus = featBonus(text);
   const entry = {
@@ -317,7 +320,7 @@ function feat(name: string, body: string[], line: number, heldPrerequisite?: str
   return { status: 'entry', line, name, entry, warnings: [] };
 }
 
-const readFeats: Reader = (lines, headings, end) => {
+const readFeats: Reader = (lines, headings, end, _ownEnd, words) => {
   if (headings.length === 0) return [];
   const byLevel = new Map<number, number>();
   for (const h of headings) byLevel.set(h.level, (byLevel.get(h.level) ?? 0) + 1);
@@ -333,12 +336,12 @@ const readFeats: Reader = (lines, headings, end) => {
       rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: SKIPPED_FEAT_LIST });
       body.forEach((l, i) => {
         const m = LIST_FEAT.exec(l);
-        if (m) rows.push(feat(plainName(m[1]), [m[3]], h.at + 2 + i, m[2]?.trim()));
+        if (m) rows.push(feat(plainName(m[1]), [m[3]], h.at + 2 + i, words, m[2]?.trim()));
       });
       continue;
     }
     const heading = /^(.*?)\s*\((?:Prerequisites?:\s*)(.+)\)$/i.exec(h.text);
-    rows.push(feat((heading?.[1] ?? h.text).replace(/^Feat:\s*/i, ''), body, h.at + 1, heading?.[2]));
+    rows.push(feat((heading?.[1] ?? h.text).replace(/^Feat:\s*/i, ''), body, h.at + 1, words, heading?.[2]));
   }
   return rows;
 };
