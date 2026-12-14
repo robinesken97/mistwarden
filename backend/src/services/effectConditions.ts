@@ -142,6 +142,31 @@ const onTarget = (row: Pick<ActiveEffect, 'campaignId' | 'targetCharacterId' | '
   row.targetCharacterId ? onCharacter(row.campaignId, row.targetCharacterId, change) : row.targetTokenId ? onToken(row.campaignId, row.targetTokenId, change) : Promise.resolve(false);
 
 /**
+ * Take `condition` off a creature (standing up from prone, services/turnEconomy.ts): off its sheet or token, and
+ * every effect in force on it that gives the condition ends in the same transaction (a shove's Prone). A 5E
+ * character's sheet holds it for its tokens; anything else carries it on the token. The ended rows, for the caller
+ * to send the effects' state again; [] where nothing was written.
+ */
+export async function takeOffCondition(campaignId: string, target: { characterId: string | null; tokenId: string }, condition: string): Promise<string[]> {
+  const ended: string[] = [];
+  const key = condition.toLowerCase();
+  const change: Change = async (tx, have) => {
+    const where = target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId };
+    const rows = await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...where }, select: { id: true, effect: true } });
+    const giving = rows.filter((r) => effectConditions(readEffects([r.effect])?.[0]).includes(key)).map((r) => r.id);
+    const after = giving.length
+      ? async (t: Prisma.TransactionClient) => { await t.activeEffect.deleteMany({ where: { id: { in: giving } } }); ended.push(...giving); }
+      : undefined;
+    return { next: have.filter((c) => c.toLowerCase() !== key), after };
+  };
+  const row = { campaignId, targetCharacterId: target.characterId, targetTokenId: target.characterId ? null : target.tokenId };
+  // A character whose sheet is not 5E keeps its conditions on the token.
+  const written = await onTarget(row, change);
+  if (!written && target.characterId && ended.length === 0) await onToken(campaignId, target.tokenId, change);
+  return ended;
+}
+
+/**
  * Rows that have just come into force (by id): put on each target the
  * conditions its effect gives, as the head of this file says.
  */

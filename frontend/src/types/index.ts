@@ -2185,6 +2185,8 @@ export interface CombatantEntry {
   down?: boolean;
   /** What it has spent this turn (types/economy.ts); the server sends it on every combatant. */
   economy?: TurnEconomy;
+  /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
+  surprised?: true;
 }
 
 export interface CombatState {

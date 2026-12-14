@@ -32,6 +32,11 @@ export interface CombatantEntry {
   down?: boolean;
   /** What the combatant has spent this turn (TurnEconomy). Always on a sent copy; read a stored one through economyOf. */
   economy?: TurnEconomy;
+  /**
+   * Surprised (SRD 5.1, Surprise; the campaign's `rules.surprise` 2014-skip-turn): no move and no action on its first
+   * turn, and no reaction until that turn ends. Set by the DM (economy.set), taken off when its first turn ends (nextTurn).
+   */
+  surprised?: true;
 }
 
 /**
@@ -52,6 +57,8 @@ export interface TurnEconomy {
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
   readied?: { trigger: string };
+  /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts moveIsSlowed). Walking where absent. */
+  moving?: 'climb' | 'swim';
 }
 
 /** Nothing spent. */

@@ -314,6 +314,21 @@ export function coverOnAttack(level: CoverLevel, ignoresCover: boolean): { label
   return { label: coverLabel(level), acBonus: COVER_BONUS[level], blocks: false, ignored: false };
 }
 
+/** Conditions under which a hit from within 5 feet is a critical hit (SRD 5.1, Conditions: Paralyzed, Unconscious). */
+const CRIT_WITHIN_5FT = ['paralyzed', 'unconscious'] as const;
+
+/**
+ * Why a hit on this target is a critical hit, or null: a melee attack that hits a paralyzed or unconscious creature
+ * from within 5 feet of it (SRD 5.1, Conditions). Read from the target's conditions and its distance as the context
+ * gives them (a DM-only condition is not counted); an unknown distance is no automatic critical hit.
+ */
+export function autoCritReason(target: Pick<AttackTarget, 'conditions' | 'distanceFt'>, melee: boolean): string | null {
+  if (!melee || target.distanceFt === null || target.distanceFt > 5) return null;
+  const has = lower(target.conditions);
+  const condition = CRIT_WITHIN_5FT.find((c) => has.includes(c));
+  return condition ? `Target ${condition} within 5 ft` : null;
+}
+
 /** A class feature that hangs on the target, and whether it applies to this attack. */
 export interface FeatureOnTarget {
   feature: 'Sneak Attack';

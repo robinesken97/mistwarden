@@ -22,6 +22,8 @@ export interface TurnEconomy {
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it or the next turn starts. */
   readied?: { trigger: string };
+  /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts). Walking where absent. */
+  moving?: 'climb' | 'swim';
 }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
@@ -35,7 +37,8 @@ export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 
  */
 export interface EconomyUseRequest {
   tokenId: string;
-  action: StandardAction;
+  /** `standUp`: no action; half the speed from the movement, and prone comes off (backend services/turnEconomy.ts). */
+  action: StandardAction | 'standUp';
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
@@ -44,7 +47,13 @@ export interface EconomyUseRequest {
 /** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
 export interface EconomySetRequest {
   tokenId: string;
-  patch: Partial<Pick<TurnEconomy, 'action' | 'bonus' | 'reaction' | 'movementFt' | 'dashed' | 'disengaged'>> & { readied?: null };
+  patch: Partial<Pick<TurnEconomy, 'action' | 'bonus' | 'reaction' | 'movementFt' | 'dashed' | 'disengaged'>> & {
+    readied?: null;
+    /** null: walking again. */
+    moving?: 'climb' | 'swim' | null;
+    /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
+    surprised?: boolean;
+  };
 }
 
 export type EconomyAck = { ok: true; economy: TurnEconomy } | { ok: false; error: string };

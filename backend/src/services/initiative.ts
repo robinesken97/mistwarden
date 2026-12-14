@@ -56,6 +56,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -647,6 +648,7 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
+  await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
@@ -670,8 +672,11 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
   }
 
   setCombatState(actor.campaignId, startTurn(state));
+  // The turn that ended was the surprised combatant's first: its surprise is over (services/surprise.ts).
+  clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
+  await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true };

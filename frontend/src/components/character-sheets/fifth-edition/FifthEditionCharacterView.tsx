@@ -67,9 +67,10 @@ import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBloc
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
-import { afterAttack, attackDamageMode, attackOutcome } from '@/utils/attackAutomation';
+import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/attackAutomation';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
-import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { rollTarget, sheetRoll, useSheetRolls, type RollTest, type SheetRollHandler } from '../useSheetRolls';
@@ -238,11 +239,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
   // Its name is one stored, an equipped item's (a weapon worked out from the sheet), or a feature's attack.
   const [critFor, setCritFor] = useState<string | null>(null);
+  const derivedRows = deriveAttacks(data, sheetModifiers(data));
   const attackNames = [
     ...(data.attacks ?? []).map((a) => a.name),
     ...(data.inventory ?? []).filter((row) => row.equipped).map((row) => row.name),
-    ...deriveAttacks(data, sheetModifiers(data)).map((a) => a.name),
+    ...derivedRows.map((a) => a.name),
   ];
+  // A melee attack (reach 10 ft or less, or none given), as the Actions list reads it; an equipped item with no row counts as melee.
+  const sameAttack = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const meleeAttack = (name: string) => {
+    const row = (data.attacks ?? []).find((a) => sameAttack(a.name, name)) ?? derivedRows.find((a) => sameAttack(a.name, name));
+    return !row || row.range == null || row.range <= 10;
+  };
+  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/attackAutomation.ts tableAutoCrit), read from the
+  // selected token at the moment of the roll: no subscription, so the sheet does not draw again on every token move.
+  const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
+  const autoCrit = (name: string) => {
+    const s = useGameStore.getState();
+    return tableAutoCrit({ tokens: Object.values(s.tokens), selectedTokenId: s.selectedTokenId, effects: s.effects, map: viewedMap }, character.id, meleeAttack(name));
+  };
   // The attack whose damage brought a creature to 0 hit points (the server's `creature.reducedToZero` for this character): its
   // `after: 'critOrKill'` notes are said as after a critical hit, until the next attack roll. The kill is the last attack rolled's.
   const [killFor, setKillFor] = useState<string | null>(null);
@@ -275,8 +290,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if (!onRollForResult) return onRoll(expression, purpose);
     return onRollForResult(expression, purpose).then(({ made, result }) => {
       const face = result ? critText('attack', result.breakdown)?.face ?? null : null;
-      if (face === 20) setCritFor(name);
-      const then = result ? afterAttack(damageRule, attackOutcome(result.result, face, targetAc)) : 'none';
+      const outcome = result ? attackOutcome(result.result, face, targetAc) : 'unknown';
+      // A natural 20, or a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into one.
+      if (face === 20 || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
+      const then = result ? afterAttack(damageRule, outcome) : 'none';
       if (then !== 'none') setHitFor({ name, then, at: Date.now() });
       return made;
     });
@@ -456,6 +473,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule) < data.hp.maximum && (
               <div data-exhaustion-max className={TILE_NOTE}>max {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule)} while exhausted</div>
             )}
+            {diedOfExhaustion(data.exhaustionLevel) && <div data-exhaustion-dead className={TILE_NOTE}>dead: exhaustion 6</div>}
           </>
         ),
       });

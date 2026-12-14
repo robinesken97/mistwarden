@@ -16,9 +16,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Token } from '@/types';
-import { difficultCellSet, movementBudgetFt, type Cell, type MoveRules } from '@/utils/movementCost';
-import { fifthEditionSpeed } from '@/utils/rules/fifthEdition';
-import { npcWalkSpeed } from '@/utils/rules/effects/npcStat';
+import { difficultCellSet, movementBudgetFt, moveIsSlowed, type Cell, type MoveRules } from '@/utils/movementCost';
+import { conditionSpeed, fifthEditionSpeed } from '@/utils/rules/fifthEdition';
+import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 
 const positive = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
@@ -42,8 +42,8 @@ function characterSpeed(id: string): Promise<number | null> {
   return speed;
 }
 
-/** The token's walking speed in feet, or null where it is not known. `ask: false` reads nothing (a token out of the fight). */
-export function useTokenSpeed(token: Pick<Token, 'characterId' | 'statBlock'> | null | undefined, ask = true): number | null {
+/** The token's walking speed in feet, or null where it is not known; 0 while it is grappled or restrained. `ask: false` reads nothing (a token out of the fight). */
+export function useTokenSpeed(token: Pick<Token, 'characterId' | 'statBlock' | 'conditions'> | null | undefined, ask = true): number | null {
   const characterId = ask ? (token?.characterId ?? null) : null;
   const round = useGameStore((s) => s.combat.round);
   const [read, setRead] = useState<{ id: string; speed: number | null } | null>(null);
@@ -54,14 +54,19 @@ export function useTokenSpeed(token: Pick<Token, 'characterId' | 'statBlock'> | 
     return () => { live = false; };
   }, [characterId, round]);
   if (!ask || !token) return null;
-  if (token.characterId) return read?.id === token.characterId ? read.speed : null;
-  return npcWalkSpeed(token.statBlock?.speed);
+  const speed = token.characterId ? (read?.id === token.characterId ? read.speed : null) : npcWalkSpeed(token.statBlock?.speed);
+  // A character's conditions follow onto its tokens, so the token's say it for both.
+  return speed === null ? null : conditionSpeed(speed, token.conditions);
 }
 
 /** The feet a combatant moved this turn and whether it took Dash; null outside an active fight or for a token not in it. */
 export interface TurnMovement {
   movedFt: number;
   dashed: boolean;
+  /** Climbing or swimming this turn (TurnEconomy.moving), null walking. */
+  moving: 'climb' | 'swim' | null;
+  /** Surprised (CombatantEntry.surprised). */
+  surprised: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -72,7 +77,9 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
     return entry ? (entry.economy?.movementFt ?? 0) : null;
   });
   const dashed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashed === true : false));
-  return movedFt === null ? null : { movedFt, dashed };
+  const moving = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving ?? null : null));
+  const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
+  return movedFt === null ? null : { movedFt, dashed, moving, surprised };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -121,8 +128,12 @@ export function useMovePath(
   const x = token?.position.x;
   const y = token?.position.y;
   const size = token?.size;
+  // Climbing or swimming without the speed costs double, as the server counts it (services/movement.ts).
+  // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
+  const statSpeed = token?.statBlock?.speed;
+  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') });
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, size }, movedFt, budgetFt }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, movedFt, budgetFt],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, size, slowed }, movedFt, budgetFt }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, slowed, movedFt, budgetFt],
   );
 }

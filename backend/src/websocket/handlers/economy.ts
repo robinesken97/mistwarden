@@ -47,10 +47,10 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** ECONOMY.USE — take a standard action for a token in the fight (validators/economy.ts EconomyUseSchema); answered with the new economy. */
+  /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. */
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
-  /** ECONOMY.SET — change a token's economy by hand (EconomySetSchema); answered with the new economy. */
+  /** ECONOMY.SET — change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
   socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
 
   /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). */

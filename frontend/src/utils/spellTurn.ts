@@ -1,0 +1,60 @@
+// Added for Mistwarden on 2026-12-14.
+/**
+ * The spells a character cast on its turn, and the warning a further cast gets
+ * (SRD 5.1, Casting a Spell: Bonus Action; the campaign's `rules.oneSlotPerTurn`):
+ *
+ * - A bonus-action spell cast this turn: the other spell of the turn can only
+ *   be a cantrip with a casting time of 1 action. A reaction spell is never
+ *   held back. Always, as the 2014 rules have it.
+ * - One slot per turn (the toggle, on in the 2024 preset): a second spell cast
+ *   with a slot in the turn.
+ *
+ * Only a warning: the cast goes through, the table decides. Counted only on
+ * the character's own turn in a fight (castTurnKey); out of one, nothing is
+ * kept. Held in this module, per character, for the turn it was cast in.
+ * shortcut: kept in the browser that cast them, so a reload or a cast from another device forgets the turn's casts; move it to the turn economy if that matters.
+ */
+
+import type { CombatState } from '@/types';
+
+/** How long a spell takes to cast, as the sheet's casting time reads (SpellcastingBlock spellCost); null unknown. */
+export type CastCost = 'action' | 'bonus' | 'reaction' | null;
+
+/** One cast: its spell's level (0 a cantrip), whether a slot was spent on it, and its casting time. */
+export interface TurnCast { level: number; slot: boolean; cost: CastCost }
+
+/** The warning `next` gets after the casts `before` of the same turn, or null. */
+export function spellTurnWarning(before: readonly TurnCast[], next: TurnCast, oneSlotPerTurn: boolean): string | null {
+  if (oneSlotPerTurn && next.slot && before.some((c) => c.slot)) return 'One spell slot per turn: a slot was already spent on a spell this turn';
+  if (next.cost === 'reaction') return null;
+  const bonusBefore = before.some((c) => c.cost === 'bonus');
+  const leveledActionBefore = before.some((c) => c.cost !== 'bonus' && c.cost !== 'reaction' && c.level > 0);
+  if ((next.cost === 'bonus' && leveledActionBefore) || (next.cost !== 'bonus' && next.level > 0 && bonusBefore)) {
+    return 'A bonus-action spell is cast this turn: the other spell can only be a cantrip with a casting time of 1 action';
+  }
+  return null;
+}
+
+/** The turn the character's casts count in: its own turn in an active fight ("round:token"), else null. */
+export function castTurnKey(combat: Pick<CombatState, 'active' | 'round' | 'currentTokenId' | 'combatants'>, characterId: string): string | null {
+  if (!combat.active || !combat.currentTokenId) return null;
+  const acting = combat.combatants.find((c) => c.tokenId === combat.currentTokenId);
+  return acting?.characterId === characterId ? `${combat.round}:${combat.currentTokenId}` : null;
+}
+
+const casts = new Map<string, { turn: string; list: TurnCast[] }>();
+
+/** The casts of this turn (castTurnKey), oldest first. */
+export function castsThisTurn(characterId: string, turn: string | null): TurnCast[] {
+  const held = casts.get(characterId);
+  return turn && held?.turn === turn ? held.list : [];
+}
+
+/** Count a cast in its turn; a cast in another turn starts the list again. */
+export function noteCast(characterId: string, turn: string | null, cast: TurnCast): void {
+  if (!turn) return;
+  casts.set(characterId, { turn, list: [...castsThisTurn(characterId, turn), cast] });
+}
+
+/** For tests: forget every turn's casts. */
+export const forgetCasts = (): void => casts.clear();

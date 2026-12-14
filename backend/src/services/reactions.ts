@@ -11,6 +11,8 @@
  *   reaction is not spent, that is not incapacitated and not at 0 hit points,
  *   on the other side (players and friendly creatures against hostile ones)
  *   is offered one.
+ * - A surprised combatant (services/turnEconomy.ts surpriseRefusal) is offered
+ *   no card and cannot use one until its first turn ends.
  * - A readied action (`economy.use` Ready) is offered when the DM fires it
  *   (`ready.fire`).
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
@@ -34,7 +36,7 @@ import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects } from '../utils/rules/effects/model';
 import { canControlToken } from './permissions';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { changeEconomy, campaignSettings, emitToTokenPeople, mapTokens, modeOf, openContests, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
+import { changeEconomy, campaignSettings, emitToTokenPeople, mapTokens, modeOf, openContests, surpriseRefusal, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, sendEffectsState } from './effects';
@@ -108,6 +110,8 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
 async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: ReactionResolved['by']): Promise<Outcome> {
   if (offers.get(held.offer.id) !== held) return { ok: false, error: 'That reaction is over' };
   if (choice === 'use') {
+    const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), (await campaignSettings(held.campaignId)).rules, 'react');
+    if (surprised) return { ok: false, error: surprised };
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
       if (e.reaction) return 'The reaction is used this round';
       const next = { ...e, reaction: true };
@@ -140,7 +144,9 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
   if (economy.reaction) return { ok: false, error: 'The reaction is used this round' };
   const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
   if (!token) return { ok: false, error: 'Token not found' };
-  const { automation } = await campaignSettings(actor.campaignId);
+  const { automation, rules } = await campaignSettings(actor.campaignId);
+  const surprised = surpriseRefusal(entry, rules, 'react');
+  if (surprised) return { ok: false, error: surprised };
   const offer = await offerReaction(io, actor.campaignId, token.controlledBy ?? null, {
     kind: 'ready', reactorTokenId: tokenId, mapId: entry.mapId, reactorName: tokenPublicName(token),
     triggerTokenId: null, triggerName: null, text: economy.readied.trigger, mode: 'auto',
@@ -234,14 +240,15 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   if (moverEntry && economyOf(moverEntry).disengaged) return 0;
   const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);
   if (reactorsHere.length === 0) return 0;
-  const { automation } = await campaignSettings(event.campaignId);
+  const { automation, rules } = await campaignSettings(event.campaignId);
   const mode = modeOf(automation, 'opportunityAttacks');
   if (mode === 'manual') return 0;
   const map = await mapTokens(event.campaignId, event.mapId);
   const mover = map?.tokens.find((t) => t.id === event.tokenId);
   // A hidden mover is not named on any card: the DM handles it by hand.
   if (!map || !mover || mover.visible === false) return 0;
-  const ids = new Set(reactorsHere.map((c) => c.tokenId));
+  // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
+  const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const foes = reachesLeft(mover, event.from, map.tokens.filter((t) => ids.has(t.id)), map.feetPerSquare);
   let offered = 0;
   for (const foe of foes) {

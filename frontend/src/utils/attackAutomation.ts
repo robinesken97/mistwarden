@@ -17,6 +17,7 @@
  */
 
 import type { AutomationMode } from '@/types/librarySources';
+import { autoCritReason, targetContext, type ContextEffect, type ContextMap, type ContextToken } from '@/utils/rules/targetContext';
 
 export type AttackOutcome = 'hit' | 'miss' | 'unknown';
 /** What follows a weapon attack's roll: its damage rolled, offered, or nothing. */
@@ -40,4 +41,26 @@ export function attackOutcome(total: number, face: 20 | 1 | null, targetAc: numb
 export function afterAttack(mode: AutomationMode, outcome: AttackOutcome): AfterAttack {
   if (mode === 'manual' || outcome === 'miss') return 'none';
   return mode === 'auto' && outcome === 'hit' ? 'roll' : 'offer';
+}
+
+/** What the table holds that an automatic critical hit reads: the tokens sent, the one selected, the table's effects, the map on screen. */
+export interface CritTable {
+  tokens: readonly ContextToken[];
+  selectedTokenId: string | null;
+  effects: readonly ContextEffect[];
+  map: Omit<ContextMap, 'tokens'> | null;
+}
+
+/**
+ * Why the attack the character just made is a critical hit if it hits, or null: a melee attack on the creature selected
+ * on the map (the target the Armor Class is read from too) that is paralyzed or unconscious, from within 5 feet
+ * (rules/targetContext.ts autoCritReason). The attacker is the character's token on the token layer.
+ */
+export function tableAutoCrit(table: CritTable, characterId: string, melee: boolean): string | null {
+  if (!melee || !table.map || !table.selectedTokenId) return null;
+  const target = table.tokens.find((t) => t.id === table.selectedTokenId);
+  const attacker = table.tokens.find((t) => t.characterId === characterId && (t.layer ?? 'token') === 'token');
+  if (!target || !attacker || target.id === attacker.id || target.characterId === characterId) return null;
+  const ctx = targetContext(attacker, target, { ...table.map, tokens: table.tokens }, table.effects);
+  return autoCritReason(ctx, melee);
 }

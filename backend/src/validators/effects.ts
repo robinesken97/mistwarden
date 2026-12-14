@@ -157,6 +157,8 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offhandAbility') }),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
+  // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
+  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS) }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema }).strict(),
   z.object({ kind: z.literal('magicStrikes') }).strict(),
   // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.

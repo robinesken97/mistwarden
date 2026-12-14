@@ -10,11 +10,18 @@
 // on the creature's own turn, double into difficult squares); the speed is
 // the sheet's or the stat block's (map/movementBudget.ts). Unknown speed:
 // Moved alone, no bar. Over the budget a move is allowed (show only, Q1 a).
+//
+// Below Dash, in the same rows (Mistwarden, 2026-12-14, logic only): Stand
+// up while the token is prone (half its speed from the movement, prone off;
+// the server's `economy.use` standUp), Climb and Swim (each foot costs one
+// more without that speed; `economy.set` moving), and for the DM Surprised
+// (no move, action or reaction on its first turn; `economy.set` surprised).
 // ============================================
 
 import { Fragment, useState } from 'react';
 import socket from '@/services/socket';
-import { movementBudgetFt } from '@/utils/movementCost';
+import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
+import Button from '@/components/ui/Button';
 import { Block, Hint } from '@/components/ui/Block';
 import StatusPill from '@/components/ui/StatusPill';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -46,24 +53,27 @@ export function leftChip(budgetFt: number, movedFt: number): { tone: 'ok' | 'war
 export default function MovementSlot(props: TokenCardSlotProps) {
   const moved = useTurnMovement(props.token.id);
   // Its own component, so the sheet is only read for a token in the fight.
-  return moved ? <MovementBlock {...props} movedFt={moved.movedFt} dashed={moved.dashed} /> : null;
+  return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
 
-function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed }: TokenCardSlotProps & { movedFt: number; dashed: boolean }) {
+const MOVE_LABEL: Record<MoveMode, string> = { climb: 'Climb', swim: 'Swim' };
+const MOVE_SPEED: Record<MoveMode, string> = { climb: 'climbing', swim: 'swimming' };
+
+function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, moving, surprised }: TokenCardSlotProps & { movedFt: number; dashed: boolean; moving: MoveMode | null; surprised: boolean }) {
   const speed = useTokenSpeed(token);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const budget = speed === null ? null : movementBudgetFt(speed, { dashed });
   const left = budget === null ? null : leftChip(budget, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
-  const setDash = async (on: boolean) => {
+  const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
+  // Said on the row before asking: the server checks the same (utils/movementCost.ts standUpRefusal).
+  const cannotStand = speed === null ? null : standUpRefusal(speed, { dashed, movementFt: movedFt });
+  const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);
     try {
-      const ack = on
-        ? await socket.takeStandardAction({ tokenId: token.id, action: 'dash' })
-        // Off drops the doubled budget only: Dash may have been a bonus action, or the action was spent by hand; the turn's chips give an action back.
-        : await socket.setEconomy({ tokenId: token.id, patch: { dashed: false } });
+      const ack = await ask();
       if (!ack.ok) setRefused(ack.error);
     } catch (err) {
       setRefused(err instanceof Error ? err.message : 'No answer from the server');
@@ -71,6 +81,11 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed }:
       setBusy(false);
     }
   };
+  const setDash = (on: boolean) => send(() => (on
+    ? socket.takeStandardAction({ tokenId: token.id, action: 'dash' })
+    // Off drops the doubled budget only: Dash may have been a bonus action, or the action was spent by hand; the turn's chips give an action back.
+    : socket.setEconomy({ tokenId: token.id, patch: { dashed: false } })));
+  const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
   return (
     <Block aria-label="Movement this turn">
       <div className="flex flex-wrap gap-1.5">
@@ -98,6 +113,25 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed }:
       >
         <OnOff label="Dash" checked={dashed} disabled={!canDash || busy} onChange={(on) => void setDash(on)} />
       </SettingsRow>
+      {prone && (
+        <SettingsRow
+          label="Stand up"
+          hint={<Parts parts={cannotStand ? [cannotStand] : ['Prone', speed === null ? 'Half speed' : `${standUpCostFt(speed)} ft`]} />}
+          className="min-h-11 py-0!"
+        >
+          <Button variant="soft" disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>
+        </SettingsRow>
+      )}
+      {(['climb', 'swim'] as const).map((mode) => (
+        <SettingsRow key={mode} label={MOVE_LABEL[mode]} hint={<Parts parts={[`Double cost without a ${MOVE_SPEED[mode]} speed`]} />} className="min-h-11 py-0!">
+          <OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />
+        </SettingsRow>
+      ))}
+      {(gmView || surprised) && (
+        <SettingsRow label="Surprised" hint={<Parts parts={['No move, action or reaction', 'First turn']} />} className="min-h-11 py-0!">
+          <OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />
+        </SettingsRow>
+      )}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
       <AutomationHint ruleKey="effectClock">Counted by the app.</AutomationHint>
     </Block>

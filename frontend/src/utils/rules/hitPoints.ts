@@ -129,17 +129,40 @@ export function deathSavesMode(automation: unknown): AutomationMode {
   return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
 }
 
-/** Three failures: dead. Three successes (and not dead): stable. */
-export function deathSaveStatus(saves: DeathSaves | null | undefined): { dead: boolean; stable: boolean } {
-  const dead = (saves?.failures ?? 0) >= 3;
+/** The exhaustion level that kills (SRD 5.1, Exhaustion: level 6, "Death"; the 2024 levels end there too). */
+export const EXHAUSTION_DEATH_LEVEL = 6;
+
+/** Whether a sheet's exhaustion level is death's (6 or more). */
+export function diedOfExhaustion(exhaustion: unknown): boolean {
+  return typeof exhaustion === 'number' && Number.isFinite(exhaustion) && Math.trunc(exhaustion) >= EXHAUSTION_DEATH_LEVEL;
+}
+
+/** Three failures, or exhaustion 6 (`exhaustion`, the sheet's level): dead. Three successes (and not dead): stable. */
+export function deathSaveStatus(saves: DeathSaves | null | undefined, exhaustion?: unknown): { dead: boolean; stable: boolean } {
+  const dead = (saves?.failures ?? 0) >= 3 || diedOfExhaustion(exhaustion);
   return { dead, stable: !dead && (saves?.successes ?? 0) >= 3 };
 }
 
-/** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead nor stable. */
-export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined): boolean {
+/** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead (exhaustion 6 included) nor stable. */
+export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
   if (typeof hp?.maximum !== 'number' || hp.current !== 0) return false;
-  const { dead, stable } = deathSaveStatus(saves);
+  const { dead, stable } = deathSaveStatus(saves, exhaustion);
   return !dead && !stable;
+}
+
+/**
+ * Whether a creature is bloodied: above 0 hit points and at half its maximum or fewer (the campaign's
+ * `rules.bloodied` marker; bloodiedShown). Temporary hit points do not count.
+ */
+export function isBloodied(hp: { current?: unknown; max?: unknown; maximum?: unknown } | null | undefined): boolean {
+  const max = typeof hp?.max === 'number' ? hp.max : hp?.maximum;
+  if (typeof hp?.current !== 'number' || typeof max !== 'number' || max <= 0) return false;
+  return hp.current > 0 && hp.current * 2 <= max;
+}
+
+/** Whether the campaign shows the Bloodied marker (Campaign.rules.bloodied, off in the 2014 preset) and the creature is bloodied. */
+export function bloodiedShown(rules: unknown, hp: Parameters<typeof isBloodied>[0]): boolean {
+  return (rules as { bloodied?: unknown } | null | undefined)?.bloodied === true && isBloodied(hp);
 }
 
 /** Why the counters change. */

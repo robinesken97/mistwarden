@@ -341,10 +341,16 @@ export function damageExpression(dice: string, flat: number): string {
 /**
  * A damage roll as a critical hit rolls it: every die twice, never the flat
  * amount. "1d8+3" → "2d8+3", "2d6+1d8+4" → "4d6+2d8+4". A roll without dice
- * is as it is.
+ * is as it is. `extra` more dice of the first die (Brutal Critical, Savage
+ * Attacks: "one of the weapon's damage dice"): "1d12+3" with 1 → "3d12+3".
  */
-export function critExpression(damage: string): string {
-  return damage.replace(/(^|[^\dA-Za-z])(\d*)d(\d+)/g, (_m, before: string, count: string, sides: string) => `${before}${(count === '' ? 1 : Number(count)) * 2}d${sides}`);
+export function critExpression(damage: string, extra = 0): string {
+  let first = true;
+  return damage.replace(/(^|[^\dA-Za-z])(\d*)d(\d+)/g, (_m, before: string, count: string, sides: string) => {
+    const more = first ? Math.max(0, Math.trunc(extra)) : 0;
+    first = false;
+    return `${before}${(count === '' ? 1 : Number(count)) * 2 + more}d${sides}`;
+  });
 }
 
 /** Whether a stored row stands for an equipped weapon: made manual from it, or named as it. */
@@ -402,17 +408,19 @@ export interface AttackDamagePart { label: string; expression: string; type: Dam
  * default by name (the player's switch). One expression to roll, and the
  * same as typed parts, to roll each and send as one hit (res.ts
  * hitAfterDefenses). A rider without a type of its own takes the weapon's.
- * `critical` doubles every die (SRD 5.1, "Critical Hits": the riders' too).
+ * `critical` doubles every die (SRD 5.1, "Critical Hits": the riders' too),
+ * and adds `critDice` more of the weapon's first die (critDiceOf).
  * `spent` are the one-hit riders in it, for the caller to end their effects
  * (`effectId`) once the attack hits (Branding Smite). The stored row's `damageRoll`
  * never holds a rider: it stays the weapon's alone.
  */
-export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean } = {}): { expression: string; parts: AttackDamagePart[]; spent: AttackRider[] } {
+export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number } = {}): { expression: string; parts: AttackDamagePart[]; spent: AttackRider[] } {
   const weaponType = readDamageType(attack.damageType);
   const crit = (e: string) => (options.critical ? critExpression(e) : e);
   const riders = attack.riders.filter((r) => (options.on?.[r.name] ?? r.on) && 'expression' in r.damage);
   const parts: AttackDamagePart[] = [
-    { label: attack.name, expression: crit(attack.damageRoll), type: weaponType },
+    // The extra dice (critDiceOf) are the weapon's own, so on its part only.
+    { label: attack.name, expression: options.critical ? critExpression(attack.damageRoll, options.critDice) : attack.damageRoll, type: weaponType },
     ...riders.map((r) => ({ label: r.name, expression: crit((r.damage as RiderDamage).expression.slice(1)), type: r.type ?? weaponType })),
   ];
   return {
@@ -430,6 +438,23 @@ export function critRangeOf(mods: readonly SourcedModifier[]): { min: number; fr
     if (!best || m.min < best.min) best = { min: m.min, from: source.name };
   }
   return best;
+}
+
+/**
+ * The extra weapon damage dice a critical hit with `attack` rolls, by the sheet's `critDice` modifiers that fit it
+ * (Brutal Critical, Savage Attacks): every source adds its own. `from` names them, for the roll's label.
+ */
+export function critDiceOf(attack: OptionAttack, mods: readonly SourcedModifier[], data: unknown): { count: number; from: string[] } {
+  let count = 0;
+  const from: string[] = [];
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'critDice' || !attackFits(attack, m.on)) continue;
+    const n = Math.min(10, Math.max(0, formulaValue(m.count, data)));
+    if (n <= 0) continue;
+    count += n;
+    if (!from.includes(source.name)) from.push(source.name);
+  }
+  return { count, from };
 }
 
 /** Attacks with one Attack action by the sheet's `attackCount` modifiers (the highest counts, they do not add up), or undefined for one. */

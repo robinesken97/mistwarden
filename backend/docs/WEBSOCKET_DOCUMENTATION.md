@@ -1430,8 +1430,8 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawing:preview` | GM, or a player while **Players may draw** is on and the session is live | One frame of a stroke on its way, or of the laser pointer, from someone who may draw there now; nothing is stored. |
 | `drawing:remove` | GM, or the drawing's player | Erase one drawing: the GM any, a player their own, at any time. |
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
-| `economy.set` | GM and players | change a token's economy by hand (EconomySetSchema); answered with the new economy. |
-| `economy.use` | GM and players | take a standard action for a token in the fight (validators/economy.ts EconomyUseSchema); answered with the new economy. |
+| `economy.set` | GM and players | change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
+| `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
 | `effect.dispel` | Any member | Dispel Magic on one spell effect (services/effectDispel.ts). |
@@ -1523,7 +1523,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `drawing:removed` | Map readers, as their role sees it | `drawings.ts` |
 | `drawings:cleared` | Map readers, as their role sees it | `drawings.ts` |
 | `drawings:state` | Map readers, as their role sees it; the sender | `drawings.ts` |
-| `effect.hook` | Members the handler picks | `effectClock.ts` |
+| `effect.hook` | Members the handler picks; the GM and the tokens' players | `effectClock.ts` |
 | `effects.state` | Members the handler picks | `effects.ts` |
 | `exploration:state` | Map readers; members the handler picks; the sender | `exploration.ts` |
 | `fog:cells` | Members the handler picks; the sender | `fog.ts` |

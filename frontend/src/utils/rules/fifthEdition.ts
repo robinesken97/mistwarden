@@ -1678,8 +1678,9 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * shown at the table applies the passing state. Null where the sheet keeps no base speed. Effect
  * bonuses to the walking speed are terms before exhaustion (statTerms): Fast Movement and
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
- * (effects/srdFeatures.class.ts). Not worked out, as the sheet holds no structured data for
- * them: conditions. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
+ * (effects/srdFeatures.class.ts). With a rule, a grappled or restrained sheet's speed is 0
+ * (speedZeroCondition), as exhaustion is counted. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
+ * Not worked out, as the sheet holds no structured data for them: spells.
  */
 export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
   const base = recOf(data).baseSpeed;
@@ -1700,7 +1701,26 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
-  return breakdown(slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms);
+  const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
+  // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
+  const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
+  const left = sum(withExhaustion);
+  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
+}
+
+/** The conditions that make a creature's speed 0 (SRD 5.1, Conditions: Grappled, Restrained). */
+export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained'] as const;
+
+/** The first condition in `conditions` that makes the speed 0, as a term names it ("Grappled"), or null. Any spelling of the name counts. */
+export function speedZeroCondition(conditions: unknown): string | null {
+  const names = Array.isArray(conditions) ? conditions.filter((c): c is string => typeof c === 'string').map((c) => c.trim().toLowerCase()) : [];
+  const found = SPEED_ZERO_CONDITIONS.find((c) => names.includes(c));
+  return found ? found.charAt(0).toUpperCase() + found.slice(1) : null;
+}
+
+/** A speed with the conditions counted: 0 while grappled or restrained, else as it is. */
+export function conditionSpeed(speed: number, conditions: unknown): number {
+  return speedZeroCondition(conditions) ? 0 : speed;
 }
 
 /**
