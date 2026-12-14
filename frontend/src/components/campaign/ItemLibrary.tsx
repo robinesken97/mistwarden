@@ -37,6 +37,7 @@ import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import FilterBar from './FilterBar';
 import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType, RARITY_WORDS } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
+import { Block } from '@/components/ui/Block';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
@@ -228,7 +229,7 @@ function ItemLibraryContent() {
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  <div className="pl-17 pr-4 pt-0.5 pb-2.5 space-y-3">
+                  <Block className="pl-17 pr-4 pt-0.5 pb-2.5">
                     <ItemDescription campaignId={campaignId} item={i} inRow />
                     <p className="text-xs text-ink-muted">Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></p>
                     <div className="flex flex-wrap gap-x-4">
@@ -250,7 +251,7 @@ function ItemLibraryContent() {
                         </button>
                       )}
                     </div>
-                  </div>
+                  </Block>
                 )}
               </ItemRow>
             );
@@ -333,12 +334,12 @@ export function ItemDescription({ campaignId, item, inRow = false }: { campaignI
     item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
   return (
-    <div className="library-row-details space-y-3 text-xs leading-4">
+    <Block className="library-row-details text-xs leading-4">
       {extra.length > 0 && <p className="library-row-parts">{extra.map((part) => <span key={part}>{part}</span>)}</p>}
       {full.isLoading && <p className="text-stone-gray">Loading description...</p>}
       {full.data?.description && <div className="prose-notes text-ink"><Markdown>{full.data.description}</Markdown></div>}
-      {full.data && !full.data.description && <p className="text-stone-gray italic">No description.</p>}
-    </div>
+      {full.data && !full.data.description && <p className="text-stone-gray">No description.</p>}
+    </Block>
   );
 }
 

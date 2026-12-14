@@ -13,7 +13,7 @@
 // is set shows its value in the accent ink, semibold; the open segment is
 // filled as an open Select is.
 //
-// A segment opens the app's one menu (MenuPanel, as a Select's): one row per
+// A segment opens the app's one menu (MenuPanel, as a Select's), as wide as the bar: one row per
 // choice, a dot where the choice has a colour, a check at the right on the
 // chosen one. One choice; the first row ("All rarities", value '') clears the
 // filter. Escape, a click outside or Tab closes it; the arrows, Home and End
@@ -60,7 +60,6 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const segments = useRef<Array<HTMLButtonElement | null>>([]);
   const list = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const anchor = useRef<HTMLElement | null>(null);
 
   // A press outside the bar and its menu closes the menu.
   useEffect(() => {
@@ -81,7 +80,6 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const openAt = (n: number | null) => {
     if (n !== null) {
       const f = fields[n];
-      anchor.current = segments.current[n];
       setActive(Math.max(0, f.value === '' ? 0 : f.choices.findIndex((c) => c.value === f.value) + 1));
     }
     setOpen(n);
@@ -142,7 +140,8 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
           <MenuPanel
             ref={list}
             id={`${base}-list`}
-            anchor={anchor}
+            // As wide as the bar's text edges, under it (mock filters, legend 8).
+            anchor={wrap}
             aria-label={field.label}
             focusRows
             items={rows.map((c) => ({ label: c.label, selected: c.value === field.value, color: c.color, muted: c.value === '', hint: c.hint, group: c.group }))}
