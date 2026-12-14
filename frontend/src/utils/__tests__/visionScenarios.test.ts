@@ -13,11 +13,13 @@ import { tierAt, isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Li
 import { tokenCentre, type GridFrame } from '../tokenCentre';
 import { hiddenByInvisibility } from '../tokenMask';
 import type { CarriedLight, WallSegment } from '@/types/walls';
+import { areaLights, darknessOutlines, darknessTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
 
 const { width, height, gridSize } = fixture.map;
 const mapW = width * gridSize;
 const mapH = height * gridSize;
-type Scenario = (typeof fixture.scenarios)[number] & { grid?: Partial<GridFrame> };
+type ScenarioArea = AreaSpec & { id: string; effect: string; audience: string; kind: string };
+type Scenario = (typeof fixture.scenarios)[number] & { grid?: Partial<GridFrame>; areas?: ScenarioArea[] };
 const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
 
 type ScenarioToken = (typeof fixture.scenarios)[number]['tokens'][number] & {
@@ -54,6 +56,17 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
       brightPx: l.brightRadius * gridSize,
       dimPx: l.dimRadius * gridSize,
     }));
+    // The spell areas, as MapCanvas reads them: their magical darkness, and the lights they shed as map lights.
+    const frame: AreaFrame = { ...fixture.map, ...s.grid, feetPerSquare: 5, coneRule: 'width-equals-distance' };
+    const dark = darknessTest(darknessOutlines(s.areas ?? [], frame));
+    for (const l of areaLights(s.areas ?? [], frame)) {
+      lits.push({
+        cx: l.x, cy: l.y,
+        reach: computeVisibility({ x: l.x, y: l.y }, walls, mapW, mapH, l.dimRadius * gridSize),
+        brightPx: l.brightRadius * gridSize,
+        dimPx: l.dimRadius * gridSize,
+      });
+    }
     // The lights the held tokens carry, as MapCanvas counts them.
     for (const t of held) {
       if (t.light?.enabled !== true) continue;
@@ -68,12 +81,12 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
     }
 
     for (const sample of s.samples) {
-      expect({ ...sample, got: tierAt({ x: sample.x, y: sample.y }, viewers, lits, s.globalIllumination, inside) })
+      expect({ ...sample, got: tierAt({ x: sample.x, y: sample.y }, viewers, lits, s.globalIllumination, inside, dark) })
         .toEqual({ ...sample, got: sample.tier });
     }
     for (const t of s.tokens as ScenarioToken[]) {
       const c = centre(t, s);
-      const seen = t.visible !== false && (t.controlledBy === fixture.viewer || isSeenToken({ x: c.x, y: c.y }, hiddenByInvisibility(t), viewers, lits, s.globalIllumination, inside));
+      const seen = t.visible !== false && (t.controlledBy === fixture.viewer || isSeenToken({ x: c.x, y: c.y }, hiddenByInvisibility(t), viewers, lits, s.globalIllumination, inside, dark));
       expect({ token: t.id, seen }).toEqual({ token: t.id, seen: s.expectVisible.includes(t.id) });
     }
   });

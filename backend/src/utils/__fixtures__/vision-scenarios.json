@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vision scenarios. Tokens are in grid units (x from the left, y from the bottom row); walls, lights and samples are map pixels (y from the top). Both packages run every scenario; the backend checks which tokens are sent, the frontend checks the tier at each sample and that a token is seen exactly when it is sent. A token's `light` is the torch it carries, lit at its centre; `visible: false` is a hidden token, which no player is sent. Keep both copies identical. A scenario's `grid` replaces the map's grid type and offset for it; on a hex map a token's x and y are its hex (utils/tokenCentre.ts). A token's x and y may lie between squares (a map whose tokens do not snap): it sees and is seen from the centre of its box, never from a square.",
+  "_comment": "Shared vision scenarios. Tokens are in grid units (x from the left, y from the bottom row); walls, lights and samples are map pixels (y from the top). Both packages run every scenario; the backend checks which tokens are sent, the frontend checks the tier at each sample and that a token is seen exactly when it is sent. A token's `light` is the torch it carries, lit at its centre; `visible: false` is a hidden token, which no player is sent. Keep both copies identical. A scenario's `grid` replaces the map's grid type and offset for it; on a hex map a token's x and y are its hex (utils/tokenCentre.ts). A token's x and y may lie between squares (a map whose tokens do not snap): it sees and is seen from the centre of its box, never from a square. A scenario's `areas` are spell areas on the map, as the server stores them (feet per square 5): one with effect `magicalDarkness` is the Darkness spell's, one with `light` or `dimLight` sheds a light at its centre (utils/areaGeometry.ts darknessOutlines and areaLights).",
   "map": {
     "width": 20,
     "height": 20,
@@ -1600,6 +1600,254 @@
           "x": 550,
           "y": 1450,
           "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "a Darkness spell (15 ft radius): darkvision does not see a creature inside it, nor past it, and sees one short of it",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "darkness",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "magicalDarkness",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1",
+          "sightRadius": 12
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 14,
+          "y": 9
+        },
+        {
+          "id": "short",
+          "x": 6,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "short"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1450,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a Light spell's area (20 ft): bright to 4 squares from its centre, dim to 8, dark beyond",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "light",
+          "shape": "sphere",
+          "anchorX": 950,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 20,
+          "widthFt": null,
+          "exact": true,
+          "effect": "light",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "lit",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "far",
+          "x": 19,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "lit"
+      ],
+      "samples": [
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "bright"
+        },
+        {
+          "x": 1450,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1850,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a Dancing Lights area (10 ft, dim only): dim to 2 squares, never bright",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "dancing",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 10,
+          "widthFt": null,
+          "exact": true,
+          "effect": "dimLight",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "near",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "beyond",
+          "x": 13,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": [
+        {
+          "x": 1150,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1450,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a Light spell inside a Darkness spell is smothered: nothing around it is lit",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "darkness",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "magicalDarkness",
+          "audience": "ALL",
+          "kind": "area"
+        },
+        {
+          "id": "light",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 20,
+          "widthFt": null,
+          "exact": true,
+          "effect": "light",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "edge",
+          "x": 5,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
         }
       ]
     }

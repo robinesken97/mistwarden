@@ -7,7 +7,7 @@
  * services/areaZones.ts withMagicalDarkness.
  */
 import { filterTokensByLighting, tokensSentTo } from '../spirit-layer';
-import { darknessOutlines, type AreaFrame } from '../areaGeometry';
+import { areaLights, darknessOutlines, type AreaFrame } from '../areaGeometry';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { prisma } from '../../config/database';
 
@@ -143,6 +143,35 @@ describe('withMagicalDarkness', () => {
     find.mockResolvedValueOnce([sphere()]);
     const out = await withMagicalDarkness(map);
     expect(out.magicalDarkness).toEqual(DARK);
-    expect(find).toHaveBeenLastCalledWith({ where: { mapId: 'm', kind: 'area', audience: 'ALL', effect: 'magicalDarkness' } });
+    expect(find).toHaveBeenLastCalledWith({ where: { mapId: 'm', kind: 'area', audience: 'ALL', effect: { in: ['magicalDarkness', 'light', 'dimLight'] } } });
+  });
+
+  it('adds the lights a Light or Dancing Lights area sheds, at its centre, in squares', async () => {
+    find.mockResolvedValueOnce([sphere({ id: 'a1', effect: 'light' }), sphere({ id: 'a2', effect: 'dimLight', sizeFt: 10 })]);
+    const out = await withMagicalDarkness(map);
+    expect(out.magicalDarkness).toEqual([]);
+    expect(out.areaLights).toEqual([
+      expect.objectContaining({ id: 'area:a1', x: 1050, y: 1050, brightRadius: 4, dimRadius: 8, enabled: true }),
+      expect.objectContaining({ id: 'area:a2', brightRadius: 0, dimRadius: 2 }),
+    ]);
+  });
+});
+
+describe('a Light spell\'s area (effect light)', () => {
+  const mine = token('mine', 2, 9, { controlledBy: 'p1' });
+  const lit = (areas: ReturnType<typeof sphere>[]) => ({ ...FRAME, areaLights: areaLights(areas.map((a, i) => ({ id: `a${i}`, kind: 'area', ...a })), FRAME), magicalDarkness: darknessOutlines(areas, FRAME) });
+  const sees = (tokens: T[], frame: ReturnType<typeof lit>) => filterTokensByLighting(tokens as never, 'p1', [], frame, true, [], false).map((t) => t.id);
+
+  it('lights a creature in the dark near it, as a map light would', () => {
+    expect(sees([mine, token('goblin', 10, 9)], lit([]))).not.toContain('goblin');
+    expect(sees([mine, token('goblin', 10, 9)], lit([sphere({ effect: 'light' })]))).toContain('goblin');
+  });
+
+  it('is smothered inside magical darkness', () => {
+    expect(sees([mine, token('goblin', 10, 9)], lit([sphere(), sphere({ effect: 'light' })]))).not.toContain('goblin');
+  });
+
+  it('a GM-only area sheds no light a player counts', () => {
+    expect(sees([mine, token('goblin', 10, 9)], lit([sphere({ effect: 'light', audience: 'GM' })]))).not.toContain('goblin');
   });
 });

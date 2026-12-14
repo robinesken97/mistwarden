@@ -20,7 +20,7 @@ import { drawingShare } from '../validators/drawings';
 import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, type NewArea } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
-import { followAnchor, frameOf, syncZones } from './areaZones';
+import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 import { readTokens } from '../utils/prisma-json';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
@@ -290,7 +290,7 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL', hiddenFromPlayers: false } });
-    const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: 'magicalDarkness' }] } })) > 0;
+    const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
     const { count } = await tx.mapArea.deleteMany({ where });
     return { done: { all: count, forEveryone, walls } };
   });
@@ -305,8 +305,8 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   return { ok: true };
 }
 
-/** Whether placing or ending this area changes what players see: a wall, or magical darkness (utils/visibilityRule.ts). */
-const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect'>): boolean => row.blocksSight || row.effect === 'magicalDarkness';
+/** Whether placing or ending this area changes what players see: a wall, magical darkness or a light it sheds (utils/visibilityRule.ts). */
+const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect'>): boolean => row.blocksSight || (SIGHT_EFFECTS as readonly string[]).includes(row.effect);
 
 /** After areas were placed or ended: the zones are worked out again, and players' sight where a wall or darkness came or went. Never fails the change. */
 async function afterAreasChanged(campaignId: string, mapId: string, wall: boolean): Promise<void> {

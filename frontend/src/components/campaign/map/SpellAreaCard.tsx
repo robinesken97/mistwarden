@@ -38,6 +38,7 @@ import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import type { SpellAoE } from '@/utils/spells';
+import { SIGHT_EFFECTS, type BurningSide, type PresetEffect } from '@/utils/spellAreaPresets';
 import type { AoEConfig, AoEShape } from './layers/drawOverlays';
 import { AREA_ELEMENT_STYLES } from './layers/drawAreas';
 import type { MapAreas } from './useMapAreas';
@@ -101,6 +102,12 @@ export function useAreaChoices() {
   const [blocksMovement, setBlocksMovement] = useState(false);
   // Its squares difficult terrain (terrain mock 11): on for the spells that make it (utils/spells.ts DIFFICULT_TERRAIN_SPELLS).
   const [difficult, setDifficult] = useState(false);
+  // What the area does to sight, from its spell (utils/spellAreaPresets.ts): Fog Cloud heavily obscured, Darkness magical
+  // darkness, Light a light. Kept beside Tokens inside, which says what it does to the creatures; until the shape changes.
+  // shortcut: no row of the card shows it (no mock yet); the area's look and label name the spell.
+  const [sight, setSight] = useState<PresetEffect | null>(null);
+  // Wall of Fire's burning side (utils/spellAreaPresets.ts), placed as a trigger beside the DM's wall (map/spellWalls.ts).
+  const [burningSide, setBurningSide] = useState<BurningSide | null>(null);
   // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
   const [fromItem, setFromItem] = useState<SpellAoE['fromItem'] | null>(null);
   // Place: Area, or the DM's Trigger (p10), a square that waits for a creature; hidden and once only by default (trig-item 9, Q1 a).
@@ -117,13 +124,20 @@ export function useAreaChoices() {
     setSpell({ spellId: aoe.spellId, label: aoe.label, about: aoe.about });
     setDifficult(!!aoe.difficult);
     setFromItem(aoe.fromItem ?? null);
+    // A wall spell's wall: the DM's switches start as the spell's wall blocks (zone() sends them for the DM's line only).
+    setBlocksSight(!!aoe.wall?.blocksSight);
+    setBlocksMovement(!!aoe.wall?.blocksMovement);
+    setBurningSide(aoe.wall?.burningSide ?? null);
+    const preset = aoe.zone?.effect;
+    setSight(preset && SIGHT_EFFECTS.has(preset) ? preset : null);
     if (!aoe.zone) return;
     const { rounds, damage } = aoe.zone;
     const fits = rounds !== null && rounds <= AREA_LIMITS.maxRounds;
     const unitFor: DurationUnit = !fits ? 'none' : rounds % 600 === 0 ? 'hours' : rounds % 10 === 0 ? 'minutes' : 'rounds';
     setUnit(unitFor);
     if (fits) setCount(rounds / (unitFor === 'none' ? 1 : UNITS[unitFor]));
-    setEffect(damage ? 'damage' : 'none');
+    // Slowed where the spell says (Spirit Guardians), Nothing where it deals nothing to the tokens inside, else Damage with its dice.
+    setEffect(preset === 'slowed' ? 'slowed' : preset === 'none' || !damage ? 'none' : 'damage');
     setDice(damage ?? '');
     if (aoe.zone.damageType) setDamageType(aoe.zone.damageType);
     setSaveAbility(aoe.zone.saveAbility);
@@ -141,7 +155,8 @@ export function useAreaChoices() {
     return {
       followTokenId,
       remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
-      effect,
+      // The sight effect is the stored one where there is one; a sight area's dice are dealt as well (Cloudkill).
+      effect: sight ?? effect,
       damage: deals ? typed : null,
       damageType: deals ? damageType : null,
       saveAbility: deals ? saveAbility : null,
@@ -176,8 +191,12 @@ export function useAreaChoices() {
   return {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
     element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
-    /** A changed shape lets go of the spell, and of the item, the area was filled from. */
-    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) setFromItem(null); },
+    /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
+    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); } },
+    /** What the area does to sight (heavily obscured, magical darkness, a light), from its spell; null for nothing. */
+    sight,
+    /** A wall spell's burning side, which the DM's placement adds as a trigger (map/spellWalls.ts). */
+    burningSide,
     difficult, setDifficult,
     /** The item From item names (terrain mock 15). */
     fromItem,

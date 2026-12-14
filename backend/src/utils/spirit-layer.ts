@@ -4,7 +4,7 @@ import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from './visibilityRule';
-import { darknessTest, type AreaOutline } from './areaGeometry';
+import { darknessTest, type AreaLight, type AreaOutline } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
@@ -494,8 +494,10 @@ export interface PlayerSight {
 /**
  * A map's frame, and the magical darkness a player is sent on it
  * (services/areaZones.ts withAreaWalls): darkvision and light do not work in it.
+ * `areaLights` are the lights its spell areas shed (Light, Daylight; areaGeometry.ts
+ * areaLights), counted as map lights; the browser reads the same from the areas it holds.
  */
-export type SightFrame = GridFrame & { magicalDarkness?: readonly AreaOutline[] };
+export type SightFrame = GridFrame & { magicalDarkness?: readonly AreaOutline[]; areaLights?: readonly AreaLight[] };
 
 /**
  * The sight `filterTokensByLighting` applies, kept so it can be asked again:
@@ -585,6 +587,8 @@ export function playerSightOnLitMap(
     if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside, hiddenByInvisibility(t))) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
+  // Lights spell areas shed: at a place of their own, so every viewer counts them as a map light.
+  for (const l of map.areaLights ?? []) carriedLits.push(litOf(l, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
 
   const elapsed = Date.now() - startMs;
