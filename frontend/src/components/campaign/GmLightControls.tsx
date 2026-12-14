@@ -11,7 +11,9 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { LightSource } from '@/types/walls';
-import { Binary, CardButton, CardSelect, ColourGrid, GroupHeading, Help, Seg, Sep, Slider, type SegOption } from './map/cardParts';
+import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { CardButton, CardSelect, ColourGrid, GroupHeading, Help, Seg, Sep, Slider, type SegOption } from './map/cardParts';
 import { presetNameOf } from './map/mapControlItems';
 
 export type LightToolMode = 'light-place' | 'light-select' | null;
@@ -188,7 +190,11 @@ export default function GmLightControls({
       {onGlobalIlluminationChange && (<>
         <GroupHeading>For everyone on this scene</GroupHeading>
         {/* Global light: everything in line of sight counts as lit. Off, lights and darkvision decide, which is when lights matter. */}
-        <Binary label="Global light" value={globalIllumination} disabled={!lightingEnabled || !!lightsDecideBy} onChange={onGlobalIlluminationChange} />
+        <BlockRows underHeader gap={8}>
+          <BlockRow label="Global light" hint={!lightingEnabled || lightsDecideBy ? undefined : globalIllumination ? 'Everything in sight counts as lit' : 'Off. Lights and darkvision decide'}>
+            <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled || !!lightsDecideBy} onChange={onGlobalIlluminationChange} />
+          </BlockRow>
+        </BlockRows>
       </>)}
       {lightingEnabled && lightsDecideBy && (
         <Help>Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. The scene&apos;s own setting applies again after it.</Help>
@@ -208,7 +214,11 @@ export default function GmLightControls({
       {/* The light's settings: the chosen one's in Select, the next one's in Place. */}
       {lightMode && (<>
         {isEditing && (
-          <Binary label="This light" off="Out" on="Lit" value={selectedLight.enabled} onChange={(enabled) => updateSelected({ enabled })} />
+          <BlockRows ruleFirst gap={8}>
+            <BlockRow label="This light" hint={selectedLight.enabled ? 'Lit' : 'Out. It sheds no light'}>
+              <OnOff label="This light" checked={selectedLight.enabled} onChange={(enabled) => updateSelected({ enabled })} />
+            </BlockRow>
+          </BlockRows>
         )}
         <CardSelect label="Preset" value={preset} onChange={applyPreset}>
           {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}

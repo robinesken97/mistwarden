@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import SpellAreaPicker from '../map/SpellAreaPicker';
-import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
+import { PlaceItemArea, PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { durationInBrief, durationRounds, PLACE_SPELL_AREA_EVENT, roundsInWords, SpellAreaCampaign, spellAoE, type SpellAoE } from '@/utils/spells';
 import type { SpellSummary } from '@/types/spells';
 import { chooseOption } from '@/test/select';
@@ -154,5 +154,32 @@ describe('Place area on a sheet', () => {
     wrap(<PlaceSpellArea name="Fireball" />, null);
     expect(screen.queryByRole('button', { name: /Place area/ })).not.toBeInTheDocument();
     expect(api.listCampaignSpells).not.toHaveBeenCalled();
+  });
+});
+
+// Mistwarden, 2026-12-14 (terrain mock 13): an inventory item that makes an area opens the same card, filled from it.
+describe('Place area on an item', () => {
+  const symbol = { src: 'wand.svg', ring: 'r' };
+  it("places Wand of Web's spell, From item, with difficult terrain on", async () => {
+    api.listCampaignSpells.mockResolvedValue([...SPELLS, spell({ id: 'web', name: 'Web', level: 2, area: { shape: 'cube', sizeFt: 20 }, duration: 'Concentration, up to 1 hour' })]);
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    wrap(<PlaceItemArea name="Wand of Web" symbol={symbol} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Place area of Wand of Web' }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect(screen.getByText('1 charge casts Web, save DC 15. Opens Spell area with Web filled in')).toBeTruthy();
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({
+      spellId: 'web', difficult: true, config: { shape: 'cube', sizeFt: 20 }, fromItem: { name: 'Wand of Web', parts: ['1 charge', 'Web', 'DC 15'] },
+    });
+  });
+
+  it('places Ball bearings as their own 10 ft square with difficult terrain off, and nothing for an item that makes no area', async () => {
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    wrap(<><PlaceItemArea name="Ball bearings (bag of 1000)" symbol={symbol} /><PlaceItemArea name="Rope, hempen" symbol={symbol} /></>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Place area of Ball bearings (bag of 1000)' }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: null, difficult: false, label: 'Ball bearings', config: { shape: 'cube', sizeFt: 10 } });
   });
 });

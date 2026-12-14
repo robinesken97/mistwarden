@@ -38,7 +38,7 @@ const noop = () => {};
 const GLYPH: MapArea = {
   id: 'glyph', authorId: null, audience: 'ALL', shape: 'cube', anchorX: 4.5 * CELL, anchorY: 4.5 * CELL, angle: 0, sizeFt: 5, widthFt: null,
   exact: false, element: 'none', animated: false, label: 'Glyph of Warding', spellId: 'gow',
-  followTokenId: null, remainingRounds: null, effect: 'none', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, blocksSight: false, blocksMovement: false,
+  followTokenId: null, remainingRounds: null, effect: 'none', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, blocksSight: false, blocksMovement: false, difficultTerrain: false,
   kind: 'trigger', triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true,
   createdAt: '2026-12-14T00:00:00.000Z',
 };

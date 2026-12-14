@@ -92,12 +92,18 @@ const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
   return x >= left && x < left + Math.max(1, Math.ceil(t.size?.width ?? 1)) && y >= bottom && y < bottom + Math.max(1, Math.ceil(t.size?.height ?? 1));
 };
 
+const NO_CELLS: ReadonlySet<string> = new Set();
+
 /**
  * The measured path's token and its budget: the token on the ruler's start
  * square (the selected one first where several stand there), on a square
  * grid. Null for a ruler started on an empty square, which stays the plain ruler.
  */
-export function useMovePath(map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells'> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null): MovePathSource | null {
+export function useMovePath(
+  map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells'> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null,
+  /** The squares areas make difficult terrain (utils/areaGeometry.ts areaDifficultCells), counted as painted ones. */
+  areaCells: ReadonlySet<string> = NO_CELLS,
+): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
     if (!square || !origin) return null;
@@ -107,7 +113,7 @@ export function useMovePath(map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' 
   const moved = useTurnMovement(token?.id);
   const speed = useTokenSpeed(token, moved !== null);
   const cells = map?.difficultCells;
-  const difficult = useMemo(() => difficultCellSet(cells), [cells]);
+  const difficult = useMemo(() => new Set([...difficultCellSet(cells), ...areaCells]), [cells, areaCells]);
   const feetPerSquare = map?.feetPerSquare || 5;
   const diagonalRule = map?.diagonalRule === 'alternating' ? 'alternating' : 'flat';
   const movedFt = moved?.movedFt ?? 0;

@@ -10,7 +10,10 @@ import { useContext } from 'react';
 import { Target } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { SpellAreaCampaign, requestSpellArea, resolveSpellByName, spellAoE, withFallbackArea } from '@/utils/spells';
+import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
 import type { SpellSummary } from '@/types/spells';
+import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
 
 /** `resolved`: the linked spell the sheet read by id, for one the campaign's list leaves out. */
 export function PlaceSpellArea({ name, spellId, resolved }: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
@@ -34,4 +37,24 @@ function PlaceSpellAreaIn({ campaignId, name, spellId, resolved }: { campaignId:
       <Target className="w-3 h-3" aria-hidden="true" /> Place area
     </button>
   );
+}
+
+/**
+ * An inventory item's Place area (terrain mock 13): a wand that casts an area spell, or caltrops and ball bearings
+ * (utils/itemAreas.ts). In the open row, a soft button the row's width with its note under it; it opens the map's
+ * Spell area card filled from the item. It spends no charge: Use does.
+ */
+export function PlaceItemArea({ name, symbol }: { name: string; symbol: { src: string; ring: string } }) {
+  const campaignId = useContext(SpellAreaCampaign);
+  return campaignId && makesArea(name) ? <PlaceItemAreaIn campaignId={campaignId} name={name} symbol={symbol} /> : null;
+}
+
+function PlaceItemAreaIn({ campaignId, name, symbol }: { campaignId: string; name: string; symbol: { src: string; ring: string } }) {
+  const spells = useCampaignSpellsQuery(campaignId);
+  const placed = spells.data ? itemAreaAoE(name, spells.data, symbol) : null;
+  if (!placed) return null;
+  return (<>
+    <Button variant="soft" icon={Target} className="w-full" onClick={() => requestSpellArea(placed.aoe)} aria-label={`Place area of ${name}`}>Place area</Button>
+    <Hint>{placed.hint}</Hint>
+  </>);
 }

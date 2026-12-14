@@ -131,6 +131,19 @@ describe('the feet moved on a turn', () => {
     expect(moved('brann')).toBe(0);
   });
 
+  it('count double through an area with difficult terrain, the same as through a painted square', async () => {
+    // Mistwarden, 2026-12-14 (terrain): Web on square 3 (its centre in map pixels), the painted square at 5.
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 5, y: 1 }]) } });
+    const web = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 425, sizeFt: 5, label: 'Web', difficultTerrain: true } });
+    try {
+      await start();
+      await move('brann', { x: 6, y: 1 });
+      expect(moved('brann')).toBe(35); // 5, 10 into the web, 5, 10 into the painted square, 5
+    } finally {
+      await prisma.mapArea.delete({ where: { id: web.id } });
+    }
+  });
+
   it('count nothing outside a fight', async () => {
     await move('brann', { x: 4, y: 1 });
     expect(moved('brann')).toBe(0);
