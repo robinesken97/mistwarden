@@ -12,15 +12,16 @@
 
 import React, { useState } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
-import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { areaInWords } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { arcaneRecovery, castLevels, type SlotPool, concentrationOnCast, levelName, spendsOnCast } from '@/utils/sheetMechanics';
-import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
+import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, type DamagePart } from '@/utils/spellDice';
+import { spellHeal } from '@/utils/spellHeal';
 import { sheetModifiers, spellTermText, withSpellDamageMods, type SourcedModifier } from '@/utils/rules/effects';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
@@ -281,8 +282,17 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
     const raised = slotLevel !== null && slotLevel > spell.level && linked?.damage
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel, characterLevel })[0] : undefined;
     const grown = raised && modifiedDamage([raised], spell, linked, slotLevel!, sheet, mods)[0];
+    // Healing rolls with every cast: the spell's dice at the slot, the ability modifier and the sheet's healing modifiers.
+    const healed = linked?.healing ? spellHeal({
+      healing: linked.healing, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel, abilityMod: sheet ? spellcastingAbilityModifier(sheet) : 0, mods,
+      school: linked.school ?? spell.school, classes: linked.classes,
+    }) : null;
     return {
-      name: spell.name, spellLevel: spell.level, slotLevel, ritual: slotLevel === null && spell.level > 0, spend,
+      name: spell.name, spellLevel: spell.level, slotLevel,
+      ...(healed ? { heal: {
+        expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
+        purpose: healPurpose(spell.name, [...(slotLevel !== null ? [levelName(slotLevel)] : []), ...healed.terms.map(spellTermText), ...(healed.maximizedBy ? [`${healed.maximizedBy}: highest`] : [])].join(', ') || undefined),
+      } } : {}), ritual: slotLevel === null && spell.level > 0, spend,
       ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
     };

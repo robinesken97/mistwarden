@@ -318,7 +318,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (!done) return;
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
         const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
-        await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
+        const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
+        const rolls = [request.damage && rollText(request.damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
+        await say(castText(request.name, how, rolls || null), 'The cast was saved but could not be posted to the chat.');
         await sayTable(request.name);
         await sayDeathSpell(request.name);
       });
