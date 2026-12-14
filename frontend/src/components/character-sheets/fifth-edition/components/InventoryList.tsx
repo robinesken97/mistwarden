@@ -279,7 +279,7 @@ const ItemRow: React.FC<{
           {weapon && (
             <div data-hands-row className="flex min-h-11 items-center justify-between gap-3">
               <RowLabel label={<span className="text-base text-ink">Two-handed</span>} hintId={handsHintId}
-                hint={versatileDice ? `Versatile: takes both hands and rolls ${versatileDice}` : 'Takes both hands, no shield or second weapon'} />
+                hint={versatileDice ? `Versatile: both hands roll ${versatileDice}` : 'Takes both hands'} />
               <OnOff label={`${item.name}: two-handed`} describedBy={handsHintId} checked={bothHands} onChange={(on) => live!.setItemHands!(index, item.name, on ? 2 : 1)} />
             </div>
           )}

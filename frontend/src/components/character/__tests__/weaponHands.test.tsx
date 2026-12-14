@@ -22,7 +22,7 @@ describe('the Two-handed switch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details of Longsword' }));
     const longsword = screen.getByRole('switch', { name: 'Longsword: two-handed' });
     expect(longsword).toHaveAttribute('aria-checked', 'false');
-    expect(longsword).toHaveAccessibleDescription('Versatile: takes both hands and rolls 1d10');
+    expect(longsword).toHaveAccessibleDescription('Versatile: both hands roll 1d10');
     fireEvent.click(longsword);
     expect(live.setItemHands).toHaveBeenCalledWith(0, 'Longsword', 2);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Greatsword' }));
