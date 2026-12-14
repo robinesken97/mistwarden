@@ -8,7 +8,8 @@
  *   a higher one takes a check rolled from the caster's sheet; a player casts
  *   only from their own character; a feature's effect is no spell. The caster's
  *   slot of exactly that level (or a pact slot) is spent by the server, a failed
- *   check included; none left is refused; a GM without a caster spends nothing.
+ *   check included, but only where the campaign's slotsOnCast is auto; none left is refused
+ *   there; a GM without a caster spends nothing; two concurrent dispels spend one.
  * - Feature auras: a 6th-level paladin's Aura of Protection reaches the allies
  *   within 10 feet without an area placed, and is gone while the paladin is at
  *   0 hit points; a 10th-level one's Aura of Courage makes them immune to
@@ -204,6 +205,28 @@ describe('effect.dispel', () => {
       expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 0 } });
       const named = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
       expect(await call(gm, 'effect.dispel', { id: named, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: true });
+      expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 1 } });
+    });
+
+    describe.each(['manual', 'suggest'] as const)('slotsOnCast %s', (mode) => {
+      beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { slotsOnCast: mode } } }); });
+      afterEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
+
+      it('ends the effect with every slot of that level used, and spends nothing', async () => {
+        const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+        const used = { '3': { total: 2, expended: 2 } };
+        await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet({ slots: used })) } });
+        expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: true });
+        expect((await wizardData()).spellcasting.slots).toEqual(used);
+      });
+    });
+
+    it('with two concurrent dispels of one effect, ends it once and spends one slot', async () => {
+      await sleep(1100); // effect.dispel is capped at 10 a second per socket
+      const id = await put(castSpellEffect(srdSpellEffect('Haste')!, 3));
+      const answers = await Promise.all([1, 2].map(() => call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })));
+      expect(answers.every((a) => a.ok)).toBe(true);
+      expect(answers.filter((a) => a.ended).length).toBe(1);
       expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 1 } });
     });
 

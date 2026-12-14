@@ -11,14 +11,17 @@
  *   ability's modifier, what effects add to its checks), posted as any roll
  *   is, in the member's name. The GM may cast without a sheet: `checkBonus`
  *   then stands for the modifier.
- * - The slot: with a caster named, the server spends one slot of exactly `slotLevel` from
- *   that sheet (or a pact slot of that level), or refuses "No level N slot left". It is
- *   spent even when the check fails (SRD: the spell was cast). The GM may leave the caster
- *   out: the DM narrates it, nothing is spent.
+ * - The slot: with a caster named and the campaign's slotsOnCast on `auto`, the server
+ *   spends one slot of exactly `slotLevel` from that sheet (or a pact slot of that level),
+ *   or refuses "No level N slot left". It is spent even when the check fails (SRD: the
+ *   spell was cast), but not when the effect was already gone: the spend and the delete
+ *   are one transaction. In `suggest` and `manual` the player counts by hand: nothing is
+ *   spent or refused. The GM may leave the caster out: the DM narrates it, nothing is spent.
  * - The row ends as `effect.end` ends one: its conditions come off, its
  *   control goes back, its end hook runs.
  */
 
+import type { Character } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -27,12 +30,16 @@ import { checkTerms, collectModifiers, rollDiceExpression, rollDiceTerms } from 
 import { readEffects, type AbilityKey } from '../utils/rules/effects/model';
 import { dispelNeed } from '../utils/rules/effects/dispel';
 import { ownerStillIn } from '../utils/characterCampaign';
-import { takeSpellSlot } from '../utils/featureSpend';
+import { slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
 import { emitCharacterUpdated } from '../websocket/utils';
 import type { EffectDispel } from '../validators/effects';
 import { rollForMember } from './dice';
 import { clearEffectConditions } from './effectConditions';
 import { resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
+
+/** Thrown inside a transaction to roll it back. */
+class Refused extends Error {}
+class DryRun extends Error {}
 
 const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
@@ -83,19 +90,22 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
     if (!own && data.checkBonus === undefined) return refuse('Name the caster (casterCharacterId), or the check\'s bonus (checkBonus)');
   }
 
-  // The caster's slot goes first, in the one write that ends the row where no check stands in the way; a check that fails still cost it.
-  const taken = await prisma.$transaction(async (tx) => {
-    const slot = data.casterCharacterId ? await takeSpellSlot(tx, data.casterCharacterId, data.slotLevel) : undefined;
-    if (slot && !slot.ok) return slot;
-    const removed = 'ends' in need ? await tx.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } }) : undefined;
-    return { ok: true as const, character: slot?.character, count: removed?.count };
-  });
-  if (!taken.ok) return refuse(taken.error);
-  if (taken.character) await emitCharacterUpdated(member.campaignId, taken.character, { characterId: taken.character.id, userId: member.userId, tokensChanged: false });
+  // Only `auto` spends; in suggest and manual the player counts by hand (no prompt UI for dispel).
+  const campaign = await prisma.campaign.findUnique({ where: { id: member.campaignId }, select: { automation: true } });
+  const spend = data.casterCharacterId && slotsOnCastMode(campaign?.automation) === 'auto' ? data.casterCharacterId : undefined;
 
   let check: DispelResult['check'];
-  let count = taken.count ?? 0;
+  let passed = 'ends' in need;
   if ('check' in need) {
+    // Refuse a missing slot before the roll is posted: the same take, rolled back.
+    if (spend) {
+      const dry = await prisma.$transaction(async (tx) => {
+        const slot = await takeSpellSlot(tx, spend, data.slotLevel);
+        if (slot.ok) throw new DryRun();
+        return slot;
+      }).catch((e) => { if (e instanceof DryRun) return undefined; throw e; });
+      if (dry && !dry.ok) return refuse(dry.error);
+    }
     const bonus = own?.bonus ?? data.checkBonus ?? 0;
     const rolled = await rollForMember(io, { campaignId: member.campaignId, userId: member.userId, role: member.role }, {
       expression: `1d20${own?.dice ?? ''}${formatModifier(bonus)}`,
@@ -107,9 +117,29 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
     });
     if (!rolled.ok) return refuse(rolled.error);
     check = { dc: need.check.dc, total: rolled.roll.result, bonus };
-    if (rolled.roll.result < need.check.dc) return { ok: true, ended: false, check };
-    count = (await prisma.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } })).count;
+    passed = rolled.roll.result >= need.check.dc;
   }
+
+  // One transaction: the delete (or, for a failed check, a look that the row is still there) first, the slot only if this call
+  // is the one that had the effect, so two concurrent dispels spend one slot. A failed check still costs it.
+  let taken: { count: number; character?: Character };
+  try {
+    taken = await prisma.$transaction(async (tx) => {
+      const count = passed
+        ? (await tx.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } })).count
+        : await tx.activeEffect.count({ where: { id: row.id, campaignId: member.campaignId } });
+      if (!count || !spend) return { count: passed ? count : 0 };
+      const slot = await takeSpellSlot(tx, spend, data.slotLevel);
+      if (!slot.ok) throw new Refused(slot.error); // rolls the delete back
+      return { count: passed ? count : 0, character: slot.character };
+    });
+  } catch (e) {
+    if (e instanceof Refused) return refuse(e.message);
+    throw e;
+  }
+  if (taken.character) await emitCharacterUpdated(member.campaignId, taken.character, { characterId: taken.character.id, userId: member.userId, tokensChanged: false });
+  const count = taken.count;
+  if (check && !passed) return { ok: true, ended: false, check };
 
   await resendEffects(member.campaignId, io);
   if (count > 0) await clearEffectConditions([row]);
