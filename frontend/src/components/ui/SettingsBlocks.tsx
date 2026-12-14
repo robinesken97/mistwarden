@@ -44,8 +44,10 @@ const BODY = { control: '', fields: 'pt-2', list: '-mb-2.5' } as const;
 export const ROW = 'flex items-center justify-between gap-4 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0';
 /** A row of any other content (a ruleset picker, a heading). */
 export const BLOCK_ROW = 'flex flex-col justify-center border-t border-ink/10 py-4 first:border-t-0';
+/** A row with its control under the text, 12 px under its label, at every width. */
+const STACK_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0';
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
-export const SEG_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
+export const SEG_ROW = `${STACK_ROW} md:flex-row md:items-center md:justify-between md:gap-4`;
 /** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
 const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-fill-on [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
@@ -153,7 +155,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
 
 interface SettingsFieldProps {
   label: React.ReactNode;
-  htmlFor: string;
+  /** The control the label names; none for a group of controls that names itself (a radiogroup's aria-label). */
+  htmlFor?: string;
   /** A grey line under the control. */
   hint?: React.ReactNode;
   /** Fills what is left of a tall card (a description box). */
@@ -191,34 +194,14 @@ export function RowLabel({ label, hint, hintId, tag, small }: { label: React.Rea
 }
 
 /**
- * A row inside a dialog's sub-header group (Robin 14.12., three-tier rhythm, mock itemedit `.srow`): 12 px above and
- * below its text, a hairline above it but none on the first row under the sub-header (SettingsGroup), the title 16/20
- * on its cap band, the grey line 13/18 10 px of ink under it. A control at the right (a switch, a ghost select)
- * overhangs the padding; a filled control under the text (`stacked`) sits 12 px under its ink.
- */
-export const GROUP_ROW = 'border-t border-ink/12 py-3 text-[1rem] leading-5 text-ink first:border-t-0';
-/** A group row's grey line: it keeps its 18 px line boxes (it may wrap) and gives back their air over the caps and under the baseline. */
-const GROUP_HINT = 'mt-1.5 -mb-1 text-[13px] leading-[18px] text-ink-muted';
-
-/** A group row's title and grey line. */
-export function GroupRowLabel({ label, hint, hintId }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string }) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span className={cn('block h-3', CAP)}>{label}</span>
-      {hint && <span id={hintId} className={GROUP_HINT}>{hint}</span>}
-    </span>
-  );
-}
-
-/**
- * A sub-header group of a dialog (Robin 14.12., group gap > row gap): a full-width hairline 12 px of ink under the last
- * row, 24 px from the line to the sub-header's cap top, then its rows, the first 12 px of ink under it. Two rows inside a
- * group are 12/line/12 apart; a new group 12/line/24, so the group break reads larger than a row break.
+ * A sub-header group of a dialog (Robin 14.12., group gap > row gap): a full-width hairline under what comes before, 24 px
+ * from the line to the sub-header's cap top, then its SettingsRows. The rows keep their own padding, so the gap under the
+ * sub-header follows the shared row (ROWS, single source).
  */
 export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
   const titleId = useId();
   return (
-    <section data-group="" aria-labelledby={titleId} className={cn('mt-3 border-t border-ink/12 pt-6 [[data-group]+&]:mt-0', className)}>
+    <section data-group="" aria-labelledby={titleId} className={cn('mt-4 border-t border-ink/10 pt-6 [[data-group]+&]:mt-0', className)}>
       <BlockHeader as="h3" id={titleId} tone="sub">{title}</BlockHeader>
       <div className="flex flex-col">{children}</div>
     </section>
@@ -235,26 +218,16 @@ interface SettingsRowProps {
   tag?: string;
   /** A row among a form's fields: no hairline and no padding, the form's own gaps space it, and the form's type scale (label 14 as a field label, grey line 12 as a hint). */
   bare?: boolean;
-  /** A row in a dialog's sub-header group (SettingsGroup, GROUP_ROW): the three-tier rhythm. */
-  group?: boolean;
-  /** In a group: the controls under the text, each 12 px under what is above it, at the row's full width. */
+  /** The control under the text at every width (a segment row, a field), as SEG_ROW is on a phone. */
   stacked?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, hintId, tag, bare, group, stacked, className, children }: SettingsRowProps) {
-  if (group) {
-    return (
-      <div className={cn(GROUP_ROW, stacked ? 'flex flex-col [&>*+*]:mt-3' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3', className)}>
-        <GroupRowLabel label={label} hint={hint} hintId={hintId} />
-        {children}
-      </div>
-    );
-  }
+export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className, children }: SettingsRowProps) {
   return (
-    <div className={cn(ROW, bare && 'min-h-11 border-t-0! py-0! text-sm! font-medium text-ink-muted!', className)}>
+    <div className={cn(stacked ? STACK_ROW : ROW, bare && 'min-h-11 border-t-0! py-0! text-sm! font-medium text-ink-muted!', className)}>
       <RowLabel label={label} hint={hint} hintId={hintId} tag={tag} small={bare} />
       {children}
     </div>

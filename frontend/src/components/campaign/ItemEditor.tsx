@@ -11,13 +11,12 @@
 // (subtype, damage, properties, armorClass) from the structured ones
 // (utils/rules/effects/itemFields.ts).
 //
-// Rhythm (three tiers, Robin 14.12.): a field's label to its control 12 px,
-// fields 16 apart, sub-header groups set apart by a hairline with 12 px of ink
-// on either side, rows in a group 12 above and below with a hairline between
-// (SettingsGroup, SettingsRow group).
+// Rhythm: the shared rows and groups as they are (SettingsRow, SettingsGroup;
+// ROWS single source, Robin 14.12.), no spacing of its own, so a change to the
+// shared row reaches this dialog.
 // ============================================
 
-import { Fragment, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
@@ -25,7 +24,7 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Hint } from '@/components/ui/Block';
-import { CAP, GROUP_ROW, GroupRowLabel, OnOff, SettingsGroup, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, CAP, OnOff, SettingsField, SettingsGroup, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Seg } from '@/components/campaign/map/cardParts';
 import { SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import TogglePill from '@/components/ui/TogglePill';
@@ -184,10 +183,6 @@ export function draftInput(d: Draft): ItemInput | string {
 }
 
 /** A field's label over its control (Type, Name): 14/20 muted on its cap band, 12 px of ink above the control. */
-function FieldLabel({ htmlFor, id, children }: { htmlFor?: string; id?: string; children: ReactNode }) {
-  const Tag = htmlFor ? 'label' : 'div';
-  return <Tag id={id} htmlFor={htmlFor} className="flex h-2.5 items-center text-sm text-ink-muted"><span className={CAP}>{children}</span></Tag>;
-}
 
 /** Each library symbol's ink box in its 512 frame (x, y, w, h): the tile centres the ink, not the frame (mock itemedit 2, icons by ink). */
 const ICON_INK: Record<(typeof TYPE_ORDER)[number], readonly [number, number, number, number]> = {
@@ -211,7 +206,7 @@ function symbolMask(kind: (typeof TYPE_ORDER)[number]): React.CSSProperties {
  * The type tiles (mock 2): a filled track, twelve columns so rows of three and of four both end flush, each tile its
  * library symbol (assets/library-icons, coloured by a mask) over its name; the chosen one a step lighter, its symbol in the accent.
  */
-function TypeTiles({ value, onChange, labelledBy, describedBy }: { value: string; onChange: (kind: string) => void; labelledBy: string; describedBy: string }) {
+function TypeTiles({ value, onChange }: { value: string; onChange: (kind: string) => void }) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
@@ -222,7 +217,7 @@ function TypeTiles({ value, onChange, labelledBy, describedBy }: { value: string
     (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
   };
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} onKeyDown={onKeyDown} className={cn('grid grid-cols-12', SEGMENT_TRACK)}>
+    <div role="radiogroup" aria-label="Type" onKeyDown={onKeyDown} className={cn('grid grid-cols-12', SEGMENT_TRACK)}>
       {TYPE_ORDER.map((kind, i) => {
         const on = kind === value;
         return (
@@ -336,8 +331,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
         <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={`${id}-form`} loading={saving} disabled={draft.name.trim() === ''}>Save</Button>
       </>}
     >
-      {/* The last row's grey line gives back its 4 px of air, so the footer's 16 px (Modal) sits 12 + 12 under its ink. */}
-      <form id={`${id}-form`} onSubmit={(e) => void submit(e)} className="-mb-1 flex flex-col" data-item-form="">
+      <form id={`${id}-form`} onSubmit={(e) => void submit(e)} className="flex flex-col" data-item-form="">
         {origin !== 'campaign' && (
           <p className="mb-4 text-sm text-ink-secondary">
             {origin === 'server'
@@ -346,40 +340,37 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
           </p>
         )}
 
-        <div className="flex flex-col gap-3">
-          <FieldLabel id={`${id}-type`}>Type</FieldLabel>
-          <TypeTiles value={kind} onChange={chooseKind} labelledBy={`${id}-type`} describedBy={`${id}-type-hint`} />
-          <Hint id={`${id}-type-hint`}>What the item is. The groups below follow it. Trade means goods for sale, like grain or silk</Hint>
-        </div>
+        <SettingsField label="Type" hint="What the item is. The groups below follow it. Trade means goods for sale, like grain or silk">
+          <TypeTiles value={kind} onChange={chooseKind} />
+        </SettingsField>
 
-        <div className="mt-4 flex flex-col gap-3">
-          <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+        <SettingsField label="Name" htmlFor={`${id}-name`}>
           <Input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} autoFocus required className="h-11! rounded-xl! border-transparent! px-3! text-base" />
-        </div>
+        </SettingsField>
 
         <SettingsGroup title="Magic">
-          <SettingsRow group label="Magical" hint="Magic items have a rarity. Magic weapons overcome nonmagical resistance" hintId={`${id}-magical`}>
+          <SettingsRow label="Magical" hint="Magic items have a rarity. Magic weapons overcome nonmagical resistance" hintId={`${id}-magical`}>
             <OnOff label="Magical" checked={draft.magical} onChange={(v) => set('magical', v)} describedBy={`${id}-magical`} />
           </SettingsRow>
           {draft.magical && (<>
-            <SettingsRow group label="Rarity" hint="How rare it is. Shown in the library" hintId={`${id}-rarity`}>
-              <Select aria-label="Rarity" aria-describedby={`${id}-rarity`} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)} className="-my-2.5 -mr-2 min-h-11! w-auto text-base">
+            <SettingsRow label="Rarity" hint="Shown in the library list" hintId={`${id}-rarity`}>
+              <Select aria-label="Rarity" aria-describedby={`${id}-rarity`} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
                 {ITEM_RARITIES.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
               </Select>
             </SettingsRow>
             {BONUS_KINDS.has(kind) && (
-              <SettingsRow group stacked label="Bonus" hint={BONUS_HINT[kind]}>
+              <SettingsRow stacked label="Bonus" hint={BONUS_HINT[kind]}>
                 <div>
                   <Seg label="Bonus" caption={null} size="field" value={draft.bonus ?? 0} onChange={(v) => set('bonus', v || null)}
                     options={[{ value: 0, label: 'Base' }, { value: 1, label: '+1' }, { value: 2, label: '+2' }, { value: 3, label: '+3' }]} />
                 </div>
               </SettingsRow>
             )}
-            <SettingsRow group label="Requires attunement" hint="A character can attune to three items at once" hintId={`${id}-attune`}>
+            <SettingsRow label="Requires attunement" hint="A character can attune to three items at once" hintId={`${id}-attune`}>
               <OnOff label="Requires attunement" checked={draft.requiresAttunement} onChange={(v) => set('requiresAttunement', v)} describedBy={`${id}-attune`} />
             </SettingsRow>
             {draft.requiresAttunement && (
-              <SettingsRow group stacked label="Attunement note" hint="Who may attune, as “by a cleric”" hintId={`${id}-note`}>
+              <SettingsRow stacked label="Attunement note" hint="Who may attune, as “by a cleric”" hintId={`${id}-note`}>
                 <Input value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} placeholder="Anyone may attune"
                   aria-label="Attunement note" aria-describedby={`${id}-note`} className="h-11! rounded-xl! border-transparent! px-3! text-base" />
               </SettingsRow>
@@ -389,27 +380,27 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         {kind === 'weapon' && (
           <SettingsGroup title="Weapon">
-            <SettingsRow group stacked label="Category" hint="Decides which classes are proficient">
+            <SettingsRow stacked label="Category" hint="Decides which classes are proficient">
               <div><Seg label="Category" caption={null} size="field" value={draft.weaponCategory} onChange={(v) => v && set('weaponCategory', v)}
                 options={[{ value: 'simple', label: 'Simple' }, { value: 'martial', label: 'Martial' }]} /></div>
             </SettingsRow>
-            <SettingsRow group stacked label="Range" hint="Melee attacks use Strength, ranged use Dexterity">
+            <SettingsRow stacked label="Range" hint="Melee attacks use Strength, ranged use Dexterity">
               <div><Seg label="Range" caption={null} size="field" value={draft.weaponRange} onChange={(v) => v && set('weaponRange', v)}
                 options={[{ value: 'melee', label: 'Melee' }, { value: 'ranged', label: 'Ranged' }]} /></div>
             </SettingsRow>
-            <SettingsRow group stacked label="Damage" hint="Rolled on a hit. The type decides who resists it">
+            <SettingsRow stacked label="Damage" hint="Rolled on a hit. The type decides who resists it">
               <DiceRow value={draft.damageDice} onChange={(v) => set('damageDice', v)} label="Damage dice">
                 <DamageTypeSelect aria-label="Damage type" value={draft.damageType} onChange={(t) => set('damageType', t)} className="-ml-3 min-h-11! w-auto text-base" />
               </DiceRow>
             </SettingsRow>
-            <SettingsRow group stacked label="Hands" hint="Two hands fill both hand slots">
+            <SettingsRow stacked label="Hands" hint="Two hands fill both hand slots">
               <div><Seg label="Hands" caption={null} size="field" value={draft.hands} onChange={(v) => v && set('hands', v)}
                 options={[{ value: 'one', label: 'One hand' }, { value: 'two', label: 'Two hands' }, { value: 'versatile', label: 'Versatile' }]} /></div>
               {draft.hands === 'versatile' && (
                 <DiceRow value={draft.versatileDie} onChange={(v) => set('versatileDie', v)} label="Die in two hands"><Unit>when used in two hands</Unit></DiceRow>
               )}
             </SettingsRow>
-            <SettingsRow group stacked label="Properties" hint="What the weapon can do">
+            <SettingsRow stacked label="Properties" hint="What the weapon can do">
               <div className="flex flex-wrap gap-2">
                 {WEAPON_PILLS.map((pill) => (
                   <TogglePill key={pill} on={hasPill(pill)} onToggle={() => togglePill(pill)} className="h-11! px-4! text-base!">{PILL_WORDS[pill]}</TogglePill>
@@ -423,7 +414,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
                   <Unit>ft long</Unit>
                 </div>
               )}
-              <Hint className="mt-2! -mb-1!">
+              <Hint>
                 Finesse: Str or Dex. Light: fits two-weapon fighting. Heavy: Small creatures have disadvantage. Reach: 5 ft farther. Thrown: can be thrown, has a range.
                 Ammunition: needs ammo, has a range. Loading: one shot per action. Special: see the description
               </Hint>
@@ -433,21 +424,21 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         {kind === 'armor' && (
           <SettingsGroup title="Armor">
-            <SettingsRow group stacked label="Category" hint="Decides how much Dexterity adds to AC">
+            <SettingsRow stacked label="Category" hint="Decides how much Dexterity adds to AC">
               <div><Seg label="Armor category" caption={null} size="field" value={draft.armorCategory} onChange={(v) => v && set('armorCategory', v)}
                 options={[{ value: 'light', label: 'Light' }, { value: 'medium', label: 'Medium' }, { value: 'heavy', label: 'Heavy' }]} /></div>
             </SettingsRow>
-            <SettingsRow group label="Base AC" hint={draft.armorCategory ? DEX_LINE[draft.armorCategory] : 'AC before Dexterity. Pick a category for the Dex bonus'} hintId={`${id}-ac`}>
+            <SettingsRow label="Base AC" hint={draft.armorCategory ? DEX_LINE[draft.armorCategory] : 'AC before Dexterity. Pick a category for the Dex bonus'} hintId={`${id}-ac`}>
               <Input type="number" inputMode="numeric" min={0} max={30} value={draft.baseAc} onChange={(e) => set('baseAc', e.target.value)} aria-label="Base AC" aria-describedby={`${id}-ac`} className={cn(BOX, 'w-11!')} />
             </SettingsRow>
-            <SettingsRow group label="Strength requirement" hint={mithral ? 'Mithral armor has none' : 'Below it, speed drops by 10 ft'} hintId={`${id}-str`}>
+            <SettingsRow label="Strength requirement" hint={mithral ? 'Mithral armor has none' : 'Below it, speed drops by 10 ft'} hintId={`${id}-str`}>
               <Select aria-label="Strength requirement" aria-describedby={`${id}-str`} value={String(draft.strengthReq ?? '')} disabled={mithral}
-                onChange={(e) => set('strengthReq', e.target.value ? Number(e.target.value) : null)} className="-my-2.5 -mr-2 min-h-11! w-auto text-base">
+                onChange={(e) => set('strengthReq', e.target.value ? Number(e.target.value) : null)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
                 <option value="">None</option>
                 {[...new Set([13, 15, ...(draft.strengthReq ? [draft.strengthReq] : [])])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>Strength {n}</option>)}
               </Select>
             </SettingsRow>
-            <SettingsRow group label="Stealth disadvantage" hint={mithral ? 'Mithral armor gives none' : 'Disadvantage on Dexterity (Stealth) checks'} hintId={`${id}-stealth`}>
+            <SettingsRow label="Stealth disadvantage" hint={mithral ? 'Mithral armor gives none' : 'Disadvantage on Dexterity (Stealth) checks'} hintId={`${id}-stealth`}>
               <OnOff label="Stealth disadvantage" checked={draft.stealthDisadvantage} onChange={(v) => set('stealthDisadvantage', v)} disabled={mithral} describedBy={`${id}-stealth`} />
             </SettingsRow>
           </SettingsGroup>
@@ -455,7 +446,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         {kind === 'shield' && (
           <SettingsGroup title="Shield">
-            <SettingsRow group label="AC bonus" hint="Added to AC while carried in a hand" hintId={`${id}-shield`}>
+            <SettingsRow label="AC bonus" hint="Added to AC while carried in a hand" hintId={`${id}-shield`}>
               <Input inputMode="numeric" value={draft.shieldAc === '' ? '' : `+${draft.shieldAc.replace(/^\+/, '')}`} onChange={(e) => set('shieldAc', e.target.value.replace(/^\+/, ''))}
                 maxLength={3} aria-label="AC bonus" aria-describedby={`${id}-shield`} className={cn(BOX, 'w-11!')} />
             </SettingsRow>
@@ -469,15 +460,12 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
                 const on = draft.material === m;
                 const [label, hint] = MATERIAL_ROWS[m];
                 return (
-                  // A row per choice (mock 12): a real radio, hidden, so the arrows and a screen reader work as on any radio group; the row is its label.
-                  <Fragment key={m}>
-                    <input type="radio" id={`${id}-material-${m}`} name={`${id}-material`} value={m} checked={on} onChange={() => chooseMaterial(m)} className="peer sr-only" />
-                    <label htmlFor={`${id}-material-${m}`}
-                      className={cn(GROUP_ROW, 'grid cursor-pointer grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-3 first-of-type:border-t-0 peer-focus-visible:outline-2 peer-focus-visible:outline-brand')}>
-                      <GroupRowLabel label={label} hint={hint} />
-                      {on ? <Check className="size-5 text-brand-ink" aria-hidden="true" /> : <span className="size-5" aria-hidden="true" />}
-                    </label>
-                  </Fragment>
+                  // A row per choice (mock 12): the shared row, a real radio over all of it (hidden), so a click anywhere, the arrows and a screen reader work as on any radio group.
+                  <SettingsRow key={m} label={label} hint={hint} hintId={`${id}-material-${m}`} className="relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
+                    <input type="radio" name={`${id}-material`} value={m} checked={on} onChange={() => chooseMaterial(m)} aria-label={label} aria-describedby={`${id}-material-${m}`}
+                      className="absolute inset-0 m-0 size-full cursor-pointer appearance-none opacity-0" />
+                    {on ? <Check className="size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : <span className="size-5 shrink-0" aria-hidden="true" />}
+                  </SettingsRow>
                 );
               })}
             </div>
@@ -485,7 +473,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
         )}
 
         <SettingsGroup title={showWeight ? 'Value and weight' : 'Value'}>
-          <SettingsRow group stacked label="Value" hint="What it costs in a shop">
+          <SettingsRow stacked label="Value" hint="What it costs in a shop">
             <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-3">
               {(['gp', 'sp', 'cp'] as const).map((coin) => (
                 <label key={coin} className="flex h-11 min-w-0 items-center gap-1 rounded-xl bg-fill px-2.5 focus-within:ring-2 focus-within:ring-brand">
@@ -498,7 +486,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
             </div>
           </SettingsRow>
           {showWeight && (
-            <SettingsRow group label="Weight" hint="In pounds. Shown because this campaign tracks encumbrance" hintId={`${id}-weight`}>
+            <SettingsRow label="Weight" hint="In pounds. Shown because this campaign tracks encumbrance" hintId={`${id}-weight`}>
               <span className="flex items-center gap-2">
                 <Input type="number" inputMode="decimal" min={0} step="any" value={draft.weight} onChange={(e) => set('weight', e.target.value)} aria-label="Weight in pounds" aria-describedby={`${id}-weight`} className={cn(BOX, 'w-11!')} />
                 <span className={cn('text-base', CAP)}>lb</span>
@@ -508,13 +496,13 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
         </SettingsGroup>
 
         <SettingsGroup title="Description">
-          <div className="py-3">
+          <div className={BLOCK_ROW}>
             <Textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} className="block min-h-24 rounded-xl! border-transparent! px-4! py-3! text-base leading-6" />
           </div>
         </SettingsGroup>
 
         <SettingsGroup title="Visibility">
-          <SettingsRow group label="Hidden from players" hint="Players see it once a character of theirs holds it" hintId={`${id}-hidden`}>
+          <SettingsRow label="Hidden from players" hint="Players see it once a character of theirs holds it" hintId={`${id}-hidden`}>
             <OnOff label="Hidden from players" checked={draft.hidden} onChange={(v) => set('hidden', v)} describedBy={`${id}-hidden`} />
           </SettingsRow>
         </SettingsGroup>
