@@ -39,7 +39,8 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { BlockHeader, Hint } from '@/components/ui/Block';
-import { DieButton, DieIcon } from '@/components/ui/DieButton';
+import { DieIcon } from '@/components/ui/DieButton';
+import RollEntry from '@/components/ui/RollEntry';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
@@ -90,21 +91,6 @@ function attackKind(attack: Attack): string {
 /** A damage type with its symbol, one whole part ("Piercing"). */
 const TypeName: React.FC<{ type: DamageType }> = ({ type }) => (
   <span className="whitespace-nowrap"><DamageTypeIcon type={type} size={14} className={INLINE_SYMBOL} />{damageTypeName(type)}</span>
-);
-
-/**
- * One roll of an attack as the approved roll block draws it (ride mock `.rhero`): the die that rolls it, 44 px, left of
- * the formula in 18/22 bold, a 13/18 muted line 6 px under it. A roll without a die keeps the die's column empty.
- * shortcut: a local layout until ui/RollEntry (#283) is in dev; switch to it then.
- */
-const RollLine: React.FC<{ die: React.ReactNode; headline: React.ReactNode; children?: React.ReactNode }> = ({ die, headline, children }) => (
-  <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
-    {die ?? <span aria-hidden="true" className="size-11" />}
-    <div className="min-w-0">
-      <div className="text-lg leading-[22px] font-bold text-ink lining-nums tabular-nums [overflow-wrap:anywhere]">{headline}</div>
-      {children && <div className="mt-1.5 text-[13px] leading-[18px] text-ink-muted">{children}</div>}
-    </div>
-  </div>
 );
 
 /** The Auto tag of a worked-out row: opens what its numbers are made of, and Make manual. */
@@ -186,11 +172,13 @@ const AttackEntry: React.FC<{
       // Damage the dice cannot roll ("1d8 slashing") is shown and not offered as a roll: its title gives the parser's reason. The click is handed to the
       // table, which says why it cannot roll it and sends nothing (useTableRoll).
       return (
-        <RollLine key={key} die={null} headline={(
-          <span className="cursor-default" onClick={onRollDamage ? () => onRollDamage(roll, damagePurpose(attack.name, label)) : undefined} {...notARoll(problem)}>{roll}</span>
-        )}>
-          {label ?? (typed ? <TypeName type={typed} /> : null)}
-        </RollLine>
+        // In the roll entries' text column (44 px die + 12 px gap), with no die: it is no roll.
+        <div key={key} className="min-w-0 pl-14">
+          <div className="text-xl leading-6 font-bold text-ink [overflow-wrap:anywhere]">
+            <span className="cursor-default" onClick={onRollDamage ? () => onRollDamage(roll, damagePurpose(attack.name, label)) : undefined} {...notARoll(problem)}>{roll}</span>
+          </div>
+          <div className="text-sm leading-5 text-ink-secondary">{label ?? (typed ? <TypeName type={typed} /> : null)}</div>
+        </div>
       );
     }
     const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: shown };
@@ -204,11 +192,14 @@ const AttackEntry: React.FC<{
       for (const r of rolled.spent) if (r.effectId) socket?.emitEffectEnd(r.effectId);
     };
     return (
-      <RollLine
+      <RollEntry
         key={key}
-        die={<DieButton expression={rolled.expression} aria-label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`} disabled={!onRollDamage} onClick={onRollDamage ? rollIt : undefined}
-          className="disabled:cursor-default" title={`Click to roll ${label ?? 'damage'}: ${rolled.expression}`} {...sheetRoll} />}
-        headline={<>{headParts.join(' +')}{crit && <span className="ml-1.5 text-[13px] font-normal text-ink-muted">critical</span>}</>}
+        expression={rolled.expression}
+        headline={headParts.join(' +')}
+        at={crit ? 'critical' : undefined}
+        label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}
+        onRoll={onRollDamage ? rollIt : undefined}
+        dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
         {(label || types.length > 0) && (
           <span className="flex flex-wrap gap-x-2">
@@ -216,7 +207,7 @@ const AttackEntry: React.FC<{
             {types.map((t) => <TypeName key={t} type={t} />)}
           </span>
         )}
-      </RollLine>
+      </RollEntry>
     );
   };
   const reach = attack.range == null ? '' : isMelee(attack) ? `, reach ${attack.range} ft.` : `, range ${attack.range} ft.`;
@@ -231,13 +222,16 @@ const AttackEntry: React.FC<{
         {attack.notes && <> {attack.notes}</>}
       </p>
       <div className="mt-4 flex flex-col gap-3">
-        <RollLine
-          die={<DieButton expression={expression} aria-label={`To hit ${formatBonus(attack.attackBonus)}`} disabled={!onRollAttack} onClick={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
-            className="select-none [-webkit-touch-callout:none] disabled:cursor-default" {...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION') : {})} />}
+        <RollEntry
+          expression={expression}
           headline={formatBonus(attack.attackBonus)}
+          label={`To hit ${formatBonus(attack.attackBonus)}`}
+          onRoll={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
+          // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
+          dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION') : {}) }}
         >
           To hit
-        </RollLine>
+        </RollEntry>
         {attack.damageRoll && damageLine(attack.damageRoll, undefined, attack.damageType)}
         {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
       </div>
