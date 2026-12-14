@@ -11,7 +11,7 @@
  * Senses never add up: the farthest counts.
  */
 
-import { collectModifiers } from './rules/effects/evaluate';
+import { sheetSenses } from './rules/effects/evaluate';
 import type { Effect } from './rules/effects/model';
 
 export type TokenSense = 'darkvision' | 'blindsight' | 'truesight';
@@ -21,12 +21,8 @@ const MAX_SENSE_SQUARES = 200;
 
 /** The feet a sheet (and the effects on it) gives of a sense; 0 for none or for anything that is not a sheet. */
 export function sheetSenseFeet(sheet: unknown, sense: TokenSense, applied?: readonly Effect[]): number {
-  const own = sense === 'darkvision' && sheet && typeof sheet === 'object' ? (sheet as { darkvisionFeet?: unknown }).darkvisionFeet : 0;
-  let best = typeof own === 'number' && Number.isFinite(own) && own > 0 ? own : 0;
-  for (const { modifier: m } of collectModifiers({ sheet, applied })) {
-    if (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best) best = m.feet;
-  }
-  return best;
+  // The same reading the server syncs the token's senses by (routes/characters.ts).
+  return sheetSenses(sheet, applied)[sense];
 }
 
 /** Feet as squares on a map of this scale, as the server converts them (routes/characters.ts); not rounded: 60 ft at 25 ft a square is 2.4. */

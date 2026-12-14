@@ -35,7 +35,7 @@ export function tempHpValue(value: Formula | DiceFormula, data: unknown, rollDie
 export function effectTempHp(effect: Effect, data: unknown, rollDie: (sides: number) => number): number {
   let total = 0;
   for (const m of effect.modifiers) {
-    if (m.kind !== 'tempHp') continue;
+    if (m.kind !== 'tempHp' || m.on) continue; // a feature's own comes on its trigger (featureTempHp.ts)
     if (m.amount !== undefined) total += Math.max(0, formulaValue(m.amount, data));
     if (m.dice) total += tempHpValue(m.dice, data, rollDie);
   }
@@ -43,7 +43,7 @@ export function effectTempHp(effect: Effect, data: unknown, rollDie: (sides: num
 }
 
 /** Whether an effect gives temporary hit points when it is put on a creature. */
-export const givesTempHp = (effect: Effect): boolean => effect.modifiers.some((m) => m.kind === 'tempHp');
+export const givesTempHp = (effect: Effect): boolean => effect.modifiers.some((m) => m.kind === 'tempHp' && !m.on);
 
 /**
  * Which effect's grant a sheet's temporary hit points are, as `hp.temporaryFrom` keeps it: the row

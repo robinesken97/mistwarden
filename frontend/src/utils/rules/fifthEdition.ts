@@ -22,7 +22,7 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, type ContextTag, type DamageType } from './effects/model';
+import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
 import { magicNameBonus, srdWeaponByName } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
@@ -335,9 +335,22 @@ export function passiveScore(totalBonus: number): number {
   return PASSIVE_BASE + totalBonus;
 }
 
-/** A passive score from a check's breakdown: 10 plus its terms, plus any extra (a passive-only bonus). */
-export function passiveBreakdown(check: Breakdown, extra = 0): Breakdown {
-  return breakdown([{ label: 'Base', amount: PASSIVE_BASE }, ...check.terms, { label: 'Other', amount: Number.isFinite(extra) ? extra : 0 }]);
+/** A passive score from a check's breakdown: 10 plus its terms, plus any extra (a passive-only bonus), plus `more` (a feature's bonus to the passive score alone). */
+export function passiveBreakdown(check: Breakdown, extra = 0, more: readonly BreakdownTerm[] = []): Breakdown {
+  return breakdown([{ label: 'Base', amount: PASSIVE_BASE }, ...check.terms, ...more, { label: 'Other', amount: Number.isFinite(extra) ? extra : 0 }]);
+}
+
+/** The skills whose passive score a feature may raise on its own (`passive.<skill>`, effects/model.ts StatTarget). */
+export const PASSIVE_SKILLS = ['perception', 'investigation', 'insight'] as const;
+
+/**
+ * A skill's passive score on this sheet: 10, the skill's breakdown, the
+ * `passive.<skill>` bonuses features give (Observant-style +5), and `extra`,
+ * the sheet's own typed bonus.
+ */
+export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra = 0, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
+  const more = (PASSIVE_SKILLS as readonly string[]).includes(skill) ? statTerms([`passive.${skill}` as StatTarget], mods, data) : [];
+  return passiveBreakdown(fifthEditionSkillBreakdown(data, skill, mods), extra, more);
 }
 
 // ---------------------------------------------------------------------------
@@ -1119,10 +1132,33 @@ export const CARRY_PER_STRENGTH = 15;
  * The rules double both for each size above Medium and halve them for Tiny;
  * the sheet records no size, so these are a Small or Medium character's.
  */
-export function carryingCapacity(strengthScore: number): { carry: number; pushDragLift: number } {
+export function carryingCapacity(strengthScore: number, sizesLarger = 0): { carry: number; pushDragLift: number } {
   const score = Number.isFinite(strengthScore) ? Math.max(0, strengthScore) : 0;
-  const carry = score * CARRY_PER_STRENGTH;
+  const steps = Number.isFinite(sizesLarger) ? Math.max(0, Math.min(CARRY_SIZE_STEPS_MAX, Math.floor(sizesLarger))) : 0;
+  const carry = score * CARRY_PER_STRENGTH * 2 ** steps;
   return { carry, pushDragLift: carry * 2 };
+}
+
+/** The most sizes larger a feature may count a creature as for carrying (Medium to Gargantuan). */
+export const CARRY_SIZE_STEPS_MAX = 3;
+
+/**
+ * The sheet's carrying capacity with its features counted: the `carry`
+ * bonuses are sizes larger the character counts as (Powerful Build: 1), each
+ * doubling what it can carry, push, drag or lift. `sources` names them.
+ */
+export function fifthEditionCarryingCapacity(data: unknown, strengthScore: number, mods: readonly SourcedModifier[] = sheetModifiers(data)): { carry: number; pushDragLift: number; sources: string[] } {
+  const terms = statTerms(['carry'], mods, data).filter((t) => t.amount > 0);
+  const steps = terms.reduce((total, t) => total + t.amount, 0);
+  return { ...carryingCapacity(strengthScore, steps), sources: terms.map((t) => t.label) };
+}
+
+/** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
+export const ATTUNEMENT_BASE = 3;
+
+/** The attunement limit on this sheet: 3, plus the `attunementMax` bonuses its features give. */
+export function fifthEditionAttunementMax(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return Math.max(0, ATTUNEMENT_BASE + statTerms(['attunementMax'], mods, data).reduce((total, t) => total + t.amount, 0));
 }
 
 /** What casting a spell costs on a turn, read from its casting time. */
@@ -1710,6 +1746,42 @@ export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule
   const sheet = recOf(data);
   return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods), fifthEditionArmorDataMissing(data));
 }
+
+/** The speeds besides walking a feature may give (effects/model.ts SPEED_KINDS). */
+export const OTHER_SPEED_KINDS = ['fly', 'swim', 'climb', 'burrow'] as const;
+export type OtherSpeedKind = (typeof OTHER_SPEED_KINDS)[number];
+
+/**
+ * The speeds besides walking that the sheet's features give: for each kind, the
+ * best base a `set` on `speed.<kind>` gives (a number, or with `asWalk` the
+ * walking speed where that is more), then the `speed.<kind>` bonuses, then
+ * exhaustion by the campaign's rule where one is given, as the walking speed
+ * takes it; a `speedScale` (Haste, Slow) multiplies each after its bonuses. A kind no feature gives a base is left out; `sources` names what
+ * made it. A fly speed of 30: { kind: 'set', target: 'speed.fly', value: 30 }.
+ */
+export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
+  // The walking speed before any `speedScale`, which then scales every speed once, as it does the walking speed.
+  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale')).value ?? 0;
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const { factor, labels } = speedFactor(mods);
+  return OTHER_SPEED_KINDS.flatMap((kind) => {
+    const target: StatTarget = `speed.${kind}`;
+    let best: { feet: number; label: string } | null = null;
+    for (const c of baseCandidates(target, mods, data)) {
+      const feet = Math.max(sum(c.terms), c.asWalk ? walk : 0);
+      if (feet > 0 && (!best || feet > best.feet)) best = { feet, label: c.label };
+    }
+    if (!best) return [];
+    const bonuses = statTerms([target], mods, data);
+    const bonused = Math.max(0, best.feet + sum(bonuses));
+    const before = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
+    const feet = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
+    return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label), ...(factor !== 1 ? labels : [])])] }];
+  });
+}
+
+/** "fly 30 ft, swim 30 ft": the other speeds for the speed tile's line; empty for none. */
+export const otherSpeedsText = (speeds: ReadonlyArray<{ kind: OtherSpeedKind; feet: number }>): string => speeds.map((s) => `${s.kind} ${s.feet} ft`).join(', ');
 
 // ---------------------------------------------------------------------------
 // Armor by name: the SRD's armor table (Mistwarden, 2026-12-12)
@@ -2516,6 +2588,36 @@ export function dieActionSides(action: DieAction, sheet: unknown): number | unde
   return GRANT_DIE_SIDES.includes(sides) ? sides : undefined;
 }
 
+// --- A cost spent from another feature (Mistwarden, 2026-12-14) -------------
+
+/**
+ * What using a feature costs, spent from another feature on the sheet: `amount`
+ * (1 where absent; a number or a class-level formula) from the pool of the
+ * feature `from` names, else from its uses. `from` may list the names it goes
+ * by. Metamagic-style options costing sorcery points:
+ *
+ *   { from: 'Sorcery Points', amount: 2 }
+ *
+ * A dice action without a `from` of its own pays this way (effects/dice.ts).
+ */
+export interface FeatureCost { from: string | string[]; amount?: number | LevelFormula }
+
+/** A cost as stored, or undefined: one to four names, and an amount of 1 or more where given. */
+export function readFeatureCost(raw: unknown): FeatureCost | undefined {
+  const r = recOf(raw);
+  const names = (Array.isArray(r.from) ? r.from : [r.from]).filter((n): n is string => typeof n === 'string' && n.trim() !== '' && n.length <= GRANTED_DIE_TEXT_MAX).map((n) => n.trim());
+  if (names.length === 0 || names.length > 4 || names.length !== (Array.isArray(r.from) ? r.from.length : 1)) return undefined;
+  const amount = r.amount === undefined ? undefined : readNumberOrFormula(r.amount, 1, FEATURE_POOL_MAX);
+  if (r.amount !== undefined && amount === undefined) return undefined;
+  return { from: Array.isArray(r.from) ? names : names[0], ...(amount !== undefined && { amount }) };
+}
+
+/** The names a cost's payer may go by. */
+export const costPayerNames = (cost: FeatureCost): string[] => [cost.from].flat();
+
+/** What a cost spends on this sheet: at least 1. */
+export const costAmount = (cost: FeatureCost, data: unknown): number => Math.max(1, cost.amount === undefined ? 1 : numberOrFormula(cost.amount, data));
+
 // --- Damage riders ---------------------------------------------------------
 
 /** The most dice a rider may add. */
@@ -2551,7 +2653,8 @@ export const CREATURE_TYPES: readonly string[] = [
  *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
  */
 export interface DamageRider {
-  dice?: { count: number | LevelFormula; sides: number };
+  /** `sides` may follow a class's levels (a level formula with `steps`), the die stepping up at the levels listed: { class: 'rogue', steps: [{ level: 3, value: 6 }, { level: 9, value: 8 }] }. */
+  dice?: { count: number | LevelFormula; sides: number | LevelFormula };
   bonus?: number | LevelFormula | { ability: AbilityKey };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
@@ -2561,6 +2664,20 @@ export interface DamageRider {
   oneHit?: true;
 }
 
+/** A rider's die as stored: one of RIDER_DIE_SIDES, or a level formula whose `steps` each give one of them. */
+function readRiderSides(raw: unknown): number | LevelFormula | undefined {
+  if (typeof raw === 'number') return RIDER_DIE_SIDES.includes(raw) ? raw : undefined;
+  const formula = readLevelFormula(raw);
+  return formula?.steps && formula.steps.every((s) => RIDER_DIE_SIDES.includes(s.value)) ? formula : undefined;
+}
+
+/** The die a rider rolls on this sheet; undefined below the first level its formula lists. */
+export const riderSides = (rider: DamageRider, data: unknown): number | undefined => {
+  if (!rider.dice) return undefined;
+  const sides = numberOrFormula(rider.dice.sides, data);
+  return RIDER_DIE_SIDES.includes(sides) ? sides : undefined;
+};
+
 /** A rider as stored, or undefined: it adds dice, a bonus, or both, and every part is in range. */
 export function readDamageRider(raw: unknown): DamageRider | undefined {
   const r = recOf(raw);
@@ -2568,8 +2685,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
   if (r.dice !== undefined) {
     const d = recOf(r.dice);
     const count = readNumberOrFormula(d.count, 1, RIDER_DICE_MAX);
-    if (count === undefined || typeof d.sides !== 'number' || !RIDER_DIE_SIDES.includes(d.sides)) return undefined;
-    rider.dice = { count, sides: d.sides };
+    const sides = readRiderSides(d.sides);
+    if (count === undefined || sides === undefined) return undefined;
+    rider.dice = { count, sides };
   }
   if (r.bonus !== undefined) {
     const ability = recOf(r.bonus).ability;
@@ -2631,7 +2749,8 @@ export function riderDamage(
   options: { slotLevel?: number; targetType?: string } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
-  let dice = rider.dice ? numberOrFormula(rider.dice.count, data) : 0;
+  const sides = riderSides(rider, data);
+  let dice = rider.dice && sides !== undefined ? numberOrFormula(rider.dice.count, data) : 0;
   if (rider.slot) {
     const level = options.slotLevel;
     if (level === undefined || !wholeIn(level, 1, 9)) return { problem: `${name} spends a spell slot: pick its level` };
@@ -2649,11 +2768,11 @@ export function riderDamage(
     : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
     : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
-  const parts = [...(dice > 0 && rider.dice ? [`${dice}d${rider.dice.sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
+  const parts = [...(dice > 0 && sides !== undefined ? [`${dice}d${sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
   return {
     expression: `+${parts.join('+')}`,
     dice: dice > 0 ? dice : 0,
-    sides: dice > 0 && rider.dice ? rider.dice.sides : null,
+    sides: dice > 0 && sides !== undefined ? sides : null,
     bonus,
     ...(rider.slot && { slotLevel: options.slotLevel }),
     ...(rider.type && { type: rider.type }),
@@ -2670,6 +2789,7 @@ export interface FeatureBlocks {
   reroll?: RerollRule;
   rider?: DamageRider;
   die?: DieAction;
+  cost?: FeatureCost;
 }
 
 /**
@@ -2680,6 +2800,6 @@ export interface FeatureBlocks {
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
   const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
-  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }) };
+  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }), ...(mapping?.cost && { cost: mapping.cost }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

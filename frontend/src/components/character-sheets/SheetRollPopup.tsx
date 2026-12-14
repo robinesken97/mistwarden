@@ -56,6 +56,8 @@ export interface RollRules {
   automation: 'auto' | 'suggest' | 'manual';
   /** The roller is frightened: "Fear source in sight" is offered. */
   frightened: boolean;
+  /** The roller's features wait on direct sunlight (Sunlight Sensitivity-style): "In direct sunlight" is offered. */
+  sunlight?: boolean;
   /** The roll in `mode` with the table's situation and the map's target counted (rollModes.ts applyRollMode). */
   roll: (mode: RollMode, situation: RollSituation, target?: AttackTarget) => RolledInMode;
   /** The roller's sheet and character, for the target and the class features it triggers. */
@@ -226,7 +228,8 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
     ...told,
     ...(appProne && { targetProne: appProne }),
     // What the map tells (within 5 ft, an ally beside the target) counts for features in Auto; in Suggest a told tag is a tap.
-    ...(auto && ctx?.tags.length ? { context: ctx.tags } : {}),
+    // A tag the table told with a switch (in direct sunlight) counts with them.
+    ...((told.context?.length || (auto && ctx?.tags.length)) ? { context: [...new Set([...(told.context ?? []), ...(auto && ctx ? ctx.tags : [])])] } : {}),
   };
   const attackTarget: AttackTarget | undefined = ctx
     ? {
@@ -280,7 +283,8 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
     : `The rules say ${ruledWord(sayMode())}.`;
 
   const frightened = counting && rules.frightened;
-  const situationRows = counting && (frightened || attack);
+  const sunlight = counting && rules.sunlight === true;
+  const situationRows = counting && (frightened || attack || sunlight);
   const dieRows = dice && dice.length > 0 && onDie ? dice : [];
 
   return (
@@ -359,9 +363,11 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
               onChange={(next) => {
                 const prone = next.targetProne !== situation.targetProne;
                 if (prone) setProneTouched(true);
-                setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }) });
+                const sunlit = next.context?.includes('inSunlight');
+                setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
               }}
               frightened={frightened}
+              sunlight={sunlight}
               attack={!!situationRows && attack}
               setByApp={appProne}
             >

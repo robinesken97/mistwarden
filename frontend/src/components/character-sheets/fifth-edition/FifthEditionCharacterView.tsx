@@ -36,7 +36,10 @@ import { type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
 import {
-  passiveBreakdown,
+  fifthEditionPassiveBreakdown,
+  fifthEditionOtherSpeeds,
+  fifthEditionAttunementMax,
+  otherSpeedsText,
   hasSpellcasting,
   exhaustionLevel,
   exhaustionEffects,
@@ -58,6 +61,7 @@ import {
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
+import { statTerms } from '@/utils/rules/effects/evaluate';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
@@ -456,7 +460,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         ),
       });
     }
-    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, statNote(speed)));
+    // Fly, swim, climb and burrow speeds the features give, on the tile's line under the walking speed.
+    const otherSpeeds = otherSpeedsText(fifthEditionOtherSpeeds(data, exhaustionRule, tableMods));
+    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, [statNote(speed), otherSpeeds].filter(Boolean).join(' · ') || undefined));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -675,7 +681,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderOverviewTab = () => {
     const proficiencies = readProficiencyGroups(data);
     const features = collectSheetFeatures(data);
-    const passive = (skill: string, bonus = 0) => passiveBreakdown(fifthEditionSkillBreakdown(data, skill, tableMods), bonus);
+    // A feature's bonus to the passive score alone (`passive.<skill>`) is a term of its own.
+    const passive = (skill: string, bonus = 0) => fifthEditionPassiveBreakdown(data, skill, bonus, tableMods);
     const perception = passive('perception', data.passivePerceptionBonus ?? 0);
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
@@ -710,7 +717,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
-          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance} campaignId={character.campaignId ?? null}
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
+            carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 

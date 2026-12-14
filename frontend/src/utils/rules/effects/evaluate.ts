@@ -29,7 +29,7 @@ import {
 } from '../fifthEdition';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { SENSES, readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
@@ -265,13 +265,13 @@ export function featureAuras(mods: readonly SourcedModifier[], data: unknown): A
  * ("Base 10, Dexterity, Unarmored Defense (Constitution)"; "Mage Armor 13,
  * Dexterity"). `ifHigher` says whether the stat's usual base may still win.
  */
-export function baseCandidates(target: StatTarget, mods: readonly SourcedModifier[], data: unknown): Array<{ terms: BreakdownTerm[]; ifHigher: boolean }> {
+export function baseCandidates(target: StatTarget, mods: readonly SourcedModifier[], data: unknown): Array<{ terms: BreakdownTerm[]; ifHigher: boolean; label: string; asWalk?: true }> {
   const tags = sheetTags(data);
   return mods.flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'set' || m.target !== target || !holds(m.when, tags)) return [];
     const terms = formulaTerms(m.value, data, source.name);
     if (isAbilityKey(m.plusAbility)) terms.splice(1, 0, { label: ABILITY_LABELS[m.plusAbility], amount: abilityKeyModifier(data, m.plusAbility) });
-    return [{ terms, ifHigher: m.ifHigher === true }];
+    return [{ terms, ifHigher: m.ifHigher === true, label: source.name, ...(m.asWalk === true && { asWalk: true as const }) }];
   });
 }
 
@@ -287,6 +287,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   allyNearTarget: 'when an ally is near the target',
   movedHalfSpeed: 'when you moved no more than half your speed',
   withProficiency: 'when the check includes your proficiency bonus',
+  inSunlight: 'in direct sunlight',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
@@ -460,4 +461,25 @@ export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = she
  */
 export function strongestSense(effects: readonly Effect[] | undefined, sense: Extract<Modifier, { kind: 'sense' }>['sense']): number {
   return sourced(effects).reduce((best, { modifier: m }) => (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best ? m.feet : best), 0);
+}
+
+/**
+ * The farthest reach in feet of each sense a sheet gives: its features, items
+ * in use and active effects (`sense` modifiers), the effects `applied` from
+ * outside, and for darkvision the sheet's own `darkvisionFeet` (the species'
+ * number, or typed). Senses do not add up: the farthest counts. 0 for none.
+ */
+export function sheetSenses(sheet: unknown, applied?: readonly Effect[]): Record<(typeof SENSES)[number], number> {
+  const own = rec(sheet).darkvisionFeet;
+  const out = Object.fromEntries(SENSES.map((s) => [s, 0])) as Record<(typeof SENSES)[number], number>;
+  if (typeof own === 'number' && Number.isFinite(own) && own > 0) out.darkvision = own;
+  for (const { modifier: m } of collectModifiers({ sheet, applied })) {
+    if (m.kind === 'sense' && (SENSES as readonly string[]).includes(m.sense) && Number.isFinite(m.feet) && m.feet > out[m.sense]) out[m.sense] = m.feet;
+  }
+  return out;
+}
+
+/** Whether a sheet carries a roll reason that waits on the context tag (Sunlight Sensitivity on `inSunlight`): the roll popup offers its switch. */
+export function waitsOnContext(mods: readonly SourcedModifier[], tag: ContextTag): boolean {
+  return mods.some(({ modifier: m }) => (m.kind === 'roll' || m.kind === 'minRoll') && (m.when ?? []).includes(tag));
 }

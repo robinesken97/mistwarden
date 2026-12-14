@@ -40,7 +40,7 @@ export type FeatureKind = (typeof FEATURE_KINDS)[number];
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'effects'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 

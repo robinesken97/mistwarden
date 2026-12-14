@@ -13,7 +13,7 @@ import { FEATURE_KINDS, GRANT_WHATS } from '../utils/rules/effects/srdFeatures';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema } from './effects';
-import { damageRiderSchema, dieActionSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
+import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
 
 export const featureMappingSchema = z.object({
   uses: z.object({
@@ -27,6 +27,7 @@ export const featureMappingSchema = z.object({
   reroll: rerollRuleSchema.optional(),
   rider: damageRiderSchema.optional(),
   die: dieActionSchema.optional(),
+  cost: featureCostSchema.optional(),
   effects: featureEffectFields.effects,
   learn: z.object({
     pick: z.object({ count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional() }).strict().optional(),

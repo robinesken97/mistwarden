@@ -21,6 +21,8 @@ import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoi
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
+import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { isRaging } from '@/utils/rules/effects/turn';
 
 import { equipConflicts, fifthEditionArmorClass, fifthEditionSpeed, takeOffRows, type EffectiveStat } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
@@ -523,8 +525,12 @@ const KNOWN_EFFECTS: Record<string, Pick<FifthEditionActiveEffect, 'acBase' | 'a
   'mage armor': { acBase: 13 },
 };
 
-/** The sheet with the effect added. Throws on an empty name or a full list. */
-export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet {
+/**
+ * The sheet with the effect added. Throws on an empty name or a full list. A Rage put on a sheet not
+ * raging yet takes the temporary hit points its features give as a rage starts (featureTempHp.ts), the
+ * higher of those and what it holds.
+ */
+export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect, rollDie: (sides: number) => number = (sides) => 1 + Math.floor(Math.random() * sides)): Sheet {
   if (!effect.name.trim()) throw new Error('Give the effect a name.');
   const held = sheet.activeEffects ?? [];
   if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
@@ -533,7 +539,8 @@ export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet
   // The revival spells' penalty by name (Raise Dead, Resurrection): it fades with long rests, so it never ends by `until`.
   const penalty = revival(name)?.penalty;
   const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
-  return { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  const added: Sheet = { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  return !isRaging(sheet) && isRaging(added) ? withFeatureTempHp(added, 'rageStart', rollDie).sheet : added;
 }
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */

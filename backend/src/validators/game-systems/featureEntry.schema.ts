@@ -120,10 +120,21 @@ export const dieActionSchema = z
     message: 'An add or reduce rolls a die; set20 is for your own checks and saves, reroll for your own d20 tests, and neither rolls a die',
   });
 
+const riderSidesFormula = levelFormulaSchema.refine((f) => !!f.steps && f.steps.every((s) => RIDER_DIE_SIDES.includes(s.value)), {
+  message: `A rider die that follows the level lists steps, each one of ${RIDER_DIE_SIDES.join(', ')}`,
+});
+
+/** What using a feature costs, spent from another feature's pool or uses (rules/fifthEdition.ts FeatureCost). */
+export const featureCostSchema = z.object({
+  from: z.union([z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX), z.array(z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX)).min(1).max(4)]),
+  amount: z.union([whole(1, FEATURE_POOL_MAX), levelFormulaSchema]).optional(),
+}).strict();
+
 /** Damage a feature adds to a damage roll: dice, a flat bonus, or both. */
 export const damageRiderSchema = z
   .object({
-    dice: z.object({ count: z.union([whole(1, RIDER_DICE_MAX), levelFormulaSchema]), sides: oneOf(RIDER_DIE_SIDES, 'sides') }).optional(),
+    // The die may step up at listed levels: a level formula whose steps each give a rider die.
+    dice: z.object({ count: z.union([whole(1, RIDER_DICE_MAX), levelFormulaSchema]), sides: z.union([oneOf(RIDER_DIE_SIDES, 'sides'), riderSidesFormula]) }).optional(),
     bonus: z.union([whole(1, 100), levelFormulaSchema, z.object({ ability: z.enum(ABILITY_KEYS) }).strict()]).optional(),
     slot: z.object({ fromLevel: whole(1, 9), perLevel: whole(0, 10), maxDice: whole(1, RIDER_DICE_MAX) }).optional(),
     versus: z.object({ types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length), dice: whole(1, 10) }).optional(),
@@ -152,6 +163,7 @@ export const fifthEditionFeatureEntrySchema = z.union([
     reroll: rerollRuleSchema.optional(),
     rider: damageRiderSchema.optional(),
     die: dieActionSchema.optional(),
+    cost: featureCostSchema.optional(),
     // The effect core (Mistwarden, 2026-12-12): what the feature does to numbers and rolls, where it came from, and which blocks were edited by hand.
     ...featureEffectFields,
   }),
