@@ -57,6 +57,7 @@ import {
   FIFTH_EDITION_ABILITY_NAMES,
   FIFTH_EDITION_SKILLS,
   breakdown,
+  fifthEditionPreparedMax,
   type EffectiveStat,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
@@ -786,7 +787,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} schoolOf={(name) => sheetSpellSchool(data, name)} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} schoolOf={(name) => sheetSpellSchool(data, name)} />
         </div>
       </div>
     );
