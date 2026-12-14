@@ -9,6 +9,9 @@ import { keepPreviousData, QueryClient, QueryClientContext, useQuery } from '@ta
 import api from '@/services/api';
 import type { OriginNames } from '@/utils/featureGroups';
 
+/** Stands in where no provider is above (a sheet drawn on its own); its query is disabled, so it never reads. */
+const NO_CLIENT = new QueryClient();
+
 const keys = {
   mappings: ['feature-mappings'] as const,
   origins: (names: OriginNames, campaignId: string | null) => ['feature-origins', campaignId, names] as const,
@@ -21,16 +24,16 @@ const keys = {
  * kept for a few minutes only.
  */
 export function useFeatureMappingsQuery() {
+  const client = useContext(QueryClientContext);
   return useQuery({
     queryKey: keys.mappings,
     queryFn: () => api.listFeatureMappings(),
     staleTime: 5 * 60_000,
     retry: 1,
-  });
+    // Without a provider above (a dialog drawn on its own), nothing is read: the SRD table alone.
+    enabled: !!client,
+  }, client ?? NO_CLIENT);
 }
-
-/** Stands in where no provider is above (a sheet drawn on its own); its query is disabled, so it never reads. */
-const NO_CLIENT = new QueryClient();
 
 /** The library rows a sheet's names point at, for the feature groups; undefined while it loads or offline (the groups fall back to the SRD table). */
 export function useFeatureOriginsQuery(names: OriginNames, campaignId: string | null, enabled = true) {

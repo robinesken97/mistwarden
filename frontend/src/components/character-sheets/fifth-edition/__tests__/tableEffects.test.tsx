@@ -14,7 +14,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 
-const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn() };
+const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn() };
 let connected = true;
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (connected ? { socket } : undefined) }));
 
@@ -35,6 +35,7 @@ beforeEach(() => {
   connected = true;
   socket.emitEffectEnd.mockClear();
   socket.emitEffectAccept.mockClear();
+  socket.emitEffectDispel.mockReset();
   useGameStore.getState().clearGameState();
 });
 
@@ -79,6 +80,25 @@ describe('the list', () => {
     useGameStore.setState({ effects: [{ ...shield, canEnd: false }] });
     render(<FifthEditionCharacterView character={character()} />);
     expect(screen.queryByRole('button', { name: 'End Shield of Faith' })).toBeNull();
+  });
+
+  it('casts Dispel Magic on a spell\'s effect from this character, and says a check that failed', async () => {
+    useGameStore.setState({ effects: [shield, { ...shield, id: 'fx-rage', effect: { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [] } }] });
+    socket.emitEffectDispel.mockResolvedValue({ ok: true, ended: false, check: { dc: 14, total: 9, bonus: 3 } });
+    render(<FifthEditionCharacterView character={character()} />);
+    // A feature's effect is no spell: no Dispel on its row.
+    expect(within(within(list()).getByText('Rage').closest('li')!).queryByRole('button', { name: /Dispel/ })).toBeNull();
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect(socket.emitEffectDispel).toHaveBeenCalledWith({ id: 'fx-shield', slotLevel: 3, casterCharacterId: 'char-1' });
+    expect((await screen.findByRole('alert')).textContent).toBe('Shield of Faith holds: 9 against DC 14');
+  });
+
+  it('says why Dispel Magic was refused', async () => {
+    useGameStore.setState({ effects: [shield] });
+    socket.emitEffectDispel.mockResolvedValue({ ok: false, error: 'Name the level the spell was cast at' });
+    render(<FifthEditionCharacterView character={character()} />);
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Shield of Faith was not dispelled: Name the level the spell was cast at');
   });
 
   it('is not shown for another character\'s effects', () => {
