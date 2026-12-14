@@ -224,9 +224,11 @@ const ItemRow: React.FC<{
   // A warning badge on the symbol's corner, the same place in every row, its words in a styled tooltip. In the symbol and not in a
   // trailing slot or a line of its own: the text column is 112 px at 360 px, and a 44 px slot would leave the meta line 56 (Robin 14.12.).
   const warning = warnings.length > 0 && (
-    // Placed on the row (the symbol cell is not positioned: the open button's cover spans the row), 4 px past the ring's lower right.
-    <span data-proficiency-badge className="absolute top-[calc(50%+var(--row-ring)/2-.875rem)] left-[calc(var(--row-ring)-.875rem)] z-1">
-      <Tooltip content={warnings.length === 1 && unproficient ? 'Not proficient. Fine if your DM allows it.' : `${warnings.join('\n')}\nFine if your DM allows it.`} tap>
+    // Placed on the row (the symbol cell is not positioned: the open button's cover spans the row), in the ring's lower right corner,
+    // inside its 40 px box, so the row's air is measured from the ring alone (12 above and below by ink). Its tooltip opens under it,
+    // never over the row's own name; each warning one sentence.
+    <span data-proficiency-badge className="absolute flex top-[calc(50%+var(--row-ring)/2-1.125rem)] left-[calc(var(--row-ring)-1.125rem)] z-1">
+      <Tooltip side="bottom" content={warnings.length === 1 && unproficient ? 'Not proficient. Fine if your DM allows it.' : `${warnings.map((w) => `${w}.`).join('\n')}\nFine if your DM allows it.`} tap>
         <span role="img" aria-label={warnings.join(', ')} className="grid size-[1.125rem] place-items-center rounded-full bg-surface text-warning-ink">
           <AlertTriangle aria-hidden="true" className="size-3" strokeWidth={2.25} />
         </span>

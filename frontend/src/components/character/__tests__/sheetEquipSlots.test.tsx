@@ -74,7 +74,7 @@ describe('Equipment slots by hand', () => {
     expect(screen.getAllByRole('img', { name: 'Two armors equipped' })).toHaveLength(2);
     expect(screen.queryByText('Two armors equipped')).toBeNull();
     fireEvent.click(screen.getAllByRole('img', { name: 'Two armors equipped' })[0]);
-    expect(screen.getByRole('tooltip').textContent).toBe('Two armors equipped\nFine if your DM allows it.');
+    expect(screen.getByRole('tooltip').textContent).toBe('Two armors equipped.\nFine if your DM allows it.');
     fireEvent.click(screen.getByRole('switch', { name: 'Greatsword: equipped' }));
     expect(live.toggleItemStatus).toHaveBeenCalledWith(3, 'Greatsword', 'equip');
     expect(screen.queryByRole('button', { name: 'Take off' })).toBeNull();

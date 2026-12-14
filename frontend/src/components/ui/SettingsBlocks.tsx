@@ -148,7 +148,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
         {action && <div className="-my-2.5">{action}</div>}
       </div>
       {note && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
-      <div className={cn('mt-2 flex flex-1 flex-col', BODY[body])}>{children}</div>
+      {/* Under a note, the first row's own 12 px of air is the gap (note to first title 12 px of ink); under a bare head, 8 more. */}
+      <div className={cn('flex flex-1 flex-col', !note && 'mt-2', BODY[body])}>{children}</div>
     </section>
   );
 }

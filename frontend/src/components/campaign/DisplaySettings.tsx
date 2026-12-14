@@ -123,7 +123,7 @@ export function DisplaySettings() {
       {/* A new group starts larger than a row (Robin 14.12.): the hairline, then 24 px to the sub-header's capitals. */}
       <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-6">
         <BlockHeader tone="sub" as="h3" id={showId}>Show on map</BlockHeader>
-        <Hint>Only on your screen. Hides the drawing, the effects still apply</Hint>
+        <Hint>Only on your screen. Hides the drawing, the effects still apply.</Hint>
         <div className="flex flex-col gap-3">
           {AREA_SWITCHES.map(({ key, label, hint }) => (
             <SettingsRow key={key} bare label={label} hint={hint} hintId={`${showId}-${key}`}>

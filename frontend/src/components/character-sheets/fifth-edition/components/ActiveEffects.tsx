@@ -111,8 +111,8 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   const dispelLevels = castLevels({ spellcasting }, DISPEL_MAGIC_LEVEL).filter(({ left }) => (live?.slotsOnCast ?? 'auto') !== 'auto' || left > 0);
   // Dispel Magic on the character's list, and why it cannot be cast now (as the spell list names and prepares it: SpellcastingBlock).
   const dispelSpell = spellcasting?.spells?.find((spell) => spell.name?.trim().toLowerCase() === DISPEL_MAGIC.toLowerCase());
-  const dispelWhyNot = dispelSpell && prepares && !isPrepared(dispelSpell) ? 'Not prepared'
-    : (!!caster && dispelCastLeft(caster) !== null) || dispelLevels.length > 0 ? undefined : 'No 3rd-level slot left';
+  const dispelWhyNot = dispelSpell && prepares && !isPrepared(dispelSpell) ? 'Not prepared.'
+    : (!!caster && dispelCastLeft(caster) !== null) || dispelLevels.length > 0 ? undefined : 'No 3rd-level slot left.';
   // A spell's effect in force that someone else cast: one's own gets End only.
   const dispellable = (view: EffectView): boolean => !!dispelSpell && view.effect.source.kind === 'spell' && !view.pending && (!caster || view.sourceCharacterId !== caster);
   const dispel = connected && applied.some(dispellable);
@@ -172,8 +172,12 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   return (
     <section data-active-effects>
       <h3 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Active Effects</span></h3>
+      {/* A note on the whole list: under its heading, never after the last row, where it reads as that row's third line. Trimmed to
+          its capitals and baseline: 12 px of ink under the heading's line, and the first row's own 12 px of air under it. */}
+      {move && <Hint className={`my-0 mt-3 ${CAP}`}>Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.</Hint>}
       {effects.length === 0 && applied.length === 0 ? <p className="mt-2.5 text-ink-muted">None</p> : (
-        <ul aria-label="Active effects">
+        // Ending the section, the last row's air under its ring is given back, so what follows (a card's padding) measures from the ring.
+        <ul aria-label="Active effects" className="last:mb-[calc(-1*var(--row-air))]">
           {effects.map((effect) => {
             return (
               <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={GREY_RING}
@@ -210,7 +214,6 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
         </ul>
       )}
       {rowProblem && <p role="alert" className="mt-3 text-sm text-danger-ink">{rowProblem}</p>}
-      {move && <Hint className="mt-3">Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP</Hint>}
       {live && !adding && <Button variant="soft" className="mt-4" onClick={() => setAdding(true)}>Add effect</Button>}
       {live && adding && <AddEffect live={live} onClose={() => setAdding(false)} />}
     </section>

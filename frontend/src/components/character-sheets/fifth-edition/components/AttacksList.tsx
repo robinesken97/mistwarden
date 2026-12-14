@@ -342,7 +342,8 @@ const AttackEntry: React.FC<{
         </div>
       )}
       {derived && open && (
-        <div data-attack-source className="mt-1.5 rounded-xl border border-ink/15 px-3 py-2.5 text-[13px] leading-[1.45] text-ink-secondary lining-nums tabular-nums">
+        // 12 px under its button, 16 px inside its frame to the ink: the first line's capitals and the last line's baseline trimmed.
+        <div data-attack-source className="mt-3 rounded-xl border border-ink/15 p-4 text-[13px] leading-[1.45] text-ink-secondary lining-nums tabular-nums [&>p:first-child]:[text-box:trim-start_cap_alphabetic] [&>p:last-child]:[text-box:trim-end_cap_alphabetic] [&>p:only-child]:[text-box:trim-both_cap_alphabetic]">
           {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
           {onMakeManual && (
             <button type="button" className={cn(SHEET_CHIP, 'mt-2')} onClick={() => { setOpen(false); onMakeManual(derived); }}
@@ -372,7 +373,7 @@ const AttackEntry: React.FC<{
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
             ))}
           </ul>
-          {showRiderHint && <Hint className="mt-1">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits</Hint>}
+          {showRiderHint && <Hint className="mt-1">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits.</Hint>}
         </div>
       )}
     </div>

@@ -946,6 +946,9 @@ select:not([multiple], [size]) {
   /* A card's head to its note: 8 px of ink, as title to second line. */
   --row-note: var(--row-l2);
   --row-rule: rgb(var(--rgb-ink) / 0.12);
+  /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
+     filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
+  --chevron-ink-in: calc(1.25rem * 5 / 24);
 }
 .row {
   display: grid;
@@ -1022,10 +1025,10 @@ select:not([multiple], [size]) {
 .segment-label { text-box: trim-both cap alphabetic; min-width: 0; white-space: nowrap; }
 .segment-label.segment-label-clip { overflow: hidden; text-overflow: ellipsis; padding-block: .125rem .25rem; margin-block: -.125rem -.25rem; }
 /* The Library's filter row (LibraryFilterRow): equal columns over the full width, the first ghost select's words on the left
-   edge, the middle one centred, the last one's chevron on the right edge (the ghost's own padding given back). */
+   edge, the middle one centred, the last one's chevron ink on the right edge (the ghost's own padding and the chevron's inset given back). */
 .library-filters > * { justify-self: center; }
 .library-filters > :first-child { justify-self: start; margin-left: -.75rem; }
-.library-filters > :last-child { justify-self: end; margin-right: -.5rem; }
+.library-filters > :last-child { justify-self: end; margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 /* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): muted 14,
    its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. */
 .field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }

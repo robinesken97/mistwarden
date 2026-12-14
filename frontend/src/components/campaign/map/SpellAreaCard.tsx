@@ -79,8 +79,8 @@ export const DICE_BOX = NUMBER_BOX.replace('w-14', 'w-18');
 const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
 /** A group under a lilac sub-header: the group break of every row list (index.css .block-group, ROWS): a hairline 16 px of ink under what is above, 16 to the sub-header's capitals. */
 const GROUP = 'block-group';
-/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
-const GHOST_IN_ROW = '-my-2.5 -mr-2 min-h-11! w-auto shrink-0 text-base';
+/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
+const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
 /** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
 export function useAreaChoices() {
@@ -264,7 +264,7 @@ export default function SpellAreaCard({
         <Block>
           <FieldLabel as="div">Place</FieldLabel>
           <Seg size="field" label="Place" caption={null} options={[{ value: 'area', label: 'Area' }, { value: 'trigger', label: 'Trigger' }]} value={choices.kind} onChange={(v) => v !== null && place(v as 'area' | 'trigger')} />
-          <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature</Hint>
+          <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature.</Hint>
         </Block>
       )}
       {trigger && <TriggerFields campaignId={campaignId} choices={choices} />}
@@ -306,7 +306,7 @@ export default function SpellAreaCard({
             />
           </div>
         </div>
-        <Hint>5 ft is one square. Type any size or tap a common one</Hint>
+        <Hint>5 ft is one square. Type any size or tap a common one.</Hint>
       </Block>
       {config.shape === 'line' && (
         <Block>
@@ -431,7 +431,7 @@ export default function SpellAreaCard({
             </div>
           )}
           {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
-          <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm</Hint>
+          <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm.</Hint>
           <BlockRows ruleFirst>
             {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
             <BlockRow label="Difficult terrain" hint="Moving through it costs double">
@@ -442,7 +442,7 @@ export default function SpellAreaCard({
         {isGM && config.shape === 'line' && (
           <Block className={GROUP}>
             <BlockHeader as="h4" tone="sub">Walls</BlockHeader>
-            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it</Hint>
+            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it.</Hint>
             <BlockRows ruleFirst>
               <BlockRow label="Blocks sight" hint="Tokens cannot see through it">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />

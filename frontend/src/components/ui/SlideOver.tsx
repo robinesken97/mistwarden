@@ -308,7 +308,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
           countLabel={countLabel}
           actions={
             <HeaderClose
-              className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               iconClassName="w-[18px] h-[18px]"
             />
           }
@@ -325,7 +325,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
       countLabel={countLabel}
       actions={
         <HeaderClose
-          className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
+          className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
           iconClassName="w-4 h-4"
         />
       }

@@ -180,13 +180,13 @@ describe('who gets Dispel (Robin 14.12.)', () => {
   it('greys Dispel out where Dispel Magic is on the list but not prepared: "Not prepared"', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ spells: [{ ...DISPEL, prepared: false }] })} />);
-    await greyedOut('Not prepared');
+    await greyedOut('Not prepared.');
   });
 
   it('says "Not prepared" where no slot is left either', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ slots: slots3(2), spells: [{ ...DISPEL, prepared: false }] })} />);
-    await greyedOut('Not prepared');
+    await greyedOut('Not prepared.');
   });
 
   it('hides Dispel where Dispel Magic is not on the list at all', () => {
@@ -210,7 +210,7 @@ describe('who gets Dispel (Robin 14.12.)', () => {
   it('greys Dispel out where no slot of 3rd level or higher and no pact slot is left: "No 3rd-level slot left"', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ slots: { '1': { total: 4, expended: 0 }, '2': { total: 3, expended: 0 }, ...slots3(2) } })} />);
-    await greyedOut('No 3rd-level slot left');
+    await greyedOut('No 3rd-level slot left.');
   });
 
   it('shows Dispel where only a pact slot of 3rd level is left', () => {
@@ -222,7 +222,7 @@ describe('who gets Dispel (Robin 14.12.)', () => {
   it('greys Dispel out where the pact slots are below 3rd level', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ slots: {}, pactSlots: { level: 2, total: 2, expended: 0 }, spells: [{ ...DISPEL, prepared: false }] }, { class: 'Warlock' })} />);
-    await greyedOut('No 3rd-level slot left');
+    await greyedOut('No 3rd-level slot left.');
   });
 
   it('still shows Dispel right after Dispel Magic was cast from the list with the last slot', () => {
