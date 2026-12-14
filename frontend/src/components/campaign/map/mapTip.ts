@@ -42,7 +42,13 @@ export interface MapTipOptions {
   align?: 'center' | 'left';
   /** A colour for the border in place of the tone's: a spell area's own (p04, mock aura-zone 1). */
   edge?: string;
+  /** A check or a cross before the words, 11 px, on their cap band (p08 line of sight, mock move-tele 9). */
+  icon?: 'check' | 'cross';
 }
+
+/** The icon's box and its gap to the words, in screen pixels. */
+const ICON_PX = 11;
+const ICON_GAP_PX = 4;
 
 /**
  * `text` in a tip centred on `cy`, in `textSize` of the current units, `unit`
@@ -52,7 +58,8 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   ctx.save();
   ctx.font = mapTipFont(textSize);
   const { height: h, padX } = mapTipBox(textSize, unit);
-  const w = ctx.measureText(text).width + padX * 2;
+  const iconW = options.icon ? (ICON_PX + ICON_GAP_PX) * unit : 0;
+  const w = ctx.measureText(text).width + iconW + padX * 2;
   const left = options.align === 'left' ? x : x - w / 2;
   const top = cy - h / 2;
   const box = (dy: number) => {
@@ -74,7 +81,25 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   ctx.textBaseline = 'alphabetic';
   const cap = ctx.measureText('H').actualBoundingBoxAscent || textSize * 0.7;
   ctx.fillStyle = TIP_INK;
-  ctx.fillText(text, left + padX, cy + cap / 2);
+  ctx.fillText(text, left + padX + iconW, cy + cap / 2);
+  if (options.icon) {
+    // Lucide's check and x in their 24 box, drawn into the 11 px box centred on the capitals.
+    const s = (ICON_PX * unit) / 24;
+    const ox = left + padX;
+    const oy = cy - 12 * s;
+    ctx.strokeStyle = TIP_INK;
+    ctx.lineWidth = 2.5 * s;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (options.icon === 'check') {
+      ctx.moveTo(ox + 20 * s, oy + 6 * s); ctx.lineTo(ox + 9 * s, oy + 17 * s); ctx.lineTo(ox + 4 * s, oy + 12 * s);
+    } else {
+      ctx.moveTo(ox + 18 * s, oy + 6 * s); ctx.lineTo(ox + 6 * s, oy + 18 * s);
+      ctx.moveTo(ox + 6 * s, oy + 6 * s); ctx.lineTo(ox + 18 * s, oy + 18 * s);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
   return w;
 }
