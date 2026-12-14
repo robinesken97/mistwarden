@@ -32,6 +32,8 @@ export interface CastRequest {
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
   keepConcentration?: boolean;
+  /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
+  cost?: 'action' | 'bonus' | 'reaction' | null;
 }
 
 /** The result of a healing item, before it is added to the hit points. */

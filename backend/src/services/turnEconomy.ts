@@ -24,6 +24,18 @@
  *   `automation.effects` decides for a player's creature as it does for any
  *   effect on another creature.
  *
+ * - `economy.use` `standUp` stands a prone creature up: half its speed is
+ *   added to the feet it moved (refused without enough left, or at speed 0;
+ *   utils/movementCost.ts standUpRefusal), and prone comes off it, with any
+ *   effect that gave it (a shove's Prone; effectConditions.ts takeOffCondition).
+ * - `economy.set` `moving` climbs or swims (services/movement.ts counts the
+ *   cost); `surprised`, the DM's alone, marks a combatant surprised.
+ * - Surprise (the campaign's `rules.surprise` 2014-skip-turn, its default): a
+ *   surprised combatant takes no action, stands up from nothing and starts no
+ *   contest, and gets no reaction (services/reactions.ts) until its first turn
+ *   ends (surpriseRefusal), and its turn says so (services/surprise.ts).
+ *   shortcut: under 2024-disadvantage-initiative the mark is kept and does nothing; roll the initiative with disadvantage by hand until the 2024 rules are wired.
+ *
  * Who may: the GM, or the player who controls the token (canControlToken).
  */
 
@@ -33,10 +45,14 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
-import { applyEffect, type EffectMember } from './effects';
+import { applyEffect, sendEffectsState, type EffectMember } from './effects';
+import { takeOffCondition } from './effectConditions';
+import { creatureSpeeds } from './movement';
+import { standUpCostFt, standUpRefusal } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { resendInitiativeState } from './initiative';
-import { getState, setState, economyOf, type TurnEconomy } from '../websocket/initiativeState';
+import { getState, setState, economyOf, freshEconomy, type TurnEconomy } from '../websocket/initiativeState';
+import { promptSurprise } from './surprise';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
@@ -69,6 +85,23 @@ export function modeOf(automation: Record<string, unknown>, rule: 'standardActio
 export function spendsSlot(mode: AutomationMode, spend: boolean | undefined): boolean {
   return mode === 'auto' || (mode === 'suggest' && spend !== false);
 }
+
+/** Whether the campaign's surprise is the 2014 one (its default): a surprised creature skips its first turn and its reactions. */
+export const surpriseSkipsTurn = (rules: Record<string, unknown>): boolean => rules.surprise !== '2024-disadvantage-initiative';
+
+/** Why a combatant cannot act now because it is surprised, or null (the head of this file). */
+export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: Record<string, unknown>, what: 'act' | 'react'): string | null {
+  if (!entry?.surprised || !surpriseSkipsTurn(rules)) return null;
+  return what === 'react'
+    ? 'Surprised: no reaction until its first turn ends'
+    : 'Surprised: no move and no action on its first turn';
+}
+
+/** A combatant of the fight now, or undefined. */
+const combatantOf = (campaignId: string, tokenId: string) => {
+  const state = getState(campaignId);
+  return state.active ? state.combatants.find((c) => c.tokenId === tokenId) : undefined;
+};
 
 // ── Tokens ──
 
@@ -136,7 +169,11 @@ const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.camp
 export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const mode = modeOf((await campaignSettings(actor.campaignId)).automation, 'standardActions');
+  const settings = await campaignSettings(actor.campaignId);
+  const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
+  if (surprised) return refuse(surprised);
+  if (data.action === 'standUp') return standUp(io, actor, found.token, settings.rules);
+  const mode = modeOf(settings.automation, 'standardActions');
   const slot = data.slot ?? 'action';
   const spend = spendsSlot(mode, data.spend);
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
@@ -161,18 +198,60 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   return changed;
 }
 
-/** Change the economy by hand. */
+/** Whether a token is prone: its own conditions (a 5E sheet's follow onto its tokens, an effect's are set there). */
+function isProne(token: Token): boolean {
+  return (token.conditions ?? []).some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone');
+}
+
+/** Stand a prone combatant up: half its speed from its movement, then prone off it (the head of this file). */
+async function standUp(io: Server, actor: EconomyActor, token: Token, rules: Record<string, unknown>): Promise<Outcome<{ economy: TurnEconomy }>> {
+  if (!isProne(token)) return refuse('The creature is not prone');
+  const speed = (await creatureSpeeds(actor.campaignId, token, rules)).walk;
+  if (speed === null) return refuse('The creature\'s speed is not known: stand it up by hand');
+  const changed = changeEconomy(actor.campaignId, token.id, (e) => standUpRefusal(speed, e) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) });
+  if (!changed.ok) return changed;
+  await resendInitiativeState(io, actor.campaignId);
+  const ended = await takeOffCondition(actor.campaignId, { characterId: token.characterId ?? null, tokenId: token.id }, 'prone');
+  if (ended.length) await sendEffectsState(io, actor.campaignId);
+  return changed;
+}
+
+/** Change the economy by hand. `surprised` is the DM's, and marks the combatant rather than its turn. */
 export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const { readied, ...patch } = data.patch;
+  const { readied, moving, surprised, ...patch } = data.patch;
+  if (surprised !== undefined && actor.role !== 'GM') return refuse('Only the DM can mark a creature surprised');
+  // Surprise alone may be marked before the fight starts, as the DM sets the order up.
+  if (surprised !== undefined && readied === undefined && moving === undefined && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
+    markSurprised(actor.campaignId, data.tokenId, surprised);
+    await resendInitiativeState(io, actor.campaignId);
+    const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
+    return { ok: true, economy: entry ? economyOf(entry) : freshEconomy() };
+  }
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     const next: TurnEconomy = { ...e, ...patch };
     if (readied === null) delete next.readied;
+    if (moving === null) delete next.moving;
+    else if (moving) next.moving = moving;
     return next;
   });
-  if (changed.ok) await resendInitiativeState(io, actor.campaignId);
+  if (!changed.ok) return changed;
+  if (surprised !== undefined) markSurprised(actor.campaignId, data.tokenId, surprised);
+  await resendInitiativeState(io, actor.campaignId);
+  // Marked on its own turn: the turn prompt is said now.
+  if (surprised && getState(actor.campaignId).currentTokenId === data.tokenId) await promptSurprise(io, actor.campaignId);
   return changed;
+}
+
+/** Mark a combatant of the fight surprised, or not. */
+export function markSurprised(campaignId: string, tokenId: string, surprised: boolean): void {
+  const state = getState(campaignId);
+  const entry = state.combatants.find((c) => c.tokenId === tokenId);
+  if (!entry) return;
+  if (surprised) entry.surprised = true;
+  else delete entry.surprised;
+  setState(campaignId, state);
 }
 
 // ── Grapple and Shove ──
@@ -238,6 +317,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   if (actor.role !== 'GM' && target.visible === false) return refuse('Token not found');
   if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
 
+  const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), rules, 'act');
+  if (surprised) return refuse(surprised);
   // In a fight, the attacker spends its action (one attack of it, SRD 5.1); out of one there is nothing to spend.
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const spend = spendsSlot(modeOf(automation, 'standardActions'), data.spend);

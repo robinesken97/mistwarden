@@ -21,6 +21,7 @@ import { useState, type ReactNode } from 'react';
 import { ScrollText, Sparkles, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
+import { bloodiedShown } from '@/utils/rules/hitPoints';
 import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
 import TokenSymbol from './TokenSymbol';
 import { tokenIcon } from './map/tokenSymbols';
@@ -151,7 +152,8 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const classIcons = useCharacterIcons();
   const inTurnOrder = initiative !== undefined;
   // Apply effect: the GM's, on the card that stays open, at a table (it names the campaign's players).
-  const atTable = !!useOptionalCampaign()?.campaign;
+  const tableCampaign = useOptionalCampaign()?.campaign;
+  const atTable = !!tableCampaign;
   const mayApply = gmView && !!onClose && atTable;
   const [applying, setApplying] = useState(false);
   // Stat block and Apply effect share one row under the head, in equal halves (ctrl mock 1).
@@ -173,6 +175,13 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   );
   // From the hit points this viewer sees, else from what the server says in their place.
   const down = hp ? hp.current <= 0 : token.down === true;
+  // The campaign's Bloodied marker (rules.bloodied): at half its hit points or fewer, above 0.
+  const bloodied = !down && bloodiedShown(tableCampaign?.rules, hp);
+  const bloodiedPill = (
+    <span data-bloodied className="whitespace-nowrap px-1.5 py-0.5 rounded-ui bg-warning/10 border border-warning/30 text-xs font-semibold text-warning-ink">
+      Bloodied
+    </span>
+  );
   const downPill = (
     <span className="whitespace-nowrap px-1.5 py-0.5 rounded-ui bg-danger/10 border border-danger/30 text-xs font-semibold text-danger-ink">
       Down
@@ -215,6 +224,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 </span>
               )}
               {down && downPill}
+              {bloodied && bloodiedPill}
               {inTurnOrder && (
                 <span className="whitespace-nowrap">
                   Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
@@ -277,6 +287,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               )}
 
               {down && <Row label="Status">{downPill}</Row>}
+              {bloodied && <Row label="Status">{bloodiedPill}</Row>}
 
               {inTurnOrder && (
                 <Row label="Initiative">

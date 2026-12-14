@@ -120,3 +120,42 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent('Wight heals 15');
   });
 });
+
+// Added for Mistwarden on 2026-12-14: a fall (SRD 5.1, Falling).
+describe('a fall', () => {
+  beforeEach(() => {
+    useGameStore.setState({ tokensMapId: 'map-1', effects: [], characterHp: {} } as never);
+    vi.clearAllMocks();
+    Object.assign(socketMock, {
+      rollDice: vi.fn(async () => {
+        // The result comes as `dice.rolled`, after the answer.
+        setTimeout(() => socketMock.listeners.get('dice.rolled')?.({ id: 'roll-1', result: 11 }), 0);
+        return { ok: true, id: 'roll-1' };
+      }),
+      emitEffectApply: vi.fn(async () => ({ ok: true, applied: [], pending: [] })),
+    });
+  });
+  afterEach(() => cleanup());
+
+  it('rolls 1d6 per 10 ft, deals the total as bludgeoning, and puts Prone on the creature', async () => {
+    render(<HpDamageSlot token={token({ statBlock: {} })} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
+    fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '35' } });
+    expect(screen.getByText('3d6 bludgeoning')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /falls 35 feet: roll 3d6/ }));
+    const rollDice = (socketMock as unknown as { rollDice: ReturnType<typeof vi.fn> }).rollDice;
+    await waitFor(() => expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '3d6', kind: 'damage', tokenId: 'tok-wight', mapId: 'map-1' })));
+    await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'tok-wight', parts: [{ amount: 11, type: 'bludgeoning' }] })));
+    const apply = (socketMock as unknown as { emitEffectApply: ReturnType<typeof vi.fn> }).emitEffectApply;
+    await waitFor(() => expect(apply).toHaveBeenCalledWith(expect.objectContaining({ targets: [{ tokenId: 'tok-wight' }], effect: expect.objectContaining({ name: 'Prone', modifiers: [{ kind: 'condition', condition: 'prone' }] }) })));
+  });
+
+  it('a fall under 10 ft deals nothing and is not offered', () => {
+    render(<HpDamageSlot token={token({ statBlock: {} })} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
+    fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '5' } });
+    expect(screen.getByText('Under 10 ft: no damage')).toBeInTheDocument();
+  });
+});

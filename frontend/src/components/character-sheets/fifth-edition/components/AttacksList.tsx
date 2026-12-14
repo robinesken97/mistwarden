@@ -24,7 +24,7 @@ import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import {
-  attackNotes, attackOptions, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
+  attackNotes, attackOptions, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
@@ -199,7 +199,9 @@ const AttackEntry: React.FC<{
   attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext; showRiderHint: boolean;
   onMakeManual?: AttacksListProps['onMakeManual']; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'];
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
-}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless }) => {
+  /** The sheet, for what a feature's count reads (Brutal Critical by barbarian level). */
+  sheet?: unknown;
+}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless, sheet }) => {
   const [open, setOpen] = React.useState(false);
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
@@ -209,6 +211,8 @@ const AttackEntry: React.FC<{
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
   const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
+  // Brutal Critical, Savage Attacks: more of the weapon's dice on a critical hit.
+  const critDice = critDiceOf(asOption, mods, sheet).count;
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   // An option's flat damage rides on every damage line of the attack while it is on.
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
@@ -227,7 +231,7 @@ const AttackEntry: React.FC<{
   const rolledLine = (roll: string, label: string | undefined, type: string | undefined) => {
     const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: [...shown, ...optionRiders] };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
-    return attackDamageRoll(withRiders, { on, critical: crit, label });
+    return attackDamageRoll(withRiders, { on, critical: crit, critDice, label });
   };
   const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>) => {
     onRollDamage!(rolled.expression, rolled.purpose);
@@ -265,7 +269,7 @@ const AttackEntry: React.FC<{
     }
     const rolled = rolledLine(roll, label, type);
     const active = [...shown.filter(isOn), ...optionRiders];
-    const headParts = [crit ? critExpression(roll) : roll, ...active.flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : []))];
+    const headParts = [crit ? critExpression(roll, critDice) : roll, ...active.flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : []))];
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed)].filter((t): t is DamageType => !!t))];
     const rollIt = () => rollDamage(rolled);
     return (
@@ -416,12 +420,12 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
         <div className="mt-2.5">
           {list.length === 0 && derived.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless}
+            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
               fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
           {derived.map((attack, index) => (
             <AttackEntry key={`auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} attack={attack} derived={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
-              riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders} mods={mods} reckless={reckless}
+              riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
               fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
         </div>

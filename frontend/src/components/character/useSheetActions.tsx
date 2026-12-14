@@ -47,7 +47,8 @@ import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
-import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
+import { castsThisTurn, castTurnKey, noteCast, spellTurnWarning } from '@/utils/spellTurn';
 
 export interface SheetActionsOptions {
   character: Character;
@@ -306,6 +307,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
+    // The turn's spell rules (utils/spellTurn.ts): a warning, never a refusal.
+    const turn = castTurnKey(useGameStore.getState().combat, character.id);
+    const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
+    const warning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
+    noteCast(character.id, turn, turnCast);
+    setSheetProblem(warning);
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;

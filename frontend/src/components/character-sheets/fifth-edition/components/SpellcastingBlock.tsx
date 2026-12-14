@@ -420,7 +420,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the Cast at block.
     const healed = live?.slotsOnCast === 'auto' ? healAt(slotLevel) : null;
     return {
-      name: spell.name, spellLevel: spell.level, slotLevel,
+      name: spell.name, spellLevel: spell.level, slotLevel, cost: spellCost(castingTime)?.cost ?? null,
       ...(healed ? { heal: {
         expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
         purpose: healed.purpose, ...(healsOther && healed.selfTerms.length ? { healsOther: true } : {}),

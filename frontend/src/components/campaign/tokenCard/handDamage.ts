@@ -6,7 +6,8 @@
 // becomes 5"). The form is HitPointsForm.tsx; this file holds no React.
 // ============================================
 
-import type { DamageType } from '@/utils/rules/effects/model';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
+import { fallingDamage } from '@/utils/movementCost';
 import { defenseLines, type HitTraits, type PartDefense } from '@/utils/rules/effects/res';
 import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import type { TokenDamageRequest, TokenDefense } from '@/types/effects';
@@ -146,4 +147,23 @@ export function previewPieces(name: string, parts: readonly PartDefense[], appli
   }
   if (!applied) out.push('. Not applied, effects are kept by hand');
   return out;
+}
+
+/**
+ * What a fall puts on the creature once it has taken damage from it: Prone (SRD 5.1, Falling), as a condition
+ * effect the DM ends or the creature stands up from (`economy.use` standUp ends it). Until ended by hand.
+ */
+export const FALL_PRONE_EFFECT: Effect = {
+  name: 'Prone',
+  source: { kind: 'condition', name: 'Fall' },
+  modifiers: [{ kind: 'condition', condition: 'prone' }],
+  duration: { until: 'manual' },
+  tone: 'harmful',
+};
+
+/** The roll of a fall of `feet` at the table: its dice (utils/movementCost.ts fallingDamage) named for the log, or the reason there is none. */
+export function fallRoll(name: string, feet: number): { expression: string; purpose: string } | { error: string } {
+  const { expression } = fallingDamage(feet);
+  if (!expression) return { error: 'A fall of less than 10 feet deals no damage' };
+  return { expression, purpose: `${name} Falling Damage (bludgeoning, ${Math.floor(feet)} ft)` };
 }

@@ -294,7 +294,7 @@ function noDeathSaveNeeded(stored: unknown): string | null {
   const sheet = stored as CharacterHpData;
   if (typeof sheet?.hp?.maximum !== 'number') return 'Character does not have HP tracking';
   if ((typeof sheet.hp.current === 'number' ? sheet.hp.current : sheet.hp.maximum) > 0) return 'No death save: the character has hit points';
-  const { dead, stable } = deathSaveStatus(sheet.deathSaves);
+  const { dead, stable } = deathSaveStatus(sheet.deathSaves, (sheet as { exhaustionLevel?: unknown }).exhaustionLevel);
   if (dead) return 'No death save: the character is dead';
   if (stable) return 'No death save: the character is stable';
   return null;

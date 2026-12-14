@@ -58,6 +58,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
     rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
   },
+  // Brutal Critical, from 9th level: one weapon damage die more on a critical hit with a melee attack, two from 13th, three from 17th (attacks.ts critDiceOf).
+  'class:barbarian:brutal critical': {
+    level: 9,
+    effects: [{ name: 'Brutal Critical', source: { kind: 'feature', name: 'Brutal Critical' }, modifiers: [{ kind: 'critDice', count: { class: 'barbarian', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, on: 'melee' }] }],
+  },
   // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
   'class:barbarian:persistent rage': {
     level: 15,

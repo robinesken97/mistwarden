@@ -12,6 +12,8 @@ const id = z.string().min(1).max(100);
 /** The standard actions of SRD 5.1 that take no attack roll. Grapple and Shove are contests (contest.start). */
 export const STANDARD_ACTIONS = ['dash', 'disengage', 'dodge', 'help', 'hide', 'ready', 'search', 'useObject'] as const;
 export type StandardAction = (typeof STANDARD_ACTIONS)[number];
+/** What else `economy.use` takes that is no action: standing up from prone (half the speed, from the movement). */
+export const MOVE_ACTIONS = ['standUp'] as const;
 
 /** The longest trigger Ready stores. */
 export const READY_TRIGGER_MAX = 200;
@@ -19,14 +21,17 @@ export const READY_TRIGGER_MAX = 200;
 /** `economy.use`: take a standard action; `slot` bonus for Cunning Action and the like; `spend: false` keeps the slot in suggest mode. */
 export const EconomyUseSchema = z.object({
   tokenId: id,
-  action: z.enum(STANDARD_ACTIONS, { error: `action must be one of ${STANDARD_ACTIONS.join(', ')}` }),
+  action: z.enum([...STANDARD_ACTIONS, ...MOVE_ACTIONS], { error: `action must be one of ${[...STANDARD_ACTIONS, ...MOVE_ACTIONS].join(', ')}` }),
   slot: z.enum(['action', 'bonus']).optional(),
   spend: z.boolean().optional(),
   trigger: z.string().trim().min(1).max(READY_TRIGGER_MAX).optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' });
 export type EconomyUse = z.infer<typeof EconomyUseSchema>;
 
-/** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
+/**
+ * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` climbing or swimming (null:
+ * walking). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
+ */
 export const EconomySetSchema = z.object({
   tokenId: id,
   patch: z.object({
@@ -37,6 +42,8 @@ export const EconomySetSchema = z.object({
     dashed: z.boolean().optional(),
     disengaged: z.boolean().optional(),
     readied: z.null().optional(),
+    moving: z.enum(['climb', 'swim']).nullable().optional(),
+    surprised: z.boolean().optional(),
   }).strict(),
 }).strict();
 export type EconomySet = z.infer<typeof EconomySetSchema>;

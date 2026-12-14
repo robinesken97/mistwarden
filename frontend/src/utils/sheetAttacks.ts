@@ -74,7 +74,7 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  */
 export function attackDamageRoll(
   attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
-  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; label?: string } = {},
+  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string } = {},
 ): { expression: string; purpose: string; spent: AttackRider[] } {
   const { expression, parts, spent } = attackDamage(attack, options);
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
