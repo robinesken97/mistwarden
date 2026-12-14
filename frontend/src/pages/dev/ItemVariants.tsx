@@ -17,6 +17,11 @@
 //   /dev/items?rules       Rules (campaign settings), Track encumbrance off
 //   /dev/items?additem     the sheet's Add item from library (ItemPicker): the meta line of every kind with its price
 //   ?weight                with any of them: a campaign that tracks encumbrance
+//   /dev/items?spells      Library › Spells (its filter row, to compare with the Items one)
+//   ?open=source           with the list or ?spells: the Source filter's menu open (imported books: a title and its tag)
+//   /dev/items?creatures   Library › Creatures (no creatures, its filter row)
+//   /dev/items?options     Library › Character Options; ?options=conditions on the Conditions tab
+//   ?set=Level:Cantrip,…   with any library: each filter set to the choice named (filter name : choice words)
 // Item names are SRD 5.1; the character and player names are invented.
 // ============================================
 
@@ -24,6 +29,10 @@ import { useEffect, useState } from 'react';
 import api from '@/services/api';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
+import SpellLibrary from '@/components/campaign/SpellLibrary';
+import CreatureLibrary from '@/components/campaign/CreatureLibrary';
+import OptionsLibrary from '@/components/campaign/OptionsLibrary';
+import type { SpellSummary } from '@/types/spells';
 import RulesSettings from '@/components/campaign/RulesSettings';
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
@@ -59,6 +68,24 @@ const ITEMS: ItemSummary[] = [
   item('scroll', 'Spell Scroll', { kind: 'scroll', rarity: 'varies' }),
   item('ring', 'Ring of Protection', { kind: 'ring', rarity: 'rare', requiresAttunement: true }),
   item('arrows', 'Arrows', { kind: 'gear', subtype: 'Ammunition', costCp: 100, weightLb: 1 }),
+  // Imported books for the Source menu: tags with a known abbreviation (erlw, mtof) and unknown ones (scx, ttp), SRD item names.
+  item('rope', 'Rope, hempen (50 feet)', { kind: 'gear', costCp: 100, weightLb: 10, source: 'custom:erlw' }),
+  item('torch', 'Torch', { kind: 'gear', costCp: 1, weightLb: 1, source: 'custom:mtof' }),
+  item('lamp', 'Lamp', { kind: 'gear', costCp: 50, weightLb: 1, source: 'custom:scx' }),
+  item('bell', 'Bell', { kind: 'gear', costCp: 100, source: 'custom:ttp' }),
+  item('chalk', 'Chalk', { kind: 'gear', costCp: 1, source: 'custom:sbl' }),
+];
+// Invented titles (no book's own): an administrator's names for the imports.
+const SOURCES = [{ tag: 'custom:erlw', name: 'Sample Book One' }, { tag: 'custom:mtof', name: 'Sample Book Two' }, { tag: 'custom:scx', name: 'Sample Book Three' }, { tag: 'custom:sbl', name: 'A Sample Book With a Long Title That Wraps' }];
+
+const spell = (id: string, name: string, level: number, school: string, range: string, source = 'srd'): SpellSummary => ({
+  id, name, source, gameSystem: null, campaignId: null, level, school, castingTime: '1 action', range, components: 'V, S', duration: 'Instantaneous',
+  concentration: false, ritual: false, area: null, element: null, updatedAt: '2026-12-14T00:00:00.000Z',
+} as unknown as SpellSummary);
+const SPELLS: SpellSummary[] = [
+  spell('s1', 'Fire Bolt', 0, 'evocation', '120 feet'), spell('s2', 'Magic Missile', 1, 'evocation', '120 feet'), spell('s3', 'Cure Wounds', 1, 'evocation', 'Touch'),
+  spell('s4', 'Fireball', 3, 'evocation', '150 feet'), spell('s5', 'Shield', 1, 'abjuration', 'Self'),
+  spell('s6', 'Light', 0, 'evocation', 'Touch', 'custom:erlw'), spell('s7', 'Mage Hand', 0, 'conjuration', '30 feet', 'custom:scx'), spell('s8', 'Sleep', 1, 'enchantment', '90 feet', 'custom:ttp'), spell('s9', 'Thunderwave', 1, 'evocation', 'Self', 'custom:sbl'),
 ];
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -71,7 +98,15 @@ const DESCRIPTIONS: Record<string, string> = {
 Object.assign(api, {
   listCampaignItems: async () => ITEMS,
   getCampaignItem: async (_campaign: string | null, id: string): Promise<ItemTemplate> => ({ ...ITEMS.find((i) => i.id === id)!, description: DESCRIPTIONS[id] ?? null } as ItemTemplate),
-  getCampaignSources: async () => ({ edition: '2014', sources: [] }),
+  getCampaignSources: async () => ({ edition: '2014', sources: SOURCES }),
+  listCampaignSpells: async () => SPELLS,
+  getSpellSeedStatus: async () => ({ canSeed: false }),
+  getClassSeedStatus: async () => ({ canSeed: false }),
+  listCreatures: async () => ({ creatures: [], total: 0, limit: 50, offset: 0, importedSources: ['custom:scx', 'custom:sbl'], creatureKinds: ['beast', 'monstrosity', 'undead'] }),
+  listCreatureFavorites: async () => ({ favoriteIds: [], creatures: [] }),
+  getSeedStatus: async () => ({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: false }),
+  listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
+  listCampaignClasses: async () => ({ classes: [], subclasses: [] }),
   getCampaignCharacters: async () => ({ roster: [{ userName: 'Ilse', characters: [{ id: 'wren', name: 'Wren', gameSystem: 'FIFTH_EDITION' }] }, { userName: 'Odo', characters: [{ id: 'brann', name: 'Brann', gameSystem: 'FIFTH_EDITION' }] }] }),
   giveItem: async () => undefined,
 });
@@ -112,7 +147,7 @@ function usePresses(names: string[]) {
       if (step < 0) { step += 1; return; }
       if (step >= names.length) { window.clearInterval(timer); return; }
       const [role, name] = names[step].split(':');
-      const hit = role === 'css' ? document.querySelector<HTMLElement>(name) : [...document.querySelectorAll<HTMLElement>(role === 'radio' ? '[role="radio"]' : 'button')]
+      const hit = role === 'css' ? document.querySelector<HTMLElement>(name) : [...document.querySelectorAll<HTMLElement>(role === 'button' ? 'button' : `[role="${role}"]`)]
         .find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().startsWith(name));
       if (hit) { hit.click(); step += 1; }
     }, 150);
@@ -122,13 +157,19 @@ function usePresses(names: string[]) {
 }
 
 const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-const PRESSES: string[] = STATE.has('adamantine') ? ['button:Adamantine Armor', 'button:Choose a base armor', 'button:Use Breastplate']
+// ?set=Level:Cantrip,Source:All imported: open each filter and choose (its button's label, then the row's words).
+const SETS = (STATE.get('set') ?? '').split(',').filter(Boolean).flatMap((pair) => { const [f, c] = pair.split(':'); return [`button:${f}`, `option:${c}`]; });
+const PRESSES: string[] = STATE.has('set') ? [...(STATE.get('options') === 'conditions' ? ['tab:Conditions'] : []), ...SETS, ...(STATE.get('open') === 'source' ? ['button:Source'] : [])]
+  : STATE.get('options') === 'conditions' ? ['tab:Conditions']
+  : STATE.has('adamantine') ? ['button:Adamantine Armor', 'button:Choose a base armor', 'button:Use Breastplate']
   : STATE.has('picker') ? ['button:Adamantine Armor', 'button:Choose a base armor', 'button:Use Chain Mail', 'css:.library-field']
   : STATE.has('give') ? ['button:Chain Mail', 'radio:+1', 'button:Give to a character']
   : STATE.has('openrow') ? ['button:Details of Wand of Fire', 'button:Change charges of Wand of Fire']
   // The weapon row's Two-handed switch (Mistwarden, 2026-12-14).
   : STATE.has('hands') ? ['button:Details of +2 Longsword']
   : STATE.has('raritymenu') ? ['button:Rarity']
+  : STATE.get('open') === 'source' ? ['button:Source']
+  : STATE.has('spells') || STATE.has('creatures') || STATE.has('options') ? []
   : SHEET || STATE.has('rules') || STATE.has('rarities') || STATE.has('additem') ? []
   : ['button:Breastplate', 'radio:+1'];
 
@@ -144,6 +185,12 @@ export default function ItemVariants() {
               live={STATE.has('reader') ? undefined : LIVE} />
           </div>
         </main>
+      ) : STATE.has('creatures') ? (
+        <main className="min-h-page bg-canvas"><CreatureLibrary isOpen onClose={noop} /></main>
+      ) : STATE.has('options') ? (
+        <main className="min-h-page bg-canvas"><OptionsLibrary isOpen onClose={noop} /></main>
+      ) : STATE.has('spells') ? (
+        <main className="min-h-page bg-canvas"><SpellLibrary isOpen onClose={noop} /></main>
       ) : STATE.has('additem') ? (
         <main className="min-h-page bg-canvas"><ItemPicker campaignId={CAMPAIGN} onClose={noop} onPick={() => ''} /></main>
       ) : STATE.has('rules') ? (

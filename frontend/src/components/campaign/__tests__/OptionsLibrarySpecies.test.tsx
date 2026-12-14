@@ -110,7 +110,7 @@ describe('Library › Options › Species', () => {
     expect(screen.queryByText(/You build gadgets/)).toBeNull();
     expect(screen.getByText('Subraces')).toBeInTheDocument();
     const rows = screen.getAllByRole('button', { name: /Gnome.*\+1 (DEX|CON)/ });
-    expect(rows.map((r) => r.textContent)).toEqual(['Forest Gnome+1 DEX·Natural IllusionistSRD', 'Rock Gnome+1 CON·TinkerSRD', 'Deep Gnome+1 DEX·Superior Darkvisiontome']);
+    expect(rows.map((r) => r.textContent)).toEqual(['Forest Gnome+1 DEX·Natural IllusionistSRD', 'Rock Gnome+1 CON·TinkerSRD', 'Deep Gnome+1 DEX·Superior DarkvisionTOME']);
   });
 
   it('shows the species’ own bonuses for a subrace that changes nothing', async () => {
@@ -119,8 +119,8 @@ describe('Library › Options › Species', () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [base, plain], backgrounds: [], feats: [] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Tiefling/ }));
-    expect(screen.getByRole('button', { name: /^Plain Line/ }).textContent).toBe('Plain Line+2 CHA, +1 INT·As the speciestome');
-    expect(screen.getByRole('button', { name: /^Other Line/ }).textContent).toBe('Other Line+2 CHA·Other Legacytome');
+    expect(screen.getByRole('button', { name: /^Plain Line/ }).textContent).toBe('Plain Line+2 CHA, +1 INT·As the speciesTOME');
+    expect(screen.getByRole('button', { name: /^Other Line/ }).textContent).toBe('Other Line+2 CHA·Other LegacyTOME');
   });
 
   it('shows what a subrace gives in all: the species’ bonuses plus its own', async () => {

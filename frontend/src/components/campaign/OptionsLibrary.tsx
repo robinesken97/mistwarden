@@ -74,6 +74,8 @@ export interface OptionEntry {
   line: RowLine;
   /** A picture that replaces the line icon (an administrator's pick for a class). */
   picture?: string;
+  /** A condition: a core rule, shown with no source. */
+  kind?: 'condition';
   halfFeat?: boolean;
   /** A species row's row, for merging the rows of one name. */
   species?: SpeciesRow;
@@ -132,7 +134,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       }));
     case 'conditions':
       return FIFTH_EDITION_CONDITIONS.map((name) => ({
-        id: name, name, from: { source: 'srd', campaignId: null }, readable: true,
+        id: name, name, from: { source: 'srd', campaignId: null }, readable: true, kind: 'condition' as const,
         line: { value: CONDITION_TEXTS[name]?.summary ?? '', facts: [] },
         text: () => <Markdown>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
       }));
@@ -241,7 +243,8 @@ function OptionsLibraryContent() {
 
       <LibraryScroll>
         <LibrarySegments label="Character options" id={id} value={segment} options={OPTION_SEGMENTS} onChange={setSegment} />
-        <LibraryFilterRow>
+        {/* Conditions are core rules with one source: no Source filter. */}
+        {segment !== 'conditions' && <LibraryFilterRow>
           {feats && (
             <FilterSelect aria-label="Type" short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
               <option value="">All types</option>
@@ -253,7 +256,7 @@ function OptionsLibraryContent() {
             {scopes.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
             <ImportedSourceOptions sources={rows.map((e) => e.from.source)} />
           </FilterSelect>
-        </LibraryFilterRow>
+        </LibraryFilterRow>}
 
         <div
           key={segment}
@@ -287,7 +290,7 @@ function OptionsLibraryContent() {
           </ul>
           {shown.length > SHOWN_MAX && <p className="px-4 py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
         </div>
-        {sources.some((src) => src.label === 'SRD') && (
+        {(segment === 'conditions' || sources.some((src) => src.label === 'SRD')) && (
           // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown.
           <div className="space-y-1 border-t border-moss-green/10 px-4 py-2">
             <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
@@ -299,7 +302,9 @@ function OptionsLibraryContent() {
   );
 }
 
-const optionSourceOf = (e: OptionEntry): RowSource => optionSource(e.from);
+/** A condition is a core rule: no source pill (Robin 14.12.); its row runs to the right edge, as the campaign's own. */
+const NO_SOURCE: RowSource = { label: '', own: true };
+const optionSourceOf = (e: OptionEntry): RowSource => (e.kind === 'condition' ? NO_SOURCE : optionSource(e.from));
 
 /** An option's description and its features' texts; null texts are an imported book's, which this reader may not read. */
 function OptionText({ description, featureTexts, omit }: { description: string | null; featureTexts: Record<string, string> | null; omit?: Set<string> }) {

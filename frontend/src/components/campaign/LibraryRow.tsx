@@ -29,6 +29,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { LIBRARY_SQUARE } from './LibraryScroll';
+import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
@@ -264,9 +265,12 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * words.
  */
 export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
+  // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
+  const set = props.value !== undefined && props.value !== '';
   return (
     <div className="relative min-w-0">
-      <Select {...props} display={short} className={cn('w-auto text-sm', className)} />
+      {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
+      <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );
 }
