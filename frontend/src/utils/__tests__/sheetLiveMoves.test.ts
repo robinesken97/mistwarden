@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import {
   awardXp, castLevels, castText, changeCoins, changeExhaustion, changeHitPoints, changeHitPointsWithDeathSaves, markSlot, remainingSlots, setMaxHitPoints,
-  sheetAfterCast, slotsOnCastMode, spendsOnCast, toggleItemStatus, toggleCondition, toggleDeathSave, xpReachesNextLevel, consumeNamedItem,
+  sheetAfterCast, slotsOnCastMode, spendsOnCast, toggleItemStatus, toggleCondition, toggleDeathSave, xpReachesNextLevel, consumeNamedItem, setItemQuantity,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -159,6 +159,18 @@ describe('item status and the attunement cap', () => {
   it('drinking takes one from the quantity', () => {
     const s = sheet({ inventory: [row('Potion', { quantity: 2 })] });
     expect(consumeNamedItem(s, 0, 'Potion').inventory?.[0].quantity).toBe(1);
+  });
+});
+
+// Mistwarden, 2026-12-14 (p12): the quantity select at an inventory row's end.
+describe('an item quantity set from its row', () => {
+  const sheet = { inventory: [{ name: 'Arrows', quantity: 20 }] } as never;
+  it('sets a whole number of at least one, checked against the name', () => {
+    expect(setItemQuantity(sheet, 0, 'Arrows', 12).inventory![0].quantity).toBe(12);
+    expect(setItemQuantity(sheet, 0, 'Arrows', 20)).toBe(sheet);
+    expect(() => setItemQuantity(sheet, 0, 'Arrows', 0)).toThrow();
+    expect(() => setItemQuantity(sheet, 0, 'Arrows', 1.5)).toThrow();
+    expect(() => setItemQuantity(sheet, 0, 'Bolts', 3)).toThrow(/changed meanwhile/);
   });
 });
 

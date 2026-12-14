@@ -10,19 +10,19 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { InventoryList } from '../components/InventoryList';
+import { chooseOption } from '@/test/select';
 import { AttacksList } from '../components/AttacksList';
 
 describe('the inventory: equipped without proficiency', () => {
   const wizard = { armor: '', weapons: 'Daggers, quarterstaffs' };
-  it('turns the Equipped pill to the warning colours for armor and a martial weapon a wizard wears, with the reason behind the chevron', () => {
+  it('says it on the row and in the switch\'s name for armor and a martial weapon a wizard wears, with the reason in the open row', () => {
     render(<InventoryList live={{ toggleItemStatus: vi.fn() } as never} proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Longbow', equipped: true }, { name: 'Dagger', equipped: true }]} />);
-    const pill = screen.getByRole('button', { name: /^Ring mail: Equipped, not proficient \(/ });
-    expect(pill).toHaveClass('text-warning-ink');
-    expect(pill.querySelector('svg')).not.toBeNull();
-    expect(pill).toHaveTextContent('Equipped');
-    expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Dagger: Equipped \(/ })).not.toHaveClass('text-warning-ink');
-    // No extra line in the row: the words are behind the chevron.
+    const ring = screen.getByRole('switch', { name: 'Ring mail: equipped, not proficient' });
+    expect(ring).toHaveAttribute('aria-checked', 'true');
+    expect(ring).toHaveAttribute('title', 'Not proficient. Fine if your DM allows it.');
+    expect(screen.getByText('Ring mail').closest('li')).toHaveTextContent('Not proficient');
+    expect(screen.getByRole('switch', { name: 'Longbow: equipped, not proficient' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Dagger: equipped' })).toBeInTheDocument();
     expect(screen.queryByText(/Fine if your DM allows it/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Ring mail' }));
     expect(screen.getByText('Not proficient. Fine if your DM allows it.')).toBeInTheDocument();
@@ -30,16 +30,16 @@ describe('the inventory: equipped without proficiency', () => {
   });
   it('says nothing for an item in the backpack, or where the character is proficient', () => {
     render(<InventoryList proficiencies={wizard} inventory={[{ name: 'Longbow' }, { name: 'Dagger', equipped: true }]} />);
-    expect(screen.queryByRole('button', { name: /not proficient/ })).toBeNull();
+    expect(screen.queryByText('Not proficient')).toBeNull();
   });
   it('lets the equip go through, and keeps the warning once it is stored', () => {
     const toggle = vi.fn();
     const live = { toggleItemStatus: toggle } as never;
     const { rerender } = render(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1 }]} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Longbow: Equip \(/ }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Longbow: equipped' }));
     expect(toggle).toHaveBeenCalledWith(0, 'Longbow', 'equip');
     rerender(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1, equipped: true }]} />);
-    expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Longbow: equipped, not proficient' })).toBeInTheDocument();
   });
 });
 
@@ -54,10 +54,26 @@ describe('the inventory', () => {
         ]}
       />
     );
-    expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent('0 / 3 attuned · 9 lb');
-    expect(screen.getAllByText(/^×/).map((q) => q.textContent)).toEqual(['×1', '×2', '×1']);
+    expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent(/^0 \/ 3 attuned9 lb$/);
+    expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '2', '1']);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
     expect(screen.getByText('2 lb')).toBeInTheDocument();
+  });
+
+  it('shows no weight in an open row where the campaign does not track encumbrance', () => {
+    render(<InventoryList inventory={[{ name: 'Torch', weight: 1, quantity: 2, value: 0.01 }]} showWeight={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
+    expect(screen.getByText('Value 0.01 gp')).toBeInTheDocument();
+    expect(screen.queryByText(/lb/)).toBeNull();
+  });
+
+  it('sets the quantity from its own select at the row\'s end', () => {
+    const setItemQuantity = vi.fn();
+    render(<InventoryList live={{ toggleItemStatus: vi.fn(), setItemQuantity } as never} inventory={[{ name: 'Arrows', quantity: 20 }]} />);
+    const select = screen.getByRole('combobox', { name: 'Quantity of Arrows' });
+    chooseOption(select, '5');
+    expect(setItemQuantity).toHaveBeenCalledWith(0, 'Arrows', 5);
+    expect(document.querySelector('[data-item-qty]')).toBeNull();
   });
 
   it('says past three attuned items in a warning tone with a hint, and refuses nothing', () => {
@@ -72,34 +88,34 @@ describe('the inventory', () => {
     expect(screen.queryByText('Fine if your DM allows it')).toBeNull();
   });
 
-  it('shows the count in a column of its own at every width, and no weight for an item without one', () => {
+  it('shows the count in a slot of its own at every width, and no weight for an item without one', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Torch', quantity: 12 }]} />);
     const counts = [...document.querySelectorAll('[data-item-qty]')];
-    expect(counts.map((c) => c.textContent)).toEqual(['×1', '×12']);
+    expect(counts.map((c) => c.textContent)).toEqual(['1', '12']);
     expect(counts[0].textContent).not.toMatch(/lb|—/);
-    // A cell of the row's grid, after the name's, with figures that line up.
-    expect(counts[0].parentElement).toContainElement(screen.getByText('Rope'));
+    // A slot of the row's grid (StaticLibraryRow slots), after the name's, with figures that line up.
+    expect(counts[0].closest('.library-row-slots')).toContainElement(screen.getByText('Rope'));
     expect(counts[0]).toHaveClass('tabular-nums', 'lining-nums');
   });
 
-  it('puts the weapon damage and range on the grey line and the other properties behind the chevron, with no semicolon', () => {
+  it('puts the weapon damage and range on the grey line and the other properties in the open row, with no semicolon', () => {
     render(<InventoryList inventory={[{ name: 'Longbow', quantity: 1, notes: '1d8 piercing; Ammunition (range 150/600), heavy, two-handed' }]} />);
-    expect(screen.getByText('1d8 piercing · 150/600 ft')).toBeInTheDocument();
+    expect(screen.getByText('1d8 piercing')).toBeInTheDocument();
+    expect(screen.getByText('150/600 ft')).toBeInTheDocument();
     expect(screen.queryByText(/;/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Longbow' }));
     expect(screen.getByText(/Ammunition \(range 150\/600\), heavy, two-handed/)).toBeInTheDocument();
   });
 
-  it('groups the equipped items before the backpack, and marks them', () => {
+  it('groups the equipped items before the backpack, and marks the attuned', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Ring', attuned: true, equipped: true }, { name: 'Staff', equipped: true }]} />);
     const groups = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
     expect(groups).toEqual(['Equipped', 'Backpack']);
     const items = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toContain('Ring');
     expect(items[0]).toContain('Attuned');
-    expect(items[0]).not.toContain('Equipped');
     expect(items[1]).toContain('Staff');
-    expect(items[1]).toContain('Equipped');
+    expect(items[1]).not.toContain('Attuned');
     expect(items[2]).toContain('Rope');
   });
 });

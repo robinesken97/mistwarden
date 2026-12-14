@@ -42,6 +42,7 @@ const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
 const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
+const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -195,6 +196,7 @@ function App() {
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
           {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
+          {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
