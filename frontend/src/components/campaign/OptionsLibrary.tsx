@@ -261,7 +261,7 @@ function OptionsLibraryContent() {
           id={libraryPanelId(id)}
           role="tabpanel"
           aria-label={OPTION_SEGMENTS.find(([v]) => v === segment)![1]}
-          className="library-rows-wrap border-t border-moss-green/10"
+          className="library-rows-wrap"
         >
           {loading && <p className="px-4 py-6 text-sm text-stone-gray">Loading {noun}...</p>}
           {query?.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}

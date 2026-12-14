@@ -961,6 +961,10 @@ select:not([multiple], [size]) {
 .row-cap { text-box: trim-both cap alphabetic; min-width: 0; }
 .row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
+/* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
+.row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
+/* A ghost select (no fill) in the trailing slots gives its 44 px back down to the text block's 30, so it never sets the row height. */
+.row > .row-trail > [role=combobox]:not(.bg-fill) { margin-block: calc((var(--row-tb) - 2.75rem) / 2); }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 .row.row-stack > .row-trail { justify-content: flex-start; }

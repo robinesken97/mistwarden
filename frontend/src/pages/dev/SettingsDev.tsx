@@ -7,6 +7,7 @@
 // Names are neutral.
 // ============================================
 
+import { useEffect } from 'react';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import CampaignSettings from '@/components/campaign/CampaignSettings';
@@ -29,9 +30,13 @@ stub.getCampaignSources = async () => ({ edition: '2014', sources: [{ tag: 'srd'
 const RULES = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('rules');
 
 export default function SettingsDev() {
+  // The page opens on Campaign whatever it is given (it seeds itself per campaign): press Rules, as a GM would.
+  useEffect(() => {
+    if (RULES) document.querySelector<HTMLButtonElement>('nav[aria-label="Settings sections"] button:nth-of-type(2)')?.click();
+  }, []);
   return (
     <CampaignContext.Provider value={CONTEXT}>
-      <CampaignSettings onClose={() => {}} onDeleted={() => {}} initialTab={RULES ? 'rules' : 'campaign'} />
+      <CampaignSettings onClose={() => {}} onDeleted={() => {}} />
     </CampaignContext.Provider>
   );
 }
