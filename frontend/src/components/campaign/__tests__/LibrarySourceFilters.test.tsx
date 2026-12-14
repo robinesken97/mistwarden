@@ -177,11 +177,11 @@ describe('Library › Items filters', () => {
     expect(await screen.findByText('Tin Whistle')).toBeInTheDocument();
 
     const bar = screen.getByRole('group', { name: 'Filters' });
-    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
+    expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['Kind', 'Rarity', 'Source']);
     expect(await choices('Source')).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'All imported', 'vault']);
 
     await userEvent.click(screen.getByRole('option', { name: 'vault' }));
-    expect(segment('Source')).toHaveTextContent('Sourcevault');
+    expect(segment('Source')).toHaveTextContent('Source: vault');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
@@ -196,7 +196,7 @@ describe('Library › Items filters', () => {
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();
     expect(screen.getByText('Oak Staff')).toBeInTheDocument();
     // A set filter shows its value; the first row clears it.
-    expect(segment('Kind')).toHaveTextContent('KindStaff');
+    expect(segment('Kind')).toHaveTextContent('Kind: Staff');
     await choose('Kind', 'All kinds');
     expect(screen.getByText('Tin Whistle')).toBeInTheDocument();
   });
@@ -248,7 +248,7 @@ describe('Library › one search row and one filter row', () => {
     withQueries(<ItemLibrary isOpen onClose={() => {}} />);
     await screen.findByRole('searchbox', { name: 'Search items' });
     expect(names()).toEqual(['New item']);
-    expect(screen.getAllByRole('button').filter((b) => b.closest('[role=group]')).map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
+    expect(screen.getAllByRole('button').filter((b) => b.closest('[role=group]')).map((b) => b.textContent)).toEqual(['Kind', 'Rarity', 'Source']);
   });
 
   it('draws the empty state the same on every tab: an icon over a centred line', async () => {

@@ -16,9 +16,9 @@ const fields = (onChange: (v: string) => void): FilterField[] => [
 ];
 
 describe('FilterBar', () => {
-  it('shows each value under its name, the short form of a long one, and All for an unset filter', () => {
+  it('shows the name of an unset filter, the value (the short form of a long one) of a set one, its name for a screen reader', () => {
     render(<FilterBar fields={fields(vi.fn())} />);
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['KindAll', 'RarityRare', 'SourceChanged']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Kind', 'Rarity: Rare', 'Source: Changed']);
   });
 
   it("shows an import's tag when closed and its book's title in the list, never cut off", async () => {
@@ -26,7 +26,7 @@ describe('FilterBar', () => {
     const choices = importedSourceOptions(['custom:quill'], new Map([['custom:quill', title]]));
     render(<FilterBar fields={[{ label: 'Source', value: 'custom:quill', allLabel: 'All sources', onChange: vi.fn(), choices }]} />);
     const segment = screen.getByRole('button', { name: /^Source/ });
-    expect(segment).toHaveTextContent(/^Sourcequill$/);
+    expect(segment).toHaveTextContent(/^Source: quill$/);
     expect(segment.innerHTML).not.toMatch(/truncate|text-ellipsis/);
     await userEvent.click(segment);
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent(title);
