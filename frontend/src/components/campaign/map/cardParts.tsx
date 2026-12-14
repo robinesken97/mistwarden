@@ -183,7 +183,11 @@ export function Slider({ label, valueText, min, max, step, value, onChange, onCo
   );
 }
 
-/** A full-width (or grid-cell) button: an action on the whole scene, or Undo / Redo. */
+/**
+ * A full-width (or grid-cell) button: an action on the whole scene, or Undo / Redo. Style B's soft button (ui/Button soft, Robin 13.12.):
+ * filled, no border, radius 10, 44 px whatever the pointer, semibold; 14 px words with a mouse so three fit a 336 px card, 16 on touch.
+ * Pressed: the same fill, the words in the accent (r5 G3). Mistwarden, 2026-12-14 (Blocks-2 B21).
+ */
 export function CardButton({ children, onClick, disabled, danger, icon: Icon, title, label, pressed, onBlur }: {
   children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean; icon?: LucideIcon; title?: string; label?: string; pressed?: boolean; onBlur?: () => void;
 }) {
@@ -197,10 +201,9 @@ export function CardButton({ children, onClick, disabled, danger, icon: Icon, ti
       aria-label={label}
       aria-pressed={pressed}
       className={cn(
-        'inline-flex h-10 pointer-coarse:h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors',
+        'inline-flex h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-[10px] bg-fill px-3 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap transition-colors hover:bg-fill-on',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-        pressed ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/15 bg-ink/5 hover:bg-ink/10',
-        danger ? 'text-danger-ink' : !pressed && 'text-ink',
+        danger ? 'text-danger-ink' : pressed ? 'text-brand-ink' : 'text-ink',
       )}
     >
       {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}

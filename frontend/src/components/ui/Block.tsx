@@ -1,0 +1,61 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// Block: the one section header and the one vertical rhythm of every card
+// (Robin 14.12., round 7, approved on the heal-chip mock; mock-src/base.css
+// `.shd`, `--r-in`, `--r-grp`).
+//
+// BlockHeader: 16/20 semibold ink, sentence case, a 20 px accent icon 8 px
+// before it. Its box is one 12 px line with the capitals centred in it (whole
+// pixels; a cap-trimmed 16 px line is 11.2 px), the icon overhangs it by 4 px
+// above and below, so the gaps around it are measured from the ink.
+// Block: one block's parts (header, control, note), 12 px apart, ink to ink.
+// BlockStack: blocks 16 px apart. Hint: 13/18 muted text; it keeps its line
+// box and gives back the 4 px of air over its capitals and under its
+// baseline, so it sits 12 px from the control above it, ink to ink.
+// ============================================
+
+import { isValidElement, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { cn } from '@/utils/cn';
+
+/** Words centred on their cap height (text-box; Safari 17 centres the line box). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+export interface BlockHeaderProps {
+  children: ReactNode;
+  /** A lucide icon, or a symbol node at 20 px (StateIcon, DieIcon), in the accent. */
+  icon?: LucideIcon | ReactNode;
+  /** A quiet count or value at the header's end (muted, regular weight). */
+  count?: ReactNode;
+  /** The heading element; a `label` names a field. */
+  as?: 'h3' | 'h4' | 'div' | 'label';
+  htmlFor?: string;
+  id?: string;
+  className?: string;
+}
+
+export function BlockHeader({ children, icon, count, as: Tag = 'h3', htmlFor, id, className }: BlockHeaderProps) {
+  const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
+  return (
+    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold text-ink', className)}>
+      {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand">{icon as ReactNode}</span> : null}
+      <span className={cn('min-w-0', CAP)}>{children}</span>
+      {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}
+    </Tag>
+  );
+}
+
+/** One block: its parts 12 px apart, ink to ink. */
+export function Block({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('flex flex-col gap-3', className)} {...rest}>{children}</div>;
+}
+
+/** Blocks 16 px apart, ink to ink. */
+export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('flex flex-col gap-4', className)} {...rest}>{children}</div>;
+}
+
+/** A note under a control: 13/18 muted, its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
+export function Hint({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
+  return <p id={id} className={cn('-my-1 text-[13px] leading-[18px] text-ink-muted', className)}>{children}</p>;
+}

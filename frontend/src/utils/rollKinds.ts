@@ -5,14 +5,16 @@
  */
 
 import type { DiceRollBreakdown } from '@/types';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 
-export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom'] as const;
+// The server's kinds (validators/dice.ts) and `heal`, which the log reads off a purpose only ("Cure Wounds Healing"): the server stores no heal kind.
+export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom', 'heal'] as const;
 export type RollKind = (typeof ROLL_KINDS)[number];
 
 /** The word the log shows for each kind; a roll with none shows "Roll". */
 export const KIND_WORD: Record<RollKind, string> = {
   attack: 'Attack', save: 'Save', check: 'Check', damage: 'Damage',
-  initiative: 'Initiative', hitdie: 'Hit Die', custom: 'Roll',
+  initiative: 'Initiative', hitdie: 'Hit Die', custom: 'Roll', heal: 'Heal',
 };
 
 const MODE_SUFFIX = /\s*\((Advantage|Disadvantage|Fortune|Misfortune)\)\s*$/;
@@ -28,6 +30,7 @@ const SUFFIXES: Array<[RegExp, RollKind]> = [
   [/^(.+?)\s+(?:Saving Throw|Save)(\s*\(.*\)|\s+\d+)?$/, 'save'],
   [/^(.+?)\s+Check(\s*\(.*\)|\s+\d+)?$/, 'check'],
   [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
+  [/^(.+?)\s+Healing(\s*\(.*\)|\s+\d+)?$/, 'heal'],
   [/^(.+?)\s+Initiative()$/, 'initiative'],
 ];
 
@@ -99,4 +102,38 @@ export function critText(kind: RollKind | null, breakdown: DiceRollBreakdown | u
   if (kept[0] === 20) return { text: kind === 'attack' ? 'Critical\nHit!' : 'Critical\nSuccess!', tone: 'success', face: 20 };
   if (kept[0] === 1) return { text: 'Critical\nMiss!', tone: 'danger', face: 1 };
   return null;
+}
+
+/** A term chip of a damage or heal roll: a feature's bonus ("Disciple of Life +4", brand) or a feature that counted the dice at their highest (ok). */
+export interface RollTerm {
+  text: string;
+  tone: 'brand' | 'ok';
+}
+
+/**
+ * A damage or heal roll's label in its parts, read from the line its purpose
+ * carries in brackets (rollPurposes.ts: "Cure Wounds (2nd level, Disciple of
+ * Life +4, Supreme Healing: highest)"): what was rolled, the slot level as a
+ * muted "at 2nd level", the terms as chips, and a damage type named on its
+ * own ("Longsword (piercing)"), for the log's header icon. Anything else in
+ * the brackets stays in `what` ("Longsword (Two-handed)"). Other kinds, and a
+ * label without brackets, come back whole.
+ */
+export function rollParts(kind: RollKind | null, label: string): { what: string; at?: string; terms: RollTerm[]; damageType?: DamageType } {
+  const m = label.match(/^(.*?)\s*\(([^()]*)\)$/);
+  if (!m || (kind !== 'damage' && kind !== 'heal')) return { what: label, terms: [] };
+  const rest: string[] = [];
+  const terms: RollTerm[] = [];
+  let at: string | undefined;
+  let damageType: DamageType | undefined;
+  for (const part of m[2].split(',').map((p) => p.trim()).filter(Boolean)) {
+    const lower = part.toLowerCase();
+    const highest = part.match(/^(.+):\s*highest$/);
+    if (/^\d+(st|nd|rd|th) level$/.test(part)) at = `at ${part}`;
+    else if (highest) terms.push({ text: `${highest[1]}, maximised`, tone: 'ok' });
+    else if (/\s[+-]\d+$/.test(part)) terms.push({ text: part, tone: 'brand' });
+    else if (!damageType && (DAMAGE_TYPES as readonly string[]).includes(lower)) damageType = lower as DamageType;
+    else rest.push(part);
+  }
+  return { what: rest.length ? `${m[1]} (${rest.join(', ')})` : m[1], ...(at ? { at } : {}), terms, ...(damageType ? { damageType } : {}) };
 }

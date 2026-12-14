@@ -4,19 +4,28 @@
  * is saved until the sheet is; the server checks the links then. The lists
  * are the campaign's as the server shows this reader (a player never gets a
  * hidden item), read again when the dialog opens.
+ *
+ * PickerDialog is the one picker design of every screen (Robin 13.12., night
+ * briefs B15; mocks aura-zone 6, itemvar 12, round 5 and 7): a search field
+ * with the hit count in it, up to two ghost filters side by side, the rows as
+ * library rows (40 px ring, name 16/20 bold, the key facts 6 px under it with
+ * short hairlines) grouped under 16/20 headers with their count (by level,
+ * by kind), one action in a fixed 80 px slot ("Add", "Use"), and the row
+ * already chosen filled one step lighter with an accent check in that slot.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Plus, Search } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { Input, Select } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords, spellOnClassList } from '@/utils/spells';
-import { ROW, SpellDetails } from '@/components/campaign/SpellLibrary';
+import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { priceInBrief } from '@/utils/itemCost';
@@ -31,7 +40,12 @@ const MUNDANE = 'mundane';
 interface Row {
   id: string;
   name: string;
-  meta: string;
+  /** The key facts as one part; `parts` instead for several. */
+  meta?: string;
+  /** The key facts, whole, with short hairlines between them. */
+  parts?: string[];
+  /** The group the row is listed under ("Level 3", "Armor"); rows of a group come together, in the order given. */
+  group?: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
   symbol?: { src: string; ring: string };
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
@@ -98,7 +112,8 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
       rows={shown.map((i) => ({
         id: i.id,
         name: i.name,
-        meta: [i.subtype ?? capital(i.kind), i.rarity, priceInBrief(i.costCp)].filter(Boolean).join(' · '),
+        parts: [i.subtype ?? capital(i.kind), i.rarity && capital(i.rarity), priceInBrief(i.costCp)].filter((p): p is string => !!p),
+        group: capital(i.kind),
         symbol: itemSymbol(i.kind, i.rarity),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
@@ -130,30 +145,50 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       }
       query={query}
       total={spells.length}
-      rows={shown.map((s) => ({ id: s.id, name: s.name, meta: [levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter(Boolean).join(' · '), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} /> }))}
+      rows={shown.map((s) => ({ id: s.id, name: s.name, parts: [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p), group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} /> }))}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
     />
   );
 }
 
-export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose }: {
+/** Rows of one group together, the groups in the order their first row comes; rows without a group first. */
+function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
+  const groups = new Map<string | undefined, Row[]>();
+  for (const r of rows) groups.set(r.group, [...(groups.get(r.group) ?? []), r]);
+  return [...groups].map(([group, list]) => ({ group, rows: list }));
+}
+
+/** The hit count's word: "1 spell", "3 spells". */
+const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
+
+export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose, action = 'Add', chosenId }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
   what: string;
   search: string;
   onSearch: (value: string) => void;
+  /** Up to two ghost Selects; they share the row in equal columns. */
   filters: React.ReactNode;
   query: { isLoading: boolean; isError: boolean; error: unknown };
   total: number;
   rows: Row[];
   onPick: (id: string) => string;
   onClose: () => void;
+  /** The action's word in each row's slot: "Add" (a sheet), "Use" (a field that takes one). Its button is named "<action> <name>". */
+  action?: string;
+  /** The row already chosen (a field's value): filled one step lighter, an accent check in place of the action. */
+  chosenId?: string;
 }) {
   const [said, setSaid] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
+  const shownRows = rows.slice(0, SHOWN_MAX);
+  // One set of columns for the whole list, so every row's toggle and action stand in the same place.
+  const symbols = shownRows.some((r) => r.symbol);
+  const details = shownRows.some((r) => r.details);
+  const columns = [symbols && '2.5rem', 'minmax(0,1fr)', details && '2.75rem', '5rem'].filter(Boolean).join(' ');
   return (
     // Over the editor, which may itself be a dialog; Escape closes this one only.
     <Modal
@@ -162,50 +197,68 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
       title={title}
       layer="overlay"
       fitViewport
-      footer={<Button type="button" onClick={onClose}>Done</Button>}
+      footer={<Button type="button" variant="soft" onClick={onClose}>Done</Button>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
-      <div className="space-y-2 shrink-0 pb-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 w-4 h-4 text-ink-muted" aria-hidden="true" />
-          <Input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}...`} aria-label={`Search ${what}`} className="pl-8 text-sm" />
-        </div>
-        <div className="flex gap-2">{filters}</div>
+      <div className="flex shrink-0 flex-col gap-3 pb-4">
+        {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
+        <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
+          <Search className="size-4" aria-hidden="true" />
+          <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}`} aria-label={`Search ${what}`}
+            className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
+          {!query.isLoading && !query.isError && <span aria-live="polite" className="text-[13px] whitespace-nowrap">{hits(rows.length, what)}</span>}
+        </label>
+        {filters && <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">{filters}</div>}
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto rounded-ui border border-ink/10">
-        {query.isLoading && <p className="px-3 py-6 text-sm text-ink-muted">Loading {what}...</p>}
-        {query.isError && <p className="px-3 py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
+        {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
+        {query.isError && <p className="py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
         {!query.isLoading && !query.isError && rows.length === 0 && (
-          <p className="px-3 py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
+          <p className="py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
         )}
-        <ul className="divide-y divide-ink/10">
-          {rows.slice(0, SHOWN_MAX).map((r) => (
-            <li key={r.id}>
-              <div className="flex items-center">
-                <button type="button" className={cn(ROW, 'flex-1 min-w-0')} onClick={() => setSaid(onPick(r.id))} aria-label={`Add ${r.name}`}>
-                  {r.symbol && <SymbolDisc {...r.symbol} className="size-10 shrink-0" />}
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-medium text-ink break-words">{r.name}</span>
-                    {r.meta && <span className="block text-xs text-ink-muted">{r.meta}</span>}
-                  </span>
-                  <Plus className="w-4 h-4 shrink-0 text-brand-ink" aria-hidden="true" />
-                </button>
-                {r.details && (
-                  <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}
-                    className="touch-target grid size-11 shrink-0 place-items-center text-ink-muted hover:bg-moss-green/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-                    <ChevronDown className={cn('size-4 transition-transform', open.has(r.id) && 'rotate-180')} aria-hidden="true" />
-                  </button>
-                )}
+        {grouped(shownRows).map(({ group, rows: list }) => (
+          <section key={group ?? ''} aria-label={group} className="border-t border-ink/12 first:border-t-0">
+            {group && (
+              <div className="flex h-8 items-center justify-between gap-3">
+                <BlockHeader as="h3">{group}</BlockHeader>
+                <span className="text-[13px] text-ink-muted [text-box:trim-both_cap_alphabetic]">{list.length}</span>
               </div>
-              {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}
-            </li>
-          ))}
-        </ul>
+            )}
+            <ul className={cn(!group && '[&>li:first-child]:border-t-0')}>
+              {list.map((r, i) => {
+                const chosen = r.id === chosenId;
+                const parts = r.parts ?? (r.meta ? [r.meta] : []);
+                return (
+                  // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
+                  <li key={r.id} className={cn('border-t', chosen || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+                    <div className={cn('grid items-center gap-x-3 rounded-lg py-2.5', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
+                      {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
+                      <span className="library-picker-text min-w-0">
+                        <span className="block text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{r.name}</span>
+                        {parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
+                      </span>
+                      {details && (r.details ? (
+                        <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}
+                          className="touch-target grid size-11 place-items-center rounded-[10px] text-ink-muted hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+                          <ChevronDown className={cn('size-5 transition-transform', open.has(r.id) && 'rotate-180')} aria-hidden="true" />
+                        </button>
+                      ) : <span />)}
+                      {chosen
+                        ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
+                        : <Button type="button" variant="soft" className="w-full px-0!" onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
+                    </div>
+                    {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
         {rows.length > SHOWN_MAX && (
-          <p className="px-3 py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
+          <p className="py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}
       </div>
-      <p role="status" className="shrink-0 min-h-5 pt-2 text-sm text-success-ink">{said}</p>
+      <p role="status" className="min-h-5 shrink-0 pt-2 text-sm text-success-ink">{said}</p>
     </Modal>
   );
 }
