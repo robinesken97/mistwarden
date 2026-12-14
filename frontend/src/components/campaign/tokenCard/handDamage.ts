@@ -1,0 +1,101 @@
+// Added for Mistwarden on 2026-12-14 (page p05b).
+// ============================================
+// Damage typed by hand (approved ride mock, cards 8 to 12): what a hit is
+// made with, the request the server is sent for it, and the result line at
+// the target in words ("Wight resists piercing from non-magical weapons: 10
+// becomes 5"). The form is HitPointsForm.tsx; this file holds no React.
+// ============================================
+
+import type { DamageType } from '@/utils/rules/effects/model';
+import type { HitTraits, PartDefense } from '@/utils/rules/effects/res';
+import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
+import type { TokenDamageRequest, TokenDefense } from '@/types/effects';
+import type { CharacterHpUpdateEvent } from '@/types';
+
+export type HpMode = 'damage' | 'heal' | 'temp';
+export const TRAITS = ['magical', 'silvered', 'adamantine'] as const;
+export type Trait = (typeof TRAITS)[number];
+
+/** The weapon picked from the Item Library: its id, name, and what itemHit reads from it. */
+export interface HandWeapon { id: string; name: string; type: DamageType | null; traits: HitTraits }
+
+/**
+ * What the hit is made with, as the server works it out (websocket/handlers/damage.ts
+ * withTraits): the weapon's traits, and any switch turned on by hand on top. A switch
+ * the weapon turns on cannot be turned off while the weapon is sent.
+ */
+export function hitTraits(weapon: HandWeapon | null, byHand: Record<Trait, boolean>): Record<Trait, boolean> {
+  return {
+    magical: weapon?.traits.magical === true || byHand.magical,
+    silvered: weapon?.traits.silvered === true || byHand.silvered,
+    adamantine: weapon?.traits.adamantine === true || byHand.adamantine,
+  };
+}
+
+/** `token.damage` for a token without a sheet: one part of the typed type, the weapon, the switches. */
+export function tokenDamageRequest(mapId: string, tokenId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>): TokenDamageRequest {
+  return { mapId, tokenId, parts: [{ amount, type }], ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand) };
+}
+
+/** `character.hp.update` for a character's token: the damage as a negative delta, with its type, weapon and switches. */
+export function characterDamageRequest(characterId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>): CharacterHpUpdateEvent {
+  return { characterId, delta: -amount, damageType: type, ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand) };
+}
+
+const LAST_TYPE_KEY = 'mistwarden-hand-damage-type';
+
+/** The type a hit typed by hand starts with: the last one used on this device, else slashing. */
+export function lastDamageType(): DamageType {
+  try {
+    const stored = localStorage.getItem(LAST_TYPE_KEY);
+    return (DAMAGE_TYPES as readonly string[]).includes(stored ?? '') ? (stored as DamageType) : 'slashing';
+  } catch {
+    return 'slashing';
+  }
+}
+
+export function rememberDamageType(type: DamageType): void {
+  try { localStorage.setItem(LAST_TYPE_KEY, type); } catch { /* private mode: the next form starts with slashing */ }
+}
+
+/** One piece of a result line: muted words, an amount in full ink (What), or a damage type with its symbol. */
+export type Piece = string | { what: string } | { type: DamageType; capital?: true };
+
+const madeWith = (n: NonNullable<PartDefense['nonmagical']>) => ` from non-magical${n.except ? `, non-${n.except === 'silvered' ? 'silvered' : 'adamantine'}` : ''} weapons`;
+
+/** The sentence of one part the defenses changed, after the target's name. */
+function changed(p: PartDefense): Piece[] {
+  const type = { type: p.type as DamageType };
+  const sum: Piece[] = [': ', { what: String(p.from) }, ' becomes ', { what: String(p.amount) }];
+  switch (p.level) {
+    case 'immunity': return [' is immune to ', type, ', takes ', { what: '0' }];
+    case 'vulnerability': return [' is vulnerable to ', type, ...sum];
+    case 'both': return [' resists and is vulnerable to ', type, ...sum];
+    default: return [' resists ', type, ...(p.nonmagical ? [madeWith(p.nonmagical)] : []), ...sum];
+  }
+}
+
+/**
+ * The result line at the target, after its name (mock ride 6, 7 and 12): "takes 15, no resistance";
+ * "resists piercing from non-magical weapons: 11 becomes 5. Radiant 3 in full"; "is immune to fire,
+ * takes 0"; "takes 10, the resistance does not apply, magical weapon". Without `defense` (a player the
+ * campaign shows no defenses) only the damage taken. Where effects are kept by hand (`applied`
+ * false) the defenses are said and the damage went in as typed.
+ */
+export function hitPieces(amount: number, defense: Pick<TokenDefense, 'parts'> | undefined, applied = true): Piece[] {
+  if (!defense) return [' takes ', { what: String(amount) }];
+  const parts = defense.parts.filter((p) => p.type);
+  const hit = parts.filter((p) => p.level);
+  if (hit.length === 0) {
+    const through = parts.find((p) => p.bypassed);
+    return through?.bypassed
+      ? [' takes ', { what: String(amount) }, `, the resistance does not apply, ${through.bypassed.by} weapon`]
+      : [' takes ', { what: String(amount) }, ', no resistance'];
+  }
+  const out: Piece[] = [];
+  hit.forEach((p, i) => out.push(...(i > 0 ? ['. Also'] : []), ...changed(p)));
+  for (const p of parts.filter((q) => !q.level)) out.push('. ', { type: p.type as DamageType, capital: true }, ' ', { what: String(p.from) }, ' in full');
+  if (!applied) out.push('. Not applied, effects are kept by hand: takes ', { what: String(amount) });
+  else if (parts.length > 1) out.push('. Takes ', { what: String(amount) });
+  return out;
+}

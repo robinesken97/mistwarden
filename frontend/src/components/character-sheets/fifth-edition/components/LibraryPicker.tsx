@@ -77,10 +77,11 @@ export function RefreshLibraryLists({ campaignId }: { campaignId: string | null 
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSummary>) {
+/** `title`, `action`, `chosenId` and the first `kind` for a field that takes one item (the hand damage's Weapon: "Use", weapons first). */
+export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from library', action, chosenId, kind: firstKind = '' }: PickerProps<ItemSummary> & { title?: string; action?: string; chosenId?: string; kind?: string }) {
   const query = useCampaignItemsQuery(campaignId, true);
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState(firstKind);
   const [rarity, setRarity] = useState('');
   const items = useMemo(() => query.data ?? [], [query.data]);
   const kinds = useMemo(() => [...new Set(items.map((i) => i.kind))].sort(), [items]);
@@ -94,7 +95,7 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
   return (
     <PickerDialog
       campaignId={campaignId}
-      title="Add item from library"
+      title={title}
       what="items"
       search={search}
       onSearch={setSearch}
@@ -120,6 +121,8 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}
+      action={action}
+      chosenId={chosenId}
     />
   );
 }
