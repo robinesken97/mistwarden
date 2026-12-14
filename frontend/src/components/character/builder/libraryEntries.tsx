@@ -10,11 +10,11 @@
 import { useState } from 'react';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
-import LibraryRow, { useLibraryColumns } from '@/components/campaign/LibraryRow';
+import LibraryRow, { RarityRing, useLibraryColumns } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
-import { KIND_WORDS, LEVEL_WORDS, RARITY_WORDS, SCHOOL_WORDS, itemLine, itemSymbol, itemType, spellLine, spellSymbol, spellType, type RowLine } from '@/utils/libraryRowContent';
+import { KIND_WORDS, LEVEL_WORDS, SCHOOL_WORDS, itemLine, itemSymbol, itemType, spellLine, spellSymbol, spellType, type RowLine } from '@/utils/libraryRowContent';
 import { levelInWords } from '@/utils/spells';
 import { cn } from '@/utils/cn';
 import type { ItemSummary } from '@/types/items';
@@ -40,7 +40,7 @@ export function libraryItem(items: ItemSummary[], name: string): ItemSummary | u
 export function EntryList({ campaignId, kind, children }: { campaignId: string | null; kind: 'items' | 'spells'; children: React.ReactNode }) {
   const items = useCampaignItemsQuery(campaignId, kind === 'items').data ?? [];
   const ref = useLibraryColumns<HTMLDivElement>(kind === 'items'
-    ? { line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], types: [...RARITY_WORDS], sources: [] }
+    ? { line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], sources: [] }
     : { line2: [LEVEL_WORDS], types: [...SCHOOL_WORDS], sources: [] });
   return <div ref={ref} className="library-rows-typed overflow-hidden rounded-[10px] border border-ink/12"><ul>{children}</ul></div>;
 }
@@ -62,8 +62,8 @@ export function ItemEntry({ campaignId, name, origin, showWeight = true }: { cam
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
     <Entry origin={origin} name={name}
-      symbol={<SymbolDisc {...(item ? itemSymbol(item.kind, item.rarity) : itemSymbol('', null))} className="size-10" />}
-      type={item ? itemType(item.rarity) : null} line={item ? itemLine(item) : NO_LINE}>
+      symbol={item ? <RarityRing kind={item.kind} rarity={item.rarity} /> : <SymbolDisc {...itemSymbol('', null)} className="size-10" />}
+      typeLabel={item ? itemType(item.rarity).label : undefined} line={item ? itemLine(item) : NO_LINE}>
       {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : 'Not in the Item Library.'}
     </Entry>
   );
@@ -76,7 +76,6 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
   const [open, setOpen] = useState(false);
   const items = useCampaignItemsQuery(campaignId, true).data ?? [];
   const row = items.find((i) => i.id === item.libraryItemId) ?? libraryItem(items, item.name);
-  const type = row?.rarity ? itemType(row.rarity) : null;
   const line = row && itemLine(row);
   const quantity = (n: number) => onQuantity(Math.min(999, Math.max(1, Math.floor(n) || 1)));
   const step = 'grid w-11 shrink-0 place-items-center text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
@@ -84,13 +83,13 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
     <li className={cn('border-l-[3px] border-t border-t-ink/12 first:border-t-0', ACCENT.extra)}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 p-3 pb-2 text-left hover:bg-brand/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-        <SymbolDisc {...(row ? itemSymbol(row.kind, row.rarity) : itemSymbol('', null))} className="size-10 shrink-0" />
+        {row ? <RarityRing kind={row.kind} rarity={row.rarity} className="size-10 shrink-0" /> : <SymbolDisc {...itemSymbol('', null)} className="size-10 shrink-0" />}
         <span className="min-w-0 flex-1">
           <span className="block text-[1rem] leading-5 font-semibold wrap-anywhere text-ink">{item.name}</span>
+          {row && <span className="sr-only">{itemType(row.rarity).label}</span>}
           {line && (
             <span className="mt-0.5 flex items-center gap-2 text-[13px] leading-[18px] text-ink-muted">
               <span className="min-w-0 flex-1"><b className="text-ink">{line.value}</b>{line.facts.filter(Boolean).map((f, i) => <span key={i}> · {f}</span>)}</span>
-              {type && <span className="library-row-type shrink-0 text-[11px] leading-4 font-semibold tracking-[.02em]" style={{ '--type': type.color } as React.CSSProperties}>{type.label}</span>}
             </span>
           )}
         </span>

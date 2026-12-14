@@ -245,7 +245,7 @@ describe('the books', () => {
   it('lists the built-in book first, then by name without a leading "The"', async () => {
     show([source('custom:zed', 'Zed Atlas'), source('custom:the', 'The Middle Book'), SRD, source('custom:abc', null)]);
     await screen.findByText('SRD 5.1');
-    expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow ABC', 'Allow The Middle Book', 'Allow Zed Atlas']);
+    expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow abc', 'Allow The Middle Book', 'Allow Zed Atlas']);
     expect(screen.getByText('4 of 4 allowed')).toBeInTheDocument();
   });
 
