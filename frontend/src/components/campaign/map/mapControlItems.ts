@@ -40,7 +40,7 @@ export interface MapControlsActions {
 }
 
 /** The cards beside the rail; one shows at a time. */
-export type RailCardKey = 'draw' | 'measure' | 'aoe' | 'spirit' | 'effects' | 'gm';
+export type RailCardKey = 'teleport' | 'draw' | 'measure' | 'aoe' | 'spirit' | 'effects' | 'gm';
 
 /**
  * The card to show, of those whose tool is up: one at a time, so two never
@@ -49,7 +49,7 @@ export type RailCardKey = 'draw' | 'measure' | 'aoe' | 'spirit' | 'effects' | 'g
  * Place area) still shows only one.
  */
 export function shownRailCard(up: Record<RailCardKey, boolean>): RailCardKey | null {
-  return (['draw', 'measure', 'aoe', 'spirit', 'effects', 'gm'] as const).find((key) => up[key]) ?? null;
+  return (['teleport', 'draw', 'measure', 'aoe', 'spirit', 'effects', 'gm'] as const).find((key) => up[key]) ?? null;
 }
 
 /**

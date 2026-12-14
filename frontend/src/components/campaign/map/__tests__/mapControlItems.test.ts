@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { placeFreelyShown, presetNameOf, shownRailCard, wallSnapFlags, wallSnapOf, type RailCardKey } from '../mapControlItems';
 
-const none: Record<RailCardKey, boolean> = { draw: false, measure: false, aoe: false, spirit: false, effects: false, gm: false };
+const none: Record<RailCardKey, boolean> = { teleport: false, draw: false, measure: false, aoe: false, spirit: false, effects: false, gm: false };
 
 describe('rail cards', () => {
   it('shows one card at a time', () => {
@@ -13,6 +13,8 @@ describe('rail cards', () => {
     // Active effects is a card the GM opens from the rail, over the DM tools' stack.
     expect(shownRailCard({ ...none, effects: true, gm: true })).toBe('effects');
     expect(shownRailCard({ ...none, draw: true, aoe: true })).toBe('draw');
+    // Teleport opens from a token's menu, over whatever card was up.
+    expect(shownRailCard({ ...none, teleport: true, measure: true })).toBe('teleport');
   });
 });
 

@@ -14,4 +14,6 @@ export interface TokenCardSlotProps {
   gmView: boolean;
   interactive: boolean;
   docked: boolean;
+  /** The viewer may move the token (the GM, or the player who controls it), so may act for it: the movement block's Dash (p08). */
+  mayMove?: boolean;
 }
