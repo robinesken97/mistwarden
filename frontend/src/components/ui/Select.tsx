@@ -286,7 +286,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
         {optionIcon && chosen.index >= 0 && optionIcon(chosen.value)}
         <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{display ?? chosen.short ?? chosen.label}</span>
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+        {/* 20 px; the button gap is 8, so -ml-0.5 makes the text-chevron gap 6. */}
+        <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
       </button>
       <select
         {...(native as React.SelectHTMLAttributes<HTMLSelectElement>)}
