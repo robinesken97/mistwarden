@@ -85,12 +85,19 @@ export function BlockRow({ label, hint, hintId, children, className }: { label: 
 /**
  * Settings rows one after another (BlockRow), a hairline between them. `ruleFirst`: one above the first too, as
  * under a note or a control (mock hairline rule a: every row has one, except the first right under a sub-header or
- * the tab line). `underHeader`: the first takes back the block's 12 px gap, so sub-header ink to row ink is 12 + 12.
- * The last row's 12 px under it is given back, so what follows keeps the block's rhythm from the row's text.
+ * the tab line). `underHeader`: the first takes back the gap, so sub-header ink to row ink is 12 + 12. The last row's
+ * padding is given back down to the gap, so what follows sits 12 px from the row's text. `gap`: the stack's own gap,
+ * 12 in a Block, 8 in a rail card's body (cardParts RailCard), where a GroupHeading keeps 4 more of its own.
  */
-export function BlockRows({ children, underHeader = false, ruleFirst = false, className }: { children: ReactNode; underHeader?: boolean; ruleFirst?: boolean; className?: string }) {
+export function BlockRows({ children, underHeader = false, ruleFirst = false, gap = 12, className }: { children: ReactNode; underHeader?: boolean; ruleFirst?: boolean; gap?: 8 | 12; className?: string }) {
   return (
-    <div className={cn('-mb-3 flex flex-col [&>*]:border-ink/12', ruleFirst ? '[&>*]:border-t' : '[&>*+*]:border-t', underHeader && '-mt-3', className)}>
+    <div className={cn(
+      'flex flex-col [&>*]:border-ink/12',
+      ruleFirst ? '[&>*]:border-t' : '[&>*+*]:border-t',
+      gap === 8 ? '-mb-2' : '-mb-3',
+      underHeader ? '-mt-3' : ruleFirst && gap === 8 && 'mt-1',
+      className,
+    )}>
       {children}
     </div>
   );

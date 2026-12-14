@@ -9,7 +9,7 @@
  * itself: value, notes, and what the library says of it.
  */
 
-import React, { useId, useState } from 'react';
+import React, { useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
 import { ATTUNEMENT_MAX, chargesLine, equipConflicts, equipSlotWarnings, takeOffQuestion } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
@@ -29,6 +29,9 @@ import Button from '@/components/ui/Button';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import ChargeSpend from './ChargeSpend';
+import { PlaceItemArea } from './PlaceSpellArea';
+import { makesArea } from '@/utils/itemAreas';
+import { SpellAreaCampaign } from '@/utils/spells';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
@@ -155,6 +158,7 @@ const ItemRow: React.FC<{
   slotWarning?: string;
 }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, conflict, slotWarning }) => {
   const [open, setOpen] = useState(false);
+  const areaCampaign = useContext(SpellAreaCampaign);
   // Suggest asks in the row before equipping what takes something off.
   const [asking, setAsking] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
@@ -191,7 +195,8 @@ const ItemRow: React.FC<{
   const attunes = !!live && (!!item.requiresAttunement || !!item.attuned);
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
   const actions = uses || consumable || attacks;
-  const opens = details.length > 0 || !!linked || actions || attunes || !!unproficient || changed;
+  // An item that makes an area opens for its Place area (utils/itemAreas.ts), shown where the campaign page has a map.
+  const opens = details.length > 0 || !!linked || actions || attunes || !!unproficient || changed || (!!areaCampaign && makesArea(item.name));
 
   const disc = <SymbolDisc {...symbol} className="size-10" />;
   const slots: RowSlot[] = [
@@ -263,6 +268,7 @@ const ItemRow: React.FC<{
               )}
             </div>
           )}
+          <PlaceItemArea name={item.name} symbol={symbol} />
           {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
           {attunes && (
             <div className="flex min-h-11 items-center justify-between gap-3">

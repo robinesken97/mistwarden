@@ -102,15 +102,16 @@ export interface SpellAoE {
   config: AoEConfig;
   element: AreaElement;
   label: string;
-  spellId: string;
+  /** The library spell; null for an item's own area (Caltrops). */
+  spellId: string | null;
   /** What a placed area keeps of the spell, where the library says (Mistwarden p04). Left out by a caller that has only the area. */
   zone?: SpellZone;
   /** What the Spell area card's From spell field shows of it: its level, school, and short facts ("15 ft", "10 min"). */
   about?: { level: number; school: string | null; parts: string[] };
   /** Its squares are difficult terrain while it lasts (DIFFICULT_TERRAIN_SPELLS); the card's switch starts here. */
   difficult?: boolean;
-  /** Placed from an inventory item (utils/itemAreas.ts): the card's From item shows its name and meta line. */
-  fromItem?: { name: string; parts: string[] };
+  /** Placed from an inventory item (utils/itemAreas.ts): the card's From item shows its symbol, name, meta line and note. */
+  fromItem?: { name: string; parts: string[]; symbol: { src: string; ring: string }; hint: string };
 }
 
 /**

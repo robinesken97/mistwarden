@@ -12,6 +12,12 @@
 // a placement started here still has them once the card is put away.
 // Blocks 16 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
 // muted 14 under the 16/600 group headers (round 7b).
+// Terrain mock (14.12.): the groups (Label and who sees it, Stays on the map,
+// Tokens inside, Walls) are lilac sub-headers, each set apart by a hairline
+// 12 px of ink from both sides; Duration, Follows, Difficult terrain and the
+// wall switches are settings rows (BlockRow), a hairline above each but the
+// first under its sub-header. Difficult terrain is a switch of its own, apart
+// from Nothing, Slowed and Damage (Spike Growth is both).
 // ============================================
 
 import { useState } from 'react';
@@ -25,7 +31,7 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import EffectRow from '@/components/ui/EffectRow';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -65,8 +71,12 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
  */
 export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base';
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
-export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
+export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
+/** A group under a lilac sub-header: a hairline 12 px of ink below what is above (the stack's 16 less 4) and 12 above the sub-header. */
+const GROUP = '-mt-1 border-t border-ink/12 pt-3';
+/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
+const GHOST_IN_ROW = '-my-2.5 -mr-2 min-h-11! w-auto shrink-0 text-base';
 
 /** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
 export function useAreaChoices() {
@@ -86,6 +96,10 @@ export function useAreaChoices() {
   const [saveDc, setSaveDc] = useState<number | null>(null);
   const [blocksSight, setBlocksSight] = useState(false);
   const [blocksMovement, setBlocksMovement] = useState(false);
+  // Its squares difficult terrain (terrain mock 11): on for the spells that make it (utils/spells.ts DIFFICULT_TERRAIN_SPELLS).
+  const [difficult, setDifficult] = useState(false);
+  // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
+  const [fromItem, setFromItem] = useState<SpellAoE['fromItem'] | null>(null);
   // Place: Area, or the DM's Trigger (p10), a square that waits for a creature; hidden and once only by default (trig-item 9, Q1 a).
   const [kind, setKind] = useState<AreaKind>('area');
   const [firesOn, setFiresOn] = useState<TriggerFiresOn>('any');
@@ -98,6 +112,8 @@ export function useAreaChoices() {
     setLabel(aoe.label.slice(0, AREA_LIMITS.maxLabelLength));
     setSpellId(aoe.spellId);
     setSpell({ spellId: aoe.spellId, label: aoe.label, about: aoe.about });
+    setDifficult(!!aoe.difficult);
+    setFromItem(aoe.fromItem ?? null);
     if (!aoe.zone) return;
     const { rounds, damage } = aoe.zone;
     const fits = rounds !== null && rounds <= AREA_LIMITS.maxRounds;
@@ -127,6 +143,7 @@ export function useAreaChoices() {
       damageType: deals ? damageType : null,
       saveAbility: deals ? saveAbility : null,
       saveDc: deals && saveAbility ? saveDc : null,
+      difficultTerrain: difficult,
       ...(isGM && shape === 'line' && { blocksSight, blocksMovement }),
     };
   };
@@ -155,7 +172,12 @@ export function useAreaChoices() {
   };
   return {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
-    element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, setSpellId, applySpell, zone,
+    element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
+    /** A changed shape lets go of the spell, and of the item, the area was filled from. */
+    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) setFromItem(null); },
+    difficult, setDifficult,
+    /** The item From item names (terrain mock 15). */
+    fromItem,
     /** The spell From spell names: the one the template was filled from, until the shape changes. */
     spell: spellId && spell?.spellId === spellId ? spell : null,
     unit, setUnit, count, setCount, followTokenId, setFollowTokenId, effect, setEffect, dice, setDice,
@@ -224,7 +246,7 @@ export default function SpellAreaCard({
       )}
       {trigger && <TriggerFields campaignId={campaignId} choices={choices} />}
       {!trigger && (<>
-      {campaignId && <SpellAreaPicker campaignId={campaignId} chosen={choices.spell} onPick={onSpell} />}
+      {campaignId && <SpellAreaPicker campaignId={campaignId} chosen={choices.spell} onPick={onSpell} item={choices.fromItem} />}
       <Block>
         <div className={LABEL}><span className={CAP}>Shape</span></div>
         <Seg
@@ -290,8 +312,11 @@ export default function SpellAreaCard({
         </SettingsRow>
       )}
       {mayDraw && persist && (<>
-        <Block>
-          <label htmlFor="spell-area-label" className={LABEL}><span className={CAP}>{isGM ? 'Label and who sees it' : 'Label'}</span></label>
+        <Block className={isGM ? GROUP : undefined}>
+          {/* The DM's label heads two controls (a sub-header), a player's only the field. */}
+          {isGM
+            ? <BlockHeader as="label" htmlFor="spell-area-label" tone="sub">Label and who sees it</BlockHeader>
+            : <label htmlFor="spell-area-label" className={LABEL}><span className={CAP}>Label</span></label>}
           <input
             id="spell-area-label"
             type="text"
@@ -318,41 +343,44 @@ export default function SpellAreaCard({
             {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
           </Select>
         </Block>
-        {/* Stays on the map: a group of its own, set apart by a hairline (round 7). */}
-        <Block className="border-t border-ink/12 pt-4">
-          <BlockHeader as="h4">Stays on the map</BlockHeader>
-          <label htmlFor="spell-area-rounds" className={LABEL}><span className={CAP}>Duration</span></label>
-          <div className="flex items-center gap-3">
-            {choices.unit !== 'none' && (
-              <input
-                id="spell-area-rounds"
-                type="number"
-                min={1}
-                max={999}
-                value={choices.count}
-                onChange={(e) => choices.setCount(Math.max(1, parseInt(e.target.value) || 1))}
-                className={NUMBER_BOX}
-              />
-            )}
-            <Select aria-label="Duration unit" value={choices.unit} onChange={(e) => choices.setUnit(e.target.value as DurationUnit)} className="-ml-3 w-auto self-start text-base">
-              <option value="none">Until ended</option>
-              <option value="rounds">Rounds</option>
-              <option value="minutes">Minutes</option>
-              <option value="hours">Hours</option>
-            </Select>
-          </div>
-          <Hint>{choices.unit === 'none' ? 'It stays until it is ended' : `Counts down on the round clock${followed ? `, from ${tokenDisplayName(followed)}'s turn` : ''}`}</Hint>
+        {/* Stays on the map: Duration and Follows as settings rows, the control at the right (terrain mock 17). */}
+        <Block className={GROUP}>
+          <BlockHeader as="h4" tone="sub">Stays on the map</BlockHeader>
+          <BlockRows underHeader>
+            <BlockRow
+              label={<label htmlFor="spell-area-rounds">Duration</label>}
+              hint={choices.unit === 'none' ? 'It stays until it is ended' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Counts down on the round clock'}
+            >
+              <div className="flex shrink-0 items-center gap-2">
+                {choices.unit !== 'none' && (
+                  <input
+                    id="spell-area-rounds"
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={choices.count}
+                    onChange={(e) => choices.setCount(Math.max(1, parseInt(e.target.value) || 1))}
+                    className={cn(NUMBER_BOX, 'w-11')}
+                  />
+                )}
+                <Select aria-label="Duration unit" value={choices.unit} onChange={(e) => choices.setUnit(e.target.value as DurationUnit)} className={cn(GHOST_IN_ROW, choices.unit !== 'none' && '-ml-3')}>
+                  <option value="none">Until ended</option>
+                  <option value="rounds">Rounds</option>
+                  <option value="minutes">Minutes</option>
+                  <option value="hours">Hours</option>
+                </Select>
+              </div>
+            </BlockRow>
+            <BlockRow label="Follows" hint="The area moves with this token">
+              <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_ROW}>
+                <option value="" data-hint="Stays where placed">Nobody</option>
+                {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
+              </Select>
+            </BlockRow>
+          </BlockRows>
         </Block>
-        <Block>
-          <div className={LABEL}><span className={CAP}>Follows</span></div>
-          <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_BLOCK}>
-            <option value="">Nobody</option>
-            {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
-          </Select>
-          <Hint>The area moves with this token. Nobody: it stays where it was placed</Hint>
-        </Block>
-        <Block>
-          <div className={LABEL}><span className={CAP}>Tokens inside</span></div>
+        <Block className={GROUP}>
+          <BlockHeader as="h4" tone="sub">Tokens inside</BlockHeader>
           <Seg
             size="field"
             label="Tokens inside"
@@ -397,26 +425,26 @@ export default function SpellAreaCard({
               )}
             </div>
           )}
-          <Hint>
-            {choices.effect === 'slowed'
-              ? 'Moving costs double. Dice, if any, roll when a token enters and on its turn inside'
-              : choices.effect === 'damage'
-                ? `The dice roll when a token enters and on its turn inside. The DM applies them${choices.saveAbility ? '. A save halves them, an empty DC is the caster\'s spell save DC' : ''}`
-                : 'Slowed: moving costs double. Damage: the dice roll on each token\'s turn inside'}
-          </Hint>
+          {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
+          <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm</Hint>
+          <BlockRows ruleFirst>
+            <BlockRow label="Difficult terrain" hint="Moving through it costs double">
+              <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
+            </BlockRow>
+          </BlockRows>
         </Block>
         {isGM && config.shape === 'line' && (
-          <Block>
-            <div className={LABEL}><span className={CAP}>Walls</span></div>
-            <div>
-              <SettingsRow label="Blocks sight" hint="Tokens cannot see through it" className="py-1!">
-                <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
-              </SettingsRow>
-              <SettingsRow label="Blocks movement" hint="Tokens cannot walk through it" className="py-1!">
-                <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
-              </SettingsRow>
-            </div>
+          <Block className={GROUP}>
+            <BlockHeader as="h4" tone="sub">Walls</BlockHeader>
             <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it</Hint>
+            <BlockRows ruleFirst>
+              <BlockRow label="Blocks sight" hint="Tokens cannot see through it">
+                <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
+              </BlockRow>
+              <BlockRow label="Blocks movement" hint="Tokens cannot walk through it">
+                <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
+              </BlockRow>
+            </BlockRows>
           </Block>
         )}
       </>)}
