@@ -197,6 +197,20 @@ describe('the spell picker with a highest level', () => {
   });
 });
 
+describe('the spell picker groups (Mistwarden, 2026-12-14)', () => {
+  it('lists the spells under their levels, lowest first, whatever order the library sends, with the hit count', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={() => ''} />
+      </QueryClientProvider>
+    );
+    await screen.findByRole('button', { name: 'Add Hush Bell' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Level 1', 'Level 2']);
+    expect(within(screen.getByRole('region', { name: 'Level 2' })).getByRole('button', { name: 'Add Sleet Lance' })).toBeInTheDocument();
+    expect(screen.getByText('2 spells')).toBeInTheDocument();
+  });
+});
+
 describe('the spell picker description toggle', () => {
   it('shows a spell\'s description only after its toggle, without picking the spell', async () => {
     const onPick = vi.fn().mockReturnValue('Added Sleet Lance');
