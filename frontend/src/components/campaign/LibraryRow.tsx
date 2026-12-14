@@ -150,8 +150,9 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
       >
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
-          ? <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>
+          ? parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>
           : <span className={LINE_2}><span>{line}</span></span>}
         {slots && extra && <span className="library-row-extra">{extra}</span>}
         {slots

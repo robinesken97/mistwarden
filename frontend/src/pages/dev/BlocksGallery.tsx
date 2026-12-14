@@ -96,10 +96,13 @@ function MapTips() {
   return <canvas ref={ref} aria-label="Map tips on a grid" className="block aspect-[2/1] w-full rounded-[10px]" />;
 }
 
+// As the live SpellPicker draws them: school, casting time, range, and a description behind the toggle (one row with a long SRD name).
+const details = (text: string) => <p className="pb-3 text-sm text-ink-muted">{text}</p>;
 const PICKER_ROWS = [
-  { id: 'sg', name: 'Spirit Guardians', parts: ['15 ft', '10 min'], group: 'Level 3', symbol: spellSymbol('conjuration') },
-  { id: 'gw', name: 'Glyph of Warding', parts: ['20 ft', 'Until used'], group: 'Level 3', symbol: spellSymbol('abjuration') },
-  { id: 'gf', name: 'Guardian of Faith', parts: ['10 ft', '8 hours'], group: 'Level 4', symbol: spellSymbol('conjuration') },
+  { id: 'sg', name: 'Spirit Guardians', parts: ['Conjuration', '1 action', 'Self (15 ft)'], group: 'Level 3', symbol: spellSymbol('conjuration'), details: details('Spirits flit around you to a distance of 15 feet.') },
+  { id: 'gw', name: 'Glyph of Warding', parts: ['Abjuration', '1 hour', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('A glyph that harms creatures who enter it.') },
+  { id: 'pe', name: 'Protection from Energy', parts: ['Abjuration', '1 action', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('The willing creature you touch has resistance to one damage type.') },
+  { id: 'gf', name: 'Guardian of Faith', parts: ['Conjuration', '1 action', '30 ft'], group: 'Level 4', symbol: spellSymbol('conjuration'), details: details('A spectral guardian appears and occupies an unoccupied space.') },
 ];
 
 /** The shared picker, open: /dev/blocks?picker (a dialog covers the page, so ui-check takes it on its own URL). */
@@ -261,6 +264,7 @@ export default function BlocksGallery() {
         <SettingsCard title="Effect rows without actions" note="A player's view: the text runs to the right edge" body="list">
           <ul>
             <EffectRow icon={<StateIcon name="ghost" size={20} />} ring={spellType('conjuration')!.color} name="Spirit Guardians" parts={['Ilse', 'Speed halved']} />
+            <EffectRow icon={<StateIcon name="prone" size={20} />} ring={spellSymbol(null).ring} name="Prone" />
             <EffectRow icon={<StateIcon name="faith" size={20} />} ring={spellType('abjuration')!.color} name="Shield of Faith" parts={['8 rounds left']} chips={<StatusPill size="md" tone="ok">+2 AC</StatusPill>} />
           </ul>
         </SettingsCard>

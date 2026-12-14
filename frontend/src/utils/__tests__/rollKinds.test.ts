@@ -103,6 +103,15 @@ describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
     expect(rollParts('damage', 'Longsword (Two-handed, Slashing)')).toEqual({ what: 'Longsword (Two-handed)', terms: [], damageType: 'slashing' });
     expect(rollParts('damage', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
   });
+  it('reads only a cast as heal: an item named Potion of Healing stays a plain roll', () => {
+    expect(rollKindLabel({ purpose: 'Potion of Healing' })).toEqual({ kind: null, label: 'Potion of Healing' });
+    expect(rollKindLabel({ purpose: 'Potion of Healing (healing)' })).toEqual({ kind: null, label: 'Potion of Healing (healing)' });
+    expect(rollKindLabel({ purpose: 'Potion of Greater Healing, 2 charges' }).kind).toBeNull();
+    expect(rollKindLabel({ purpose: 'Healing Word Healing (1st level)' })).toEqual({ kind: 'heal', label: 'Healing Word (1st level)' });
+  });
+  it('makes a rider die a chip', () => {
+    expect(rollParts('damage', 'Longbow (piercing, Hunter\'s Mark +1d6)')).toEqual({ what: 'Longbow', terms: [{ text: 'Hunter\'s Mark +1d6', tone: 'brand' }], damageType: 'piercing' });
+  });
   it('leaves other kinds whole', () => {
     expect(rollParts('attack', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
   });

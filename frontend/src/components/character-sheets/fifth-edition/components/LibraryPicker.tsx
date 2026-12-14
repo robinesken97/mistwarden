@@ -44,7 +44,7 @@ interface Row {
   meta?: string;
   /** The key facts, whole, with short hairlines between them. */
   parts?: string[];
-  /** The group the row is listed under ("Level 3", "Armor"); rows of a group come together, in the order given. */
+  /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
   symbol?: { src: string; ring: string };
@@ -85,10 +85,12 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
   const items = useMemo(() => query.data ?? [], [query.data]);
   const kinds = useMemo(() => [...new Set(items.map((i) => i.kind))].sort(), [items]);
   const rarities = useMemo(() => [...new Set(items.flatMap((i) => (i.rarity ? [i.rarity] : [])))], [items]);
+  // By kind, then name: the picker lists them under their kind.
   const shown = items.filter((i) =>
     contains(i.name, search)
     && (kind === '' || i.kind === kind)
-    && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
+    && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)))
+    .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   return (
     <PickerDialog
       campaignId={campaignId}
@@ -97,11 +99,11 @@ export function ItemPicker({ campaignId, onClose, onPick }: PickerProps<ItemSumm
       search={search}
       onSearch={setSearch}
       filters={<>
-        <Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)} className="text-sm flex-1">
+        <Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="">All kinds</option>
           {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
         </Select>
-        <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)} className="text-sm flex-1">
+        <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)}>
           <option value="">All rarities</option>
           <option value={MUNDANE}>Mundane</option>
           {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
@@ -129,7 +131,9 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
   const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, classLists]);
-  const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)));
+  // By level, then name: the picker lists them under their level.
+  const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)))
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   return (
     <PickerDialog
       campaignId={campaignId}
@@ -138,7 +142,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       search={search}
       onSearch={setSearch}
       filters={
-        <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)} className="text-sm flex-1">
+        <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)}>
           <option value="">All levels</option>
           {LEVELS.filter((l) => l <= maxLevel).map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
         </Select>
@@ -217,11 +221,12 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
           <p className="py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
         )}
         {grouped(shownRows).map(({ group, rows: list }) => (
+          // The count is every match of the group, also past the 200 drawn.
           <section key={group ?? ''} aria-label={group} className="border-t border-ink/12 first:border-t-0">
             {group && (
               <div className="flex h-8 items-center justify-between gap-3">
                 <BlockHeader as="h3">{group}</BlockHeader>
-                <span className="text-[13px] text-ink-muted [text-box:trim-both_cap_alphabetic]">{list.length}</span>
+                <span className="text-[13px] text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span>
               </div>
             )}
             <ul className={cn(!group && '[&>li:first-child]:border-t-0')}>

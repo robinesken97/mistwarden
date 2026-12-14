@@ -14,9 +14,9 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 
-/** Who did it: the accent, semibold. */
+/** Who did it: the accent, semibold (its readable ink, so a light theme keeps the contrast). */
 export function Who({ children }: { children: ReactNode }) {
-  return <span className="font-semibold text-brand">{children}</span>;
+  return <span className="font-semibold text-brand-ink">{children}</span>;
 }
 
 /** What it was: full ink, bold. */

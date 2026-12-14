@@ -42,7 +42,7 @@ export interface EffectRowProps {
   parts?: string[];
   /** Chips 6 px under the meta line (StatusPill size md). */
   chips?: ReactNode;
-  /** One entry per slot of the list; null leaves that slot empty. Leave out for a list with no actions. */
+  /** One entry per slot of the list; null leaves that slot empty. A row whose entries are all null (or none) runs its text to the right edge. */
   actions?: Array<EffectRowAction | null>;
   /** The slots' width in px, one for all or one per slot; 64 by default ("Give back" needs 96). The same in every row of a list. */
   slotWidth?: number | number[];
@@ -57,7 +57,8 @@ export default function EffectRow({ icon, ring, name, parts, chips, actions, slo
       name={name}
       parts={parts ?? []}
       extra={chips}
-      slots={(actions ?? []).map((action, i) => ({
+      // A row with no control at all lets its name and meta run into the empty slots (mock d02e3236, `.erow:has(>.slot:empty)`).
+      slots={(actions?.some(Boolean) ? actions : []).map((action, i) => ({
         width: Array.isArray(slotWidth) ? slotWidth[i] ?? 64 : slotWidth,
         node: action && (
           <Button

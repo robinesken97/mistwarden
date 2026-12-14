@@ -30,7 +30,8 @@ const SUFFIXES: Array<[RegExp, RollKind]> = [
   [/^(.+?)\s+(?:Saving Throw|Save)(\s*\(.*\)|\s+\d+)?$/, 'save'],
   [/^(.+?)\s+Check(\s*\(.*\)|\s+\d+)?$/, 'check'],
   [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
-  [/^(.+?)\s+Healing(\s*\(.*\)|\s+\d+)?$/, 'heal'],
+  // Only a healing spell's cast (healPurpose with its line: a slot level or a term), so an item named "Potion of Healing" stays a plain roll.
+  [/^(.+?)\s+Healing(\s*\((?:\d+(?:st|nd|rd|th) level|[^()]*\s[+-]\d)[^()]*\))$/, 'heal'],
   [/^(.+?)\s+Initiative()$/, 'initiative'],
 ];
 
@@ -131,7 +132,8 @@ export function rollParts(kind: RollKind | null, label: string): { what: string;
     const highest = part.match(/^(.+):\s*highest$/);
     if (/^\d+(st|nd|rd|th) level$/.test(part)) at = `at ${part}`;
     else if (highest) terms.push({ text: `${highest[1]}, maximised`, tone: 'ok' });
-    else if (/\s[+-]\d+$/.test(part)) terms.push({ text: part, tone: 'brand' });
+    // A feature's or rider's term: "Disciple of Life +4", "Hunter's Mark +1d6".
+    else if (/\s[+-]\d+(d\d+)?$/.test(part)) terms.push({ text: part, tone: 'brand' });
     else if (!damageType && (DAMAGE_TYPES as readonly string[]).includes(lower)) damageType = lower as DamageType;
     else rest.push(part);
   }
