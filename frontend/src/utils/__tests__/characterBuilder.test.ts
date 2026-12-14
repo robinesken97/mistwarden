@@ -83,6 +83,15 @@ describe('ability scores', () => {
     expect(abilityTotals(state({ customOrigin: { strength: 2, constitution: 1 } }), elf)).toMatchObject({ strength: 17, constitution: 14, dexterity: 14 });
   });
 
+  it('places flexible species bonuses as +2 and +1, or as +1 to three', () => {
+    const folk = speciesNumbers({ ...ELF, name: 'Lamplit', data: { ...ELF.data, abilityBonuses: [], subspecies: [], flexibleAbilities: true } }, undefined);
+    expect(folk.flexibleAbilities).toBe(true);
+    expect(abilityTotals(state({ speciesChoices: ['wisdom', 'dexterity'] }), folk)).toMatchObject({ wisdom: 12, dexterity: 15, strength: 15 });
+    expect(abilityTotals(state({ flexibleSplit: 'three', speciesChoices: ['wisdom', 'dexterity', 'charisma'] }), folk)).toMatchObject({ wisdom: 11, dexterity: 15, charisma: 9 });
+    // A pick not made yet adds nothing.
+    expect(abilityTotals(state({ speciesChoices: [] }), folk)).toMatchObject({ strength: 15, dexterity: 14 });
+  });
+
   it('keeps each skill with its first origin', () => {
     const origins = skillOrigins(state({ classSkills: ['Arcana', 'Insight'], extras: [{ name: 'Survival', kind: 'skill', source: 'Years outdoors' }] }), speciesNumbers(ELF, undefined), ACOLYTE);
     expect(Object.fromEntries(origins)).toEqual({ Insight: 'background', Religion: 'background', Perception: 'species', Arcana: 'class', Survival: 'extra' });

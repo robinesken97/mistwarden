@@ -102,12 +102,23 @@ export interface SpellAoE {
   config: AoEConfig;
   element: AreaElement;
   label: string;
-  spellId: string;
+  /** The library spell; null for an item's own area (Caltrops). */
+  spellId: string | null;
   /** What a placed area keeps of the spell, where the library says (Mistwarden p04). Left out by a caller that has only the area. */
   zone?: SpellZone;
   /** What the Spell area card's From spell field shows of it: its level, school, and short facts ("15 ft", "10 min"). */
   about?: { level: number; school: string | null; parts: string[] };
+  /** Its squares are difficult terrain while it lasts (DIFFICULT_TERRAIN_SPELLS); the card's switch starts here. */
+  difficult?: boolean;
+  /** Placed from an inventory item (utils/itemAreas.ts): the card's From item shows its symbol, name, meta line and note. */
+  fromItem?: { name: string; parts: string[]; symbol: { src: string; ring: string }; hint: string };
 }
+
+/**
+ * The SRD 5.1 spells whose area is difficult terrain while it lasts: the Spell
+ * area card's Difficult terrain starts on for them (services/movement.ts counts it).
+ */
+export const DIFFICULT_TERRAIN_SPELLS: ReadonlySet<string> = new Set(['spike growth', 'web', 'entangle', 'grease', 'plant growth']);
 
 /** A placed area's clock, dice and save, from its spell. */
 export interface SpellZone {
@@ -161,6 +172,7 @@ export function spellAoE(spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'ele
     element: spell.element,
     label: spell.name,
     spellId: spell.id,
+    difficult: DIFFICULT_TERRAIN_SPELLS.has(spell.name.trim().toLowerCase()),
     zone: {
       rounds: durationRounds(spell.duration),
       damage: hit?.expression ?? null,

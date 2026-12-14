@@ -31,7 +31,7 @@
  * bottom-left flip is involved.
  */
 
-import { isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
+import { cellAt, cellCentre, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
 
 export interface Pt {
   x: number;
@@ -349,6 +349,40 @@ export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: strin
 /** Whether a point lies in any of these outlines; undefined for none, which visibilityRule.ts reads as no darkness. */
 export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => boolean) | undefined {
   return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
+}
+
+/** Whether an area makes its squares difficult terrain: its own switch, or the older `difficult` effect; a trigger never. */
+export function makesDifficult(area: { difficultTerrain?: boolean; effect?: string; kind?: string }): boolean {
+  return area.kind !== 'trigger' && (area.difficultTerrain === true || area.effect === 'difficult');
+}
+
+/**
+ * The squares these areas make difficult terrain, as "x,y" (x from the left,
+ * y from the bottom, as token positions count; utils/movementCost.ts cellKey):
+ * each square of the map whose centre lies inside one. Only areas every reader
+ * is sent (audience ALL), so the server's count and each browser's ruler
+ * agree; square grids only, as the painted squares.
+ */
+export function areaDifficultCells(
+  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string }>,
+  frame: AreaFrame
+): Set<string> {
+  const keys = new Set<string>();
+  if (isHexGrid(frame)) return keys;
+  for (const a of areas) {
+    if (a.audience !== 'ALL' || !makesDifficult(a)) continue;
+    const { outline } = areaPath(a, frame);
+    const box = areaBounds(outline);
+    // y runs down in pixels and up in cells: the box's bottom is the lowest row.
+    const low = cellAt({ x: box.minX, y: box.maxY }, frame);
+    const high = cellAt({ x: box.maxX, y: box.minY }, frame);
+    for (let x = Math.max(0, low.x); x <= Math.min(frame.width - 1, high.x); x++) {
+      for (let y = Math.max(0, low.y); y <= Math.min(frame.height - 1, high.y); y++) {
+        if (pointInArea(outline, cellCentre({ x, y }, frame))) keys.add(`${x},${y}`);
+      }
+    }
+  }
+  return keys;
 }
 
 /** A wall area's middle line, in map pixels: what it blocks. */
