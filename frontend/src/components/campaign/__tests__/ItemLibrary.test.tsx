@@ -68,13 +68,15 @@ describe('Library › Items', () => {
     const charm = screen.getByRole('button', { name: /^Moon Charm/ });
     expect(within(charm).getByText('Wondrous item')).toBeInTheDocument();
     expect(within(charm).getByText('Uncommon')).toBeInTheDocument();
-    expect(within(charm).getByText('12.5k gp')).toBeInTheDocument();
+    expect(charm.querySelector('.library-row-price')).toHaveTextContent(/^12\.5k gp$/);
     expect(within(charm).queryByText('VAULT')).not.toBeInTheDocument();
     const whistle = screen.getByRole('button', { name: /^Tin Whistle/ });
     expect(within(whistle).queryByText('Server')).not.toBeInTheDocument();
-    expect(within(whistle).getByText('2 sp')).toBeInTheDocument();
+    expect(whistle.querySelector('.library-row-price')).toHaveTextContent(/^2 sp$/);
     await open('Ferry Lantern');
-    expect(await screen.findByText('5 gp · 2 lb')).toBeInTheDocument();
+    // The row already says "5 gp": the open line names only the weight.
+    expect(await screen.findByText('2 lb')).toBeInTheDocument();
+    expect(screen.queryByText('5 gp')).not.toBeInTheDocument();
     expect(screen.getByText('This campaign')).toBeInTheDocument();
     await open('Moon Charm');
     expect(await screen.findByText('The Vault Of Odds')).toBeInTheDocument();
@@ -87,7 +89,19 @@ describe('Library › Items', () => {
     renderLibrary([OVERRIDE]);
     const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
     fireEvent.click(row);
-    expect(await screen.findByText(/^Changed here · /)).toBeInTheDocument();
+    expect(await screen.findByText('Changed here')).toBeInTheDocument();
+  });
+
+  it("names an armor's Strength requirement in the open row, not the AC and subtype the row already shows", async () => {
+    renderLibrary([item({ id: 'a1', name: 'Chain Mail', kind: 'armor', subtype: 'heavy', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500, weightLb: 55 })]);
+    const row = await screen.findByRole('button', { name: /^Chain Mail/ });
+    expect(within(row).getByText('AC 16')).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(await screen.findByText('Requirement: Str 13')).toBeInTheDocument();
+    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 13Disadvantage on Stealth checks55 lb/);
+    // Each fact on its own line, then the actions as soft buttons with their full meaning as the name.
+    expect(screen.getByText('Requirement: Str 13').tagName).toBe('P');
+    expect(await screen.findByRole('button', { name: 'Give to a character' })).toHaveTextContent(/^Give$/);
   });
 
   it("saves a server item's new price as the campaign's own version of it", async () => {
@@ -159,7 +173,7 @@ describe('Library › Items', () => {
     api.deleteCampaignItem.mockResolvedValue(undefined);
     renderLibrary([OVERRIDE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to server’s' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to the server’s item' }));
     const dialog = await screen.findByRole('dialog', { name: 'Reset item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1'));
@@ -185,7 +199,7 @@ describe('Library › Items', () => {
     api.giveItem.mockResolvedValue(undefined);
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');
-    fireEvent.click(screen.getByRole('button', { name: 'Give to character…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Give Ferry Lantern' });
     const select = await within(dialog).findByLabelText('Character');
     expect(optionLabels(select)).toEqual(['Wren (Ana)', 'Oswin (Ben)']);
