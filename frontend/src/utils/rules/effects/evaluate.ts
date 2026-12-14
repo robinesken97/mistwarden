@@ -216,6 +216,50 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
 }
 
 /**
+ * The dice effects add to or take off a roll of these targets, labelled by
+ * source: Bless "1d4", Bane "-1d4". Rolled with the d20, never a number on
+ * the sheet; a count of 0 or less adds nothing.
+ */
+export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> {
+  return mods.flatMap(({ source, modifier: m }) => {
+    if ((m.kind !== 'bonus' && m.kind !== 'minusDice') || !targets.includes(m.target) || !m.dice) return [];
+    const count = formulaValue(m.dice.count, data);
+    return count > 0 ? [{ label: source.name, dice: `${m.kind === 'minusDice' ? '-' : ''}${count}d${m.dice.sides}` }] : [];
+  });
+}
+
+/** The dice terms as they follow a roll's expression: "+1d4-1d4", or "" for none. */
+export const rollDiceExpression = (terms: ReadonlyArray<{ dice: string }>): string => terms.map((t) => (t.dice.startsWith('-') ? t.dice : `+${t.dice}`)).join('');
+
+/** The highest Armor Class floor (Barkskin: 16) and its source, or undefined for none. */
+export function acFloor(mods: readonly SourcedModifier[], data: unknown): { label: string; value: number } | undefined {
+  let best: { label: string; value: number } | undefined;
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'acFloor') continue;
+    const value = formulaValue(m.value, data);
+    if (!best || value > best.value) best = { label: source.name, value };
+  }
+  return best;
+}
+
+/** What `speedScale` modifiers multiply every speed by (Haste 2, Slow 0.5, both 1), with the sources; 1 for none. */
+export function speedFactor(mods: readonly SourcedModifier[]): { factor: number; labels: string[] } {
+  return mods.reduce((acc, { source, modifier: m }) => (m.kind === 'speedScale' && Number.isFinite(m.factor) ? { factor: acc.factor * m.factor, labels: [...acc.labels, source.name] } : acc), { factor: 1, labels: [] as string[] });
+}
+
+/** The auras the modifiers give (Aura of Protection), each with its reach in feet on this sheet; the widest of an effect counts. */
+export function featureAuras(mods: readonly SourcedModifier[], data: unknown): Array<{ effect: 'protection' | 'courage'; feet: number; name: string }> {
+  const out = new Map<string, { effect: 'protection' | 'courage'; feet: number; name: string }>();
+  for (const { effectName, modifier: m } of mods) {
+    if (m.kind !== 'aura') continue;
+    const feet = formulaValue(m.feet, data);
+    const had = out.get(m.effect);
+    if (feet > 0 && (!had || feet > had.feet)) out.set(m.effect, { effect: m.effect, feet, name: effectName });
+  }
+  return [...out.values()];
+}
+
+/**
  * The bases a stat may take from `set` modifiers that hold, each as its terms:
  * the formula's (formulaTerms), the added ability right after the first
  * ("Base 10, Dexterity, Unarmored Defense (Constitution)"; "Mage Armor 13,

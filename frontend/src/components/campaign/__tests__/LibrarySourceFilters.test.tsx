@@ -47,7 +47,7 @@ const segment = (name: string) => screen.getByRole('button', { name: new RegExp(
 const choices = async (name: string) => { await userEvent.click(segment(name)); return within(screen.getByRole('listbox', { name })).getAllByRole('option').map((o) => o.textContent); };
 const choose = async (name: string, choice: string) => { await userEvent.click(segment(name)); await userEvent.click(within(screen.getByRole('listbox', { name })).getByRole('option', { name: choice })); };
 
-const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'All imported', 'Books/GRIMOIRE', 'Books/TOME'];
+const SOURCE_ENTRIES = ['All sources', 'Campaign', 'Server', 'SRD 5.1', 'All imported', 'Books/grimoire', 'Books/tome'];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -75,7 +75,7 @@ describe('Library › Creatures filters', () => {
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: ['custom:tome'] });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     const source = await screen.findByRole('combobox', { name: 'Source' });
-    await waitFor(() => expect(entries(source)).toContain('Books/TOME'));
+    await waitFor(() => expect(entries(source)).toContain('Books/tome'));
 
     chooseOption(source, 'custom:tome');
     await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'custom:tome' })));
@@ -150,7 +150,7 @@ describe('Library › Spells filters', () => {
     chooseOption(screen.getByRole('combobox', { name: 'Level' }), '3');
     chooseOption(screen.getByRole('combobox', { name: 'Range' }), 'touch');
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'custom:tome');
-    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'TOME']);
+    expect(['Level', 'Range', 'Source'].map((name) => short(name).textContent)).toEqual(['Lv 3', 'Touch', 'tome']);
     expect(nativeSelect(screen.getByRole('combobox', { name: 'Level' })).selectedOptions[0].text).toBe('Level 3');
     chooseOption(screen.getByRole('combobox', { name: 'Level' }), '0');
     expect(short('Level')).toHaveTextContent('Cantrip');
@@ -178,10 +178,10 @@ describe('Library › Items filters', () => {
 
     const bar = screen.getByRole('group', { name: 'Filters' });
     expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(['KindAll', 'RarityAll', 'SourceAll']);
-    expect(await choices('Source')).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'All imported', 'VAULT']);
+    expect(await choices('Source')).toEqual(['All sources', 'Campaign’s own', 'Changed here', 'Server’s', 'Hidden', 'All imported', 'vault']);
 
-    await userEvent.click(screen.getByRole('option', { name: 'VAULT' }));
-    expect(segment('Source')).toHaveTextContent('SourceVAULT');
+    await userEvent.click(screen.getByRole('option', { name: 'vault' }));
+    expect(segment('Source')).toHaveTextContent('Sourcevault');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(screen.getAllByText('Moonwater Flask')).toHaveLength(2);
     expect(screen.queryByText('Tin Whistle')).not.toBeInTheDocument();

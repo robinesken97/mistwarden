@@ -20,7 +20,7 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { baseCandidates, modifiedStat, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType } from './effects/model';
 import { magicNameBonus, srdWeaponByName } from './effects/attacks';
@@ -1626,6 +1626,9 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   }
   if (shield) terms.push({ label: shield.name, amount: shield.value }, ...(shield.magic ? [{ label: `${shield.name} (magic)`, amount: shield.magic }] : []));
   terms.push(...statTerms(['ac'], mods, data));
+  // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
+  const floor = acFloor(mods, data);
+  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms) });
   return breakdown(terms);
 }
 
@@ -1640,8 +1643,8 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * bonuses to the walking speed are terms before exhaustion (statTerms): Fast Movement and
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
  * (effects/srdFeatures.class.ts). With a rule, a grappled or restrained sheet's speed is 0
- * (speedZeroCondition), as exhaustion is counted. Not worked out, as the sheet holds no structured data for
- * them: spells.
+ * (speedZeroCondition), as exhaustion is counted. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
+ * Not worked out, as the sheet holds no structured data for them: spells.
  */
 export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
   const base = recOf(data).baseSpeed;
@@ -1652,6 +1655,13 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
   terms.push(...statTerms(['speed.walk'], mods, data));
+  // Haste doubles, Slow halves, a Haste's lethargy stops it: after the bonuses, before exhaustion. A half rounds down to 5 feet.
+  const { factor, labels } = speedFactor(mods);
+  if (factor !== 1) {
+    const now = Math.max(0, sum(terms));
+    const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
+    if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
+  }
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;

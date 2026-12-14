@@ -30,13 +30,13 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { ItemRow, useLibraryColumns } from './LibraryRow';
+import { ItemRow, RarityRing, useLibraryColumns } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import FilterBar from './FilterBar';
-import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType, RARITY_WORDS } from '@/utils/libraryRowContent';
+import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -119,10 +119,7 @@ function ItemLibraryContent() {
   const rarities = useMemo(() => ITEM_RARITIES.filter((r) => items.some((i) => i.rarity === r)), [items]);
   const kinds = useMemo(() => ITEM_KINDS.filter((k) => items.some((i) => i.kind === k)), [items]);
   // Every value the columns may show, so a search or SHOWN_MAX leaves them where they are.
-  const rowsRef = useLibraryColumns<HTMLDivElement>({
-    line2: [],
-    types: [...new Set([...RARITY_WORDS, ...items.map((i) => itemType(i.rarity).label)])],
-  });
+  const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [] });
   // The books' titles an administrator gave, for the last line of an open row; the list reads without them while they load or if they cannot.
   const sourcesQuery = useQuery({ queryKey: ['campaign-sources', campaignId], queryFn: () => api.getCampaignSources(campaignId!), enabled: !!campaignId, retry: false });
   const titles = useMemo(() => new Map((sourcesQuery.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [sourcesQuery.data]);
@@ -241,12 +238,11 @@ function ItemLibraryContent() {
                 key={i.id}
                 name={i.name}
                 parts={itemMeta(i)}
-                type={itemType(i.rarity)}
+                rarity={itemType(i.rarity).label}
                 price={<Price costCp={i.costCp} />}
-                stacked
                 expanded={open}
                 onToggle={() => { setOpenId(open ? null : i.id); setVariant(PLAIN); }}
-                symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
+                symbol={<RarityRing kind={i.kind} rarity={i.rarity} />}
               >
                 {open && campaignId && (
                   // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).

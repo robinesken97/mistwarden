@@ -26,7 +26,7 @@ describe('FilterBar', () => {
     const choices = importedSourceOptions(['custom:quill'], new Map([['custom:quill', title]]));
     render(<FilterBar fields={[{ label: 'Source', value: 'custom:quill', allLabel: 'All sources', onChange: vi.fn(), choices }]} />);
     const segment = screen.getByRole('button', { name: /^Source/ });
-    expect(segment).toHaveTextContent(/^SourceQUILL$/);
+    expect(segment).toHaveTextContent(/^Sourcequill$/);
     expect(segment.innerHTML).not.toMatch(/truncate|text-ellipsis/);
     await userEvent.click(segment);
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent(title);

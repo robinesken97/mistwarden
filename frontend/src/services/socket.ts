@@ -3,7 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -834,6 +834,11 @@ class SocketClient {
   /** Hand back a creature an effect gave this member control of (or, for the GM, any); the effect stays. */
   emitEffectGiveBack(id: string): Promise<EffectGiveBackAck> {
     return this.askFor<EffectGiveBackAck>('effect.giveBack', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Dispel Magic on one spell effect: answered with whether it ended and the check rolled; the new state comes as `effects.state`. */
+  emitEffectDispel(data: EffectDispelRequest): Promise<EffectDispelAck> {
+    return this.askFor<EffectDispelAck>('effect.dispel', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
   /** End an effect, or decline a proposal; the answer comes as `effects.state`. */
