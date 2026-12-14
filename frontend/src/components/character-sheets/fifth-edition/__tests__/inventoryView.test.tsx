@@ -151,3 +151,37 @@ describe('opportunity attacks', () => {
     expect(opportunityAttacks(attacks, inventory)).toEqual(['Quarterstaff', 'Bite']);
   });
 });
+
+describe('the inventory: spending charges for a bigger roll (p10)', () => {
+  const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 5, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' as const };
+  const open = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+    const useItem = vi.fn();
+    render(<InventoryList live={{ useItem, ammoCharges, toggleItemStatus: vi.fn() } as never} inventory={[wand]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Wand of Magic Missiles' }));
+    return useItem;
+  };
+
+  it('rolls 1d4+1 more per charge, never more charges than are left, and takes them off in auto', () => {
+    const useItem = open('auto');
+    // The die takes the place of the one-charge Use.
+    expect(screen.queryByRole('button', { name: /^Use Wand of Magic Missiles, rolls/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: '3' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Wand of Magic Missiles with 2 charges, rolls 4d4+4 force' }));
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 2, true);
+  });
+
+  it('asks first in suggest, and never takes them off by hand', () => {
+    const asked = open('suggest');
+    fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
+    expect(asked).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Just roll' }));
+    expect(asked).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+  });
+
+  it('rolls without spending in manual', () => {
+    const useItem = open('manual');
+    fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+  });
+});

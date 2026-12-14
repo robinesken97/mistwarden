@@ -28,6 +28,7 @@ import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import ChargeSpend from './ChargeSpend';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
@@ -176,6 +177,8 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
   const consumable = !!live && quantity >= 1 && (!!item.consumable || DRINKABLE.test(item.name) || linked?.kind === 'potion' || linked?.kind === 'scroll' || /\bscroll\b/i.test(item.name));
   const drinks = consumable && (DRINKABLE.test(item.name) || linked?.kind === 'potion');
   const uses = !!live && !!charges;
+  // A roll that grows with each charge past the first (Wand of Magic Missiles): Spend charges and its die take the place of Use (p10).
+  const scales = uses && !!item.useRoll && !!item.useRollPerCharge;
   const attunes = !!live && (!!item.requiresAttunement || !!item.attuned);
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
   const actions = uses || consumable || attacks;
@@ -221,10 +224,11 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
             </div>
           )}
           {details.map((part) => <Hint key={part}>{part}</Hint>)}
+          {scales && <ChargeSpend item={item} index={index} charges={charges!} live={live!} />}
           {actions && (
             // Style B soft buttons in one row of equal columns, as the Item Library's open row.
             <div className="grid auto-cols-fr grid-flow-col gap-2">
-              {uses && (
+              {uses && !scales && (
                 <Button variant="soft" className="px-0!" disabled={!charges || charges.used >= charges.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges ? charges.max - charges.used : 0} charges left`}
                   onClick={() => live!.useItem(index, item.name)}>Use</Button>
               )}

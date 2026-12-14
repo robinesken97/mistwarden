@@ -40,6 +40,11 @@ export function zoneRowParts(effect: Effect, by: string | undefined, area: MapAr
  * whom it follows in the accent; then the time left.
  */
 export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] {
+  // A trigger (p10): its dice, Stays where it is kept after it fired (once only is the default), and Hidden while the players are not sent it.
+  if (area.kind === 'trigger') {
+    // The save stays in the card: the row keeps to one line beside End.
+    return [...triggerParts(area.damage, area.damageType, null), !area.onceOnly && 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && 'Hidden'].filter(Boolean);
+  }
   const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
   const type = damageType(area.damageType);
   return [
@@ -52,5 +57,19 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
     ),
     area.followTokenId ? <span className="text-brand-ink">Follows {follow ? tokenDisplayName(follow) : 'a token'}</span> : 'Stays',
     area.remainingRounds !== null ? roundsInWords(area.remainingRounds) : null,
+  ].filter(Boolean);
+}
+
+/** A trigger's dice with its type's symbol, and its save, for a meta line: "🔥 5d8", "DC 14 DEX". `named` false inside a button: no tooltip of its own there. */
+export function triggerParts(dice: string | null, type: string | null, save: { ability: string | null; dc: number | null } | null, named = true): ReactNode[] {
+  const known = damageType(type);
+  return [
+    dice && (
+      <span className="inline-flex items-center gap-1">
+        {known && <DamageTypeIcon type={known} size={14} named={named} />}
+        {dice}
+      </span>
+    ),
+    save?.ability && `${save.dc !== null ? `DC ${save.dc} ` : ''}${save.ability.toUpperCase()}`,
   ].filter(Boolean);
 }
