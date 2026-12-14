@@ -282,6 +282,7 @@ export async function prepareCampaignExport(
       fogEnabled: map.fogEnabled,
       globalIllumination: map.globalIllumination,
       explorationEnabled: map.explorationEnabled,
+      difficultCells: map.difficultCells || [],
       lights: map.lights || [],
     });
   }

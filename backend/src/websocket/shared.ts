@@ -365,6 +365,8 @@ export const SOCKET_CEILINGS = {
   'contest.roll': gmEvent('contest rolls'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
+  // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
+  'token.teleport': gmEvent('teleports'),
   // A check that the connection still answers, which the web client never
   // sends; each is answered with a `pong` to the sender.
   ping: {

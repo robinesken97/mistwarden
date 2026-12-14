@@ -18,6 +18,11 @@ export interface VisibilityPolygon {
   points: Point[];
 }
 
+/** Whether a wall segment blocks sight: a wall, or a closed or locked door. Open doors and windows do not. */
+export function blocksSight(w: Pick<WallSegment, 'type'>): boolean {
+  return w.type === 'wall' || w.type === 'door-closed' || w.type === 'door-locked';
+}
+
 /** Internal representation of a blocking segment. */
 interface Seg {
   ax: number; ay: number;
@@ -226,7 +231,7 @@ export function computeVisibility(
     ? new WallGrid(walls, 256, mapWidth, mapHeight).query(ox, oy, maxDist)
     : walls;
   for (const w of candidateWalls) {
-    if (w.type === 'wall' || w.type === 'door-closed' || w.type === 'door-locked') {
+    if (blocksSight(w)) {
       blockingSegs.push({ ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 });
     }
   }
@@ -312,4 +317,15 @@ export function isPointVisible(point: Point, visibilityPolygon: VisibilityPolygo
     j = i;
   }
   return inside;
+}
+
+/**
+ * Whether a wall that blocks sight crosses the straight line from `a` to `b`,
+ * both in map pixels (Mistwarden, 2026-12-14: a teleport's line of sight,
+ * services/teleport.ts). The map's own edges do not count.
+ */
+export function sightLineBlocked(a: Point, b: Point, walls: readonly WallSegment[]): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  return walls.some((w) => blocksSight(w) && raySegmentHit(a.x, a.y, dx, dy, { ax: w.x1, ay: w.y1, bx: w.x2, by: w.y2 }) <= 1);
 }
