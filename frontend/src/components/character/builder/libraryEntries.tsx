@@ -57,20 +57,21 @@ function Entry({ origin, children, action, ...row }: Omit<React.ComponentProps<t
   );
 }
 
-export function ItemEntry({ campaignId, name, origin }: { campaignId: string | null; name: string; origin: Origin }) {
+/** `showWeight` off: the campaign does not track encumbrance, so the details name no weight (p12). */
+export function ItemEntry({ campaignId, name, origin, showWeight = true }: { campaignId: string | null; name: string; origin: Origin; showWeight?: boolean }) {
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
     <Entry origin={origin} name={name}
       symbol={<SymbolDisc {...(item ? itemSymbol(item.kind, item.rarity) : itemSymbol('', null))} className="size-10" />}
       type={item ? itemType(item.rarity) : null} line={item ? itemLine(item) : NO_LINE}>
-      {item ? <ItemDescription campaignId={campaignId} item={item} /> : 'Not in the Item Library.'}
+      {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : 'Not in the Item Library.'}
     </Entry>
   );
 }
 
 /** An added item, for the narrow aside: symbol and name (the details on a tap), then its quantity and Remove across the row. */
-export function AddedItem({ campaignId, item, onQuantity, onRemove }: {
-  campaignId: string | null; item: BuilderItem; onQuantity: (n: number) => void; onRemove: () => void;
+export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight = true }: {
+  campaignId: string | null; item: BuilderItem; onQuantity: (n: number) => void; onRemove: () => void; showWeight?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const items = useCampaignItemsQuery(campaignId, true).data ?? [];
@@ -107,7 +108,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove }: {
           <Trash2 className="size-[18px]" aria-hidden="true" />
         </button>
       </div>
-      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted">{row ? <ItemDescription campaignId={campaignId} item={row} /> : 'Not in the Item Library.'}</div>}
+      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted">{row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : 'Not in the Item Library.'}</div>}
     </li>
   );
 }

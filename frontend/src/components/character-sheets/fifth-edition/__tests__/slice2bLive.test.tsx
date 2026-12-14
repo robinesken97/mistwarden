@@ -38,12 +38,16 @@ describe('item charges', () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
     expect(screen.getByText(/5 \/ 7 charges/)).toBeInTheDocument();
+    // Use waits in the open row (mock itemvar 18: the row holds only the quantity and the Equipped switch).
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Wand of Fire' }));
     await userEvent.click(screen.getByRole('button', { name: /^Use Wand of Fire, rolls 1d4\+1, 5 charges left/ }));
     expect(l.useItem).toHaveBeenCalledWith(0, 'Wand of Fire');
   });
   it('disables Use when none is left, and offers Drink for a potion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Empty Rod' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Potion of Healing' }));
     expect(screen.getByRole('button', { name: /^Use Empty Rod/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Drink Potion of Healing' }));
     expect(l.drinkItem).toHaveBeenCalledWith(2, 'Potion of Healing');
@@ -257,6 +261,7 @@ describe('charges by hand', () => {
   it('the count opens a spend and get-back stepper', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Wand of Fire' }));
     await userEvent.click(screen.getByRole('button', { name: /^Change charges of Wand of Fire, 5 \/ 7 charges/ }));
     const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
     // More than five: the number and a stepper, with the recharge as a tag.
@@ -272,6 +277,7 @@ describe('charges by hand', () => {
   it('disables each way at its end, and is plain text for a reader', async () => {
     const l = live();
     const { unmount } = render(<FifthEditionCharacterView character={wizard()} live={l} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Empty Rod' }));
     await userEvent.click(screen.getByRole('button', { name: /^Change charges of Empty Rod/ }));
     const editor = document.querySelector('[data-charges-editor]') as HTMLElement;
     // Two charges, both spent: pips like a feature's uses, each a ring; one tapped gives it back.

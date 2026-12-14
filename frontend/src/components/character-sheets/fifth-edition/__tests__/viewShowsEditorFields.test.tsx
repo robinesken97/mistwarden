@@ -24,7 +24,7 @@ describe('the inventory', () => {
   it('weighs the load against the carrying capacity Strength gives, and names push, drag or lift', () => {
     render(<InventoryList inventory={[]} strengthScore={14} />);
     const note = screen.getByText('0 / 3 attuned').parentElement;
-    expect(note).toHaveTextContent('0 / 3 attuned · 0 / 210 lb');
+    expect(note).toHaveTextContent('0 / 3 attuned0 / 210 lb');
     expect(note).toHaveAttribute('title', 'Push, drag or lift 420 lb');
   });
 

@@ -25,7 +25,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
-import { coinsInWords, coinsOf, costFromCoins, priceForRow, type Coins } from '@/utils/itemCost';
+import { coinsInWords, coinsOf, costFromCoins, priceForRow, priceInBrief, type Coins } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -37,7 +37,13 @@ import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import FilterBar from './FilterBar';
 import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType, RARITY_WORDS } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import LibraryField from '@/components/ui/LibraryField';
+import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorClassPart, armorParts } from '@/utils/libraryRows';
+import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, type VariantBonus } from '@/utils/rules/effects/itemVariants';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
@@ -64,6 +70,19 @@ export default function ItemLibrary({ isOpen, onClose }: { isOpen: boolean; onCl
   );
 }
 
+/** What the open row gives (mock itemvar 4, 10 to 14): a base item's bonus (0 the plain item), or a base-dependent entry's base. */
+interface Variant {
+  bonus: 0 | VariantBonus;
+  base: ItemSummary | null;
+}
+const PLAIN: Variant = { bonus: 0, base: null };
+
+/** What the Give dialog gives: the item, and the variant chosen in its open row. */
+interface Giving {
+  item: ItemSummary;
+  variant: Variant;
+}
+
 interface Editing {
   /** Null for a new item of the campaign's own. */
   item: ItemSummary | null;
@@ -72,7 +91,7 @@ interface Editing {
 
 /** The library while it is open: only then does it ask the server for anything. */
 function ItemLibraryContent() {
-  const { campaign } = useCampaign();
+  const { campaign, trackEncumbrance } = useCampaign();
   const campaignId = campaign?.id ?? null;
   const queryClient = useQueryClient();
   const itemsQuery = useCampaignItemsQuery(campaignId);
@@ -83,7 +102,9 @@ function ItemLibraryContent() {
   const [kind, setKind] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [giving, setGiving] = useState<ItemSummary | null>(null);
+  const [giving, setGiving] = useState<Giving | null>(null);
+  const [variant, setVariant] = useState<Variant>(PLAIN);
+  const [pickingBase, setPickingBase] = useState<ItemSummary | null>(null);
   const [confirming, setConfirming] = useState<{ item: ItemSummary; reset: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -223,31 +244,36 @@ function ItemLibraryContent() {
                 price={<Price costCp={i.costCp} />}
                 stacked
                 expanded={open}
-                onToggle={() => setOpenId(open ? null : i.id)}
+                onToggle={() => { setOpenId(open ? null : i.id); setVariant(PLAIN); }}
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Every part on its own line, 12 px apart (Block, Hint).
-                  <div className="px-4 pt-0.5 pb-2.5"><Block className="ml-13">
-                    <ItemDescription campaignId={campaignId} item={i} inRow />
-                    <Hint>Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></Hint>
-                    {/* Style B soft buttons, one row of equal columns filling the width; the short verb shown, the full meaning in the name. */}
-                    <div className="grid auto-cols-fr grid-flow-col gap-2">
-                      <Button variant="soft" className="px-0!" aria-label={from === 'server' ? 'Change for this campaign' : 'Edit'} onClick={() => void edit(i)} disabled={busy}>
-                        {from === 'server' ? 'Change' : 'Edit'}
-                      </Button>
-                      <Button variant="soft" className="px-0!" aria-label="Give to a character" onClick={() => setGiving(i)} disabled={busy}>Give</Button>
-                      <Button variant="soft" className="px-0!" aria-label={i.hidden ? 'Show to players' : 'Hide from players'} onClick={() => setHidden(i, !i.hidden)} disabled={busy}>
-                        {i.hidden ? 'Show' : 'Hide'}
-                      </Button>
-                      {from !== 'server' && (
-                        <Button variant="soft" className={cn('px-0!', from === 'campaign' && 'text-danger-ink!')} aria-label={from === 'changed' ? 'Reset to the server’s item' : 'Delete'}
-                          onClick={() => setConfirming({ item: i, reset: from === 'changed' })} disabled={busy}>
-                          {from === 'changed' ? 'Reset' : 'Delete'}
+                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 16 px apart, the parts of one 12 px (BlockStack, Block, Hint).
+                  <div className="px-4 pt-0.5 pb-2.5"><BlockStack className="ml-13">
+                    <ItemDescription campaignId={campaignId} item={i} inRow showWeight={trackEncumbrance} />
+                    <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
+                    <Block>
+                      {/* Style B soft buttons, one row of equal columns filling the width; the short verb shown, the full meaning in the name. */}
+                      <div className="grid auto-cols-fr grid-flow-col gap-2">
+                        <Button variant="soft" className="px-0!" aria-label={from === 'server' ? 'Change for this campaign' : 'Edit'} onClick={() => void edit(i)} disabled={busy}>
+                          {from === 'server' ? 'Change' : 'Edit'}
                         </Button>
-                      )}
-                    </div>
-                  </Block></div>
+                        <Button variant="soft" className="px-0!" aria-label="Give to a character" onClick={() => setGiving({ item: i, variant })} disabled={busy}>Give</Button>
+                        <Button variant="soft" className="px-0!" aria-label={i.hidden ? 'Show to players' : 'Hide from players'} onClick={() => setHidden(i, !i.hidden)} disabled={busy}>
+                          {i.hidden ? 'Show' : 'Hide'}
+                        </Button>
+                        {from !== 'server' && (
+                          <Button variant="soft" className={cn('px-0!', from === 'campaign' && 'text-danger-ink!')} aria-label={from === 'changed' ? 'Reset to the server’s item' : 'Delete'}
+                            onClick={() => setConfirming({ item: i, reset: from === 'changed' })} disabled={busy}>
+                            {from === 'changed' ? 'Reset' : 'Delete'}
+                          </Button>
+                        )}
+                      </div>
+                      <Hint>{from === 'server' ? 'Change edits it for this campaign. ' : ''}Give puts a copy on a character. {i.hidden ? 'Show lets the players see it' : 'Hide keeps it from the players'}</Hint>
+                    </Block>
+                    {/* The source only here, as the open row's last line (mock itemvar 7). */}
+                    <Hint>Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></Hint>
+                  </BlockStack></div>
                 )}
               </ItemRow>
             );
@@ -261,7 +287,11 @@ function ItemLibraryContent() {
 
       {editing && <ItemForm editing={editing} onSave={save} onClose={() => setEditing(null)} />}
       {giving && campaignId && (
-        <GiveDialog campaignId={campaignId} item={giving} onClose={() => setGiving(null)} onGiven={(text) => { setGiving(null); setMessage({ ok: true, text }); }} />
+        <GiveDialog campaignId={campaignId} giving={giving} onClose={() => setGiving(null)} onGiven={(text) => { setGiving(null); setMessage({ ok: true, text }); }} />
+      )}
+      {pickingBase && (
+        <BasePicker campaignId={campaignId} entry={pickingBase} items={items} chosenId={variant.base?.id}
+          onPick={(base) => { setVariant({ bonus: 0, base }); setPickingBase(null); }} onClose={() => setPickingBase(null)} />
       )}
       <ConfirmDialog
         isOpen={confirming !== null}
@@ -314,7 +344,7 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
  * instance item, read outside any campaign (the builder). `inRow`: under an Item Library row, which already shows the kind, subtype, AC and
  * price, so the lines name only what it does not ("Requirement: Str 13"; mock filters, legend 14).
  */
-export function ItemDescription({ campaignId, item, inRow = false }: { campaignId: string | null; item: ItemSummary; inRow?: boolean }) {
+export function ItemDescription({ campaignId, item, inRow = false, showWeight = true }: { campaignId: string | null; item: ItemSummary; inRow?: boolean; /** Off where the campaign does not track encumbrance: no weight (mock itemvar 23). */ showWeight?: boolean }) {
   // The key LibraryLink's details use, so a sheet and the library share what they read.
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
   // The exact cost only where the row's short form ("12.5k gp") is not already it.
@@ -328,7 +358,7 @@ export function ItemDescription({ campaignId, item, inRow = false }: { campaignI
     item.strengthReq && `Requirement: Str ${item.strengthReq}`,
     item.stealthDisadvantage && 'Disadvantage on Stealth checks',
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
-    item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
+    showWeight && item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
   return (
     <Block>
@@ -481,24 +511,124 @@ function ItemForm({ editing, onSave, onClose }: { editing: Editing; onSave: (inp
   );
 }
 
-function GiveDialog({ campaignId, item, onClose, onGiven }: {
+/** What a given copy reads: an armor's AC with its bonus ("AC 15 + Dex (max 2)"), a weapon's "+1 to hit and damage" or its damage. */
+function variantValue(base: ItemSummary, bonus: number): string | null {
+  const armor = armorOf(base);
+  if (armor) return armorClassPart({ ...armor, bonus: bonus || undefined });
+  return bonus ? `+${bonus} to hit and damage` : base.damage;
+}
+
+/** A base's key values in brief, as the inventory row of its copy reads them (mock itemvar 10, 12): "Heavy", "AC 16"; else the Library's meta line. */
+const baseParts = (base: ItemSummary): string[] => armorParts(armorOf(base)) ?? itemMeta(base);
+
+/** The name a give writes (services/itemGive.ts): "+1 Breastplate", "Adamantine Armor (Breastplate)", or the item's own. */
+function givenName({ item, variant }: Giving): string {
+  if (variant.bonus) return variantName(item.name, variant.bonus);
+  return variant.base ? dependentName(item.name, variant.base.name) : item.name;
+}
+
+const BONUS_CHOICES = [['0', 'Base'], ['1', '+1'], ['2', '+2'], ['3', '+3']] as const;
+
+/**
+ * "Give as" in an open row (mock itemvar 4, 5, 10, 14): a base armor, shield, weapon or ammunition gets the bonus as a segmented
+ * Base / +1 / +2 / +3 (Base, the plain item, first); a base-dependent entry (Adamantine Armor) its base, a field that opens the
+ * item picker, and no bonus. Under it the copy's name and only its new value. Nothing for any other item.
+ */
+function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; variant: Variant; onChange: (v: Variant) => void; onPickBase: () => void }) {
+  const hintId = useId();
+  const family = familyOfBase(item);
+  const dependent = !family && isBaseDependent(item);
+  if (!family && !dependent) return null;
+  const base = family ? item : variant.base;
+  const value = base && variantValue(base, variant.bonus);
+  const noun = item.kind === 'weapon' ? 'weapon' : 'armor';
+  return (
+    <>
+      {family ? (
+        <Block>
+          <BlockHeader as="div">Give as</BlockHeader>
+          <ChoiceSegments label="Give as" hideLabel describedBy={hintId} value={String(variant.bonus) as (typeof BONUS_CHOICES)[number][0]} options={BONUS_CHOICES}
+            onChange={(v) => onChange({ bonus: Number(v) as Variant['bonus'], base: null })} />
+          <Hint id={hintId}>The bonus the copy gets. Base is the plain item</Hint>
+        </Block>
+      ) : (
+        <Block>
+          <BlockHeader as="div">Base {noun}</BlockHeader>
+          <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
+            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base?.name} parts={base ? baseParts(base) : []} />
+          <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC' : 'The base gives the damage'}</Hint>
+        </Block>
+      )}
+      {base && (
+        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {value}</>}</p>
+      )}
+    </>
+  );
+}
+
+/** The picker for a base-dependent entry's base (mock itemvar 12): the library's items that fit it (baseFits), by armor weight or weapon kind. */
+function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
+  campaignId: string | null;
+  entry: ItemSummary;
+  items: ItemSummary[];
+  chosenId?: string;
+  onPick: (base: ItemSummary) => void;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [group, setGroup] = useState('');
+  const groupOf = (i: ItemSummary) => (i.subtype ? capital(i.subtype) : capital(i.kind));
+  const fitting = useMemo(() => items.filter((i) => baseFits(entry, i)).sort((a, b) => groupOf(a).localeCompare(groupOf(b)) || a.name.localeCompare(b.name)), [items, entry]);
+  const groups = [...new Set(fitting.map(groupOf))];
+  const noun = entry.kind === 'weapon' ? 'weapon' : 'armor';
+  const shown = fitting.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()) && (group === '' || groupOf(i) === group));
+  return (
+    <PickerDialog
+      campaignId={campaignId}
+      title={`Choose a base ${noun}`}
+      what="items"
+      search={search}
+      onSearch={setSearch}
+      filters={
+        <Select aria-label={noun === 'armor' ? 'Armor weight' : 'Weapon kind'} value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="">{noun === 'armor' ? 'Any weight' : 'Any kind'}</option>
+          {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+        </Select>
+      }
+      query={{ isLoading: false, isError: false, error: null }}
+      total={fitting.length}
+      rows={shown.map((i) => ({ id: i.id, name: i.name, parts: [...baseParts(i).slice(-1), priceInBrief(i.costCp)].filter((p): p is string => !!p), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
+      action="Use"
+      chosenId={chosenId}
+      onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}
+      onClose={onClose}
+    />
+  );
+}
+
+/** The Give dialog (mock itemvar 15 to 17): its title names the variant; the character, whose player the hint names; the quantity. */
+function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   campaignId: string;
-  item: ItemSummary;
+  giving: Giving;
   onClose: () => void;
   onGiven: (text: string) => void;
 }) {
   const roster = useQuery({ queryKey: ['campaign-roster', campaignId], queryFn: () => api.getCampaignCharacters(campaignId) });
   // The server gives items to a 5E character only.
   const characters = useMemo(() => (roster.data?.roster ?? []).flatMap((m) =>
-    m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => ({ id: c.id, label: `${c.name} (${m.userName})`, name: c.name }))), [roster.data]);
+    m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => ({ id: c.id, name: c.name, player: m.userName }))), [roster.data]);
   const [characterId, setCharacterId] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [error, setError] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const formId = useId();
+  const characterField = useId();
+  const quantityField = useId();
   const chosen = characters.find((c) => c.id === characterId) ?? characters[0];
   const count = /^\d+$/.test(quantity.trim()) ? Number(quantity) : NaN;
   const valid = chosen !== undefined && count >= 1 && count <= 10_000;
+  const name = givenName(given);
+  const { item, variant } = given;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -506,8 +636,10 @@ function GiveDialog({ campaignId, item, onClose, onGiven }: {
     setGiving(true);
     setError(null);
     try {
-      await api.giveItem(campaignId, chosen.id, { itemId: item.id, quantity: count });
-      onGiven(`Gave ${count} × ${item.name} to ${chosen.name}.`);
+      await api.giveItem(campaignId, chosen.id, {
+        itemId: item.id, quantity: count, ...(variant.bonus ? { bonus: variant.bonus } : {}), ...(variant.base ? { baseItemId: variant.base.id } : {}),
+      });
+      onGiven(`Gave ${count} × ${name} to ${chosen.name}.`);
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not give the item. Try again.');
       setGiving(false);
@@ -520,33 +652,39 @@ function GiveDialog({ campaignId, item, onClose, onGiven }: {
       onClose={onClose}
       closeDisabled={giving}
       size="sm"
-      title={`Give ${item.name}`}
+      title={`Give ${name}`}
       footer={<>
-        <Button type="button" variant="secondary" onClick={onClose} disabled={giving}>Cancel</Button>
-        <Button type="submit" form={formId} loading={giving} disabled={!valid}>Give</Button>
+        {/* Two equal buttons at every width (mock itemvar 15). */}
+        <Button type="button" variant="soft" className="sm:grow! sm:basis-0!" onClick={onClose} disabled={giving}>Cancel</Button>
+        <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={giving} disabled={!valid}>Give</Button>
       </>}
     >
-      <form id={formId} onSubmit={(e) => void submit(e)} className="space-y-u16">
-        {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters...</p>}
-        {roster.isError && <p className="text-sm text-danger-ink">{apiErrorMessage(roster.error) ?? 'Could not load the characters.'}</p>}
-        {roster.isSuccess && characters.length === 0 && (
-          <p className="text-sm text-ink-secondary">No 5E character in this campaign yet. Items can be given to a 5E character only.</p>
-        )}
-        {characters.length > 0 && (
-          <>
-            <Field label="Character">
-              {(p) => (
-                <Select {...p} value={chosen?.id ?? ''} onChange={(e) => setCharacterId(e.target.value)}>
-                  {characters.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+      <form id={formId} onSubmit={(e) => void submit(e)}>
+        <BlockStack>
+          {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters</p>}
+          {roster.isError && <p className="text-sm text-danger-ink">{apiErrorMessage(roster.error) ?? 'Could not load the characters.'}</p>}
+          {roster.isSuccess && characters.length === 0 && (
+            <p className="text-sm text-ink-secondary">No 5E character in this campaign yet. Items can be given to a 5E character only.</p>
+          )}
+          {characters.length > 0 && (
+            <>
+              <Block>
+                <BlockHeader as="label" htmlFor={characterField}>Character</BlockHeader>
+                <Select id={characterField} value={chosen?.id ?? ''} onChange={(e) => setCharacterId(e.target.value)} aria-describedby={`${characterField}-hint`}>
+                  {characters.map((c) => <option key={c.id} value={c.id} data-hint={c.player}>{c.name}</option>)}
                 </Select>
-              )}
-            </Field>
-            <Field label="Quantity">
-              {(p) => <Input {...p} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} />}
-            </Field>
-          </>
-        )}
-        {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+                {chosen && <Hint id={`${characterField}-hint`}>Played by {chosen.player}</Hint>}
+              </Block>
+              <Block>
+                <BlockHeader as="label" htmlFor={quantityField}>Quantity</BlockHeader>
+                <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
+                  aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
+                <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped</Hint>
+              </Block>
+            </>
+          )}
+          {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+        </BlockStack>
       </form>
     </Modal>
   );
