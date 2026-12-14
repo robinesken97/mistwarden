@@ -51,14 +51,32 @@ export const featureMappingSchema = z.object({
 
 const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
 
-/** Writing one mapping: its key, lower cased (the name without its parenthesis), and the mapping, or null to delete it. */
+/** The only block a spell's mapping holds: the one effect the spell puts on its targets (srdSpells.ts spellEffectFor). */
+const SPELL_MAPPING_KEYS = ['effects'];
+
+/**
+ * Writing one mapping: its key, lower cased (the name without its parenthesis), and the mapping, or null to delete it.
+ * A spell (`spell:<name>`) has no owner: it is stored as `*`, and its mapping is one effect and nothing else.
+ */
 export const FeatureMappingWriteSchema = z.object({
   kind: z.enum(FEATURE_KINDS),
-  owner: keyPart.transform((s) => s.toLowerCase()),
+  owner: keyPart.transform((s) => s.toLowerCase()).optional(),
   name: keyPart.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
   source: z.string().trim().min(1).max(100).optional(),
   mapping: featureMappingSchema.nullable(),
-}).strict();
+}).strict().superRefine((w, ctx) => {
+  if (w.kind !== 'spell') {
+    if (w.owner === undefined) ctx.addIssue({ code: 'custom', path: ['owner'], message: 'An owner is required' });
+    return;
+  }
+  if (w.owner !== undefined && w.owner !== '*') ctx.addIssue({ code: 'custom', path: ['owner'], message: 'A spell has no owner: leave it out, or send *' });
+  if (w.mapping === null) return;
+  if (Object.keys(w.mapping).some((k) => !SPELL_MAPPING_KEYS.includes(k)) || w.mapping.effects?.length !== 1) {
+    ctx.addIssue({ code: 'custom', path: ['mapping'], message: 'A spell maps to effects: [one effect] and nothing else' });
+  } else if (w.mapping.effects[0].source.kind !== 'spell') {
+    ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', 0, 'source', 'kind'], message: 'A spell\'s effect has source kind spell' });
+  }
+}).transform((w) => ({ ...w, owner: w.kind === 'spell' ? '*' : (w.owner as string) }));
 export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;
 
 /** POST /api/characters/:id/feature-sync */
