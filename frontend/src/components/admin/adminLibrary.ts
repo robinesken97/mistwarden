@@ -4,6 +4,7 @@
  * names and tags, the names two books share, and the counts after those.
  */
 
+import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { LibraryDuplicate, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 
 export type LibraryKind = keyof LibrarySourceCounts;
@@ -25,10 +26,10 @@ export function countOf(kind: LibraryKind, n: number): string {
   return `${n} ${n === 1 ? ONE[kind] : kind}`;
 }
 
-/** A source's short tag: SRD, ABC for "custom:abc", Homebrew for the bare "custom". */
+/** A source's short tag: SRD, XGtE for "custom:xgte", the key as stored for an unknown one (abc), Homebrew for the bare "custom". */
 export function tagLabel(tag: string): string {
   if (tag === 'srd') return 'SRD';
-  return tag.startsWith('custom:') ? tag.slice('custom:'.length).toUpperCase() : 'Homebrew';
+  return tag.startsWith('custom:') ? sourceAbbreviation(tag.slice('custom:'.length)) : 'Homebrew';
 }
 
 /** The title an administrator gave, else one from the tag. */

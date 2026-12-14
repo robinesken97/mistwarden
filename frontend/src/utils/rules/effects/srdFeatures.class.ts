@@ -181,6 +181,17 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
   // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
   'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
+  // Aura of Protection, from 6th level: the paladin and friendly creatures within 10 feet (30 from 18th) add the paladin's Charisma
+  // modifier (at least +1) to saving throws, while the paladin is conscious. The map's zones work it out (services/areaZones.ts featureAuras).
+  'class:paladin:aura of protection': {
+    level: 6,
+    effects: [{ name: 'Aura of Protection', source: { kind: 'feature', name: 'Aura of Protection' }, modifiers: [{ kind: 'aura', effect: 'protection', feet: { class: 'paladin', steps: [{ level: 6, value: 10 }, { level: 18, value: 30 }] } }] }],
+  },
+  // Aura of Courage, from 10th level: the paladin and friendly creatures within 10 feet (30 from 18th) can't be frightened, while the paladin is conscious.
+  'class:paladin:aura of courage': {
+    level: 10,
+    effects: [{ name: 'Aura of Courage', source: { kind: 'feature', name: 'Aura of Courage' }, modifiers: [{ kind: 'aura', effect: 'courage', feet: { class: 'paladin', steps: [{ level: 10, value: 10 }, { level: 18, value: 30 }] } }] }],
+  },
   'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
   'class:ranger:extra attack': {

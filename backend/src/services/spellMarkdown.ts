@@ -136,7 +136,8 @@ function readSpell(block: Block, words: Set<string>): SpellBlockRow {
   for (; i < block.body.length; i++) {
     const { text, line } = block.body[i];
     if (text.trim() === '') {
-      if (seenField) break;
+      // Fields set as paragraphs of their own (a blank line between each) are still one header.
+      if (seenField && !FIELD.test(block.body.slice(i + 1).find((l) => l.text.trim() !== '')?.text ?? '')) break;
       continue;
     }
     const field = FIELD.exec(text);

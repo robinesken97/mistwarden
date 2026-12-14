@@ -171,7 +171,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
               maxLength={32}
               aria-invalid={tag !== '' && !TAG.test(sourceTag)}
               aria-describedby="import-book-tag-help"
-              className="input-field min-h-11 uppercase"
+              className="input-field min-h-11"
             />
           </label>
         </div>
