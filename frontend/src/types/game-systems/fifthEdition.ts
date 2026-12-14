@@ -12,6 +12,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { ITEM_KINDS } from '@/types/items';
 
 /**
  * Ability score with modifier
@@ -229,7 +230,7 @@ export interface FifthEditionInventoryItem {
   /** Switches off what the item's SRD mapping does (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
   effectsOff?: true;
   /** The Item Library row's own data, copied when it is given or added (Mistwarden, 2026-12-14): the rules read these, not the name. */
-  kind?: string;
+  kind?: (typeof ITEM_KINDS)[number];
   /** "Martial melee weapon", "Weapon (any sword)". */
   subtype?: string;
   /** "1d8 slashing". */
