@@ -217,7 +217,7 @@ export default function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">DM tools, Terrain, as a phone strip</h2>
-                <div className="relative overflow-hidden rounded-xl [container-type:size] h-[24rem]">
+                <div className="relative overflow-hidden rounded-xl [container-type:size] h-[40rem]">
                   <div className="absolute inset-x-0 bottom-0">
                     <RailCard title="DM tools" onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
                       <GmTerrainControls painting={false} onPaintingChange={noop} count={9} onClearAll={noop} />
