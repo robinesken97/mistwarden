@@ -75,7 +75,7 @@ describe('the library helpers', () => {
   });
 
   it('group shared names per kind and count what the lists show after them', () => {
-    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'ABC and SRD, shown: ABC' }]);
+    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'abc and SRD, shown: abc' }]);
     expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toBe('2 classes, 1 species');
   });
 });
@@ -87,13 +87,13 @@ describe('Administration › Library', () => {
     const names = rows.slice(1).map((r) => within(r).getByRole('rowheader').textContent);
     expect(names).toEqual([
       'SRD 5.1SRD · 2014 · Built in, imported on first start',
-      'The Amber CodexABC · 2014 · Imported 28 Nov',
-      'MIDMID · 2014 · Imported 28 Nov',
-      'Zed AlmanacZED · 2014 · Imported 28 Nov',
+      'The Amber Codexabc · 2014 · Imported 28 Nov',
+      'midmid · 2014 · Imported 28 Nov',
+      'Zed Almanaczed · 2014 · Imported 28 Nov',
       'All booksafter duplicates: 2 classes, 1 species',
     ]);
     expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
-    expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
+    expect(screen.getByText('abc and SRD, shown: abc')).toBeInTheDocument();
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
@@ -150,7 +150,7 @@ describe('Administration › Library', () => {
     const dialog = screen.getByRole('dialog', { name: 'Import book' });
     const files = ['spells', 'feats', 'items'].map((k) => new File([`# ${k}`], `${k}.md`, { type: 'text/markdown' }));
     await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, files);
-    await userEvent.type(within(dialog).getByLabelText('Tag'), 'ABC');
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
     expect(within(dialog).getByRole('button', { name: 'Check import' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('radio', { name: '2024' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));

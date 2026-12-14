@@ -19,7 +19,7 @@ import Button from '../Button';
 import StatusPill from '../StatusPill';
 import Tooltip from '../Tooltip';
 import AutomationHint from '../AutomationHint';
-import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { ItemRow, RarityRing, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { chooseOption, optionLabels } from '@/test/select';
 import { deriveReadableTokens, PRESET_THEMES } from '@/themes';
 
@@ -108,16 +108,19 @@ describe('price', () => {
 });
 
 describe('price in a row', () => {
-  it('stacks rarity over price; inside the row button the coin is decoration, no tab stop, and a press opens the row', () => {
+  it('shows the price with no rarity pill; inside the row button the coin is decoration, no tab stop, and a press opens the row', async () => {
     const onToggle = vi.fn();
-    render(<ul><ItemRow symbol={<span />} name="Flame Tongue" parts={['Weapon']} type={{ label: 'Rare', color: 'blue' }} price={<Price costCp={500000} />} stacked expanded={false} onToggle={onToggle} /></ul>);
+    render(<ul><ItemRow symbol={<RarityRing kind="weapon" rarity="rare" />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
     const row = screen.getByRole('button', { name: /Flame Tongue/ });
-    expect(row).toHaveClass('library-row-item-stacked');
-    expect(row.querySelector('.library-row-stack')).toHaveTextContent('Rare5000 gp');
+    expect(row.querySelector('.library-row-type')).toBeNull();
+    expect(row.querySelector('.library-row-price')).toHaveTextContent('5000 gp');
+    // The ring carries the rarity: in the row's accessible name, and as its tooltip on hover.
+    expect(row).toHaveAccessibleName(/Rare/);
+    fireEvent.mouseEnter(row.querySelector('.relative')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Rare');
     expect(row.querySelector('[tabindex]')).toBeNull();
     fireEvent.click(row.querySelector('i')!);
     expect(onToggle).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });
 
