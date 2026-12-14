@@ -141,7 +141,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, openGmTab, radio } from '@/test/railCards';
+import { gmCard, gmMode, openGmTab, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import mapService from '@/services/map.service';
@@ -759,7 +759,7 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
     wallTool('Select');
 
     click(px(150, 100));
-    choose('Add to selection', 'On');
+    turn('Add to selection', true);
     click(px(350, 100));
     press('ArrowDown');
     expect(lastWalls()).toEqual([{ ...WALL_A, y1: 101, y2: 101 }, { ...WALL_B, y1: 101, y2: 101 }]);
@@ -776,7 +776,7 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
     wallTool('Select');
 
     click(px(150, 100));
-    choose('Add to selection', 'On');
+    turn('Add to selection', true);
     click(px(350, 100));
     click(px(150, 100));
     press('Delete');
@@ -1123,12 +1123,12 @@ describe("the DM's spirit token button", () => {
   it('says what a click will do', () => {
     render(<MapCanvas />);
     fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
-    expect(radio('Spirit tokens', 'Shown')).toBeChecked();
+    expect(switchOf('Spirit tokens')).toBeChecked();
 
-    choose('Spirit tokens', 'Hidden');
+    turn('Spirit tokens', false);
 
     // The card stays open, so the new state shows at once.
-    expect(within(screen.getByRole('region', { name: 'Spirit Layer' })).getByRole('radio', { name: 'Hidden' })).toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'Spirit Layer' })).getByRole('switch', { name: 'Spirit tokens' })).not.toBeChecked();
   });
 });
 
@@ -1242,7 +1242,7 @@ describe('Preview Player View', () => {
     await startPreview();
 
     openGmTab('Fog');
-    choose('Fog', 'Off');
+    turn('Fog', false);
 
     await asPlayer('Nobody (DM view)');
     expect(asPlayerButton()).not.toHaveAttribute('aria-pressed');
@@ -1728,10 +1728,10 @@ describe('the Global Illumination switch', () => {
     vi.mocked(mapService.updateMap).mockRejectedValueOnce({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } });
     render(<MapCanvas />);
     openGmTab('Lights');
-    await act(async () => { choose('Global light', 'Off'); });
+    await act(async () => { turn('Global light', false); });
 
     expect(await screen.findByText('Too many requests, please slow down')).toBeTruthy();
-    expect(radio('Global light', 'On')).toBeChecked();
+    expect(switchOf('Global light')).toBeChecked();
   });
 });
 

@@ -24,7 +24,9 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { RADIO_MARK } from '@/components/ui/CheckChip';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+
+const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 
 interface EditMapModalProps {
   isOpen: boolean;
@@ -405,7 +407,7 @@ export default function EditMapModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-stone-gray mb-1">
+                <label className="block text-sm font-medium text-stone-gray mb-1.5">
                   Map Name <span className="text-danger-ink">*</span>
                 </label>
                 <input
@@ -426,9 +428,7 @@ export default function EditMapModal({
 
                   {/* Map Dimensions */}
                   <div>
-                    <label className="block text-sm font-medium text-stone-gray mb-3">
-                      Map Dimensions
-                    </label>
+                    <h3 className="font-body text-base font-semibold leading-6 text-ink mb-4">Map Dimensions</h3>
                     <div className="space-y-3">
                       <MapDimensionField
                         label="Width (grid squares)"
@@ -459,8 +459,8 @@ export default function EditMapModal({
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="border border-moss-green/20 rounded-lg p-4 space-y-4 bg-moss-green/5">
-                    <h3 className="text-sm font-medium text-brand-ink">Grid Settings</h3>
+                  <div ref={gridSection} className="space-y-4">
+                    <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
 
                     <div>
                       <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
@@ -479,21 +479,14 @@ export default function EditMapModal({
                     />
 
                     <div>
-                      <ChoiceSegments
-                        label="Map has its own grid"
-                        value={gridLinesHidden ? 'on' : 'off'}
-                        onChange={(v) => setGridLinesHidden(v === 'on')}
-                        options={[['off', 'No'], ['on', 'Yes']]}
-                        describedBy="grid-lines-note-edit"
-                      />
-                      <p id="grid-lines-note-edit" className="text-xs text-stone-gray mt-1">
-                        Yes hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid.
-                      </p>
+                      <SettingsRow bare label="Map has its own grid" hint="On hides the drawn grid lines for everyone. Snapping, measuring and fog keep using the grid." hintId="grid-lines-note-edit">
+                        <OnOff label="Map has its own grid" checked={gridLinesHidden} onChange={setGridLinesHidden} describedBy="grid-lines-note-edit" />
+                      </SettingsRow>
                     </div>
 
                     {/* Grid Scale */}
                     <div>
-                      <label className="block text-xs font-medium text-stone-gray mb-2">Grid Scale</label>
+                      <label className="block text-sm font-medium text-stone-gray mb-1.5">Grid Scale</label>
                       <div className="flex gap-2 items-center">
                         <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
                           {(['5', '10', 'custom'] as const).map((v) => (
@@ -526,62 +519,27 @@ export default function EditMapModal({
                     {/* Diagonal Movement: hexes have no diagonals */}
                     {gridType === 'square' && (
                     <div>
-                      <label className="block text-xs font-medium text-stone-gray mb-2">Diagonal Movement</label>
-                      <div className="space-y-2">
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
-                          <input
-                            type="radio"
-                            name="diagonalRule-edit"
-                            value="flat"
-                            checked={diagonalRule === 'flat'}
-                            onChange={() => setDiagonalRule('flat')}
-                            className="sr-only"
-                          />
-                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
-                          <div className="flex-1">
-                            <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                              Flat — every square costs the same
-                            </span>
-                            <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default</p>
-                          </div>
-                        </label>
-                        <label className="touch-target flex items-start gap-3 cursor-pointer group group/mark">
-                          <input
-                            type="radio"
-                            name="diagonalRule-edit"
-                            value="alternating"
-                            checked={diagonalRule === 'alternating'}
-                            onChange={() => setDiagonalRule('alternating')}
-                            className="sr-only"
-                          />
-                          <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
-                          <div className="flex-1">
-                            {/* At the Grid Scale chosen: 10/20/10/20 ft on 10 ft squares. */}
-                            <span className="text-sm text-stone-gray group-hover:text-brand-ink transition-colors">
-                              Alternating — {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals
-                            </span>
-                            <p className="text-xs text-stone-gray">{GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default</p>
-                          </div>
-                        </label>
-                      </div>
+                      {/* Two short choices in a filled segment (style B); the hint names both, the costs at the Grid Scale chosen. */}
+                      <ChoiceSegments
+                        label="Diagonal Movement"
+                        value={diagonalRule}
+                        options={DIAGONAL_CHOICES}
+                        onChange={setDiagonalRule}
+                        describedBy="diagonal-note-edit"
+                      />
+                      <p id="diagonal-note-edit" className="text-xs text-stone-gray mt-1">
+                        Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
+                      </p>
                     </div>
                     )}
 
                     {/* Tokens snap to grid: a hex map always snaps */}
                     <div>
-                      <ChoiceSegments
-                        label="Tokens snap to grid"
-                        value={gridType !== 'square' || snapTokens ? 'on' : 'off'}
-                        disabled={gridType !== 'square'}
-                        onChange={(v) => setSnapTokens(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="snap-tokens-note-edit"
-                      />
-                      <p id="snap-tokens-note-edit" className="text-xs text-stone-gray mt-1">
-                        {gridType !== 'square'
+                      <SettingsRow bare label="Tokens snap to grid" hint={gridType !== 'square'
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'}
-                      </p>
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
+                        <OnOff label="Tokens snap to grid" checked={gridType !== 'square' || snapTokens} disabled={gridType !== 'square'} onChange={setSnapTokens} describedBy="snap-tokens-note-edit" />
+                      </SettingsRow>
                     </div>
                     {notice && (
                       <p role="status" className="text-xs text-warning-ink" data-testid="grid-change-notice">{notice}</p>
@@ -677,62 +635,28 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-4 space-y-1">
-                <h3 id="edit-map-lighting-fog" className="text-sm font-medium text-brand-ink">Lighting and Fog</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-                  <div>
-                    {/* Dynamic Lighting */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Dynamic lighting"
-                        value={lightingEnabled ? 'on' : 'off'}
-                        onChange={(v) => setLightingEnabled(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-lighting-help"
-                      />
-                      <p id="edit-map-lighting-help" className="text-xs text-stone-gray mt-1">Raycasting visibility — players only see what their tokens can see through walls</p>
-                    </div>
-                    {/* Global light */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Global light"
-                        value={globalIllumination ? 'on' : 'off'}
-                        disabled={!lightingEnabled}
-                        onChange={(v) => setGlobalIllumination(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-global-light-help"
-                      />
-                      <p id="edit-map-global-light-help" className="text-xs text-stone-gray mt-1">Everything in line of sight is lit. Off, lights and darkvision matter</p>
-                      {lightingEnabled && lightsDecideBy && (
-                        <p className="text-xs text-stone-gray mt-1">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</p>
-                      )}
-                    </div>
-                    {/* Explored memory */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Remember explored areas"
-                        value={explorationEnabled ? 'on' : 'off'}
-                        disabled={!lightingEnabled}
-                        onChange={(v) => setExplorationEnabled(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-explored-help"
-                      />
-                      <p id="edit-map-explored-help" className="text-xs text-stone-gray mt-1">Places a player has seen stay on their map, greyed, until they see them again</p>
-                    </div>
-                  </div>
-                  <div>
-                    {/* Fog of War */}
-                    <div className="py-2">
-                      <ChoiceSegments
-                        label="Fog of war"
-                        value={fogEnabled ? 'on' : 'off'}
-                        onChange={(v) => setFogEnabled(v === 'on')}
-                        options={[['off', 'Off'], ['on', 'On']]}
-                        describedBy="edit-map-fog-help"
-                      />
-                      <p id="edit-map-fog-help" className="text-xs text-stone-gray mt-1">Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)</p>
-                    </div>
-                  </div>
+              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
+                <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
+                <div className="mt-4 flex flex-col gap-4">
+                  <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
+                    <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
+                  </SettingsRow>
+                  <SettingsRow
+                    bare
+                    label="Global light"
+                    hint={<>Everything in line of sight is lit. Off, lights and darkvision matter{lightingEnabled && lightsDecideBy && (
+                      <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
+                    )}</>}
+                    hintId="edit-map-global-light-help"
+                  >
+                    <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
+                  </SettingsRow>
+                  <SettingsRow bare label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
+                    <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
+                  </SettingsRow>
+                  <SettingsRow bare label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
+                    <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
+                  </SettingsRow>
                 </div>
               </div>
             </div>

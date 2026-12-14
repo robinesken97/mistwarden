@@ -41,7 +41,6 @@ import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
 import TokenVisionField, { useSheetDarkvisionFeet } from './TokenVisionField';
@@ -54,6 +53,7 @@ import { showHpBarByDefault } from '@/utils/tokenFlags';
 import FramedPicture from '@/components/assets/FramedPicture';
 import FramingDialog from '@/components/assets/FramingDialog';
 import { framingAssetId } from '@/hooks/useAssetFraming';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Select } from '@/components/ui/Input';
 
 /** A symbol's name as the editor lists it. */
@@ -899,14 +899,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm text-ink-secondary">HP bar for players</span>
-                  <CheckChip checked={showHpBar} onChange={() => void toggleShowHpBar()} aria-label="Show HP bar to players">
-                    {showHpBar ? 'Shown' : 'Hidden'}
-                  </CheckChip>
+                  <OnOff label="Show HP bar to players" checked={showHpBar} onChange={() => void toggleShowHpBar()} />
                 </div>
               </>
             ) : (
-              <div className="glass-panel p-3">
-                <p className="text-sm text-stone-gray italic mb-2">No HP tracking</p>
+              <div>
+                <p className="text-sm text-ink-muted mb-2">No HP tracking</p>
                 {enableHpPrompt ? (
                   <div className="flex gap-2 items-center">
                     <input
@@ -997,7 +995,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
               )
             ) : (
-              <div className="glass-panel p-3">
+              <div>
                 {showCreateStatBlock ? (
                   <div className="flex gap-2 items-center">
                     <Button
@@ -1015,7 +1013,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   </div>
                 ) : (
                   <>
-                    <p className="text-sm text-stone-gray italic mb-2">No stat block</p>
+                    <p className="text-sm text-ink-muted mb-2">No stat block</p>
                     <Button
                       onClick={() => setShowCreateStatBlock(true)}
                       variant="secondary" className="text-xs"
@@ -1083,17 +1081,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               feetPerSquare={viewedMap?.feetPerSquare ?? 5}
               sheetFeet={linkedDarkvision}
             />
-            <ChoiceSegments
-              className="mt-2"
-              label="Vision"
-              value={current.visionEnabled === false ? 'off' : 'on'}
-              onChange={(v) => { if ((v === 'on') !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v === 'on' }); }}
-              options={[['on', 'On'], ['off', 'Off']]}
-              describedBy={`${token.id}-vision-help`}
-            />
-            <p id={`${token.id}-vision-help`} className="text-xs text-stone-gray mt-1">
-              Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown.
-            </p>
+            <SettingsRow bare className="mt-3" label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
+              <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
+            </SettingsRow>
           </section>
         )}
 
@@ -1253,17 +1243,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
             {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
           </Select>
-          <ChoiceSegments
-            className="mt-2"
-            label="Hide name from players"
-            value={current.nameHidden ? 'on' : 'off'}
-            onChange={(v) => { if ((v === 'on') !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v === 'on' }); }}
-            options={[['off', 'Off'], ['on', 'On']]}
-            describedBy={`${token.id}-name-hidden-help`}
-          />
-          <p id={`${token.id}-name-hidden-help`} className="text-xs text-stone-gray mt-1">
-            Players see no name plate and the order calls it an unknown creature.
-          </p>
+          <SettingsRow bare className="mt-3" label="Hide name from players" hint="Players see no name plate and the order calls it an unknown creature." hintId={`${token.id}-name-hidden-help`}>
+            <OnOff label="Hide name from players" checked={current.nameHidden ?? false} onChange={(v) => { if (v !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v }); }} describedBy={`${token.id}-name-hidden-help`} />
+          </SettingsRow>
         </section>
 
         {/* ── Controlled By ── */}

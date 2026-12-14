@@ -13,7 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import ts from 'typescript';
 import GmLightControls from '../GmLightControls';
-import { choose, radio } from '@/test/railCards';
+import { switchOf, turn } from '@/test/railCards';
 
 function renderPanel(over: Partial<{ lightCount: number; lightingEnabled: boolean; globalIllumination: boolean; lightsDecideBy: string | null }> = {}) {
   const onGlobalIlluminationChange = vi.fn();
@@ -53,14 +53,14 @@ describe('GmLightControls', () => {
   it('does not warn while dynamic lighting is off, and disables the switch', () => {
     renderPanel({ lightingEnabled: false });
     expect(screen.queryByText(WARNING)).toBeNull();
-    expect(radio('Global light', 'On')).toBeDisabled();
+    expect(switchOf('Global light')).toBeDisabled();
   });
 
   it('shows Global light overridden while a time of day has lights decide, with the reason, and offers no switch', () => {
     renderPanel({ globalIllumination: false, lightsDecideBy: 'night', lightCount: 1 });
     expect(screen.getByText('Off while Night is active: lights decide. The scene\'s own setting applies again after it.')).toBeTruthy();
-    expect(radio('Global light', 'Off')).toHaveAttribute('aria-checked', 'true');
-    expect(radio('Global light', 'On')).toBeDisabled();
+    expect(switchOf('Global light')).not.toBeChecked();
+    expect(switchOf('Global light')).toBeDisabled();
   });
 
   it('says nothing of a time of day while dynamic lighting is off', () => {
@@ -70,7 +70,7 @@ describe('GmLightControls', () => {
 
   it('reports the switch being turned on', () => {
     const { onGlobalIlluminationChange } = renderPanel();
-    choose('Global light', 'On');
+    turn('Global light', true);
     expect(onGlobalIlluminationChange).toHaveBeenCalledWith(true);
   });
 

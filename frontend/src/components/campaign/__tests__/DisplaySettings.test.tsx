@@ -4,11 +4,11 @@
  * and dice choices in a small panel, which Escape or a press outside closes.
  */
 import { it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { chooseOption } from '@/test/select';
 import { DisplaySettingsButton } from '../DisplaySettings';
 
-const followChoice = (name: 'Off' | 'On') => within(screen.getByRole('radiogroup', { name: 'Lights follow while dragging' })).getByRole('radio', { name });
+const follow = () => screen.getByRole('switch', { name: 'Lights follow while dragging' });
 
 it('opens the fog and dice choices, and closes on Escape and on a press outside', () => {
   render(<DisplaySettingsButton />);
@@ -20,7 +20,7 @@ it('opens the fog and dice choices, and closes on Escape and on a press outside'
   const panel = screen.getByRole('group', { name: 'Display on this device' });
   expect(screen.getByRole('combobox', { name: 'Fog' })).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Dice animation' })).toBeInTheDocument();
-  expect(followChoice('On')).toBeChecked();
+  expect(follow()).toBeChecked();
 
   fireEvent.pointerDown(panel);
   expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -37,11 +37,12 @@ it('keeps whether carried lights follow a drag on this device', () => {
   window.localStorage.clear();
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
-  expect(followChoice('On')).toBeChecked();
-  fireEvent.click(followChoice('Off'));
-  expect(followChoice('Off')).toBeChecked();
+  expect(follow()).toBeChecked();
+  fireEvent.click(follow());
+  expect(follow()).not.toBeChecked();
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('off');
-  fireEvent.click(followChoice('On'));
+  fireEvent.click(follow());
+  expect(follow()).toBeChecked();
   expect(window.localStorage.getItem('mistwarden.lightsFollowDrag')).toBe('on');
 });
 

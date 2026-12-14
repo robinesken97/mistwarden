@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
 
 const getMap = vi.fn();
@@ -129,7 +129,9 @@ describe('Edit Map and the spirit layer', () => {
   it('sends the fields the DM changed, and only those', async () => {
     open();
     await screen.findByText(`${SPIRIT}: spirit-asset`);
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Fog of war' })).getByRole('radio', { name: 'Off' }));
+    const fog = screen.getByRole('switch', { name: 'Fog of war' });
+    expect(fog).toBeChecked();
+    fireEvent.click(fog);
     fireEvent.click(screen.getByText('10 ft'));
     fireEvent.click(screen.getByText('Save Changes'));
 
@@ -159,7 +161,7 @@ describe('Edit Map layout', () => {
     const row = preview.closest('.grid');
     const section = screen.getByRole('group', { name: 'Lighting and Fog' });
     for (const name of ['Dynamic lighting', 'Fog of war', 'Global light', 'Remember explored areas']) {
-      const box = screen.getByRole('radiogroup', { name });
+      const box = screen.getByRole('switch', { name });
       expect(section.contains(box)).toBe(true);
       expect(row?.contains(box)).toBe(false);
     }
@@ -170,8 +172,8 @@ describe('Edit Map layout', () => {
 describe('Edit Map while a time of day has lights decide', () => {
   it('keeps the stored Global light to edit, and says why it is off for now', async () => {
     render(<EditMapModal isOpen map={{ ...listed, globalIllumination: true } as CampaignMap} campaignId="campaign-1" onClose={vi.fn()} onUpdated={vi.fn()} lightsDecideBy="night" />);
-    const box = await screen.findByRole('radiogroup', { name: 'Global light' });
-    expect(box.querySelector('[aria-checked="true"]')?.textContent).toBe('On');
+    const box = await screen.findByRole('switch', { name: 'Global light' });
+    expect(box).toBeChecked();
     expect(screen.getByText('Off while Night is active: lights decide. This setting applies again after it.')).toBeTruthy();
   });
 });
@@ -181,11 +183,11 @@ describe('Edit Map while a time of day has lights decide', () => {
 describe("Edit Map's diagonal rules", () => {
   it('describes the alternating rule at the Grid Scale chosen', async () => {
     open({ ...listed, feetPerSquare: 10 } as CampaignMap);
-    expect(await screen.findByText('Alternating — 10/20/10/20 ft diagonals')).toBeInTheDocument();
+    expect(await screen.findByText(/Alternating: 10\/20\/10\/20 ft diagonals/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('5 ft'));
 
-    expect(screen.getByText('Alternating — 5/10/5/10 ft diagonals')).toBeInTheDocument();
+    expect(screen.getByText(/Alternating: 5\/10\/5\/10 ft diagonals/)).toBeInTheDocument();
   });
 });
 
@@ -214,11 +216,11 @@ describe('Edit Map\'s size boxes', () => {
 describe('Edit Map and the diagonal rules', () => {
   it('names the game system whose default the flat rule is by its short name', async () => {
     open();
-    expect(await screen.findByText('5E default')).toBeInTheDocument();
+    expect(await screen.findByText(/Flat: every square costs the same \(5E default\)/)).toBeInTheDocument();
   });
 
   it('names the game system whose default the alternating rule is by its short name', async () => {
     open();
-    expect(await screen.findByText('ORC d20 default')).toBeInTheDocument();
+    expect(await screen.findByText(/ft diagonals \(ORC d20 default\)/)).toBeInTheDocument();
   });
 });

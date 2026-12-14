@@ -1,4 +1,4 @@
-// Modified for Mistwarden on 2026-12-06: Import tokens is a pill (CheckChip), not a sliding switch.
+// Modified for Mistwarden on 2026-12-13: Import tokens is the shared switch (OnOff, style B).
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 // ============================================
@@ -23,11 +23,11 @@ import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import CheckChip from '@/components/ui/CheckChip';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 interface CampaignImportDialogProps {
   isOpen: boolean;
@@ -253,15 +253,9 @@ export default function CampaignImportDialog({
                 />
               </div>
 
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-stone-gray">Import tokens</p>
-                  <p className="text-xs text-warm-gray">Include tokens placed on maps</p>
-                </div>
-                <CheckChip className="min-w-18" checked={importTokens} onChange={(e) => setImportTokens(e.target.checked)} aria-label="Import tokens">
-                  {importTokens ? 'On' : 'Off'}
-                </CheckChip>
-              </div>
+              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps">
+                <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
+              </SettingsRow>
             </div>
 
             {/* Actions */}

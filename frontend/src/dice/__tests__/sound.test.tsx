@@ -5,7 +5,7 @@
  * 150 ms, and only while the tab is visible.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { DiceRolledEvent } from '@/types';
 
 const h = vi.hoisted(() => ({
@@ -70,21 +70,21 @@ afterEach(() => {
 });
 
 describe('dice sound', () => {
-  it('is off by default: no audio is made, and the toggle reads Off', async () => {
+  it('is off by default: no audio is made, and the switch is off', async () => {
     const send = await setup(false);
     send(roll());
     expect(h.contexts).toBe(0);
     expect(h.starts).toBe(0);
     const { DisplaySettings } = await import('@/components/campaign/DisplaySettings');
     render(<DisplaySettings />);
-    expect(within(screen.getByRole('radiogroup', { name: 'Dice sound' })).getByRole('radio', { name: 'Off' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Dice sound' })).not.toBeChecked();
   });
 
   it('turned on in the settings, unlocks at once and rattles once for a roll it can see', async () => {
     const { DisplaySettings } = await import('@/components/campaign/DisplaySettings');
     const { default: DiceOverlay } = await import('@/components/campaign/DiceOverlay');
     render(<><DisplaySettings /><DiceOverlay /></>);
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Dice sound' })).getByRole('radio', { name: 'On' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Dice sound' }));
     await act(async () => {});
     expect(window.localStorage.getItem('mistwarden.diceSound')).toBe('on');
     expect(h.contexts).toBe(1);

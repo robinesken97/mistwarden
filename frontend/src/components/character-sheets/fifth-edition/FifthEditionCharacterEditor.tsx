@@ -100,6 +100,7 @@ import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { inspirationCount } from '@/utils/inspiration';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Select } from '@/components/ui/Input';
 
 /**
@@ -2022,13 +2023,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           </p>
         </div>
         <div className="sm:col-span-2 sm:pt-7">
-          <CheckChip id="initiative-advantage" checked={formData.initiativeAdvantage === true} onChange={(e) => updateField('initiativeAdvantage', e.target.checked)}>
-            Advantage on initiative
-          </CheckChip>
-          <p className="mt-1 text-xs text-ink-muted">
-            Initiative rolls two d20s and keeps the higher. A level of exhaustion
-            or the Poisoned condition cancels it, and one d20 is rolled.
-          </p>
+          <SettingsRow
+            bare
+            label="Advantage on initiative"
+            hint="Initiative rolls two d20s and keeps the higher. A level of exhaustion or the Poisoned condition cancels it, and one d20 is rolled."
+            hintId="initiative-advantage-help"
+          >
+            <OnOff label="Advantage on initiative" checked={formData.initiativeAdvantage === true} onChange={(on) => updateField('initiativeAdvantage', on)} describedBy="initiative-advantage-help" />
+          </SettingsRow>
         </div>
       </div>
 

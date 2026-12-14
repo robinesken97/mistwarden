@@ -129,7 +129,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvas from '../MapCanvas';
 import mapService from '@/services/map.service';
-import { choose, radio } from '@/test/railCards';
+import { choose, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -249,11 +249,12 @@ describe("the rail's names", () => {
         expect(screen.queryByRole('tooltip')).toBeNull();
       }
 
-      expect(within(openPopover('Grid')).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label')))
-        .toEqual(['Grid', 'Markers', 'Place freely', 'Line colour', 'Line width', 'Grid lines', 'Snap tokens']);
+      const gridCard = openPopover('Grid');
+      expect(within(gridCard).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toEqual(['Grid', 'Markers', 'Place freely', 'Grid lines']);
+      expect(within(gridCard).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Line colour', 'Line width', 'Snap tokens']);
       fireEvent.keyDown(document, { key: 'Escape' });
       fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
-      expect(radio('Spirit tokens', 'Shown')).toBeChecked();
+      expect(switchOf('Spirit tokens')).toBeChecked();
     } finally {
       vi.useRealTimers();
     }
@@ -293,8 +294,8 @@ describe("the rail's names", () => {
 
     fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
     const spirit = screen.getByRole('region', { name: 'Spirit Layer' });
-    choose('Spirit tokens', 'Hidden', spirit);
-    expect(radio('Spirit tokens', 'Hidden', spirit)).toBeChecked();
+    turn('Spirit tokens', false, spirit);
+    expect(switchOf('Spirit tokens', spirit)).not.toBeChecked();
   });
 
   // Toggle Grid is a row now, its state its pressed state; a press outside closes the popover.
@@ -302,9 +303,9 @@ describe("the rail's names", () => {
     render(<MapCanvas />);
     const grid = openPopover('Grid');
     expect(within(rail()).getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-expanded', 'true');
-    choose('Grid', 'Hidden', grid);
+    turn('Grid', false, grid);
 
-    expect(radio('Grid', 'Hidden', grid)).toBeChecked();
+    expect(switchOf('Grid', grid)).not.toBeChecked();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
   });

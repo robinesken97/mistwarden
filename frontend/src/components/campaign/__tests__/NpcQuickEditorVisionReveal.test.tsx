@@ -70,9 +70,9 @@ beforeEach(() => {
 
 it('turns the token\'s vision off and on', () => {
   open({});
-  const vision = screen.getByRole('radiogroup', { name: 'Vision' });
-  expect(screen.getByRole('radio', { name: 'On', checked: true })).toBeInTheDocument();
-  fireEvent.click(vision.querySelector('[role="radio"][aria-checked="false"]')!);
+  const vision = screen.getByRole('switch', { name: 'Vision' });
+  expect(vision).toBeChecked();
+  fireEvent.click(vision);
   expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'cultist', { visionEnabled: false });
 });
 

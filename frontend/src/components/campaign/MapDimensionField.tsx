@@ -28,7 +28,7 @@ export default function MapDimensionField({
   const read = (raw: string) => (decimals ? Math.round(parseFloat(raw) * 100) / 100 : parseInt(raw));
   return (
     <div>
-      <label htmlFor={boxId} className="block text-xs text-stone-gray mb-1">{label}</label>
+      <label htmlFor={boxId} className="block text-sm font-medium text-stone-gray mb-1.5">{label}</label>
       <input
         id={boxId}
         type="number"
