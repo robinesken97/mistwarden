@@ -18,6 +18,8 @@ import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFi
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { placeRollPopup, SheetRollPopup } from '../SheetRollPopup';
 import CharacterSheetViewerModal from '../../character/CharacterSheetViewerModal';
+import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 
@@ -104,6 +106,29 @@ describe('on a 5E sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20 \+4$/ }));
 
     expect(onRoll).toHaveBeenCalledWith('1d20+4', 'Spear Attack');
+  });
+});
+
+describe('the menu\'s die rolls what a click rolls (Auto)', () => {
+  afterEach(() => useGameStore.setState({ effects: [] }));
+
+  it('a skill check with a skill-keyed advantage: selected in the menu, and the die rolls as the click does', () => {
+    const character = fifthEditionCharacter();
+    const effect = {
+      id: 'e1', targetCharacterId: character.id, remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
+      effect: { name: 'Sneaky', source: { kind: 'spell', name: 'Sneaky' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'adv' }] },
+    } as unknown as EffectView;
+    useGameStore.setState({ effects: [effect] });
+    const onRoll = vi.fn();
+    render(<FifthEditionCharacterView character={character} onRoll={onRoll} />);
+
+    fireEvent.click(screen.getByText('Stealth'));
+    const clicked = onRoll.mock.calls[0];
+    expect(clicked[0]).toMatch(/^2d20kh1/);
+    fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
+    expect(screen.getByRole('radio', { name: 'Advantage' })).toBeChecked();
+    fireEvent.click(die());
+    expect(onRoll.mock.calls[1]).toEqual(clicked);
   });
 });
 

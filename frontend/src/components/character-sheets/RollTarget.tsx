@@ -118,7 +118,9 @@ export interface RollTargetBlockProps {
 
 /**
  * Target (mock ctx 3 and 9): the ghost select over the tokens, nearest first, then what the app read from the chosen one.
- * Closed, the select is pulled out by its padding so its value starts on the header's text edge (mock r4b); open, it is filled in place.
+ * Closed, the ghost select is pulled out by its padding and its air (mock r4b): its value starts on the header's text edge and sits
+ * 12 px from the header and the line below, ink to ink, as every part of a block does (40 px box, 44 on touch, an 11.2 px cap band).
+ * Open, it is filled in place.
  */
 export function RollTargetBlock({ options, targetId, onTarget, read }: RollTargetBlockProps) {
   const chosen = options.find((o) => o.token.id === targetId) ?? null;
@@ -132,7 +134,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read }: RollTarge
         value={chosen ? chosen.token.id : NO_TARGET}
         onChange={(e) => onTarget(e.target.value || null)}
         optionIcon={(value) => { const token = byId.get(value); return token ? <TargetSymbol token={token} /> : null; }}
-        className="w-auto self-start aria-[expanded=false]:-ml-3"
+        className="w-auto self-start aria-[expanded=false]:-mx-3 aria-[expanded=false]:-my-[.9rem] pointer-coarse:aria-[expanded=false]:-my-[1.025rem]"
       >
         <option value={NO_TARGET}>{chosen ? 'No target' : 'Choose target'}</option>
         {options.map((o) => <option key={o.token.id} value={o.token.id} data-hint={`${o.distanceFt} ft`}>{o.name}</option>)}

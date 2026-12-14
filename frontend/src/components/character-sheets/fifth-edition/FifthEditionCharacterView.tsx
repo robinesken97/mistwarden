@@ -242,18 +242,23 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       return made;
     });
   });
+  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name;
+  // an ability's check its ability. The roll menu reads the same, so its die rolls what a click rolls.
+  const checkTest = (purpose: string): RollTest | undefined => {
+    const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
+    if (skill) return { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key };
+    const custom = readCustomSkills(data).find((c) => `${c.name} Check` === purpose);
+    if (custom) return { kind: 'check', ability: custom.ability, skill: custom.name };
+    const ability = FIFTH_EDITION_ABILITY_NAMES.find((name) => `${name} check` === purpose.toLowerCase());
+    return ability ? { kind: 'check', ability } : undefined;
+  };
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: checkTest,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
-  // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name.
-  const rollCheck = (expression: string, purpose: string) => {
-    const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
-    const custom = skill ? undefined : readCustomSkills(data).find((c) => `${c.name} Check` === purpose);
-    return rollTest(expression, purpose, skill ? { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key } : custom ? { kind: 'check', ability: custom.ability, skill: custom.name } : CHECK);
-  };
+  const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, checkTest(purpose) ?? CHECK);
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
   const withNotes = (text: string, on: RollSelector) => [

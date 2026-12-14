@@ -5,14 +5,18 @@
 // a production build). Without a target and with one (a prone hostile 5 ft
 // away, an ally beside it, a rogue rolling: Auto sets advantage, Sneak Attack
 // applies). /dev/roll?open draws the target list open, ?suggest the campaign
-// on Suggest. Sample names are SRD 5.1 or invented.
+// on Suggest, ?real the popup itself (fixed, at a point), ?picker the
+// campaign's roll picker with the shared Situation rows (?picker&compact as
+// the phone's sheet). Sample names are SRD 5.1 or invented.
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
-import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
+import { TokenDisposition, TokenLayer, TokenType, type Character, type Token } from '@/types';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import { applyRollMode } from '@/utils/rollModes';
-import { RollPanel, type RollRules } from '@/components/character-sheets/SheetRollPopup';
+import { RollPanel, SheetRollPopup, type RollRules } from '@/components/character-sheets/SheetRollPopup';
 import { RollTargetBlock, targetOptions, type RollTable } from '@/components/character-sheets/RollTarget';
 
 const token = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, conditions: string[] = [], characterId: string | null = null): Token => ({
@@ -48,6 +52,16 @@ const rules = (characterId?: string): RollRules => ({
 
 const noop = () => {};
 
+const WREN = {
+  id: 'wren', name: 'Wren', gameSystem: 'FIFTH_EDITION', campaignId: null,
+  data: {
+    characterName: 'Wren', stats: { strength: { score: 14, modifier: 2 }, dexterity: { score: 12, modifier: 1 } }, conditions: ['frightened'],
+    savingThrows: { dexterity: { proficient: false, bonus: 1 } }, attacks: [{ name: 'Sword', attackBonus: 5, damage: '1d8+2' }],
+  },
+} as unknown as Character;
+
+const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, { key: 'guidance', label: 'Add d4 (Guidance from Cleo)' }];
+
 /** The popup's frame, as SheetRollPopup draws it, standing in the page. */
 function Frame({ children }: { children: React.ReactNode }) {
   return <div className="w-[min(25rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-xl">{children}</div>;
@@ -62,6 +76,18 @@ export default function RollPopups() {
   useEffect(() => {
     if (open) page.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.click();
   }, [open]);
+  if (params.has('picker')) {
+    const picker = <CharacterRollPicker character={WREN} onRoll={noop} onClose={noop} anchorX={16} anchorY={16} />;
+    return <main className="min-h-page bg-canvas text-ink">{params.has('compact') ? <LayoutProvider compact layout="phone">{picker}</LayoutProvider> : picker}</main>;
+  }
+  if (params.has('real')) {
+    return (
+      <main className="min-h-page bg-canvas text-ink">
+        <SheetRollPopup at={{ clientX: 16, clientY: 16 }} expression="1d20+1" purpose="Dexterity Save" breakdown="Dexterity +1 = +1" gameSystem="FIFTH_EDITION"
+          onRoll={noop} dice={DICE} onDie={noop} foretold={[17, 4]} onForetold={noop} onInspiredAdvantage={noop} onClose={noop} />
+      </main>
+    );
+  }
   return (
     <main ref={page} className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Roll popup (dev)</h1>

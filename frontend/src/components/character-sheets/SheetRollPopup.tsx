@@ -108,12 +108,19 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
   const breakdownId = useId();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
 
-  // Measured before it is painted, so it never shows where it would not fit.
+  // Measured before it is painted, so it never shows where it would not fit; measured again when it grows (a target's chips, Applies).
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
-    const { width, height } = menu.getBoundingClientRect();
-    setPlace(placeRollPopup(at, { width, height }, { width: window.innerWidth, height: window.innerHeight }));
+    const measure = () => {
+      const { width, height } = menu.getBoundingClientRect();
+      setPlace(placeRollPopup(at, { width, height }, { width: window.innerWidth, height: window.innerHeight }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(menu);
+    return () => watch.disconnect();
   }, [ref, at]);
 
   // In the capture phase, so a control that stops its own pointerdown still
@@ -293,7 +300,8 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       )}
       {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
       {(situationRows || onInspiredAdvantage) && (
-        <Block className={SECTION}>
+        // The rows keep 10 px under their last ring: 6 more make the section's 16.
+        <Block className={`${SECTION} pb-1.5`}>
           <BlockHeader as="div">Situation</BlockHeader>
           {/* The rows bring their own 10 px above the ring: 12 px from the header to the ring is 2 more. */}
           <div className="-mt-2">

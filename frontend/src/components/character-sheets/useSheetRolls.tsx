@@ -80,7 +80,11 @@ export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill'>;
  * The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules;
  * its id, for its token on the map, where an attack's target is picked.
  */
-export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'> & { characterId?: string };
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'> & {
+  characterId?: string;
+  /** The test a roll is, by its purpose (a skill's check names its skill and ability), so the menu's die rolls what a click rolls. */
+  testOf?: (purpose: string) => RollTest | undefined;
+};
 
 interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
 
@@ -170,12 +174,13 @@ export function useSheetRolls(
     if (!open || !conditions || gameSystem !== 'FIFTH_EDITION') return undefined;
     const { kind } = rollKindLabel({ purpose: open.purpose });
     if (kind !== 'attack' && kind !== 'check') return undefined;
-    const { characterId, ...counted } = conditions;
+    const { characterId, testOf, ...counted } = conditions;
+    const test = testOf?.(open.purpose);
     return {
       kind,
       automation: conditionsOnRollsMode(conditions.automation),
       frightened: (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
-      roll: (mode, situation, target) => applyRollMode(open.expression, open.purpose, mode, gameSystem, { ...counted, kind, situation, target }),
+      roll: (mode, situation, target) => applyRollMode(open.expression, open.purpose, mode, gameSystem, { ...counted, kind, ...(test?.kind === kind && test), situation, target }),
       sheet: conditions.sheet,
       characterId,
     };

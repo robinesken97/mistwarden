@@ -127,7 +127,8 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
   if (rolls.length === 0) return null;
 
   return (
-    <div>
+    // 16 px under the last row, as above the next section's heading: the hairline between them has equal air.
+    <div className="pb-4">
       <div className="px-3 pb-3 pt-4"><BlockHeader as="h4">{title}</BlockHeader></div>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
@@ -348,18 +349,18 @@ export default function CharacterRollPicker({
         </div>
       )}
 
-      {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup draws the same rows). */}
-      {rulesCount && !loading && (frightened || attacks) && (
-        <div data-roll-situation className="shrink-0 border-b border-moss-green/10 px-3 pt-4">
-          <BlockHeader as="h4">Situation</BlockHeader>
-          <div className="mt-0.5">
-            <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} />
-          </div>
-        </div>
-      )}
-
       {/* Content */}
       <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
+        {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
+            draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
+        {rulesCount && !loading && (frightened || attacks) && (
+          <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
+            <BlockHeader as="h4">Situation</BlockHeader>
+            <div className="mt-0.5">
+              <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} />
+            </div>
+          </div>
+        )}
         {loading && (
           <div className="flex items-center justify-center py-8 text-warm-gray text-sm">
             Loading rolls
@@ -376,7 +377,7 @@ export default function CharacterRollPicker({
             nothing else rollable on it: being in a fight does not depend on
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
-          <div className="border-b border-moss-green/10">
+          <div className="border-b border-moss-green/10 pb-4">
             <div className="px-3 pb-3 pt-4"><BlockHeader as="h4">Initiative</BlockHeader></div>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
