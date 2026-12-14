@@ -29,7 +29,7 @@ import {
 } from '../fifthEdition';
 import { sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, type DamageType, type Formula } from './model';
+import { DICE_SIDES, type AttackOn, type DamageType, type Effect, type Formula } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -438,6 +438,79 @@ export function attacksPerActionOf(mods: readonly SourcedModifier[], data: unkno
 export function isCriticalHit(d20: number, critRange?: { min: number } | number): boolean {
   const min = typeof critRange === 'number' ? critRange : critRange?.min ?? 20;
   return Number.isInteger(d20) && d20 <= 20 && d20 >= Math.min(20, Math.max(2, min));
+}
+
+// ---------------------------------------------------------------------------
+// Attack options and notes (the `attackOption` and `attackNote` modifiers)
+// ---------------------------------------------------------------------------
+
+/** An attack as the options read it: a worked-out row, or a stored one, which names no ability and no proficiency. */
+export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean }
+
+/** Whether a weapon attack fits `on` (model.ts ATTACK_ONS): melee where its reach is 10 feet or less, or none is given, as the sheet's Actions list reads it. */
+export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
+  const melee = attack.range == null || attack.range <= 10;
+  switch (on) {
+    case 'ranged': return !melee;
+    case 'heavyMelee': return melee && (attack.properties ?? []).some((p) => p.trim().toLowerCase() === 'heavy');
+    // shortcut: a stored row names no ability, so it counts as made with Strength; read it from the row once stored rows keep one.
+    case 'strengthMelee': return melee && (attack.ability ?? 'str') === 'str';
+    default: return melee;
+  }
+}
+
+/** An option offered on an attack: the name of the feature or feat it comes from, and what it does while on. */
+export interface AttackOptionOffer { name: string; toHit: number; damage: number; reckless: boolean }
+
+/**
+ * The options the sheet's `attackOption` modifiers offer on this attack, each once by source, all off until the player
+ * switches one on: none on a weapon it does not fit, nor on one the holder is not proficient with where it asks.
+ */
+export function attackOptions(attack: OptionAttack, mods: readonly SourcedModifier[]): AttackOptionOffer[] {
+  const out: AttackOptionOffer[] = [];
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'attackOption' || !attackFits(attack, m.on) || (m.proficient && attack.proficient === false) || out.some((o) => o.name === source.name)) continue;
+    out.push({ name: source.name, toHit: m.toHit ?? 0, damage: m.damage ?? 0, reckless: m.reckless === true });
+  }
+  return out;
+}
+
+/** An option's flat damage as a rider on the attack, for attackDamage: added to the damage, and as a flat amount never doubled by a critical hit. */
+export function optionRider(offer: AttackOptionOffer): AttackRider {
+  return { name: offer.name, damage: { expression: `+${offer.damage}`, dice: 0, sides: null, bonus: offer.damage, label: offer.name }, effectName: offer.name, on: true, type: null };
+}
+
+/**
+ * The lines the sheet's `attackNote` modifiers say with this attack, each named after its source ("<text> (<source>)").
+ * `critical`: only those said after a critical hit or a kill, as they are said once the attack scored one. Otherwise
+ * every line, those said after one with when.
+ */
+export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier[], critical = false): string[] {
+  return mods.flatMap(({ source, modifier: m }) => {
+    if (m.kind !== 'attackNote' || !attackFits(attack, m.on) || (critical && !m.after)) return [];
+    return [`${m.text}${m.after && !critical ? ' after a critical hit or a kill' : ''} (${source.name})`];
+  });
+}
+
+/** The effect Reckless Attack puts on its holder. */
+export const RECKLESS = 'Reckless';
+
+/**
+ * SRD 5.1, Barbarian, Reckless Attack: advantage on the holder's melee weapon attack rolls using Strength this turn,
+ * and attack rolls against it have advantage until its next turn. One round on the holder's own clock, so it ends as
+ * that turn starts (as the Dodge action's Dodging does, services/turnEconomy.ts).
+ * shortcut: the advantage holds for every attack roll of the holder while it lasts (a ranged one, a reaction's too); narrow the selector once a roll names its weapon.
+ */
+export function recklessEffect(source: string): Effect {
+  return {
+    name: RECKLESS,
+    source: { kind: 'feature', name: source },
+    modifiers: [
+      { kind: 'roll', on: { kind: 'attack' }, mode: 'adv' },
+      { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' },
+    ],
+    duration: { rounds: 1 },
+  };
 }
 
 /** The property an unarmed strike gets where a feature makes it magical: "magical (Ki-Empowered Strikes)", read by weaponHitTraits (res.ts). */

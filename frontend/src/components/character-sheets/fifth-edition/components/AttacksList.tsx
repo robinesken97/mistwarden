@@ -23,8 +23,12 @@ import React from 'react';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import { critExpression, OFF_HAND, readDamageType, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
-import { attackDamageRoll, derivedAttackLines, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
+import {
+  attackNotes, attackOptions, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
+  type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
+} from '@/utils/rules/effects';
+import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
+import { useToast } from '@/contexts/ToastContext';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
@@ -75,6 +79,10 @@ interface AttacksListProps {
   schoolOf?: (spell: string) => string | undefined;
   /** The sheet in a fight: the turn card (StandardActions) takes the standard actions' line. */
   turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; name: string } };
+  /** The sheet's modifiers with the table's effects (sheetAttackModifiers): the options offered on each attack and the lines said with it. */
+  mods?: readonly SourcedModifier[];
+  /** The character, to put Reckless on it; without one (or a table) Reckless Attack is not offered. */
+  characterId?: string | null;
 }
 
 /** A name in a prose entry: bold, upright (no italics in UI text). */
@@ -152,16 +160,55 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
   );
 };
 
+/** The mock's grey ring (RollSituationRows `.r-gry`). */
+const GREY_RING = '#8d8b96';
+/** A signed number with a true minus sign, for UI text ("−5 to hit"). */
+const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
+
+/**
+ * An option on this attack (attacks.ts attackOptions): a feature's or feat's switch, off by default, drawn as a rider row.
+ * Its meta line says what it does while on.
+ */
+const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: string; onChange: (on: boolean) => void }> = ({ offer, on, attackName, onChange }) => {
+  const parts = [
+    ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
+    ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
+    ...(offer.reckless ? ['Advantage', 'Attacks on you at advantage until your next turn'] : []),
+  ];
+  return (
+    <StaticLibraryRow
+      data-attack-option={offer.name}
+      symbol={<SymbolDisc ring={GREY_RING} className="size-10"><StateIcon name={offer.reckless ? 'raging' : 'target'} size={20} /></SymbolDisc>}
+      name={<span className={CAP}>{offer.name}</span>}
+      parts={parts}
+      slots={[{ width: 44, node: <OnOff label={`${offer.name} on ${attackName}`} checked={on} onChange={onChange} /> }]}
+    />
+  );
+};
+
 const AttackEntry: React.FC<{
   attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; riders: AttackRider[]; riderContext: RiderContext; showRiderHint: boolean;
   onMakeManual?: AttacksListProps['onMakeManual']; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'];
-}> = ({ attack, fromItem, derived, crit = false, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage }) => {
+  mods: readonly SourcedModifier[]; reckless?: { on: boolean; set: (on: boolean) => void };
+}> = ({ attack, fromItem, derived, crit = false, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless }) => {
   const [open, setOpen] = React.useState(false);
+  // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
+  const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
+  const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
+  // Reckless is offered only where it can be put on the character.
+  const offers = attackOptions(asOption, mods).filter((o) => !o.reckless || reckless);
+  const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
+  const onOffers = offers.filter(isOptionOn);
+  const notes = attackNotes(asOption, mods);
+  const critNotes = crit ? attackNotes(asOption, mods, true) : [];
+  const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
+  // An option's flat damage rides on every damage line of the attack while it is on.
+  const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
   // The player's rider switches on this attack, by rider name, each kept only while the rider's default is the one it was set against
   // (a new target that fits again turns a rider back to its default).
   const [switched, setSwitched] = React.useState<Record<string, { on: boolean; against: boolean }>>({});
   const socket = useOptionalWebSocket()?.socket;
-  const expression = `1d20${formatBonus(attack.attackBonus)}`;
+  const expression = `1d20${formatBonus(toHit)}`;
   const purpose = attackPurpose(attack.name);
   const extras = (attack.additionalDamage ?? []).filter((entry) => entry.damageRoll?.trim());
   // Only a running spell's riders are switched here (they carry their effect row); a feature's (Divine Smite, Sneak Attack) is added from the roll menu, which spends its slot or use.
@@ -185,11 +232,12 @@ const AttackEntry: React.FC<{
         </div>
       );
     }
-    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: shown };
+    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: [...shown, ...optionRiders] };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
     const rolled = attackDamageRoll(withRiders, { on, critical: crit, label });
-    const headParts = [crit ? critExpression(roll) : roll, ...shown.filter(isOn).flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : []))];
-    const types = [...new Set([typed, ...shown.filter(isOn).map((r) => r.type ?? typed)].filter((t): t is DamageType => !!t))];
+    const active = [...shown.filter(isOn), ...optionRiders];
+    const headParts = [crit ? critExpression(roll) : roll, ...active.flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : []))];
+    const types = [...new Set([typed, ...active.map((r) => r.type ?? typed)].filter((t): t is DamageType => !!t))];
     const rollIt = () => {
       onRollDamage!(rolled.expression, rolled.purpose);
       // A one-hit rider (Branding Smite) is spent on the hit this damage is for: its effect ends.
@@ -224,12 +272,13 @@ const AttackEntry: React.FC<{
         {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
         {properties.length > 0 && <> {properties.join(', ')}.</>}
         {attack.notes && <> {attack.notes}</>}
+        {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
       </p>
       <div className="mt-4 flex flex-col gap-3">
         <RollEntry
           expression={expression}
-          headline={formatBonus(attack.attackBonus)}
-          label={`To hit ${formatBonus(attack.attackBonus)}`}
+          headline={formatBonus(toHit)}
+          label={`To hit ${formatBonus(toHit)}`}
           onRoll={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
           // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
           dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION') : {}) }}
@@ -238,6 +287,7 @@ const AttackEntry: React.FC<{
         </RollEntry>
         {attack.damageRoll && damageLine(attack.damageRoll, undefined, attack.damageType)}
         {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
+        {critNotes.map((line) => <Hint key={line} className="pl-14">{line}</Hint>)}
       </div>
       {derived && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -253,6 +303,17 @@ const AttackEntry: React.FC<{
               <span className={CAP}>Make manual</span>
             </button>
           )}
+        </div>
+      )}
+      {offers.length > 0 && (
+        <div className="mt-4">
+          <BlockHeader as="h4">Options</BlockHeader>
+          <ul aria-label={`Options on ${attack.name}`}>
+            {offers.map((o) => (
+              <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name}
+                onChange={(next) => (o.reckless ? reckless!.set(next) : setOptionOn({ ...optionOn, [o.name]: next }))} />
+            ))}
+          </ul>
         </div>
       )}
       {shown.length > 0 && (
@@ -276,9 +337,23 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [], riders: given, schoolOf, turn }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId }) => {
   const list = attacks ?? [];
   const tokens = useGameStore((s) => s.tokens);
+  const socket = useOptionalWebSocket()?.socket;
+  const { showToast } = useToast();
+  // Reckless Attack: on while the Reckless effect is on the character (until its next turn starts, on its own clock); switched on, it is put
+  // there as the character's own (the server applies it at once), switched off, ended. One switch for every attack it is offered on.
+  const recklessView = applied.find((v) => v.effect.name === RECKLESS && !v.pending);
+  const reckless = socket && characterId ? {
+    on: !!recklessView,
+    set: (on: boolean) => {
+      if (!on) { if (recklessView?.canEnd) socket.emitEffectEnd(recklessView.id); return; }
+      const from = mods.find(({ modifier: m }) => m.kind === 'attackOption' && m.reckless)?.source.name ?? 'Reckless Attack';
+      void socket.emitEffectApply({ targets: [{ characterId }], effect: recklessEffect(from), sourceCharacterId: characterId })
+        .then((answer) => { if (!answer.ok) showToast(answer.error, 'error'); });
+    },
+  } : undefined;
   // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
   const reactions = [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)];
   const crit = (name: string) => critFor !== null && critFor.trim().toLowerCase() === name.trim().toLowerCase();
@@ -303,12 +378,12 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
         <div className="mt-2.5">
           {list.length === 0 && derived.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders}
+            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless}
               fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
           {derived.map((attack, index) => (
             <AttackEntry key={`auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} attack={attack} derived={attack} crit={crit(attack.name)}
-              riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders}
+              riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders} mods={mods} reckless={reckless}
               fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
         </div>
@@ -351,7 +426,8 @@ const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, characte
   const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
   const target = useAttackTarget(characterId);
   return <AttacksList {...props} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })}
-    riders={sheetRiders(data, { applied: props.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }} />;
+    riders={sheetRiders(data, { applied: props.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }}
+    mods={sheetAttackModifiers(data, props.applied)} characterId={characterId} />;
 };
 
 /** Draws nothing: reads the library items of a sheet's linked weapons and reports its worked-out attacks (for the roll picker, which holds no list of its own). */
@@ -370,5 +446,6 @@ export const SheetAttacksList: React.FC<SheetAttacksProps> = (props) => {
   return useLibraryReadable(campaignId) && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
     ? <LinkedAttacks {...props} />
     : <AttacksList {...list} derived={sheetDerivedAttacks(data, rows.map(() => null), { applied: list.applied, target })}
-      riders={sheetRiders(data, { applied: list.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }} />;
+      riders={sheetRiders(data, { applied: list.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }}
+      mods={sheetAttackModifiers(data, list.applied)} characterId={characterId} />;
 };
