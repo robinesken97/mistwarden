@@ -142,7 +142,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
   return (
     <section data-card="" className={cn(CARD, className)} aria-labelledby={titleId}>
       <div className={HEAD}>
-        <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}><span className={CAP}>{title}</span></h2>
+        {/* The heading itself cap-trimmed, so the head's flex centres its capitals exactly (a trimmed span inside a 24 px line box sat on the rounded baseline: 9.5 for 10 px of ink to the note at 1920). */}
+        <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
         {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
         {action && <div className="-my-2.5">{action}</div>}
       </div>
