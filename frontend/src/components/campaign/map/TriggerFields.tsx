@@ -8,15 +8,16 @@
 // once only. A click on a square places it (MapCanvas placeAreaRef, with
 // useAreaChoices' trigger fields).
 //
-// Each field a block of its own, 16 px apart, under a 16/600 label (round 7b:
-// trig-item has no group headers, so its labels are the headers).
+// Each field a block of its own, 16 px apart, under a muted 14 label, as the
+// card's area fields (rules 14.12. 09:30: a label over one control is muted;
+// the frozen mock drew them 16/600).
 // ============================================
 
 import { useId } from 'react';
 import { AREA_LIMITS } from '@/constants/areaLimits';
 import { ABILITY_KEYS, ABILITY_LABELS, CREATURE_TYPES, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
@@ -31,6 +32,10 @@ import type { SpellAoE } from '@/utils/spells';
 const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent px-3! text-base';
 
+/** As the Spell area card's field labels: muted 14 over the one control (rules 14.12. 09:30), its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
+const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 export default function TriggerFields({ campaignId, choices }: { campaignId: string | undefined; choices: AreaChoices }) {
@@ -39,7 +44,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
   const level = choices.spell?.about?.level;
   return (<>
     <Block>
-      <BlockHeader as="div">Fires when</BlockHeader>
+      <div className={LABEL}><span className={CAP}>Fires when</span></div>
       <Seg
         size="field"
         label="Fires when"
@@ -66,7 +71,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       />
     )}
     <Block>
-      <BlockHeader as="div">Damage</BlockHeader>
+      <div className={LABEL}><span className={CAP}>Damage</span></div>
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
         <input
           type="text"
@@ -83,7 +88,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       <Hint>The spell fills the dice. Empty dice: the trigger only tells you</Hint>
     </Block>
     <Block>
-      <BlockHeader as="div">Save</BlockHeader>
+      <div className={LABEL}><span className={CAP}>Save</span></div>
       {/* The save and its DC on one 44 px line. Nothing works a trigger's DC out: it is typed (the caster's spell save DC). */}
       <div className="flex items-center gap-3">
         <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 min-h-11! w-auto text-base">
@@ -106,7 +111,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       <Hint>{choices.saveAbility ? 'Type your spell save DC. A save halves the damage' : 'The spell fills the save. It goes with the dice'}</Hint>
     </Block>
     <Block>
-      <BlockHeader as="div">Stays</BlockHeader>
+      <div className={LABEL}><span className={CAP}>Stays</span></div>
       <Seg
         size="field"
         label="Stays"

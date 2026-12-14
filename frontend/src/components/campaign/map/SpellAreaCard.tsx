@@ -217,7 +217,7 @@ export default function SpellAreaCard({
     <BlockStack>
       {isGM && mayDraw && (
         <Block>
-          <BlockHeader as="div">Place</BlockHeader>
+          <div className={LABEL}><span className={CAP}>Place</span></div>
           <Seg size="field" label="Place" caption={null} options={[{ value: 'area', label: 'Area' }, { value: 'trigger', label: 'Trigger' }]} value={choices.kind} onChange={(v) => v !== null && place(v as 'area' | 'trigger')} />
           <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature</Hint>
         </Block>

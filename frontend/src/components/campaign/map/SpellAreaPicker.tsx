@@ -34,7 +34,10 @@ export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = 
   const about = chosen?.about;
   return (
     <Block>
-      <BlockHeader as="div" icon={trigger ? undefined : WandSparkles}>{trigger ? 'Effect' : 'From spell'}</BlockHeader>
+      {trigger
+        // A trigger's field label, muted 14 as the card's other labels in Trigger mode.
+        ? <div className="flex h-2.5 items-center text-sm text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">Effect</span></div>
+        : <BlockHeader as="div" icon={WandSparkles}>From spell</BlockHeader>}
       <LibraryField
         aria-label={chosen ? `${trigger ? 'Effect' : 'From spell'}: ${chosen.label}` : trigger ? 'Effect' : 'From spell'}
         aria-describedby={hintId}
