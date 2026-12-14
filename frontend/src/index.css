@@ -1103,13 +1103,16 @@ select:not([multiple], [size]) {
 /* Three-tier rhythm (Robin 14.12.): a row's title to its grey line is 10 px of ink, baseline to cap top, in every row kind
    (library rows, item rows, static rows with slots, the library field, the picker, spell rows). The title gives back the air under
    its baseline (text-box) and 0.75 px more; the grey line keeps its line box (its hairlines are drawn in it) and its 6 px margin.
-   The text block keeps its height (44 px, 0.3 more: a 44 px control beside it must not stretch the two lines apart) and its edges:
-   2 px of padding over the title and under the grey line, 1 px of margin under that. */
+   The text block is 4.7 px shorter: the row keeps its height (min-height) and centres the block, so the symbol and the slots stay
+   centred on it and the hairlines keep equal air above and below. */
 :is(.library-row-name, .library-field > .row-start-1.col-start-2, .library-picker-text > :first-child, .spell-row-text > :first-child):has(~ :is(.library-row-l2, .library-row-parts)):not(:has(~ .library-row-l2 > :only-child:empty)) {
-  text-box: trim-end cap alphabetic; padding-top: 2px; margin-bottom: -.75px;
+  text-box: trim-end cap alphabetic; margin-bottom: -.75px;
 }
-:is(.library-row, .library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > :is(.library-row-l2, .library-row-parts) { padding-bottom: 2px; margin-bottom: 1px; }
-.library-row > .library-row-l2:not(:has(> :only-child)) { max-height: 20px; } /* the 18 px line and its 2 px of padding */
+.library-row:has(> :is(.library-row-l2, .library-row-parts)) { min-height: calc(2.75rem + 20px); align-content: center; }
+:is(.library-row-static, .library-row-item):has(> :is(.library-row-l2, .library-row-parts)) { min-height: 4rem; }
+/* What stands beside the two lines (the symbol, a 44 px slot, the pill and price) gives 3 px back above and below: a 44 px control
+   would otherwise size the two rows and pull the lines apart again. They stay centred (align-self), the row's padding holds them. */
+.library-row:has(> :is(.library-row-l2, .library-row-parts)) > :not(.library-row-name, .library-row-l2, .library-row-parts, .library-row-extra) { margin-block: -3px; }
 
 /* Library › Options › Species: a species' subraces under its text (OptionsLibrary.tsx, SubraceList), as the approved mockup draws them.
    One grid for the list: [ability, at least 3rem and as wide as the widest] [the dot, 14 px] [key trait] [the book's pill, in the
