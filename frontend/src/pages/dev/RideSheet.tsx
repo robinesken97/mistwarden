@@ -57,6 +57,9 @@ const roll = (purpose: string, expression: string, dice: Array<{ sides: number; 
   },
 }) as DiceRolledEvent;
 
+/** The schools a sheet's spell list would name. */
+const schoolOf = (name: string) => ({ "Hunter's Mark": 'divination', 'Divine Favor': 'evocation' } as Record<string, string>)[name];
+
 const card = 'rounded-xl border border-ink/12 bg-surface p-4';
 
 export default function RideSheet() {
@@ -79,14 +82,14 @@ export default function RideSheet() {
       <div className="grid items-start gap-6 min-[820px]:grid-cols-2">
         <div className="flex flex-col gap-6">
           <div className={card} data-ride="marked">
-            <AttacksList attacks={[]} derived={[bow]} applied={APPLIED} onRollAttack={noop} onRollDamage={noop} />
+            <AttacksList attacks={[]} derived={[bow]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
           <div className={card} data-ride="other">
-            <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} onRollAttack={noop} onRollDamage={noop} />
+            <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
         </div>
         <div className="flex flex-col gap-6">
-          <div className={card}><ActiveEffects effects={[]} applied={APPLIED} characterId="char-tamsin" /></div>
+          <div className={card}><ActiveEffects effects={[]} applied={APPLIED} characterId="char-tamsin" schoolOf={schoolOf} /></div>
           <div className={`${card} flex flex-col gap-3`} data-ride="log">
             <DiceResult dense isCurrentUser roll={roll(hit1.purpose, hit1.expression, [{ sides: 8, results: [6] }, { sides: 6, results: [3] }, { sides: 4, results: [2] }], 4, 15)} />
             <DiceResult dense isCurrentUser roll={roll(hit2.purpose, hit2.expression, [{ sides: 6, results: [5] }, { sides: 4, results: [2] }], 4, 11)} />

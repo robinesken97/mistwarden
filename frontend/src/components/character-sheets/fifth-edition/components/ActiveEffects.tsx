@@ -24,7 +24,8 @@ import { cn } from '@/utils/cn';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
-import { STATE_KIND_TONE, StateDisc } from '@/components/campaign/tokenCard/stateTone';
+import StateIcon from '@/components/ui/StateIcon';
+import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TITLE } from '../sheetStyle';
 import type { SheetLive } from '../sheetLive';
@@ -66,7 +67,7 @@ const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? `${view.
 /** Whether an effect marks a creature (Hunter's Mark): Move puts the mark on another. */
 const marks = (view: EffectView) => view.effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked);
 
-export function ActiveEffects({ effects, live, applied = [], characterId }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null }) {
+export function ActiveEffects({ effects, live, applied = [], characterId, schoolOf }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's school by name, for its symbol's colour. */ schoolOf?: (spell: string) => string | undefined }) {
   const [adding, setAdding] = useState(false);
   const socket = useOptionalWebSocket()?.socket;
   const [moveProblem, setMoveProblem] = useState<string | null>(null);
@@ -107,20 +108,18 @@ export function ActiveEffects({ effects, live, applied = [], characterId }: { ef
       {effects.length === 0 && applied.length === 0 ? <p className="mt-2.5 text-ink-muted">None</p> : (
         <ul aria-label="Active effects">
           {effects.map((effect) => {
-            const state = handState(effect.name);
             return (
-              <EffectRow key={effect.id} icon={<StateDisc icon={state.icon} kind={state.kind} />} ring={STATE_KIND_TONE[state.kind].ring}
+              <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={GREY_RING}
                 name={effect.name} parts={[effectUntil(effect), effect.source].filter((p): p is string => !!p)} actions={handRow(effect)} slotWidth={widths} />
             );
           })}
           {applied.map((view) => {
-            const state = effectState(view);
             const source = view.effect.source.name;
             // The marked creature for a mark (Hunter's Mark), else the time left and where it came from.
             const markedOn = view.effect.markTargetId ? nameOf(view.effect.markTargetId) : undefined;
             const parts = view.pending ? ['Waiting for the DM'] : markedOn ? [markedOn] : [timeLeft(view), source !== view.effect.name ? source : undefined];
             return (
-              <EffectRow key={view.id} icon={<StateDisc icon={state.icon} kind={state.kind} />} ring={STATE_KIND_TONE[state.kind].ring}
+              <EffectRow key={view.id} icon={symbol(effectState(view).icon, spellType(schoolOf?.(source))?.color)} ring={GREY_RING}
                 name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
             );
           })}
@@ -133,6 +132,10 @@ export function ActiveEffects({ effects, live, applied = [], characterId }: { ef
     </section>
   );
 }
+
+/** The rows' ring: grey, the symbol in its spell school's colour inside it (ride mock, Active Effects `.ring.r-gry` with `.s-div`). */
+const GREY_RING = spellSymbol(null).ring;
+const symbol = (icon: ReturnType<typeof effectState>['icon'], colour?: string) => <span style={colour ? { color: colour } : undefined}><StateIcon name={icon} size={20} /></span>;
 
 /** A hand-typed effect's symbol: the table's own where it knows the name (Mage Armor is not, Bless is), else a neutral one. */
 function handState(name: string) {

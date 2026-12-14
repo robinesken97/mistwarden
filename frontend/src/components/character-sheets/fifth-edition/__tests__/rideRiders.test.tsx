@@ -10,7 +10,8 @@ import userEvent from '@testing-library/user-event';
 import { AttacksList } from '../components/AttacksList';
 import { ActiveEffects } from '../components/ActiveEffects';
 import { useGameStore } from '@/stores/gameStore';
-import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
+import { dieRollKind } from '@/utils/featureBlocks';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import type { EffectView } from '@/types/effects';
 import type { Token } from '@/types';
@@ -57,6 +58,18 @@ describe('riders on an attack', () => {
     expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Off: not the marked target')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Damage 1d8+4' })).toBeTruthy();
+  });
+
+  it('rides on a stored attack row too, where the sheet works out no attack of its own', async () => {
+    const onRollDamage = vi.fn();
+    const stored = { name: 'Longbow', attackBonus: 7, damageRoll: '1d8+4', damageType: 'piercing', range: 150 };
+    const riders = sheetRiders({ ...sheet, inventory: [] }, { applied: [favor] });
+    render(<AttacksList attacks={[stored]} riders={riders} applied={[favor]} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d4' }));
+    const purpose = onRollDamage.mock.calls[0][1] as string;
+    expect(purpose).toBe('Longbow Damage (piercing, radiant, Divine Favor +1d4)');
+    // The roll menu still reads it as damage, so it offers the feature riders (Divine Smite, Sneak Attack) on it.
+    expect(dieRollKind(purpose)).toBe('damage');
   });
 
   it('ends a one-hit rider\'s effect once its damage is rolled', async () => {

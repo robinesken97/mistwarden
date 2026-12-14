@@ -23,7 +23,7 @@ import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { critExpression, OFF_HAND, readDamageType, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
-import { attackDamageRoll, derivedAttackLines, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { attackDamageRoll, derivedAttackLines, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
@@ -35,7 +35,9 @@ import { cn } from '@/utils/cn';
 import { useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { StateDisc } from '@/components/campaign/tokenCard/stateTone';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import StateIcon from '@/components/ui/StateIcon';
+import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
@@ -64,6 +66,10 @@ interface AttacksListProps {
   critFor?: string | null;
   /** The table's effects on the character: the time a rider's spell has left, and its symbol. */
   applied?: readonly EffectView[];
+  /** The riders on every weapon attack (sheetRiders); the worked-out rows' where left out. */
+  riders?: AttackRider[];
+  /** A spell's school by name, for its ring (the sheet's spell list). */
+  schoolOf?: (spell: string) => string | undefined;
 }
 
 /** A name in a prose entry: bold, upright (no italics in UI text). */
@@ -121,6 +127,7 @@ function riderTime(view: EffectView | undefined): string | undefined {
 interface RiderContext {
   viewOf: (effectId: string) => EffectView | undefined;
   nameOf: (creatureId: string) => string | undefined;
+  schoolOf?: (spell: string) => string | undefined;
 }
 
 /**
@@ -132,7 +139,8 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
   const view = rider.effectId ? context.viewOf(rider.effectId) : undefined;
   const dice = 'expression' in rider.damage ? rider.damage.expression : null;
   const face = dice ? dieForExpression(dice) : null;
-  const state = view ? effectState(view) : null;
+  const icon = view ? effectState(view).icon : 'boon';
+  const school = context.schoolOf?.(rider.name);
   const what = rider.markTargetId ? context.nameOf(rider.markTargetId) : rider.type ? <TypeName type={rider.type} /> : undefined;
   const parts = !on && rider.reasonOff
     ? [<span key="off" className="text-warning-ink">{rider.reasonOff}</span>]
@@ -140,9 +148,10 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
   return (
     <StaticLibraryRow
       data-attack-rider={rider.name}
-      symbol={state ? <StateDisc icon={state.icon} kind={state.kind} /> : null}
+      // The spell's symbol in a ring of its school's colour, grey where the sheet does not name the school (ride mock `.ring.r-div`).
+      symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>}
       name={(
-        <span className="inline-flex items-center gap-1.5 align-top">
+        <span className="flex min-h-5 items-center gap-1.5">
           {face !== null && <DieIcon face={face} size={20} label={dice!} />}
           <span className={CAP}>{rider.name}</span>
         </span>
@@ -158,15 +167,16 @@ const AttackEntry: React.FC<{
   onMakeManual?: AttacksListProps['onMakeManual']; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'];
 }> = ({ attack, fromItem, derived, crit = false, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage }) => {
   const [open, setOpen] = React.useState(false);
-  // The player's rider switches on this attack, by rider name; a rider not switched keeps its default.
-  const [switched, setSwitched] = React.useState<Record<string, boolean>>({});
+  // The player's rider switches on this attack, by rider name, each kept only while the rider's default is the one it was set against
+  // (a new target that fits again turns a rider back to its default).
+  const [switched, setSwitched] = React.useState<Record<string, { on: boolean; against: boolean }>>({});
   const socket = useOptionalWebSocket()?.socket;
   const expression = `1d20${formatBonus(attack.attackBonus)}`;
   const purpose = attackPurpose(attack.name);
   const extras = (attack.additionalDamage ?? []).filter((entry) => entry.damageRoll?.trim());
   // Only a running spell's riders are switched here (they carry their effect row); a feature's (Divine Smite, Sneak Attack) is added from the roll menu, which spends its slot or use.
   const shown = riders.filter((r) => r.effectId);
-  const isOn = (r: AttackRider) => switched[r.name] ?? r.on;
+  const isOn = (r: AttackRider) => (switched[r.name]?.against === r.on ? switched[r.name].on : r.on);
 
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
@@ -252,7 +262,7 @@ const AttackEntry: React.FC<{
           <BlockHeader as="h4">Riders</BlockHeader>
           <ul aria-label={`Riders on ${attack.name}`}>
             {shown.map((r) => (
-              <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: next })} />
+              <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
             ))}
           </ul>
           {showRiderHint && <Hint className="mt-1">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits</Hint>}
@@ -268,16 +278,16 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [] }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [], riders: given, schoolOf }) => {
   const list = attacks ?? [];
   const tokens = useGameStore((s) => s.tokens);
   // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
   const reactions = [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)];
   const crit = (name: string) => critFor !== null && critFor.trim().toLowerCase() === name.trim().toLowerCase();
-  // Every attack carries the same riders (they ride on the character); a stored row takes the worked-out rows'.
-  // shortcut: a sheet with stored rows only and nothing worked out has no riders listed; derive them on their own if that matters.
-  const riders = derived[0]?.riders ?? [];
+  // Every weapon attack carries the same riders (they ride on the character): a stored row takes the sheet's.
+  const riders = given ?? derived[0]?.riders ?? [];
   const riderContext: RiderContext = {
+    schoolOf,
     viewOf: (id) => applied.find((v) => v.id === id),
     nameOf: (id) => {
       const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
@@ -340,7 +350,8 @@ type SheetAttacksProps = Omit<AttacksListProps, 'derived'> & { data: FifthEditio
 const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, characterId, ...props }) => {
   const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
   const target = useAttackTarget(characterId);
-  return <AttacksList {...props} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })} />;
+  return <AttacksList {...props} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })}
+    riders={sheetRiders(data, { applied: props.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} />;
 };
 
 /** Draws nothing: reads the library items of a sheet's linked weapons and reports its worked-out attacks (for the roll picker, which holds no list of its own). */
@@ -358,5 +369,6 @@ export const SheetAttacksList: React.FC<SheetAttacksProps> = (props) => {
   const target = useAttackTarget(characterId);
   return useLibraryReadable(campaignId) && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
     ? <LinkedAttacks {...props} />
-    : <AttacksList {...list} derived={sheetDerivedAttacks(data, rows.map(() => null), { applied: list.applied, target })} />;
+    : <AttacksList {...list} derived={sheetDerivedAttacks(data, rows.map(() => null), { applied: list.applied, target })}
+      riders={sheetRiders(data, { applied: list.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} />;
 };

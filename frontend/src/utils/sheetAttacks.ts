@@ -12,7 +12,7 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, sheetModifiers, type AttackRider, type AttackTarget, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DerivedAttack } from '@/utils/rules/effects';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
 
@@ -31,18 +31,36 @@ export function listedAttacks(data: FifthEditionCharacterData, derived: readonly
  */
 export function sheetDerivedAttacks(data: FifthEditionCharacterData, linked: ReadonlyArray<ItemSummary | null> = [], options: { applied?: readonly EffectView[]; target?: AttackTarget } = {}): DerivedAttack[] {
   const groups = readProficiencyGroups(data);
-  const inForce = (options.applied ?? []).filter((e) => !e.pending && !e.effect.off);
-  const mods = inForce.length ? collectModifiers({ sheet: data, applied: inForce.map((e) => e.effect) }) : sheetModifiers(data);
+  const { mods, rowsOf } = sheetEffects(data, options.applied);
   const attacks = deriveAttacks(data, mods, linked, {
     proficient: (row, index) => equipProficiency(row as unknown as FifthEditionInventoryItem, linked[index], groups)?.proficient ?? null,
     target: options.target,
   });
-  if (!inForce.length) return attacks;
+  return rowsOf ? attacks.map((a) => ({ ...a, riders: rowsOf(a.riders) })) : attacks;
+}
+
+/**
+ * The riders on every weapon attack of the sheet, worked out on their own (the same as each worked-out row carries),
+ * so a sheet whose attacks are all stored rows lists them too: on or off against `target`, each with its effect row's id.
+ */
+export function sheetRiders(data: FifthEditionCharacterData, options: { applied?: readonly EffectView[]; target?: AttackTarget } = {}): AttackRider[] {
+  const { mods, rowsOf } = sheetEffects(data, options.applied);
+  const riders = ridersOf(mods, data, options.target);
+  return rowsOf ? rowsOf(riders) : riders;
+}
+
+/** The sheet's modifiers with the table's effects in force, and where there are some, a mapping that gives each rider its effect row's id. */
+function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectView[] = []) {
+  const inForce = applied.filter((e) => !e.pending && !e.effect.off);
+  if (!inForce.length) return { mods: sheetModifiers(data), rowsOf: null };
   const rowOf = (name: string) => inForce.find((e) => e.effect.name === name)?.id;
-  return attacks.map((a) => ({ ...a, riders: a.riders.map((r) => {
-    const effectId = rowOf(r.effectName);
-    return effectId ? { ...r, effectId } : r;
-  }) }));
+  return {
+    mods: collectModifiers({ sheet: data, applied: inForce.map((e) => e.effect) }),
+    rowsOf: (riders: AttackRider[]) => riders.map((r) => {
+      const effectId = rowOf(r.effectName);
+      return effectId ? { ...r, effectId } : r;
+    }),
+  };
 }
 
 /**
@@ -61,6 +79,12 @@ export function attackDamageRoll(
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
   const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
   return { expression, purpose: damagePurpose(attack.name, line || undefined), spent };
+}
+
+/** A spell's school as the sheet's spell list names it (a spell of the player's own; a library spell's is read from the library), by name. */
+export function sheetSpellSchool(data: FifthEditionCharacterData, name: string): string | undefined {
+  const key = name.trim().toLowerCase();
+  return data.spellcasting?.spells?.find((spell) => spell.name?.trim().toLowerCase() === key)?.school || undefined;
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */
