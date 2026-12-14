@@ -198,8 +198,7 @@ const AttackEntry: React.FC<{
   const offers = attackOptions(asOption, mods).filter((o) => !o.reckless || reckless);
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
-  const notes = attackNotes(asOption, mods);
-  const critNotes = crit ? attackNotes(asOption, mods, true) : [];
+  const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit);
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   // An option's flat damage rides on every damage line of the attack while it is on.
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
@@ -286,7 +285,8 @@ const AttackEntry: React.FC<{
         </RollEntry>
         {attack.damageRoll && damageLine(attack.damageRoll, undefined, attack.damageType)}
         {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
-        {critNotes.map((line) => <Hint key={line} className="pl-14">{line}</Hint>)}
+        {/* In the roll entries' text column: a 44 px die slot, then the 12 px gap. */}
+        {critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>)}
       </div>
       {derived && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -305,7 +305,8 @@ const AttackEntry: React.FC<{
         </div>
       )}
       {offers.length > 0 && (
-        <div className="mt-4">
+        // The rows keep 10 px under their last ring: taken back, so the next block or separator measures from the ring.
+        <div className="mt-4 -mb-2.5">
           <BlockHeader as="h4">Options</BlockHeader>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (

@@ -61,9 +61,9 @@ describe('a heavy melee option (−5 to hit, +10 damage)', () => {
 
   it('says the bonus attack with every melee attack, and alone after a critical hit', () => {
     const { mods, row } = derive(sheet([HEAVY]));
-    expect(attackNotes(row('Longsword'), mods)).toEqual(['Bonus action: one melee weapon attack after a critical hit or a kill (Heavy Swing)']);
-    expect(attackNotes(row('Greatsword'), mods, true)).toEqual(['Bonus action: one melee weapon attack (Heavy Swing)']);
-    expect(attackNotes(row('Longbow'), mods, true)).toEqual([]);
+    expect(attackNotes(row('Longsword'), mods)).toEqual({ prose: ['Bonus action: one melee weapon attack after a critical hit or a kill (Heavy Swing)'], afterCrit: [] });
+    expect(attackNotes(row('Greatsword'), mods, true)).toEqual({ prose: [], afterCrit: ['Bonus action: one melee weapon attack (Heavy Swing)'] });
+    expect(attackNotes(row('Longbow'), mods, true)).toEqual({ prose: [], afterCrit: [] });
   });
 });
 
@@ -78,9 +78,10 @@ describe('a ranged option (−5 to hit, +10 damage)', () => {
 
   it('says its passive with every ranged attack, never with a melee one', () => {
     const { mods, row } = derive(sheet([AIMED]));
-    expect(attackNotes(row('Longbow'), mods)).toEqual(['No disadvantage at long range, half and three-quarters cover ignored (Aimed Shot)']);
-    expect(attackNotes(row('Longbow'), mods, true)).toEqual([]);
-    expect(attackNotes(row('Rapier'), mods)).toEqual([]);
+    const passive = ['No disadvantage at long range, half and three-quarters cover ignored (Aimed Shot)'];
+    expect(attackNotes(row('Longbow'), mods)).toEqual({ prose: passive, afterCrit: [] });
+    expect(attackNotes(row('Longbow'), mods, true)).toEqual({ prose: passive, afterCrit: [] });
+    expect(attackNotes(row('Rapier'), mods)).toEqual({ prose: [], afterCrit: [] });
   });
 });
 

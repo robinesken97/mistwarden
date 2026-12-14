@@ -481,15 +481,19 @@ export function optionRider(offer: AttackOptionOffer): AttackRider {
 }
 
 /**
- * The lines the sheet's `attackNote` modifiers say with this attack, each named after its source ("<text> (<source>)").
- * `critical`: only those said after a critical hit or a kill, as they are said once the attack scored one. Otherwise
- * every line, those said after one with when.
+ * The lines the sheet's `attackNote` modifiers say with this attack, each named after its source ("<text> (<source>)"):
+ * `prose` with the attack's entry, a line said after a critical hit or a kill there with when; once the attack
+ * scored a critical hit (`critical`), that line is said in `afterCrit` instead, as it applies now.
  */
-export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier[], critical = false): string[] {
-  return mods.flatMap(({ source, modifier: m }) => {
-    if (m.kind !== 'attackNote' || !attackFits(attack, m.on) || (critical && !m.after)) return [];
-    return [`${m.text}${m.after && !critical ? ' after a critical hit or a kill' : ''} (${source.name})`];
-  });
+export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier[], critical = false): { prose: string[]; afterCrit: string[] } {
+  const out = { prose: [] as string[], afterCrit: [] as string[] };
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'attackNote' || !attackFits(attack, m.on)) continue;
+    if (!m.after) out.prose.push(`${m.text} (${source.name})`);
+    else if (critical) out.afterCrit.push(`${m.text} (${source.name})`);
+    else out.prose.push(`${m.text} after a critical hit or a kill (${source.name})`);
+  }
+  return out;
 }
 
 /** The effect Reckless Attack puts on its holder. */

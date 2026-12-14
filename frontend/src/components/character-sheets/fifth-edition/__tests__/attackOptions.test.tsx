@@ -66,6 +66,7 @@ describe('a −5 / +10 option on an attack', () => {
     const onRollDamage = vi.fn();
     render(list(fighter, { onRollAttack: vi.fn(), onRollDamage, critFor: 'Greatsword' }));
     expect(screen.getByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeTruthy();
+    expect(screen.queryByText(/after a critical hit or a kill/)).toBeNull();
     await userEvent.click(screen.getByRole('switch', { name: 'Heavy Swing on Greatsword' }));
     await userEvent.click(screen.getByRole('button', { name: 'Crit damage 4d6+3+10' }));
     expect(onRollDamage.mock.calls[0][0]).toBe('4d6+3+10');
