@@ -274,16 +274,36 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   }
   const out = own || token.obscured !== true ? sent : revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
   // The copy a player is sent holds no conditions the GM keeps DM only and an obscured one holds none at all, so
-  // whether it is invisible is noted on the copy itself, where only the sight rule reads it: never sent.
-  if (!own && isInvisibleToken(token)) INVISIBLE.add(out);
+  // whether invisibility hides it is decided on the token and noted on the copy, where only the sight rule reads it: never sent.
+  if (!own && hiddenByInvisibility(token)) HIDDEN_INVISIBLE.add(out);
   return out;
 }
 
-/** The copies tokenSentTo made of invisible creatures, so the sight rule knows them though the copy shows no condition. Never serialised. */
-const INVISIBLE = new WeakSet<object>();
+/** The copies tokenSentTo made of creatures invisibility hides, so the sight rule knows them though the copy shows no condition. Never serialised. */
+const HIDDEN_INVISIBLE = new WeakSet<object>();
 
-/** Whether a token is invisible: it carries the Invisible condition (matched trimmed, any case), or is a copy tokenSentTo made of one that does. */
+/** Whether a token carries the Invisible condition (matched trimmed, any case). Drawn faded for players. */
 export function isInvisibleToken(token: { conditions?: unknown }): boolean {
-  if (INVISIBLE.has(token)) return true;
   return Array.isArray(token.conditions) && token.conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'invisible');
+}
+
+/**
+ * Whether a token is on the players' side: controlled by a player (only a
+ * player can be named in `controlledBy`, services/permissions.ts), friendly,
+ * or a player character not marked hostile (as reactions.ts sideOf).
+ */
+export function isAllyToken(token: { controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
+  return !!token.controlledBy || token.disposition === 'friendly' || (token.type === 'player' && token.disposition !== 'hostile');
+}
+
+/**
+ * Whether the Invisible condition hides a token from players: an invisible
+ * creature not on their side, or a copy tokenSentTo made of one. Allies see
+ * each other (Robin 2026-12-14): an invisible ally is judged as any visible
+ * token, walls and darkness still apply, and its torch counts again. The GM's
+ * hide (`visible: false`) is separate and unchanged.
+ * shortcut: a player's browser cannot see a DM-only Invisible or an obscured copy, so for a hostile bearer of that kind its carried-light count can differ from the server's for a player with several tokens where just one perceives the bearer; send a flag only if that ever matters.
+ */
+export function hiddenByInvisibility(token: { conditions?: unknown; controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
+  return HIDDEN_INVISIBLE.has(token) || (isInvisibleToken(token) && !isAllyToken(token));
 }

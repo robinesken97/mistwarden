@@ -7,7 +7,7 @@ import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type 
 import { darknessTest, type AreaOutline } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
-import { tokenSentTo, isInvisibleToken } from './tokenMask';
+import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
 
@@ -582,7 +582,7 @@ export function playerSightOnLitMap(
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
-    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside, isInvisibleToken(t))) continue;
+    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside, hiddenByInvisibility(t))) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
@@ -602,11 +602,11 @@ export function playerSightOnLitMap(
     // outright, since a drag asks at each frame's position while `lits`
     // hold the light where the token stood.
     // Not in magical darkness: a torch there is smothered (visibilityRule.ts).
-    // An invisible bearer's torch counts only for the viewers that perceive it.
+    // The torch of a bearer invisibility hides counts only for the viewers that perceive it (an ally's for everyone).
     seesToken: (t) =>
       t.controlledBy === playerUserId
-      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside, isInvisibleToken(t)))
-      || isSeenToken(tokenCentre(t, map), isInvisibleToken(t), viewers, lits, globalIllumination, inside, dark),
+      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside, hiddenByInvisibility(t)))
+      || isSeenToken(tokenCentre(t, map), hiddenByInvisibility(t), viewers, lits, globalIllumination, inside, dark),
     seesPoint: (x, y) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;

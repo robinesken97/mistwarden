@@ -218,9 +218,10 @@ export function isSeenToken(
  * light must not count either, or what it lights around a corner would let
  * a player follow it through walls. Walls alone decide this, so no light has
  * to be known first, and the browser, which holds only the tokens it is
- * sent, counts the same lights the server does. An invisible bearer is
- * "in sight" only of the viewers that perceive it (perceivesInvisible): one
- * that is not sent shines for nobody.
+ * sent, counts the same lights the server does. A bearer invisibility hides
+ * (tokenMask.ts hiddenByInvisibility: invisible and not an ally) is "in
+ * sight" only of the viewers that perceive it (perceivesInvisible): one that
+ * is not sent shines for nobody.
  */
 export function carriedLightCounts(
   own: boolean,
