@@ -211,11 +211,11 @@ export function Avatar({ name }: { name: string }) {
 
 /**
  * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): the closed ghost role picker's words without its
- * chevron, 16 px, 8 px in, 44 px high, on their cap height, so they stand on the picker's text line and column.
+ * chevron, 16 px, 8 px in, 28 px high as the ghost picker counts in a row (never the row's height), on their cap height, so they stand on the picker's text line and column.
  */
 export function RowPill({ full, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; children: ReactNode }) {
   return (
-    <span title={full} className="mr-auto inline-flex min-h-11 shrink-0 items-center pl-2 text-base text-ink">
+    <span title={full} className="mr-auto inline-flex h-7 shrink-0 items-center pl-2 text-base text-ink">
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>
