@@ -42,8 +42,8 @@ export interface PromptCardProps {
   row?: ReactNode;
   /** The main action, first, in the accent (Use, Resolve). */
   primary: PromptAction;
-  /** The other (Skip). */
-  secondary: PromptAction;
+  /** The other (Skip); left out, the main action is alone, the full width (a trigger's Done). */
+  secondary?: PromptAction;
   /** Under the buttons: a Hint or an AutomationHint. */
   children?: ReactNode;
   className?: string;
@@ -83,9 +83,9 @@ export default function PromptCard({ title, countdown, lead, note, row, primary,
         {note && <p className="m-0 text-sm leading-5 text-ink-muted">{note}</p>}
       </div>
       {row && <ul className="-my-2.5">{row}</ul>}
-      <div className="grid grid-cols-2 gap-3">
+      <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
-        <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>
+        {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
       </div>
       {children}
     </section>

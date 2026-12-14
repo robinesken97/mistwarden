@@ -112,6 +112,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMoveStart: record('token.move.start'),
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
+    addArea: (payload: unknown) => { h.sent.push(['area:add', payload]); return new Promise(() => undefined); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
       if (prop in target) return target[prop];
@@ -1014,6 +1015,22 @@ describe('the ruler and the AoE template', () => {
     click(square(0, 19));
 
     expect(sentOf('token.move.start')).toEqual([]);
+  });
+
+  it('place a DM\'s trigger on the one square clicked, whatever the template was, after the card was put away (p10)', () => {
+    render(<MapCanvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Trigger' }));
+    // Put away and taken out again: still a trigger.
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+    expect(screen.getByRole('radio', { name: 'Trigger' })).toHaveAttribute('aria-checked', 'true');
+
+    click(square(3, 19), { altKey: true });
+
+    const sent = sentOf('area:add') as Array<{ area: Record<string, unknown> }>;
+    expect(sent).toHaveLength(1);
+    expect(sent[0].area).toMatchObject({ kind: 'trigger', shape: 'cube', sizeFt: 5, exact: false, audience: 'ALL', effect: 'none', hiddenFromPlayers: true, onceOnly: true });
   });
 
   it('take the click with the AoE template up, before a held token is put down', () => {

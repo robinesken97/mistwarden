@@ -44,6 +44,13 @@ describe('areaPath', () => {
     expect(areaPath(spec({}), frame({ gridType: 'hexPointy' })).outline).toMatchObject({ centre: { x: 130, y: 120 } });
   });
 
+  it('covers the one square a trigger is clicked in, never a neighbour (p10)', () => {
+    // A 5 ft cube clicked anywhere in the square from (100, 100) to (150, 150).
+    const { outline } = areaPath(spec({ shape: 'cube', sizeFt: 5, anchorX: 112, anchorY: 141 }), frame());
+    expect(pointInArea(outline, { x: 125, y: 125 })).toBe(true);
+    for (const [x, y] of [[75, 125], [175, 125], [125, 75], [125, 175]]) expect(pointInArea(outline, { x, y })).toBe(false);
+  });
+
   it('covers whole squares with a snapped cube', () => {
     const { outline } = areaPath(spec({ shape: 'cube' }), frame());
     expect(outline).toEqual({ kind: 'polygon', points: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 200 }, { x: 100, y: 200 }] });
@@ -240,6 +247,21 @@ describe('the area layer', () => {
     expect(calls.some((c) => c.method === 'fillText')).toBe(false);
     drawAreas(ctx, { ...state, showGmOnly: true }, viewport);
     expect(calls.find((c) => c.method === 'fillText')?.args[0]).toBe('Trap');
+  });
+
+  it('draws a trigger as a dashed square with its name, "DM only" for the DM while hidden, and no token dots (p10)', () => {
+    const glyph = area('none', { id: 't', kind: 'trigger', shape: 'cube', anchorX: 125, anchorY: 125, sizeFt: 5, label: 'Glyph of Warding', hiddenFromPlayers: true });
+    const base = { areas: [glyph], frame: frame(), now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(), dotTokens: [{ x: 125, y: 125, r: 25 }] };
+    const draw = (showGmOnly: boolean, over: Partial<MapArea> = {}) => {
+      const { ctx, calls } = recordingContext(document.createElement('canvas'));
+      drawAreas(ctx, { ...base, areas: [{ ...glyph, ...over }], showGmOnly }, viewport);
+      return { labels: calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]), dashed: calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0), dots: calls.filter((c) => c.method === 'arc').length };
+    };
+    expect(draw(true)).toEqual({ labels: ['Glyph of Warding, DM only'], dashed: true, dots: 0 });
+    // Shown to the players once it fired and stayed: the name alone.
+    expect(draw(false, { hiddenFromPlayers: false }).labels).toEqual(['Glyph of Warding']);
+    // The DM's preview as a player: a hidden one is not there.
+    expect(draw(false)).toEqual({ labels: [], dashed: false, dots: 0 });
   });
 
   it('draws only what this device shows: auras, zones, names, and a dot per area on each token in it (p04)', () => {

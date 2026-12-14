@@ -8,7 +8,7 @@
 // out the spells still without one.
 // ============================================
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { WandSparkles } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { Select } from '@/components/ui';
@@ -24,33 +24,40 @@ const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 /** The spell the area came from, as its SpellAoE names it; null while none is picked. */
 export type ChosenSpell = Pick<SpellAoE, 'spellId' | 'label' | 'about'> | null;
 
-export default function SpellAreaPicker({ campaignId, chosen, onPick }: { campaignId: string; chosen: ChosenSpell; onPick: (aoe: SpellAoE) => void }) {
+/**
+ * `trigger` (p10, mock trig-item 6): the field is the trigger's Effect, any spell may be picked (a spell without an area
+ * gets a one-square one, which a trigger never reads), and it fills the dice and the save.
+ */
+export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = false, parts }: { campaignId: string; chosen: ChosenSpell; onPick: (aoe: SpellAoE) => void; trigger?: boolean; /** The meta line in place of the spell's level and facts (a trigger's dice and save). */ parts?: ReactNode[] }) {
   const [picking, setPicking] = useState(false);
   const hintId = useId();
   const about = chosen?.about;
   return (
     <Block>
-      <BlockHeader as="div" icon={WandSparkles}>From spell</BlockHeader>
+      {trigger
+        // A trigger's field label, muted 14 as the card's other labels in Trigger mode.
+        ? <div className="flex h-2.5 items-center text-sm text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">Effect</span></div>
+        : <BlockHeader as="div" icon={WandSparkles}>From spell</BlockHeader>}
       <LibraryField
-        aria-label={chosen ? `From spell: ${chosen.label}` : 'From spell'}
+        aria-label={chosen ? `${trigger ? 'Effect' : 'From spell'}: ${chosen.label}` : trigger ? 'Effect' : 'From spell'}
         aria-describedby={hintId}
         placeholder="Choose a spell"
         name={chosen?.label}
         symbol={chosen && <SymbolDisc {...spellSymbol(about?.school)} className="size-10" />}
-        parts={about ? [levelInWords(about.level), ...about.parts] : []}
+        parts={chosen && parts ? parts : about ? [levelInWords(about.level), ...about.parts] : []}
         onClick={() => setPicking(true)}
       />
-      <Hint id={hintId}>Opens the spell picker. The spell fills shape, size, label and duration</Hint>
-      {picking && <SpellDialog campaignId={campaignId} chosenId={chosen?.spellId} onPick={(aoe) => { onPick(aoe); setPicking(false); }} onClose={() => setPicking(false)} />}
+      <Hint id={hintId}>{trigger ? 'Opens the spell picker. The spell fills the damage and the save' : 'Opens the spell picker. The spell fills shape, size, label and duration'}</Hint>
+      {picking && <SpellDialog campaignId={campaignId} chosenId={chosen?.spellId} anySpell={trigger} onPick={(aoe) => { onPick(aoe); setPicking(false); }} onClose={() => setPicking(false)} />}
     </Block>
   );
 }
 
 /** The picker, asking the server for the spells only once it opens. */
-function SpellDialog({ campaignId, chosenId, onPick, onClose }: { campaignId: string; chosenId?: string; onPick: (aoe: SpellAoE) => void; onClose: () => void }) {
+function SpellDialog({ campaignId, chosenId, anySpell, onPick, onClose }: { campaignId: string; chosenId?: string; anySpell: boolean; onPick: (aoe: SpellAoE) => void; onClose: () => void }) {
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
-  const [areaOnly, setAreaOnly] = useState(true);
+  const [areaOnly, setAreaOnly] = useState(!anySpell);
   const spells = useCampaignSpellsQuery(campaignId, true);
   const all = useMemo(() => (spells.data ?? []).map((s) => withFallbackArea(s, spells.data ?? [])), [spells.data]);
   const wanted = search.trim().toLowerCase();
@@ -84,7 +91,7 @@ function SpellDialog({ campaignId, chosenId, onPick, onClose }: { campaignId: st
       }))}
       onPick={(id) => {
         const spell = all.find((s) => s.id === id);
-        const aoe = spell && spellAoE(spell);
+        const aoe = spell && spellAoE(anySpell && !spell.area ? { ...spell, area: { shape: 'cube', sizeFt: 5 } } : spell);
         if (!aoe) return `${spell?.name ?? 'That spell'} has no area`;
         onPick(aoe);
         return '';
