@@ -4,17 +4,19 @@
 // with sample data, for ui-check at the five widths: /dev/tokens?senses
 // (token card), /dev/tokens?senses=editor (the real token editor, its
 // linked sheet answered here, no server) and ?senses=npc (the editor for a
-// creature: hit points, stat block, disposition). Dev only, never in a production
+// creature: hit points, stat block, disposition) and ?senses=place (the
+// Token Manager's place form). Dev only, never in a production
 // build. Odo is an invented name; Darkvision is SRD 5.1.
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GameSystem, TokenDisposition, TokenLayer, TokenType, type Character, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
+import TokenManager from '@/components/campaign/TokenManager';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 
 const odo = {
@@ -34,15 +36,15 @@ const sheet = {
   features: [{ name: 'Keen senses', effects: [{ name: 'Keen senses', source: { kind: 'feature', name: 'Keen senses' }, modifiers: [{ kind: 'sense', sense: 'blindsight', feet: 10 }] }] }],
 };
 
-const campaignValue = { campaign: { id: 'dev', gameSystem: GameSystem.FIFTH_EDITION, memberships: [] }, viewedMap: { id: 'map', feetPerSquare: 5 }, currentMap: { id: 'map', feetPerSquare: 5 } } as unknown as React.ContextType<typeof CampaignContext>;
+const campaignValue = { campaign: { id: 'dev', gameSystem: GameSystem.FIFTH_EDITION, memberships: [], characters: [], maps: [] }, viewedMap: { id: 'map', feetPerSquare: 5 }, currentMap: { id: 'map', feetPerSquare: 5 } } as unknown as React.ContextType<typeof CampaignContext>;
 
 /** A creature, for the editor's sections a character's token does not have. */
 const wolf = { ...odo, id: 'wolf', name: 'Wolf', type: TokenType.NPC, disposition: TokenDisposition.HOSTILE, characterId: null, hp: { current: 11, max: 11, temp: 0 }, sightRadius: 0, blindsightRadius: 0 } as Token;
 
 const noop = () => {};
 
-export default function SensesSample({ variant }: { variant: 'card' | 'editor' | 'npc' }) {
-  const editor = variant !== 'card';
+export default function SensesSample({ variant }: { variant: 'card' | 'editor' | 'npc' | 'place' }) {
+  const editor = variant === 'editor' || variant === 'npc';
   const edited = variant === 'npc' ? wolf : { ...odo, blindsightRadius: 0 };
   useState(() => {
     // shortcut: the dev page answers the sheet fetch itself; there is no server behind it.
@@ -50,11 +52,17 @@ export default function SensesSample({ variant }: { variant: 'card' | 'editor' |
     useGameStore.setState({ tokens: { [edited.id]: editor ? edited : odo }, effects: editor ? [] : [darkvisionSpell] });
     return null;
   });
+  // The place form opens behind "New token": opened here, so ui-check sees it.
+  useEffect(() => {
+    if (variant === 'place') Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('New token'))?.click();
+  }, [variant]);
   return (
     <CampaignContext.Provider value={campaignValue}>
       <main className="min-h-page bg-canvas p-4 text-ink">
         <h1 className="mb-4 text-xl font-semibold">Sight and senses (dev)</h1>
-        {editor ? (
+        {variant === 'place' ? (
+          <TokenManager isOpen onClose={noop} />
+        ) : editor ? (
           <NpcQuickEditor token={edited} campaignId="dev" mapId="map" onClose={noop} onTokenUpdate={noop} />
         ) : (
           <div className="relative h-[40rem] max-w-[36rem] rounded-xl bg-[#14161b]">

@@ -17,7 +17,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import Button from '@/components/ui/Button';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types';
 import { senseSquares, sheetSenseFeet, type TokenSense } from '@/utils/senses';
@@ -88,6 +88,12 @@ interface TokenVisionFieldProps {
    * it on their own sheet, and only the GM may put it on the token.
    */
   sheetFeet?: number;
+  /**
+   * In a form of small grey labels (the Token Manager's place form): the
+   * label, its gap and the note in that form's style. Otherwise a block under
+   * a section header (round 7b): the label muted 14, subordinate to the header.
+   */
+  form?: boolean;
 }
 
 /** A whole number of squares within the bounds, or null for nonsense. */
@@ -99,8 +105,10 @@ function squaresFrom(raw: string): number | null {
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
+/** A field label: cap top to the bottom of its hanging letters (as SettingsField), so the 12 px to the row are measured from its ink. */
+const LABEL = '[text-box:trim-both_cap_text]';
 
-export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet }: TokenVisionFieldProps) {
+export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet, form = false }: TokenVisionFieldProps) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
   const id = useId();
@@ -124,49 +132,66 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
     onCommit?.(sheetSquares);
   };
 
+  const note = (
+    <>
+      {text.note} 0 is none, {text.example} is {text.example * feetPerSquare} ft on this map.
+      {sense === 'darkvision' && ' Lit things are seen at any distance.'}
+      {sense === 'darkvision' && sheetFeet !== undefined && ' Apply copies the sheet value.'}
+    </>
+  );
+  const row = (
+    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-3">
+      <input
+        id={id}
+        type="number"
+        min={0}
+        max={MAX_SIGHT_RADIUS}
+        step={1}
+        value={draft}
+        disabled={disabled}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const squares = squaresFrom(e.target.value);
+          if (squares !== null) onChange?.(squares);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
+        aria-label={`${text.label} in grid squares`}
+        className="input-field-number h-11 w-14 rounded-xl bg-fill px-3 text-base tabular-nums text-ink outline-none focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+      />
+      <span className={`min-w-0 text-[13px] leading-[18px] text-ink-muted ${CAP}`}>
+        {sheetFeet === undefined ? null : sheetFeet > 0 ? `Sheet: ${sheetFeet} ft` : 'Sheet: none'}
+      </span>
+      {/* The Apply slot keeps its width when empty, so the rows line up. */}
+      {sheetSquares !== undefined && Math.abs(sheetSquares - value) > 1e-9 ? (
+        <Button
+          variant="soft"
+          className="w-full px-0!"
+          onClick={applySheet}
+          disabled={disabled}
+          aria-label={`Apply the sheet's ${text.label.toLowerCase()}, ${sheetFeet} ft`}
+        >
+          Apply
+        </Button>
+      ) : <span />}
+    </div>
+  );
+
+  if (form) {
+    return (
+      <div>
+        <label htmlFor={id} className="text-xs text-stone-gray font-medium block mb-u4">{text.label} (squares)</label>
+        {row}
+        <p className="text-xs text-stone-gray mt-1">{note}</p>
+      </div>
+    );
+  }
   return (
     <Block>
-      <BlockHeader as="label" htmlFor={id}>{text.label} (squares)</BlockHeader>
-      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-3">
-        <input
-          id={id}
-          type="number"
-          min={0}
-          max={MAX_SIGHT_RADIUS}
-          step={1}
-          value={draft}
-          disabled={disabled}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const squares = squaresFrom(e.target.value);
-            if (squares !== null) onChange?.(squares);
-          }}
-          onBlur={commit}
-          onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
-          aria-label={`${text.label} in grid squares`}
-          className="input-field-number h-11 w-14 rounded-xl bg-fill px-3 text-base tabular-nums text-ink outline-none focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
-        />
-        <span className={`min-w-0 text-[13px] leading-[18px] text-ink-muted ${CAP}`}>
-          {sheetFeet === undefined ? null : sheetFeet > 0 ? `Sheet: ${sheetFeet} ft` : 'Sheet: none'}
-        </span>
-        {/* The Apply slot keeps its width when empty, so the rows line up. */}
-        {sheetSquares !== undefined && Math.abs(sheetSquares - value) > 1e-9 ? (
-          <Button
-            variant="soft"
-            className="w-full px-0!"
-            onClick={applySheet}
-            disabled={disabled}
-            aria-label={`Apply the sheet's ${text.label.toLowerCase()}, ${sheetFeet} ft`}
-          >
-            Apply
-          </Button>
-        ) : <span />}
-      </div>
-      <Hint>
-        {text.note} 0 is none, {text.example} is {text.example * feetPerSquare} ft on this map.
-        {sense === 'darkvision' && ' Lit things are seen at any distance.'}
-        {sense === 'darkvision' && sheetFeet !== undefined && ' Apply copies the sheet value.'}
-      </Hint>
+      {/* Round 7b (as aura-zone): a field label under a section header is muted 14, the header stays 16/600. */}
+      <label htmlFor={id} className="flex items-center text-sm text-ink-muted"><span className={LABEL}>{text.label} (squares)</span></label>
+      {row}
+      <Hint>{note}</Hint>
     </Block>
   );
 }

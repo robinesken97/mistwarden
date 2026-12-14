@@ -65,7 +65,7 @@ const asPlayer = typeof window !== 'undefined' && new URLSearchParams(window.loc
 const senses = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('senses') : null;
 
 export default function TokenCardsPage() {
-  return senses !== null ? <SensesSample variant={senses === 'editor' || senses === 'npc' ? senses : 'card'} /> : <TokenCards />;
+  return senses !== null ? <SensesSample variant={senses === 'editor' || senses === 'npc' || senses === 'place' ? senses : 'card'} /> : <TokenCards />;
 }
 
 function TokenCards() {
