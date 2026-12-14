@@ -249,7 +249,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                         </button>
                       ) : <span />)}
                       {chosen
-                        ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
+                        ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
                         : <Button type="button" variant="soft" className="w-full px-0!" onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
                     </div>
                     {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}

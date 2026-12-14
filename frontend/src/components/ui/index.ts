@@ -22,6 +22,6 @@ export { default as StatusPill, type StatusPillProps, type StatusPillTone } from
 export { SettingsPage, SettingsCard, SettingsRow, SettingsSegRow, SettingsSplitRow, SettingsField, OnOff, PAGE_PAD, CAP, EX, FIELD, type SettingsTab } from './SettingsBlocks';
 export { Block, BlockHeader, BlockStack, Hint, type BlockHeaderProps } from './Block';
 export { FeedLine, Who, What, type FeedLineProps } from './FeedLine';
-export { default as EffectRow, type EffectRowProps, type EffectRowAction } from './EffectRow';
+// EffectRow is not in this barrel: it pulls in campaign/LibraryRow (react-query), which pages that mock react-query cannot load. Import '@/components/ui/EffectRow'.
 export { default as LibraryField, type LibraryFieldProps } from './LibraryField';
 export { default as PromptCard, type PromptCardProps, type PromptAction } from './PromptCard';

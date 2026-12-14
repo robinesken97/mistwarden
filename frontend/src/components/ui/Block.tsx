@@ -38,7 +38,7 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', htmlFor, id
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
   return (
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold text-ink', className)}>
-      {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand">{icon as ReactNode}</span> : null}
+      {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
       {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}
     </Tag>
