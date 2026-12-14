@@ -124,7 +124,7 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
 }
 
 /** A symbol inline in 14/20 text, on its cap band (as AttacksList's damage types). */
-const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+export const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
 /**
  * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: a weapon's die with its damage type's symbol
