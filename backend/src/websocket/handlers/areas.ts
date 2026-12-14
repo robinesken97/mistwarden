@@ -1,5 +1,6 @@
 // ============================================
-// Spell area handlers: area:add / area:remove / area:clear / areas:request
+// Spell area handlers: area:add / area:remove / area:clear / areas:request,
+// and trigger.resolve (services/areaTriggers.ts)
 //
 // The rules, the map's lock and the broadcasts are services/mapAreas.ts;
 // these read the event, keep to the sender's ceiling and answer through the
@@ -14,21 +15,22 @@ import { ackFrom, refuseRequest } from '../ack';
 import { echoedOpId } from '../opId';
 import { withinCeiling, stateRequestAllowed } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
-import { canReadMap, drawingSentTo } from '../../services/permissions';
-import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AreasRequestEventSchema } from '../../validators/areas';
+import { canReadMap } from '../../services/permissions';
+import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AreasRequestEventSchema, TriggerResolveSchema } from '../../validators/areas';
 import {
-  addArea, removeArea, clearAreas, areasFor, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND,
+  addArea, removeArea, clearAreas, areasFor, areaSentTo, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND,
   type AreaActor, type AreaOutcome, type AreasStateBroadcast,
 } from '../../services/mapAreas';
+import { openTriggers, resolveTrigger, TRIGGER_NOT_WAITING } from '../../services/areaTriggers';
 
-export function registerAreaHandlers(_io: Server, socket: AuthenticatedSocket): void {
+export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): void {
   const actorOf = (data: unknown): AreaActor => ({
     campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role, ...echoedOpId(data),
   });
 
   /** Answer one write: authenticated, under its ceiling, then `run`, which reads the event and does it. */
   const answer = async (
-    event: 'area:add' | 'area:remove' | 'area:clear', data: unknown, ackArg: unknown,
+    event: 'area:add' | 'area:remove' | 'area:clear' | 'trigger.resolve', data: unknown, ackArg: unknown,
     run: (actor: AreaActor) => Promise<AreaOutcome>, failure: string,
   ) => {
     const ack = ackFrom(ackArg);
@@ -83,7 +85,8 @@ export function registerAreaHandlers(_io: Server, socket: AuthenticatedSocket): 
   /**
    * areas:request — Any campaign member asks for a map's areas, on (re)join and on opening a map.
    * Answered with `areas:state`, those the sender may be sent; nothing for a
-   * map they may not read.
+   * map they may not read. A GM is also sent the map's open trigger cards
+   * again (`trigger.fired`), so a DM page that reloads keeps them.
    */
   socket.on('areas:request', async (data: unknown) => {
     try {
@@ -95,9 +98,20 @@ export function registerAreaHandlers(_io: Server, socket: AuthenticatedSocket): 
       const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, campaign: { select: { currentMapId: true } } } });
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
       const areas = await areasFor(mapId, 'GM');
-      emitNewestState(socket, 'areas:state', { mapId, areas: areas.filter((a) => drawingSentTo(socket.role, a)) } satisfies AreasStateBroadcast, mapId);
+      emitNewestState(socket, 'areas:state', { mapId, areas: areas.filter((a) => areaSentTo(socket.role, a)) } satisfies AreasStateBroadcast, mapId);
+      if (socket.role === 'GM') for (const card of openTriggers(socket.campaignId, mapId)) socket.emit('trigger.fired', card);
     } catch (error) {
       logger.error('areas:request failed', { err: error });
     }
   });
+
+  /**
+   * trigger.resolve — The DM answers a fired trigger's card: `resolve` deals
+   * its dice and save by the Attack and damage automation, `skip` lets it
+   * pass. Answered `{ ok: true, id }`; `trigger.resolved` goes to the GMs.
+   */
+  socket.on('trigger.resolve', (data: unknown, ackArg?: unknown) => answer('trigger.resolve', data, ackArg, async (actor) => {
+    const parsed = TriggerResolveSchema.safeParse(data);
+    return parsed.success ? resolveTrigger(io, actor, parsed.data.id, parsed.data.choice) : refusedBy(parsed.error.issues, TRIGGER_NOT_WAITING);
+  }, 'Failed to resolve the trigger'));
 }

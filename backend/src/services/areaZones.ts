@@ -230,9 +230,9 @@ export interface AreaDamageEvent {
   characterId?: string;
   /** The area's label, or its effect's name. */
   name: string;
-  /** Entering it, or starting a turn in it. */
-  when: 'enter' | 'turnStart';
-  /** The campaign's `effects` automation: `manual` only says it, `suggest` proposes `amount`, `auto` applied it. */
+  /** Entering it, starting a turn in it, or a trigger the DM resolved (services/areaTriggers.ts). */
+  when: 'enter' | 'turnStart' | 'trigger';
+  /** The campaign's `effects` automation (a trigger's: `attackDamage`): `manual` only says it, `suggest` proposes `amount`, `auto` applied it. */
   mode: 'auto' | 'suggest' | 'manual';
   /** As the area holds it: "3d8". */
   dice: string;
@@ -261,10 +261,13 @@ async function tellGms(io: Server, campaignId: string, event: AreaDamageEvent): 
   }
 }
 
-/** A zone's dice meet one creature: said, proposed or applied as the head of this file says. */
-export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ActiveEffect, token: Token, follow: Token | undefined, when: AreaDamageEvent['when']): Promise<void> {
+/** What zoneDamage reads off a zone's row: whom it meets, whether it is hidden, and its name. */
+export type ZoneRow = Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden' | 'effect'>;
+
+/** A zone's dice meet one creature: said, proposed or applied as the head of this file says; `mode` in place of the `effects` automation (a trigger's). */
+export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode']): Promise<void> {
   if (!area.damage) return;
-  const mode = await campaignEffectsMode(campaignId);
+  const mode = given ?? await campaignEffectsMode(campaignId);
   const name = (row.effect as { name?: string } | null)?.name ?? area.label ?? 'Area';
   const type = (area.damageType as DamageType | null) ?? null;
   const ability = area.saveAbility as AbilityKey | null;
@@ -332,7 +335,7 @@ export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promis
 }
 
 /** End these areas (their clock ran out): each map's readers are told, and its zones worked out again. */
-async function expire(io: Server, campaignId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'mapId' | 'audience' | 'authorId' | 'blocksSight'>>): Promise<void> {
+async function expire(io: Server, campaignId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'mapId' | 'audience' | 'authorId' | 'blocksSight' | 'hiddenFromPlayers'>>): Promise<void> {
   for (const mapId of new Set(rows.map((r) => r.mapId))) {
     await dropAreas(campaignId, mapId, rows.filter((r) => r.mapId === mapId));
     await syncZones(io, campaignId, mapId);

@@ -11,7 +11,7 @@ import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
-import type { Modifier } from '@/utils/rules/effects/model';
+import type { DamageType, Modifier } from '@/utils/rules/effects/model';
 
 /**
  * Ability score with modifier
@@ -208,6 +208,10 @@ export interface FifthEditionInventoryItem {
   charges?: FifthEditionItemCharges;
   /** What using it rolls: a potion's "2d4+2". */
   useRoll?: string;
+  /** What each charge spent past the first adds to `useRoll`: a Wand of Magic Missiles' "1d4+1" (utils/sheetMechanics.ts chargedUseRoll; Mistwarden, C-p10). */
+  useRollPerCharge?: string;
+  /** The damage type `useRoll` rolls (force for Magic Missile). */
+  useRollType?: DamageType;
   /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
   consumable?: boolean;
   /** What its `useRoll` rolls is healing: using it adds the roll to the hit points at once (the mark is the player's consent). A potion without it offers the roll as Heal n. */

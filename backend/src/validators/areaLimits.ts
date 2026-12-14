@@ -32,6 +32,17 @@ export type AreaElement = (typeof AREA_ELEMENTS)[number];
 export const AREA_EFFECTS = ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection'] as const;
 export type AreaEffect = (typeof AREA_EFFECTS)[number];
 
+/**
+ * What an area is (p10): `area` is drawn on the map; `trigger` waits on its
+ * square for a creature to enter it, then asks the DM (services/areaTriggers.ts).
+ */
+export const AREA_KINDS = ['area', 'trigger'] as const;
+export type AreaKind = (typeof AREA_KINDS)[number];
+
+/** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
+export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
+export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
+
 export const AREA_LIMITS = {
   /**
    * Areas one share of a map holds: the GM's (those for the GM alone, and

@@ -77,8 +77,14 @@ export interface SheetLive {
   dismissConcentrationCheck: () => void;
   /** An item's charges set by hand to `used` spent, no roll and no line: a mistaken Use undone, or one counted that was not tapped. */
   setCharges: (index: number, name: string, used: number) => void;
-  /** Spends one of an item's charges and rolls its `useRoll`, if it has one. */
-  useItem: (index: number, name: string) => void;
+  /**
+   * Spends `charges` of an item's charges (default one) and rolls its `useRoll`, with `useRollPerCharge` for each past
+   * the first (utils/sheetMechanics.ts chargedUseRoll). `spend` false rolls without taking them off: by `ammoCharges`,
+   * auto always spends, suggest when the player said yes, manual never.
+   */
+  useItem: (index: number, name: string, charges?: number, spend?: boolean) => void;
+  /** The campaign's ammunition and charges rule (sheetMechanics ammoChargesMode); always set on a live sheet. */
+  ammoCharges?: SlotAutomation;
   /** Effects by hand: added with a name and what ends it, ended by id. */
   addEffect: (name: string, until: HandEffectUntil) => void;
   endEffect: (id: string) => void;

@@ -341,6 +341,8 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 5, windowMs: 10 * SECOND }],
     refusal: 'Too many clears of the areas at once. Wait a few seconds, then try again.',
   },
+  // A trigger's card answered (Mistwarden, C-p10).
+  'trigger.resolve': gmEvent('trigger answers'),
   // Effects at the table (Mistwarden, 2026-12-12): a tap each in the web client, a tool call each from the bridge.
   'effect.apply': {
     windows: [{ limit: 50, windowMs: SECOND }],

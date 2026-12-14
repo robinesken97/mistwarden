@@ -250,6 +250,13 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it and for a sheet without a campaign. */
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
 
+/**
+ * Campaign.automation.ammoCharges (ammunition and charges): `manual` where the campaign never set it (the Rules tab's
+ * default), `auto` for a sheet without a campaign. The page spends as cast does: auto always, suggest when the player
+ * said yes, manual never (the player counts by hand).
+ */
+export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? (automation ? 'manual' : 'auto');
+
 /** Campaign.automation.effectClock (durations, rests and passed time); `auto` where the campaign never set it and for a sheet without a campaign. */
 export const effectClockMode = (automation: { effectClock?: SlotAutomation } | null | undefined): SlotAutomation => automation?.effectClock ?? 'auto';
 
@@ -397,10 +404,45 @@ export function setItemCharges(sheet: Sheet, index: number, name: string, used: 
   return withItem(sheet, index, { ...row, charges: { ...row.charges, used: Math.min(uses.max, Math.max(0, used)) } });
 }
 
-/** One charge of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
-export function spendNamedItemCharge(sheet: Sheet, index: number, name: string): Sheet {
+/** `n` charges (default one) of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
+export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1): Sheet {
   itemNamed(sheet, index, name);
-  return spendItemCharge(sheet, index);
+  return spendItemCharge(sheet, index, n);
+}
+
+/** Dice and a flat part, added up: "3d4+3" and "2d4+2" are "5d4+5". Null for a roll these few terms cannot hold. */
+function diceTerms(expression: string): { dice: Map<number, number>; flat: number } | null {
+  const text = expression.replace(/\s+/g, '');
+  const terms = text.match(/[+-]?(\d+d\d+|\d+)/g);
+  if (!terms || terms.join('') !== text) return null;
+  const dice = new Map<number, number>();
+  let flat = 0;
+  for (const term of terms) {
+    const sign = term.startsWith('-') ? -1 : 1;
+    const [count, sides] = term.replace(/^[+-]/, '').split('d').map(Number);
+    if (sides === undefined) flat += sign * count;
+    else if (sign < 0) return null;
+    else dice.set(sides, (dice.get(sides) ?? 0) + count);
+  }
+  return { dice, flat };
+}
+
+/**
+ * What using an item with `n` charges rolls: its `useRoll`, and
+ * `useRollPerCharge` once for each charge past the first (SRD 5.1 Wand of
+ * Magic Missiles: 1 charge "3d4+3", 3 charges "5d4+5"). One charge, or an
+ * item without a per-charge roll, rolls `useRoll` as it is; null without one.
+ */
+export function chargedUseRoll(row: Pick<FifthEditionInventoryItem, 'useRoll' | 'useRollPerCharge'>, n = 1): string | null {
+  if (!row.useRoll) return null;
+  if (n <= 1 || !row.useRollPerCharge) return row.useRoll;
+  const base = diceTerms(row.useRoll);
+  const more = diceTerms(row.useRollPerCharge);
+  if (!base || !more) return [row.useRoll, ...Array<string>(n - 1).fill(row.useRollPerCharge)].join('+');
+  for (const [sides, count] of more.dice) base.dice.set(sides, (base.dice.get(sides) ?? 0) + count * (n - 1));
+  const flat = base.flat + more.flat * (n - 1);
+  const parts = [...[...base.dice].sort(([a], [b]) => b - a).map(([sides, count]) => `${count}d${sides}`), ...(flat ? [String(flat)] : [])];
+  return parts.join('+').replace('+-', '-') || '0';
 }
 
 /** What a campaign's concentration rule does; `suggest` where it never set it (the Rules tab's default). */

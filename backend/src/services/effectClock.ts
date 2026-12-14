@@ -186,7 +186,7 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
  * from its stat block, each with the table's effects on it counted. Null where
  * neither gives a bonus (the GM rolls it by hand).
  */
-async function saveRoller(campaignId: string, row: ActiveEffect, ability: AbilityKey): Promise<SaveRoller | null> {
+async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey): Promise<SaveRoller | null> {
   const live = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, select: { effect: true } }))
     .flatMap((r) => readEffects([r.effect]) ?? []);
   const sel = { kind: 'save' as const, ability };
@@ -221,7 +221,7 @@ async function saveRoller(campaignId: string, row: ActiveEffect, ability: Abilit
  * campaign owner's roll (secret for a hidden row). `passed` is null where no
  * DC is known; the whole is null where it is the GM's to roll by hand.
  */
-export async function rollRowSave(io: Server, campaignId: string, row: ActiveEffect, ability: AbilityKey, effectName: string, dc: number | null): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
+export async function rollRowSave(io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
   const roller = await saveRoller(campaignId, row, ability);
   if (!roller) return null;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
