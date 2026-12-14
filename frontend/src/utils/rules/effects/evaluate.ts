@@ -16,6 +16,7 @@ import {
   ABILITY_KEYS,
   ABILITY_LABELS,
   FIFTH_EDITION_ABILITY_NAMES,
+  armorDrawbacks,
   fifthEditionWornArmor,
   readLevelFormula,
   sheetClassLevel,
@@ -26,7 +27,7 @@ import {
   type BreakdownTerm,
   type RollModeReason,
 } from '../fifthEdition';
-import { srdWeaponByName } from './attacks';
+import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
 import { readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
@@ -77,6 +78,25 @@ function rowsInUse(data: unknown): Array<Record<string, unknown>> {
   return list(rec(data).inventory).map(rec).filter((row) => row.equipped && !(row.requiresAttunement && !row.attuned));
 }
 
+const STR_DEX: AbilityKey[] = ['str', 'dex'];
+/** Worn armor without proficiency: disadvantage on Strength and Dexterity checks, saves and attacks. */
+const UNPROFICIENT_ARMOR: Modifier[] = STR_DEX.flatMap((ability) => (['check', 'save', 'attack'] as const).map((kind): Modifier => ({ kind: 'roll', on: { kind, ability }, mode: 'dis' })));
+const STEALTH_DISADVANTAGE: Modifier = { kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'dis' };
+
+/**
+ * What a worn armor row does to rolls (SRD 5.1, "Armor"; fifthEdition.ts armorDrawbacks): disadvantage on Strength and
+ * Dexterity checks, saves and attacks without proficiency in it, labelled "<armor> (not proficient)", and on Stealth
+ * where the armor has it. Counted as the campaign's Conditions on rolls says (rollModes.ts applyRollMode).
+ */
+function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName: string): SourcedModifier[] {
+  const { unproficient, stealth } = armorDrawbacks(data, row);
+  const source: EffectSource = { kind: 'item', name: rowName };
+  return [
+    ...(unproficient ? UNPROFICIENT_ARMOR.map((modifier) => ({ source: { ...source, name: `${rowName} (not proficient)` }, effectName: rowName, modifier })) : []),
+    ...(stealth ? [{ source, effectName: rowName, modifier: STEALTH_DISADVANTAGE }] : []),
+  ];
+}
+
 /**
  * Every modifier the sheet carries, in this order: class features by the
  * sheet's classes, the listed features' own effects (or their SRD mapping),
@@ -118,6 +138,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
+    out.push(...armorRollModifiers(data, row, rowName));
     // By base name, so the SRD's "Stone of Good Luck (Luckstone)" finds its key.
     const mapping = SRD_FEATURES[itemMappingKey(rowName)];
     out.push(...sourced(mapping?.effects, (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
@@ -160,10 +181,11 @@ export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModif
 export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const { body, shield } = fifthEditionWornArmor(data);
   const weapons = rowsInUse(data).flatMap((row) => {
-    const stats = typeof row.name === 'string' ? srdWeaponByName(row.name) : undefined;
-    return stats ? [stats] : [];
+    const stats = rowWeaponStats(row) ?? (typeof row.name === 'string' && typeof row.kind !== 'string' ? srdWeaponByName(row.name) : undefined);
+    // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon.
+    return stats ? [{ ranged: stats.ranged, twoHands: row.hands === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
   });
-  const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].properties.includes('two-handed');
+  const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
   return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
 }
 

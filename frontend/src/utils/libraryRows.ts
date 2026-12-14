@@ -7,7 +7,7 @@
 // ============================================
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
@@ -121,6 +121,7 @@ function itemFields(item: ItemSummary) {
     equippable: canEquip({ name: item.name, requiresAttunement: item.requiresAttunement, armor: armorOf(item) }, item),
     requiresAttunement: item.requiresAttunement,
     ...(armorOf(item) ? { armor: armorOf(item) } : {}),
+    ...itemRowData(item),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt,

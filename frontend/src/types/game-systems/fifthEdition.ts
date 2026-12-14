@@ -228,6 +228,18 @@ export interface FifthEditionInventoryItem {
   acBonus?: number;
   /** Switches off what the item's SRD mapping does (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
   effectsOff?: true;
+  /** The Item Library row's own data, copied when it is given or added (Mistwarden, 2026-12-14): the rules read these, not the name. */
+  kind?: string;
+  /** "Martial melee weapon", "Weapon (any sword)". */
+  subtype?: string;
+  /** "1d8 slashing". */
+  damage?: string;
+  /** "Versatile (1d10)", "Two-handed", "Finesse". */
+  properties?: string[];
+  /** A magic weapon's bonus to hit and damage (ItemTemplate.bonus); armor keeps its own in `armor.bonus`. */
+  bonus?: number;
+  /** The hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides (rules/fifthEdition.ts equipSlotUse). */
+  hands?: 1 | 2;
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
@@ -236,6 +248,8 @@ export interface FifthEditionItemArmor {
   base: number;
   bonus?: number;
   strengthReq?: number;
+  /** Disadvantage on Dexterity (Stealth) checks while worn. */
+  stealthDisadvantage?: true;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */
