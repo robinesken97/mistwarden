@@ -93,7 +93,6 @@ function App() {
           <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
           <Route path="/auth/mfa-verify" element={<MFAVerifyPage />} />
           <Route path="/auth/mfa-setup" element={<MFASetupPage />} />
-          {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {/* Signed in, but the account still has to replace an admin-issued
               password — the server rejects everything else until it does */}
           <Route path="/auth/change-password" element={<ChangePasswordPage />} />
@@ -189,6 +188,9 @@ function App() {
               </ProtectedRoute>
             }
           />
+
+          {/* Dev builds only: the shared blocks for ui-check, no sign-in (publicRoutes.ts needs no entry, the 401 redirect never runs there). */}
+          {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
