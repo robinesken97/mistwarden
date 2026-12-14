@@ -100,6 +100,12 @@ export interface SheetLive {
   recoverSlots: (pools: SlotPool[]) => void;
   /** Equip or attune, each on its own: one tap never changes the other. */
   toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
+  /** The campaign's Equipment slots rule (sheetMechanics equipSlotsMode); absent, the Equipped switch only flips. Auto takes off what no longer fits on toggleItemStatus. */
+  equipSlots?: SlotAutomation;
+  /** Equips the item and takes off what no longer fits: Suggest's Take off. */
+  equipTakingOff?: (index: number, name: string) => void;
+  /** What the Auto rule last took off ("Shield taken off: Greatsword needs both hands"), until the next equip. */
+  equipNote?: string | null;
   /** A worked-out attack written into the sheet's attacks as a manual row (utils/sheetAttacks.ts); absent, Make manual is not offered. */
   makeAttackManual?: (attack: DerivedAttack) => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */

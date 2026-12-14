@@ -11,7 +11,7 @@
 
 import React, { useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX, chargesLine } from '@/utils/sheetMechanics';
+import { ATTUNEMENT_MAX, chargesLine, equipConflicts, equipSlotWarnings, takeOffQuestion } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -145,8 +145,17 @@ const SWITCH_SLOT = 44;
  * width, so each kind lines up in its own column. A tap on the row opens it: details and the row's other actions (Use, Drink, Attack,
  * Attune, charges by hand), in the text column, 12 px apart.
  */
-const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; proficiencies?: InventoryListProps['proficiencies']; onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight }) => {
+const ItemRow: React.FC<{
+  item: InventoryItem; index: number; linked: ItemSummary | null; campaignId?: string | null; attack?: Attack; proficiencies?: InventoryListProps['proficiencies'];
+  onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean;
+  /** What equipping it would take off (Equipment slots); null when it fits. */
+  conflict: ReturnType<typeof equipConflicts>;
+  /** Past the slots ("Two armors equipped"): said on the row, never refused. */
+  slotWarning?: string;
+}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, conflict, slotWarning }) => {
   const [open, setOpen] = useState(false);
+  // Suggest asks in the row before equipping what takes something off.
+  const [asking, setAsking] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
   const panelId = useId();
   // A variant links to its plain base ("+1 Chain Mail" to Chain Mail): the row's own rarity rings it.
@@ -192,7 +201,10 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
     {
       width: SWITCH_SLOT,
       node: equippable && (
-        <OnOff label={`${item.name}: equipped${unproficient ? ', not proficient' : ''}`} checked={!!item.equipped} onChange={() => live!.toggleItemStatus(index, item.name, 'equip')}
+        <OnOff label={`${item.name}: equipped${unproficient ? ', not proficient' : ''}`} checked={!!item.equipped} onChange={() => {
+          if (!item.equipped && conflict && live!.equipSlots === 'suggest' && live!.equipTakingOff) setAsking(true);
+          else { setAsking(false); live!.toggleItemStatus(index, item.name, 'equip'); }
+        }}
           title={unproficient ? 'Not proficient. Fine if your DM allows it.' : undefined} />
       ),
     },
@@ -211,6 +223,14 @@ const ItemRow: React.FC<{ item: InventoryItem; index: number; linked: ItemSummar
       parts={parts}
       slots={slots}
     >
+      {asking && conflict && !item.equipped && (
+        <div role="group" aria-label={`Equip ${item.name}`} data-equip-confirm className="flex flex-wrap items-center gap-2 pb-2.5 pl-13">
+          <p className="mr-auto text-sm text-ink">{takeOffQuestion(conflict)}</p>
+          <Button variant="soft" onClick={() => { setAsking(false); live!.equipTakingOff!(index, item.name); }}>Take off</Button>
+          <Button variant="soft" onClick={() => setAsking(false)}>Cancel</Button>
+        </div>
+      )}
+      {slotWarning && item.equipped && <Hint className="mt-0 mb-1.5 pl-13 text-warning-ink">{slotWarning}</Hint>}
       {open && (
         // In the text column: the 40 px symbol and its 12 px gap.
         <Block id={panelId} className="pb-2.5 pl-13">
@@ -264,6 +284,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
   const attuned = rows.filter((item) => item.attuned).length;
   const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore) : null;
   const shown = rows.map((item, index) => ({ item, index, linked: linked[index] }));
+  const slotWarnings = equipSlotWarnings(rows);
   const groups = [
     { label: 'Equipped', entries: shown.filter(({ item }) => item.equipped) },
     { label: 'Backpack', entries: shown.filter(({ item }) => !item.equipped) },
@@ -280,6 +301,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
       </h3>
       {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
       {attuned > MAX_ATTUNEMENT && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
+      {live?.equipNote && <Hint className="mt-3 mb-1">{live.equipNote}</Hint>}
       {currency && <div className="mt-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
@@ -292,6 +314,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
               <ul>
                 {group.entries.map(({ item, index, linked: link }) => (
                   <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}
+                    conflict={live?.equipSlots === 'suggest' ? equipConflicts(rows, index) : null} slotWarning={slotWarnings.get(index)}
                     attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === item.name.trim().toLowerCase())} />
                 ))}
               </ul>

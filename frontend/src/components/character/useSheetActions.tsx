@@ -35,7 +35,7 @@ import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, spendNamedItemCharge, startConcentration,
-  followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  equipConflicts, equipSlotsMode, equipTakingOff, takenOffLine, followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
@@ -165,6 +165,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The table's effects in force on the character: what the hit point maximum reads (Aid).
   const inForce = tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
+  // The Equipment slots rule: Auto takes off what no longer fits and says so until the next equip.
+  const equipSlots = equipSlotsMode(automation);
+  const [equipNote, setEquipNote] = useState<string | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -437,7 +440,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
     recoverSlots: recover,
     setCharges: (index, name, used) => void move((sheet) => setItemCharges(sheet, index, name, used), 'The charges could not be saved.'),
-    toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
+    toggleItemStatus: (index, name, kind) => {
+      if (kind !== 'equip' || equipSlots !== 'auto') { void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'); return; }
+      const inventory = (character.data as FifthEditionCharacterData).inventory ?? [];
+      const conflict = inventory[index]?.name === name ? equipConflicts(inventory, index) : null;
+      setEquipNote(null);
+      void move((sheet) => equipTakingOff(sheet, index, name), 'The item could not be saved.').then((saved) => { if (saved && conflict) setEquipNote(takenOffLine(conflict)); });
+    },
+    equipSlots,
+    equipTakingOff: (index, name) => void move((sheet) => equipTakingOff(sheet, index, name), 'The item could not be saved.'),
+    equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     makeAttackManual: (attack) => void move((sheet) => addManualAttack(sheet, attack), 'The attack could not be made manual.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),

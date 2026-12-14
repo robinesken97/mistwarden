@@ -23,7 +23,7 @@
 import { baseCandidates, modifiedStat, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType } from './effects/model';
-import { magicNameBonus } from './effects/attacks';
+import { magicNameBonus, srdWeaponByName } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
 // Abilities
@@ -1246,6 +1246,113 @@ function bestWorn(worn: WornArmor[], kind: 'body' | 'shield'): WornArmor | null 
 export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; shield: boolean } {
   const worn = wornArmor(data);
   return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
+}
+
+// ---------------------------------------------------------------------------
+// Equipment slots (Mistwarden, 2026-12-14)
+// ---------------------------------------------------------------------------
+
+/**
+ * What an equipped row takes: one body armor (light, medium or heavy) at a
+ * time, and two hands. A shield takes one hand; an SRD weapon with the
+ * two-handed property both; any other SRD weapon one, a versatile one too
+ * (the sheet keeps no mark for wielding it in two hands). Anything else
+ * (ammunition, a ring, a cloak, a row the tables do not know) takes neither.
+ */
+export interface EquipSlotUse { body: boolean; hands: 0 | 1 | 2 }
+
+export function equipSlotUse(raw: unknown): EquipSlotUse {
+  const row = recOf(raw);
+  const armor = armorOfRow(row);
+  if (armor) return armor.kind === 'shield' ? { body: false, hands: 1 } : { body: true, hands: 0 };
+  const weapon = typeof row.name === 'string' ? srdWeaponByName(row.name) : undefined;
+  if (!weapon) return { body: false, hands: 0 };
+  return { body: false, hands: weapon.properties.includes('two-handed') ? 2 : 1 };
+}
+
+/** A row to take off, by its place in the inventory and its name. */
+export interface EquipTakeOff { index: number; name: string }
+
+const rowName = (raw: unknown): string => {
+  const name = recOf(raw).name;
+  return typeof name === 'string' && name.trim() ? name.trim() : 'Item';
+};
+
+/**
+ * What equipping the row at `index` would leave too many of, and the rows to
+ * take off to make room: the other body armor, or held items until the hands
+ * suffice (a two-handed item first, then in inventory order). Null when it
+ * fits, or when the row is already equipped.
+ */
+export function equipConflicts(inventory: readonly unknown[], index: number): { reason: string; takeOff: EquipTakeOff[] } | null {
+  const row = recOf(inventory[index]);
+  if (!inventory[index] || row.equipped) return null;
+  const use = equipSlotUse(row);
+  const name = rowName(row);
+  const others = inventory.flatMap((other, i) => (i !== index && recOf(other).equipped ? [{ index: i, name: rowName(other), use: equipSlotUse(other) }] : []));
+  if (use.body) {
+    const takeOff = others.filter((o) => o.use.body).map(({ index: i, name: n }) => ({ index: i, name: n }));
+    return takeOff.length ? { reason: 'only one armor can be worn', takeOff } : null;
+  }
+  if (use.hands === 0) return null;
+  const held = others.filter((o) => o.use.hands > 0).sort((a, b) => b.use.hands - a.use.hands);
+  let free = 2 - held.reduce((sum, o) => sum + o.use.hands, 0);
+  const takeOff: EquipTakeOff[] = [];
+  for (const o of held) {
+    if (free >= use.hands) break;
+    takeOff.push({ index: o.index, name: o.name });
+    free += o.use.hands;
+  }
+  if (!takeOff.length) return null;
+  return { reason: use.hands === 2 ? `${name} needs both hands` : `${name} needs a free hand`, takeOff };
+}
+
+/** The inventory with the rows taken off (`equipped` false); a row whose name no longer matches is left alone. */
+export function takeOffRows<T extends object>(inventory: readonly T[], takeOff: readonly EquipTakeOff[]): T[] {
+  return inventory.map((raw, i) => (takeOff.some((t) => t.index === i && t.name === rowName(raw)) ? { ...raw, equipped: false } : raw));
+}
+
+const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+const countWord = (n: number) => COUNT_WORDS[n] ?? String(n);
+
+/**
+ * What the equipped rows hold past the slots, said on the rows involved:
+ * "Two armors equipped" on each body armor, "Three hands in use" on each held
+ * item. Said whatever the rule's mode; by hand it is all the rule does.
+ */
+export function equipSlotWarnings(inventory: readonly unknown[]): Map<number, string> {
+  const equipped = inventory.flatMap((raw, i) => (recOf(raw).equipped ? [{ index: i, use: equipSlotUse(raw) }] : []));
+  const armors = equipped.filter((e) => e.use.body);
+  const held = equipped.filter((e) => e.use.hands > 0);
+  const hands = held.reduce((sum, e) => sum + e.use.hands, 0);
+  const warnings = new Map<number, string>();
+  if (armors.length > 1) for (const e of armors) warnings.set(e.index, `${countWord(armors.length)} armors equipped`);
+  if (hands > 2) for (const e of held) warnings.set(e.index, `${countWord(hands)} hands in use`);
+  return warnings;
+}
+
+/** Campaign.automation.equipSlots; `suggest` where the campaign never set it and for a sheet without a campaign. */
+export function equipSlotsMode(automation: unknown): 'auto' | 'suggest' | 'manual' {
+  const mode = (automation as { equipSlots?: unknown } | null | undefined)?.equipSlots;
+  return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
+}
+
+/**
+ * A saved sheet under the Auto rule wears one body armor: where `after` has
+ * more than one equipped, the one newly equipped since `before` stays (the
+ * last listed where none or several are new) and the others are taken off.
+ * Hands are left as sent. Returns `after` itself where nothing changes.
+ */
+export function withOneBodyArmor<T>(before: unknown, after: T): T {
+  const rows = recOf(after).inventory;
+  if (!Array.isArray(rows)) return after;
+  const worn = rows.flatMap((raw, i) => (recOf(raw).equipped && equipSlotUse(raw).body ? [i] : []));
+  if (worn.length < 2) return after;
+  const old = recOf(before).inventory;
+  const was = (i: number) => Array.isArray(old) && recOf(old[i]).equipped === true && rowName(old[i]) === rowName(rows[i]) && equipSlotUse(old[i]).body;
+  const fresh = worn.filter((i) => !was(i));
+  const keep = fresh.length ? fresh[fresh.length - 1] : worn[worn.length - 1];
+  return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? { ...recOf(raw), equipped: false } : raw)) } as T;
 }
 
 /** Class names on the sheet: the class levels where it keeps them, else its class line. */
