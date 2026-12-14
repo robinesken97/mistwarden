@@ -108,13 +108,14 @@ export default function RideSheet() {
       <h1 className="mb-4 text-xl font-semibold">Ride (dev): riders, attacks, log</h1>
       <div className="grid items-start gap-6 min-[820px]:grid-cols-2">
         <div className="flex flex-col gap-6">
-          <div className={card} data-ride="marked">
+          {/* AttacksList's sections (Actions, Reactions) in the sheet's column, 16 px apart (FifthEditionCharacterView COLUMN). */}
+          <div className={`${card} flex flex-col gap-4`} data-ride="marked">
             <AttacksList attacks={[]} derived={[bow]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
-          <div className={card} data-ride="other">
+          <div className={`${card} flex flex-col gap-4`} data-ride="other">
             <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
-          <div className={card} data-ride="options">
+          <div className={`${card} flex flex-col gap-4`} data-ride="options">
             <AttacksList attacks={[]} derived={sheetDerivedAttacks(BARBARIAN, [], { applied: RECKLESS })} applied={RECKLESS} mods={sheetAttackModifiers(BARBARIAN, RECKLESS)}
               characterId="char-brann" critFor="Greatsword" onRollAttack={noop} onRollDamage={noop} />
           </div>
