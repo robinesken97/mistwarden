@@ -33,6 +33,7 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
+import { HitPointsControl } from './tokenCard/HitPointsForm';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
@@ -262,6 +263,8 @@ function CombatantRow({
   hasMenu, hasSheet, onOpenMenu, onOpenSheet, onOpenStatBlock, controller,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
+  // The GM's hit points by hand under the row, opened from its HP (the token card's form).
+  const [hpOpen, setHpOpen] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
   const inputRef = useRef<HTMLInputElement>(null);
   const valueButtonRef = useRef<HTMLButtonElement>(null);
@@ -305,6 +308,7 @@ function CombatantRow({
   }
 
   return (
+    <>
     <div
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
@@ -458,7 +462,12 @@ function CombatantRow({
         </div>
         {(entry.hp || down) && (
           <div className="text-xs text-stone-gray">
-            {entry.hp && `HP ${entry.hp.current}/${entry.hp.max}`}
+            {entry.hp && (isGM && token ? (
+              <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
+                className="touch-hit rounded-sm pointer-coarse:text-base hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
+                {`HP ${entry.hp.current}/${entry.hp.max}`}
+              </button>
+            ) : `HP ${entry.hp.current}/${entry.hp.max}`)}
             {down && <span className={`font-semibold text-danger-ink${entry.hp ? ' ml-1.5' : ''}`}>Down</span>}
           </div>
         )}
@@ -544,6 +553,12 @@ function CombatantRow({
         </div>
       )}
     </div>
+    {hpOpen && token && (
+      <div className="px-2 pb-2">
+        <HitPointsControl token={token} startMode="damage" />
+      </div>
+    )}
+    </>
   );
 }
 

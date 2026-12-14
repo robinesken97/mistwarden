@@ -23,7 +23,7 @@ export interface LibraryFieldProps extends Omit<React.ButtonHTMLAttributes<HTMLB
   symbol?: ReactNode;
   /** The picked entry's name; left out while nothing is picked. */
   name?: string;
-  /** Its key facts, whole, with short hairlines between them ("Level 3", "15 ft"). */
+  /** Its key facts, whole, with short hairlines between them ("Level 3", "15 ft"; a damage type with its symbol). */
   parts?: ReactNode[];
   /** What the field shows while nothing is picked ("Choose a spell"). */
   placeholder: string;

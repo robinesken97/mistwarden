@@ -44,6 +44,7 @@ import CheckChip from '@/components/ui/CheckChip';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
 import TokenVisionField, { useLinkedSheet } from './TokenVisionField';
+import { HitPointsControl } from './tokenCard/HitPointsForm';
 import { sheetSenseFeet, type TokenSense } from '@/utils/senses';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import TokenLightField from './TokenLightField';
@@ -887,6 +888,11 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   onStep={(delta) => void adjustHp(delta)}
                   className="mb-2"
                 />
+
+                {/* Damage with its type and weapon, so the creature's resistances act; Heal and Temp HP by an amount (the token card's block). */}
+                <div className="mb-3">
+                  <HitPointsControl token={current} mapId={mapId} />
+                </div>
 
                 {/* Temp HP and the players' bar: label left, control flush with the stepper's right edge */}
                 <div className="mb-2 flex items-center justify-between gap-2">
