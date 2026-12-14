@@ -120,10 +120,10 @@ export function DisplaySettings() {
           <OnOff label="Animate spell areas" checked={animate} onChange={(v) => { setAnimate(v); setAnimateAreas(v); }} describedBy={`${areasId}-help`} />
         </SettingsRow>
       </div>
-      <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-4">
+      <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-3">
         <BlockHeader as="h3" id={showId}>Show on map</BlockHeader>
         <Hint>Only on your screen. Hides the drawing, the effects still apply</Hint>
-        <div>
+        <div className="flex flex-col gap-3">
           {AREA_SWITCHES.map(({ key, label, hint }) => (
             <SettingsRow key={key} bare label={label} hint={hint} hintId={`${showId}-${key}`}>
               <OnOff label={label} checked={shown[key]} onChange={(v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }} describedBy={`${showId}-${key}`} />

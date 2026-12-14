@@ -165,13 +165,15 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.setLineDash([]);
     if (shake) ctx.translate(-shake.x, -shake.y);
 
-    // The label, or the size, over where it starts: a map tip edged in the area's colour (mapTip.ts).
+    // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
+    // so it leaves the token an aura follows free; over where a cone or line starts.
     if (state.show?.names !== false) {
       const text = area.label ?? areaSizeLabel(area);
       const fontSize = Math.max(10, 12 / zoom);
       const { x: ox, y: oy } = path.origin;
+      const round = area.shape === 'sphere' || area.shape === 'cylinder' || area.shape === 'cube';
       // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
-      drawMapTip(ctx, text, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
+      drawMapTip(ctx, text, round ? (box.minX + box.maxX) / 2 : ox, round ? box.minY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
     }
     ctx.restore();
   }

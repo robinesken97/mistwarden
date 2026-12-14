@@ -15,12 +15,13 @@
 // ============================================
 
 import { useState } from 'react';
-import { EyeOff, Users } from 'lucide-react';
+import { Droplet, EyeOff, Users } from 'lucide-react';
 import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement } from '@/constants/areaLimits';
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
-import type { DamageType } from '@/utils/rules/effects/model';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
@@ -48,6 +49,11 @@ const UNITS = { rounds: 1, minutes: 10, hours: 600 } as const;
 type DurationUnit = keyof typeof UNITS | 'none';
 /** The server's dice (validators/areas.ts). */
 const DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
+
+/** An element's symbol in the Look menu: its damage type's, in that type's colour; water a drop; a plain template none. */
+const elementIcon = (element: string) => (element === 'water'
+  ? <Droplet className="size-4 text-info-ink" aria-hidden="true" />
+  : (DAMAGE_TYPES as readonly string[]).includes(element) ? <DamageTypeIcon type={element as DamageType} /> : null);
 
 /** A field's label under a group header: muted 14, its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
 const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
@@ -217,7 +223,7 @@ export default function SpellAreaCard({
       </Block>
       {/* Place for everyone: a stored area the whole table sees, in an element's look. */}
       {mayDraw && (
-        <SettingsRow label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape" className="py-0!">
+        <SettingsRow label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape" className="border-t-0! py-0!">
           <OnOff label="Place for everyone" checked={persist} onChange={(on) => { setPersist(on); clearAnchor(); }} />
         </SettingsRow>
       )}
@@ -246,12 +252,9 @@ export default function SpellAreaCard({
         </Block>
         <Block>
           <div className={LABEL}><span className={CAP}>Look</span></div>
-          <div className="relative -ml-3">
-            <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full" style={{ background: AREA_ELEMENT_STYLES[choices.element].stroke }} />
-            <Select aria-label="Element" value={choices.element} onChange={(e) => choices.setElement(e.target.value as AreaElement)} className="w-auto pl-9! text-base">
-              {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
-            </Select>
-          </div>
+          <Select aria-label="Element" value={choices.element} onChange={(e) => choices.setElement(e.target.value as AreaElement)} optionIcon={elementIcon} menuColumns={2} className="-ml-3 w-auto self-start text-base">
+            {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
+          </Select>
         </Block>
         {/* Stays on the map: a group of its own, set apart by a hairline (round 7). */}
         <Block className="border-t border-ink/12 pt-4">
@@ -269,7 +272,7 @@ export default function SpellAreaCard({
                 className={NUMBER_BOX}
               />
             )}
-            <Select aria-label="Duration unit" value={choices.unit} onChange={(e) => choices.setUnit(e.target.value as DurationUnit)} className="-ml-3 w-auto text-base">
+            <Select aria-label="Duration unit" value={choices.unit} onChange={(e) => choices.setUnit(e.target.value as DurationUnit)} className="-ml-3 w-auto self-start text-base">
               <option value="none">Until ended</option>
               <option value="rounds">Rounds</option>
               <option value="minutes">Minutes</option>
@@ -280,7 +283,7 @@ export default function SpellAreaCard({
         </Block>
         <Block>
           <div className={LABEL}><span className={CAP}>Follows</span></div>
-          <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className="-ml-3 w-auto text-base">
+          <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className="-ml-3 w-auto self-start text-base">
             <option value="">Nobody</option>
             {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
           </Select>
@@ -312,7 +315,7 @@ export default function SpellAreaCard({
             </div>
           )}
           {choices.effect !== 'none' && (
-            <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 w-auto text-base">
+            <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 w-auto self-start text-base">
               <option value="">No save</option>
               {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save, half on a success`}</option>)}
             </Select>
