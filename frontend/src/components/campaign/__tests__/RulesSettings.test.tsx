@@ -276,10 +276,10 @@ describe('the books', () => {
 describe('the optional rules', () => {
   const sw = (name: string) => within(screen.getByRole('group', { name: 'Optional rules' })).getByRole('switch', { name });
 
-  it('shows cover, feats and multiclassing on and flanking off for a campaign that never set them', async () => {
+  it('shows feats and multiclassing on and cover and flanking off for a campaign that never set them', async () => {
     show([SRD]);
     await screen.findByText('SRD 5.1');
-    expect(sw('Cover')).toBeChecked();
+    expect(sw('Cover')).not.toBeChecked();
     expect(sw('Flanking')).not.toBeChecked();
     expect(sw('Feats')).toBeChecked();
     expect(sw('Multiclassing')).toBeChecked();

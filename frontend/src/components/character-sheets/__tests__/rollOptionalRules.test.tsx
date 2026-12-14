@@ -105,7 +105,7 @@ describe('cover', () => {
   const target = token('orc', 'Orc', 20, 5, TokenDisposition.HOSTILE);
 
   it('shows the cover read from the walls as a modifier, and names it in the log', () => {
-    const onRoll = panel(table([target], {}, behind), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');
+    const onRoll = panel(table([target], { cover: true }, behind), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');
     expect(screen.getByLabelText('Read from the token')).toHaveTextContent('Half cover +2 AC');
     expect(screen.getByRole('radio', { name: 'Half' })).toBeChecked();
     fireEvent.click(die());
@@ -113,21 +113,21 @@ describe('cover', () => {
   });
 
   it('is set by hand with the choice; Total rules the attack out in Auto', () => {
-    const onRoll = panel(table([target]), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');
+    const onRoll = panel(table([target], { cover: true }), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');
     expect(screen.getByRole('radio', { name: 'None' })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: 'Three-quarters' }));
     expect(screen.getByText('Set by hand')).toBeInTheDocument();
     fireEvent.click(die());
     expect(onRoll).toHaveBeenCalledWith('1d20+5', 'Longbow Attack (Three-quarters cover +5 AC)');
     cleanup();
-    panel(table([target]), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');
+    panel(table([target], { cover: true }), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');
     fireEvent.click(screen.getByRole('radio', { name: 'Total' }));
     expect(die()).toBeDisabled();
     expect(screen.getByText('Total cover: it cannot be targeted.')).toBeInTheDocument();
   });
 
   it('counts for nothing where a feature ignores it', () => {
-    const onRoll = panel(table([target], {}, behind), rules('auto', { ...LONGBOW, ignore: ['cover'] }, 'Longbow Attack'), 'Longbow Attack');
+    const onRoll = panel(table([target], { cover: true }, behind), rules('auto', { ...LONGBOW, ignore: ['cover'] }, 'Longbow Attack'), 'Longbow Attack');
     expect(screen.getByLabelText('Read from the token')).toHaveTextContent('Cover ignored');
     fireEvent.click(die());
     expect(onRoll).toHaveBeenCalledWith('1d20+5', 'Longbow Attack');

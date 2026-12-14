@@ -11,6 +11,10 @@
  *   ability's modifier, what effects add to its checks), posted as any roll
  *   is, in the member's name. The GM may cast without a sheet: `checkBonus`
  *   then stands for the modifier.
+ * - The slot: with a caster named, the server spends one slot of exactly `slotLevel` from
+ *   that sheet (or a pact slot of that level), or refuses "No level N slot left". It is
+ *   spent even when the check fails (SRD: the spell was cast). The GM may leave the caster
+ *   out: the DM narrates it, nothing is spent.
  * - The row ends as `effect.end` ends one: its conditions come off, its
  *   control goes back, its end hook runs.
  */
@@ -23,6 +27,8 @@ import { checkTerms, collectModifiers, rollDiceExpression, rollDiceTerms } from 
 import { readEffects, type AbilityKey } from '../utils/rules/effects/model';
 import { dispelNeed } from '../utils/rules/effects/dispel';
 import { ownerStillIn } from '../utils/characterCampaign';
+import { takeSpellSlot } from '../utils/featureSpend';
+import { emitCharacterUpdated } from '../websocket/utils';
 import type { EffectDispel } from '../validators/effects';
 import { rollForMember } from './dice';
 import { clearEffectConditions } from './effectConditions';
@@ -71,11 +77,25 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
 
   const need = dispelNeed(effect, data.slotLevel, data.spellLevel);
   if ('refused' in need) return refuse(need.refused);
-  let check: DispelResult['check'];
+  const own = 'check' in need && caster ? casterCheck(caster.sheet) : undefined;
   if ('check' in need) {
-    const own = caster ? casterCheck(caster.sheet) : undefined;
     if (caster && !own) return refuse(`${caster.name} has no spellcasting ability`);
     if (!own && data.checkBonus === undefined) return refuse('Name the caster (casterCharacterId), or the check\'s bonus (checkBonus)');
+  }
+
+  // The caster's slot goes first, in the one write that ends the row where no check stands in the way; a check that fails still cost it.
+  const taken = await prisma.$transaction(async (tx) => {
+    const slot = data.casterCharacterId ? await takeSpellSlot(tx, data.casterCharacterId, data.slotLevel) : undefined;
+    if (slot && !slot.ok) return slot;
+    const removed = 'ends' in need ? await tx.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } }) : undefined;
+    return { ok: true as const, character: slot?.character, count: removed?.count };
+  });
+  if (!taken.ok) return refuse(taken.error);
+  if (taken.character) await emitCharacterUpdated(member.campaignId, taken.character, { characterId: taken.character.id, userId: member.userId, tokensChanged: false });
+
+  let check: DispelResult['check'];
+  let count = taken.count ?? 0;
+  if ('check' in need) {
     const bonus = own?.bonus ?? data.checkBonus ?? 0;
     const rolled = await rollForMember(io, { campaignId: member.campaignId, userId: member.userId, role: member.role }, {
       expression: `1d20${own?.dice ?? ''}${formatModifier(bonus)}`,
@@ -88,9 +108,9 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
     if (!rolled.ok) return refuse(rolled.error);
     check = { dc: need.check.dc, total: rolled.roll.result, bonus };
     if (rolled.roll.result < need.check.dc) return { ok: true, ended: false, check };
+    count = (await prisma.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } })).count;
   }
 
-  const { count } = await prisma.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
   if (count > 0) await clearEffectConditions([row]);
   return { ok: true, ended: count > 0, ...(check && { check }) };
