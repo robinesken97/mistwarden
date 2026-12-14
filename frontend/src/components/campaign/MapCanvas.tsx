@@ -5488,18 +5488,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const gridPopover = (
     <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
       <GroupHeading>Only on your screen</GroupHeading>
-      <Binary label="Grid" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
+      <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
-        <Binary label="Markers" off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
-        <Help>Walls and lights (W). Doors always show, and a wall or light tool shows its own.</Help>
+        <Binary label="Markers" hint="Walls and lights (W)" off="Hidden" on="Shown" value={gmMarkers} onChange={setGmMarkersShown} />
         {currentMap?.lightingEnabled && (<>
-          <Binary label="Lighting preview" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
-          <Help>The map as its lights fall (V).</Help>
+          <Binary label="Lighting preview" hint="The map as its lights fall (V)" value={gmLightPreviewOn} onChange={setGmLightingPreview} />
         </>)}
       </>)}
       {placeFreelyOffered && (<>
-        <Binary label="Place freely" value={placeFreely} onChange={setPlaceFreely} />
-        <Help>On: tokens you move stop between squares, as with Alt held.</Help>
+        <Binary label="Place freely" hint="Tokens stop between squares" value={placeFreely} onChange={setPlaceFreely} />
       </>)}
       {isGM && currentMap && gridLook && (<>
         <Sep wide />
@@ -5507,8 +5504,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={gridLook.color} onChange={(gridColor) => setSceneGrid({ gridColor })} hex={false} />
         <Slider label="Opacity" valueText={`${Math.round(gridLook.opacity * 100)} %`} min={10} max={100} step={5} value={Math.round(gridLook.opacity * 100)} onChange={(pct) => setSceneGridOpacity(pct / 100)} />
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
-        <Binary label="Grid lines" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
-        <Help>Hidden: the picture has its own grid. Snapping, measuring and fog keep using this one.</Help>
+        <Binary label="Grid lines" hint="Off if the map shows its own" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
         <Seg label="Snap tokens" options={GRID_OR_OFF} value={currentMap.snapTokens !== false} onChange={(v) => v !== null && setSceneGrid({ snapTokens: v })} />
         <Help>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Help>
         <button
@@ -5749,17 +5745,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <GroupHeading>Display</GroupHeading>
         {lookingThrough && <Help>Looking through someone shows what that player sees; choose Nobody to change these.</Help>}
         {fogEnabled && (<>
-          <Binary label="Fog tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
-          <Help>Fog as players see it, as a tint over what it hides.</Help>
+          <Binary label="Fog tint" hint="Fog as players see it, as a tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
         </>)}
         {lightingOn && (<>
-          <Binary label="Lighting preview" value={shownLighting} onChange={setGmLightingPreview} disabled={lookingThrough} />
-          <Help>The map as its lights fall (V).</Help>
+          <Binary label="Lighting preview" hint="The map as its lights fall (V)" value={shownLighting} onChange={setGmLightingPreview} disabled={lookingThrough} />
         </>)}
-        <Binary label="Hidden tokens" off="Hidden" on="Shown" value={shownHidden} onChange={setGmHiddenTokensShown} disabled={lookingThrough} />
-        <Help>Tokens hidden from players. Hidden here, they cannot be clicked either.</Help>
-        <Binary label="Markers" off="Hidden" on="Shown" value={shownMarkers} onChange={setGmMarkersShown} disabled={lookingThrough} />
-        <Help>Walls and lights (W). Doors always show.</Help>
+        <Binary label="Hidden tokens" hint="Tokens hidden from players" off="Hidden" on="Shown" value={shownHidden} onChange={setGmHiddenTokensShown} disabled={lookingThrough} />
+        <Binary label="Markers" hint="Walls and lights (W)" off="Hidden" on="Shown" value={shownMarkers} onChange={setGmMarkersShown} disabled={lookingThrough} />
       </div>
     </TopBarMenu>
   );

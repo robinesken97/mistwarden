@@ -1,6 +1,7 @@
 import { useState, KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface CustomRollFooterProps {
   /**
@@ -43,10 +44,8 @@ export default function CustomRollFooter({ onRoll, compact = false }: CustomRoll
   };
 
   return (
-    <div className="shrink-0 border-t border-moss-green/20 bg-parchment/30 px-3 py-2 space-y-1.5">
-      <div className="text-xs font-semibold uppercase tracking-wider text-warm-gray">
-        Custom Roll
-      </div>
+    <div className="shrink-0 border-t border-moss-green/20 bg-parchment/30 px-3 py-2 flex flex-col gap-1.5">
+      <BlockHeader as="div" tone="sub" className="mt-1 mb-1.5">Custom roll</BlockHeader>
       <div className="flex gap-1.5">
         <input
           type="text"

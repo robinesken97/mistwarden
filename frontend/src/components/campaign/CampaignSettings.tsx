@@ -499,7 +499,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 <div className="flex flex-col gap-6">
                   {/* ════ CHAT ════ */}
                   <SettingsCard title="Chat" note="A cooldown stops players from sending messages too quickly.">
-                    <SettingsRow label="Message cooldown">
+                    <SettingsRow label="Message cooldown" hint="Players wait between messages">
                       <OnOff
                         label="Message cooldown"
                         checked={chatCooldownEnabled}
@@ -564,7 +564,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     className="flex-1"
                     note={<>A <span className="font-mono">.mistwarden</span> archive with maps, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
                   >
-                    <SettingsRow label="Include audio">
+                    <SettingsRow label="Include audio" hint="The atmosphere music, a larger file">
                       <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
                     </SettingsRow>
                     <div className={ROW}>
