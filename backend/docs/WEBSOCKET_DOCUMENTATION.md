@@ -1473,9 +1473,9 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 
 | Event | Sent to | Emitted from |
 | --- | --- | --- |
+| `area.damage` | Members the handler picks | `areaZones.ts` |
 | `area:added` | Map readers, as their role sees it | `mapAreas.ts` |
 | `area:removed` | Map readers, as their role sees it | `mapAreas.ts` |
-| `area.damage` | The GM | `areaZones.ts` |
 | `areas:cleared` | Map readers, as their role sees it | `mapAreas.ts` |
 | `areas:state` | Map readers, as their role sees it; the sender | `areas.ts` |
 | `asset.framing.updated` | Members the handler picks | `assets.ts` |

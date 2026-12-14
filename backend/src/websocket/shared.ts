@@ -664,11 +664,14 @@ export async function broadcastMapData(
   // way when the GM switches maps, and would put the table back. The time
   // of day is read with it, the last read before sending, so a period
   // switched meanwhile counts here (its own re-send follows).
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
+  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
+  // Read beside the campaign, so the send waits no longer than it did.
+  const [campaign, forPlayers] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+    withAreaWalls(map),
+  ]);
   if (campaign?.currentMapId !== map.id) return;
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
-  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
-  const forPlayers = await withAreaWalls(map);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
