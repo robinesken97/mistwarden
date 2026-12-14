@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * A feature's uses on the 5E sheet: one 22-px pip per use, filled while it is
+ * An item's charges on the 5E sheet (a feature's uses are a pill in its row, FeatureGroups): one 22-px pip per use, filled while it is
  * available and a ring once spent, then a small tag saying when they come
  * back. Each pip is a 44-px target; on a phone a feature with more than five
  * has a compact − n/max + stepper instead. Without `onSet` (a reader who may
@@ -67,8 +67,4 @@ export function UsePips({ name, uses, onSet, noun = 'use' }: { name: string; use
       <RechargeTag recharge={uses.recharge} />
     </div>
   );
-}
-
-export function FeatureUsesTracker({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet?: (used: number) => void }) {
-  return <UsePips name={name} uses={uses} onSet={onSet} />;
 }

@@ -12,7 +12,8 @@
 // 12 px text, a 14 px symbol, the words on their cap band. One chip for
 // formula terms ("Spell ability +3"), riders, reasons and what a token reads.
 // Its tones: muted grey (a term), brand (accent outline: a feature, a rider),
-// ok green (ready, maximised), warn yellow (used, a warning), danger red. The
+// ok green (ready, maximised), warn yellow (used, a warning), danger red, soft
+// the soft buttons' fill without a line (a chip that links somewhere). The
 // icon is a lucide icon or any symbol node (DamageTypeIcon, StateIcon, DieIcon).
 // ============================================
 
@@ -20,7 +21,7 @@ import { isValidElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export type StatusPillTone = 'accent' | 'info' | 'brand' | 'muted' | 'danger' | 'ok' | 'warn';
+export type StatusPillTone = 'accent' | 'info' | 'brand' | 'muted' | 'danger' | 'ok' | 'warn' | 'soft';
 
 export interface StatusPillProps {
   tone?: StatusPillTone;
@@ -41,6 +42,7 @@ const TONE: Record<StatusPillTone, string> = {
   danger: 'bg-paper text-danger-ink ring-1 ring-inset ring-danger-ink',
   ok: 'bg-paper text-success-ink ring-1 ring-inset ring-success-ink',
   warn: 'bg-paper text-warning-ink ring-1 ring-inset ring-warning-ink',
+  soft: 'bg-fill text-ink-secondary',
 };
 
 // The chip (mock `.fc`): a 1 px line in the tone at half strength, a faint tint of it, the readable ink.
@@ -52,6 +54,8 @@ const CHIP_TONE: Record<StatusPillTone, string> = {
   danger: 'bg-danger/15 text-danger-ink ring-1 ring-inset ring-danger/50',
   ok: 'bg-success/10 text-success-ink ring-1 ring-inset ring-success/50',
   warn: 'bg-warning/15 text-warning-ink ring-1 ring-inset ring-warning/60',
+  // A chip that is a link (a sheet's feature group to its library entry): the soft buttons' fill, no line.
+  soft: 'bg-fill font-medium text-ink-secondary',
 };
 
 /** Words on their cap band, beside a symbol (ui rules: every word beside an icon). */
