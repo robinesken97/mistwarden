@@ -38,6 +38,8 @@ const DocumentsPage    = lazy(() => import('@/pages/DocumentsPage'));
 const CharacterTemplatesPage = lazy(() => import('@/pages/CharacterTemplatesPage'));
 const ProfilePage      = lazy(() => import('@/pages/ProfilePage'));
 const AdminPage        = lazy(() => import('@/pages/AdminPage'));
+// The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
+const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -91,6 +93,7 @@ function App() {
           <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
           <Route path="/auth/mfa-verify" element={<MFAVerifyPage />} />
           <Route path="/auth/mfa-setup" element={<MFASetupPage />} />
+          {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {/* Signed in, but the account still has to replace an admin-issued
               password — the server rejects everything else until it does */}
           <Route path="/auth/change-password" element={<ChangePasswordPage />} />

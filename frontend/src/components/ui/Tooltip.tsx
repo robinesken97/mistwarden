@@ -16,7 +16,7 @@
 // shows the name at once and the next one, or a press elsewhere, hides it.
 // ============================================
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/utils/cn';
 
 export interface TooltipProps {
@@ -36,6 +36,15 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const bubbleRef = useRef<HTMLSpanElement>(null);
+  // Centred on its element, but pulled back inside the window (16 px from each edge): a symbol at a card's left edge on a phone.
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const bubble = bubbleRef.current;
+    if (!visible || !bubble) return setShift(0);
+    const { left, right } = bubble.getBoundingClientRect();
+    setShift(left < 16 ? 16 - left : right > window.innerWidth - 16 ? window.innerWidth - 16 - right : 0);
+  }, [visible]);
 
   const show = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -76,8 +85,11 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
       {children}
       {visible && (
         <span
+          ref={bubbleRef}
           id={id}
           role="tooltip"
+          // Replaces -translate-x-1/2's own translate, so it keeps the -50 %.
+          style={shift ? { translate: `calc(-50% + ${shift}px) 0` } : undefined}
           className={cn(
             'pointer-events-none absolute left-1/2 -translate-x-1/2 z-70',
             side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',

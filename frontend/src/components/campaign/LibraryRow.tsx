@@ -142,7 +142,8 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
     <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
       <div
         className={cn('library-row library-row-static', slots && 'library-row-slots')}
-        style={slots && ({ '--slots': slots.map((slot) => `${slot.width}px`).join(' ') } as CSSProperties)}
+        // In rem, so the slots grow with the text on a wide screen.
+        style={slots && ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties)}
       >
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>

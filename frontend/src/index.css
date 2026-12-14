@@ -1084,8 +1084,11 @@ select:not([multiple], [size]) {
 .library-row-static > .library-row-slot { grid-column: 4; grid-row: 1 / 3; align-self: center; justify-self: center; }
 /* A static row with trailing slots (StaticLibraryRow slots): ring | name over line 2 | each slot its own fixed width (--slots), 12 px apart, centred on
    the text block, its control at the slot's right; an empty slot keeps its width. The name block needs no padding of its own here. */
-.library-row-static.library-row-slots { grid-template-columns: 40px minmax(0, 1fr) var(--slots); column-gap: 12px; --name-pad: 0px; }
+.library-row-static.library-row-slots { grid-template-columns: 2.5rem minmax(0, 1fr) var(--slots); column-gap: .75rem; --name-pad: 0px; }
 .library-row-slots > .library-row-cell { grid-row: 1 / 3; align-self: center; display: flex; justify-content: flex-end; min-width: 0; }
+/* In rem as the item row, so on a wide screen the ring and the meta line grow with the name and the 2.75rem controls: text block and controls stay one height. */
+.library-row-slots > .library-row-symbol { width: 2.5rem; height: 2.5rem; }
+.library-row-slots > .library-row-parts { line-height: 1.125rem; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }

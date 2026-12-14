@@ -180,7 +180,7 @@ describe('library row slots', () => {
   it('keeps every slot at its width, an empty one too, and the meta as whole parts', () => {
     render(<ul><StaticLibraryRow symbol={<span />} name="Potion of Healing" parts={['Potion', 'Common']} slots={[{ width: 44, node: <button>3</button> }, { width: 44 }]} /></ul>);
     const row = screen.getByText('Potion of Healing').parentElement!;
-    expect(row.style.getPropertyValue('--slots')).toBe('44px 44px');
+    expect(row.style.getPropertyValue('--slots')).toBe('2.75rem 2.75rem');
     expect(row.querySelectorAll('.library-row-cell')).toHaveLength(2);
     expect(row.querySelector('.library-row-parts')).toHaveTextContent('PotionCommon');
   });
