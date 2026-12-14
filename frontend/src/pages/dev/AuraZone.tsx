@@ -44,7 +44,7 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
 
 // Positions in squares, the token's top-left corner (the mock's stage: 12 by 9 squares).
 const TOKENS: Token[] = [
-  token('ilse', 'Ilse', 3, 2.7),
+  { ...token('ilse', 'Ilse', 3, 2.7), characterId: 'c-ilse' } as Token,
   token('tamsin', 'Tamsin', 6, 4),
   token('brann', 'Brann', 5, 4),
   token('fanatic', 'Cult Fanatic', 1, 5, TokenType.NPC, TokenDisposition.HOSTILE),
@@ -199,6 +199,8 @@ function AreaCards() {
   // Seeded once, before the first render: the cards read the stores and the library list.
   useState(() => {
     queryClient.setQueryData(queryKeys.campaignSpells('dev'), SPELLS);
+    // Ilse's spell save DC, as SpellAreaCard's useCasterDc reads it: the Save row's placeholder.
+    queryClient.setQueryData(['character', 'c-ilse', 'spellSaveDc'], 15);
     useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), effects: EFFECTS });
     useAreasOnScreen.setState({ areas: AREAS });
     return null;

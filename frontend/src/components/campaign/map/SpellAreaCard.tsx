@@ -21,11 +21,14 @@
 // ============================================
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Droplet, EyeOff, Users } from 'lucide-react';
 import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
-import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, ABILITY_LABELS, fifthEditionSpellSaveDC, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { api } from '@/services/api';
+import { GameSystem } from '@/types/gameSystem';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -430,7 +433,7 @@ export default function SpellAreaCard({
           {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
           <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm</Hint>
           <BlockRows ruleFirst>
-            {choices.effect !== 'none' && <SaveRow choices={choices} />}
+            {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} />}
             <BlockRow label="Difficult terrain" hint="Moving through it costs double">
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
@@ -490,12 +493,17 @@ export default function SpellAreaCard({
 
 /**
  * The save as a settings row (Robin 14.12.: no lone control in a gap): Save, what it does, and at the row's end the ability
- * (a ghost select) and, with one, its DC. An empty DC is the followed caster's spell save DC (the server's areaSaveDc); a
- * trigger follows nobody, so its DC is typed (`dcTyped`).
+ * (a ghost select) and, with one, its DC. An empty DC is the followed caster's spell save DC (the server's areaSaveDc): the box shows
+ * it as its placeholder and the second line says whose it is, typing overrides it (Robin 14.12.). Following nobody (a trigger, or an
+ * area left alone), there is no DC to fall back to: "Type the DC".
  */
-export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dcTyped?: boolean }) {
+export function SaveRow({ choices, caster, dcTyped = false }: { choices: AreaChoices; caster?: Token; dcTyped?: boolean }) {
+  const casterDc = useCasterDc(dcTyped ? undefined : caster);
   // Short enough for one line at 360 beside the select and the DC.
-  const hint = !choices.saveAbility ? 'Full damage' : dcTyped && choices.saveDc === null ? 'Type the DC' : 'Half damage';
+  const hint = !choices.saveAbility ? 'Full damage'
+    : choices.saveDc !== null ? 'Half damage'
+    : casterDc !== null && caster ? `${tokenDisplayName(caster)}'s DC`
+    : 'Type the DC';
   return (
     <BlockRow label="Save" hint={hint}>
       {/* As Duration's: the DC box, then the ability ("14 WIS", as the meta line's "DC 14 WIS"), its chevron on the row's edge. */}
@@ -506,7 +514,7 @@ export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dc
             min={AREA_LIMITS.minSaveDc}
             max={AREA_LIMITS.maxSaveDc}
             value={choices.saveDc ?? ''}
-            placeholder="DC"
+            placeholder={casterDc !== null ? String(casterDc) : 'DC'}
             aria-label="Save DC"
             onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
             className={DC_BOX}
@@ -520,6 +528,22 @@ export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dc
       </>
     </BlockRow>
   );
+}
+
+/** The followed character's spell save DC, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
+function useCasterDc(token: Token | undefined): number | null {
+  const id = token?.characterId ?? null;
+  const { data } = useQuery({
+    queryKey: ['character', id, 'spellSaveDc'],
+    enabled: !!id,
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { character } = await api.getCharacter(id!);
+      return character.gameSystem === GameSystem.FIFTH_EDITION ? fifthEditionSpellSaveDC(character.data) : null;
+    },
+  });
+  return id ? data ?? null : null;
 }
 
 /** The DM's "Areas on this scene": each area's spell symbol in its school's ring, its label, the meta line and End. */
