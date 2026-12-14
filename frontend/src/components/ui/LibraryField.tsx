@@ -56,7 +56,7 @@ const LibraryField = forwardRef<HTMLButtonElement, LibraryFieldProps>(function L
           {parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
         </>
       ) : (
-        <span className="col-span-2 col-start-1 row-span-2 row-start-1 text-base leading-5 text-ink-muted">{placeholder}</span>
+        <span className="col-span-2 col-start-1 row-span-2 row-start-1 text-base leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{placeholder}</span>
       )}
       <ChevronRight className="col-start-3 row-span-2 row-start-1 size-5 text-ink-muted" aria-hidden="true" />
     </button>

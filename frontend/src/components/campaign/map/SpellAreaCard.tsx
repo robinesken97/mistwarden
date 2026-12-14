@@ -58,6 +58,11 @@ const elementIcon = (element: string) => (element === 'water'
 /** A field's label under a group header: muted 14, its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
 const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
+/**
+ * A closed ghost select in a block: 44 px, its words on the text edge, and the 16 px of air over and under its
+ * capitals given back, so label, value and hint keep the 12 px ink rhythm (mock base.css r7 `.field>.sel`).
+ */
+const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base';
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
 const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
@@ -252,7 +257,7 @@ export default function SpellAreaCard({
         </Block>
         <Block>
           <div className={LABEL}><span className={CAP}>Look</span></div>
-          <Select aria-label="Element" value={choices.element} onChange={(e) => choices.setElement(e.target.value as AreaElement)} optionIcon={elementIcon} menuColumns={2} className="-ml-3 w-auto self-start text-base">
+          <Select aria-label="Element" value={choices.element} onChange={(e) => choices.setElement(e.target.value as AreaElement)} optionIcon={elementIcon} menuColumns={2} className={GHOST_IN_BLOCK}>
             {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
           </Select>
         </Block>
@@ -283,7 +288,7 @@ export default function SpellAreaCard({
         </Block>
         <Block>
           <div className={LABEL}><span className={CAP}>Follows</span></div>
-          <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className="-ml-3 w-auto self-start text-base">
+          <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_BLOCK}>
             <option value="">Nobody</option>
             {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
           </Select>
@@ -315,7 +320,7 @@ export default function SpellAreaCard({
             </div>
           )}
           {choices.effect !== 'none' && (
-            <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 w-auto self-start text-base">
+            <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={GHOST_IN_BLOCK}>
               <option value="">No save</option>
               {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save, half on a success`}</option>)}
             </Select>
