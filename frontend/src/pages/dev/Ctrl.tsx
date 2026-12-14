@@ -33,7 +33,7 @@ const TOKENS: Token[] = [
 ];
 
 const member = (userId: string, displayName: string, role: CampaignRole) => ({ id: `m-${userId}`, userId, campaignId: 'c', role, characterIds: [], joinedAt: '', user: { id: userId, displayName } });
-const CAMPAIGN = { id: 'c', name: 'Sample', memberships: [member('u-dm', 'DM', CampaignRole.GM), member('u-ilse', 'Ilse', CampaignRole.PLAYER), member('u-odo', 'Odo', CampaignRole.PLAYER)] } as unknown as Campaign;
+const CAMPAIGN = { id: 'c', name: 'Sample', memberships: [member('u-dm', 'Dungeon Master', CampaignRole.GM), member('u-ilse', 'Ilse', CampaignRole.PLAYER), member('u-odo', 'Odo', CampaignRole.PLAYER)] } as unknown as Campaign;
 
 const EFFECTS: EffectView[] = [
   {

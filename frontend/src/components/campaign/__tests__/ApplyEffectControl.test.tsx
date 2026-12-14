@@ -12,6 +12,7 @@ import { CampaignRole, TokenLayer, TokenType, type CombatantEntry, type Token } 
 import type { EffectView } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import { useGameStore } from '@/stores/gameStore';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import ApplyEffectDialog, { applyRequest, spanOf, spellEffect } from '../ApplyEffectDialog';
 import TokenDetailsCard from '../TokenDetailsCard';
@@ -24,7 +25,7 @@ const member = (userId: string, displayName: string, role: CampaignRole) => ({ i
 const table = vi.hoisted(() => ({ role: 'GM' }));
 vi.mock('@/contexts/CampaignContext', () => {
   const value = () => ({
-    campaign: { id: 'c', memberships: [member('u-dm', 'DM', CampaignRole.GM), member('u-ilse', 'Ilse', CampaignRole.PLAYER), member('u-odo', 'Odo', CampaignRole.PLAYER)] },
+    campaign: { id: 'c', memberships: [member('u-dm', 'Dungeon Master', CampaignRole.GM), member('u-ilse', 'Ilse', CampaignRole.PLAYER), member('u-odo', 'Odo', CampaignRole.PLAYER)] },
     userRole: table.role, currentMap: { id: 'map-1' }, viewedMap: { id: 'map-1' },
   });
   return { useCampaign: value, useOptionalCampaign: value };
@@ -172,6 +173,6 @@ describe('a controlled creature', () => {
     render(<InitiativeTracker />);
     expect(screen.getByText('Odo')).toBeInTheDocument();
     useGameStore.setState({ effects: [dominated({ control: { controlledBy: null, remainingRounds: null, endsOnDamage: false } })] });
-    expect(await screen.findByText('DM')).toBeInTheDocument();
+    expect(await screen.findByText(CAMPAIGN_ROLE_SHORT[CampaignRole.GM])).toBeInTheDocument();
   });
 });

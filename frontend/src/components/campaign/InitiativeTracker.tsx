@@ -47,6 +47,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import StatusPill from '@/components/ui/StatusPill';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem } from '@/components/ui/menu';
@@ -56,7 +57,7 @@ import PassTime from '@/components/campaign/PassTime';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 
 import type { Character, CombatantEntry, Token } from '@/types';
-import { TokenType } from '@/types';
+import { CampaignRole, TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
@@ -611,7 +612,7 @@ export default function InitiativeTracker() {
   const controllerOf = (entry: CombatantEntry): string | undefined => {
     const held = effects.find((e) => e.control && !e.pending && (entry.characterId ? e.targetCharacterId === entry.characterId : e.targetTokenId === entry.tokenId));
     if (!held?.control) return undefined;
-    return held.control.controlledBy === null ? 'DM' : campaign?.memberships?.find((m) => m.userId === held.control!.controlledBy)?.user?.displayName ?? 'A player';
+    return held.control.controlledBy === null ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : campaign?.memberships?.find((m) => m.userId === held.control!.controlledBy)?.user?.displayName ?? 'A player';
   };
   const combatantOf = (tokenId: string): CombatantEntry | undefined => combatState.combatants.find((c) => c.tokenId === tokenId);
   const offersSheet = (entry: CombatantEntry | undefined): boolean => !!entry && campaignHasCharacter(campaign, entry.characterId);

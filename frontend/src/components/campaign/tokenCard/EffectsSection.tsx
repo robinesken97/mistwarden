@@ -14,7 +14,8 @@ import type { ReactNode } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
-import type { Token } from '@/types';
+import { CampaignRole, type Token } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -61,7 +62,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
   const tokens = useGameStore((s) => s.tokens);
   const areas = useAreasOnScreen((s) => s.areas);
   const memberships = useOptionalCampaign()?.campaign?.memberships;
-  const controllerName = (id: string | null) => (id === null ? 'DM' : memberships?.find((m) => m.userId === id)?.user?.displayName ?? 'A player');
+  const controllerName = (id: string | null) => (id === null ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : memberships?.find((m) => m.userId === id)?.user?.displayName ?? 'A player');
   if (effects.length === 0) return null;
   const shown = effects.slice(0, EFFECTS_SHOWN);
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
