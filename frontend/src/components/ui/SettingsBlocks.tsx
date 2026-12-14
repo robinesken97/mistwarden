@@ -17,6 +17,7 @@
 import { useId } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { BlockHeader } from './Block';
 
 /** The page's side padding: a 1360 px column from 1360 px up. */
 export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
@@ -43,8 +44,10 @@ const BODY = { control: '', fields: 'pt-2', list: '-mb-2.5' } as const;
 export const ROW = 'flex items-center justify-between gap-4 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0';
 /** A row of any other content (a ruleset picker, a heading). */
 export const BLOCK_ROW = 'flex flex-col justify-center border-t border-ink/10 py-4 first:border-t-0';
+/** A row with its control under the text, 12 px under its label, at every width. */
+const STACK_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0';
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
-export const SEG_ROW = 'flex flex-col gap-3 border-t border-ink/10 py-4 text-[1rem] leading-5 text-ink first:border-t-0 md:flex-row md:items-center md:justify-between md:gap-4';
+export const SEG_ROW = `${STACK_ROW} md:flex-row md:items-center md:justify-between md:gap-4`;
 /** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
 const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-fill-on [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
@@ -152,7 +155,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
 
 interface SettingsFieldProps {
   label: React.ReactNode;
-  htmlFor: string;
+  /** The control the label names; none for a group of controls that names itself (a radiogroup's aria-label). */
+  htmlFor?: string;
   /** A grey line under the control. */
   hint?: React.ReactNode;
   /** Fills what is left of a tall card (a description box). */
@@ -189,6 +193,21 @@ export function RowLabel({ label, hint, hintId, tag, small }: { label: React.Rea
   );
 }
 
+/**
+ * A sub-header group of a dialog (Robin 14.12., group gap > row gap): a full-width hairline under what comes before, 24 px
+ * from the line to the sub-header's cap top, then its SettingsRows. The rows keep their own padding, so the gap under the
+ * sub-header follows the shared row (ROWS, single source).
+ */
+export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
+  const titleId = useId();
+  return (
+    <section data-group="" aria-labelledby={titleId} className={cn('mt-4 border-t border-ink/10 pt-6 [[data-group]+&]:mt-0', className)}>
+      <BlockHeader as="h3" id={titleId} tone="sub">{title}</BlockHeader>
+      <div className="flex flex-col">{children}</div>
+    </section>
+  );
+}
+
 interface SettingsRowProps {
   label: string;
   /** A grey line under the label. */
@@ -199,14 +218,16 @@ interface SettingsRowProps {
   tag?: string;
   /** A row among a form's fields: no hairline and no padding, the form's own gaps space it, and the form's type scale (label 14 as a field label, grey line 12 as a hint). */
   bare?: boolean;
+  /** The control under the text at every width (a segment row, a field), as SEG_ROW is on a phone. */
+  stacked?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, hintId, tag, bare, className, children }: SettingsRowProps) {
+export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className, children }: SettingsRowProps) {
   return (
-    <div className={cn(ROW, bare && 'min-h-11 border-t-0! py-0! text-sm! font-medium text-ink-muted!', className)}>
+    <div className={cn(stacked ? STACK_ROW : ROW, bare && 'min-h-11 border-t-0! py-0! text-sm! font-medium text-ink-muted!', className)}>
       <RowLabel label={label} hint={hint} hintId={hintId} tag={tag} small={bare} />
       {children}
     </div>

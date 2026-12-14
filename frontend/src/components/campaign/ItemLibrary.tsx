@@ -25,12 +25,13 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
-import { coinsInWords, coinsOf, costFromCoins, priceForRow, priceInBrief, type Coins } from '@/utils/itemCost';
+import { coinsInWords, priceForRow, priceInBrief } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import { Button, CheckChip, Field, Modal } from '@/components/ui';
-import { Input, Select, Textarea } from '@/components/ui/Input';
+import { Button, Modal } from '@/components/ui';
+import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { ItemRow, useLibraryColumns } from './LibraryRow';
+import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
@@ -285,7 +286,10 @@ function ItemLibraryContent() {
       </div>
       </LibraryScroll>
 
-      {editing && <ItemForm editing={editing} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && (
+        <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance}
+          onSave={save} onClose={() => setEditing(null)} />
+      )}
       {giving && campaignId && (
         <GiveDialog campaignId={campaignId} giving={giving} onClose={() => setGiving(null)} onGiven={(text) => { setGiving(null); setMessage({ ok: true, text }); }} />
       )}
@@ -308,9 +312,9 @@ function ItemLibraryContent() {
   );
 }
 
-/** Whether the form says what the server item says already: then no version of the campaign's own is made. */
+/** Whether the form says what the server item says already (what the form, left as it opened, would save): then no version of the campaign's own is made. */
 export function unchanged(input: ItemInput, item: ItemSummary, description: string): boolean {
-  return (Object.keys(input) as Array<keyof ItemInput>).every((k) => input[k] === (k === 'description' ? description : item[k]));
+  return JSON.stringify(input) === JSON.stringify(draftInput(draftOf(item, description)));
 }
 
 /**
@@ -354,7 +358,9 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
     item.hidden && 'Hidden from players',
     !inRow && item.subtype,
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
-    item.damage, item.properties.length > 0 && item.properties.join(', '), !inRow && item.armorClass && `AC ${item.armorClass}`,
+    // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+    item.kind === 'weapon' && item.damage, item.kind === 'weapon' && item.properties.length > 0 && item.properties.join(', '),
+    !inRow && (item.kind === 'armor' || item.kind === 'shield') && item.armorClass && `AC ${item.armorClass}`,
     item.strengthReq && `Requirement: Str ${item.strengthReq}`,
     item.stealthDisadvantage && 'Disadvantage on Stealth checks',
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
@@ -368,146 +374,6 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
       {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
       {full.data && !full.data.description && <Hint>No description.</Hint>}
     </Block>
-  );
-}
-
-interface Draft {
-  name: string;
-  kind: string;
-  rarity: string;
-  requiresAttunement: boolean;
-  attunementNote: string;
-  coins: Coins;
-  weight: string;
-  description: string;
-  hidden: boolean;
-}
-
-function draftOf({ item, description }: Editing): Draft {
-  return {
-    name: item?.name ?? '',
-    kind: item?.kind ?? 'gear',
-    rarity: item?.rarity ?? '',
-    requiresAttunement: item?.requiresAttunement ?? false,
-    attunementNote: item?.attunementNote ?? '',
-    coins: coinsOf(item?.costCp ?? null),
-    weight: item?.weightLb === null || item?.weightLb === undefined ? '' : String(item.weightLb),
-    description,
-    hidden: item?.hidden ?? false,
-  };
-}
-
-/** The draft as the server takes it, or what is wrong with it. */
-function draftInput(d: Draft): ItemInput | string {
-  const costCp = costFromCoins(d.coins);
-  if (costCp === 'invalid') return 'Value is whole gold, silver and copper pieces.';
-  const weight = d.weight.trim();
-  const weightLb = weight === '' ? null : Number(weight);
-  if (weightLb !== null && !(weightLb >= 0)) return 'Weight is a number of pounds.';
-  return {
-    name: d.name.trim(),
-    kind: d.kind,
-    rarity: d.rarity === '' ? null : d.rarity,
-    requiresAttunement: d.requiresAttunement,
-    attunementNote: d.requiresAttunement && d.attunementNote.trim() !== '' ? d.attunementNote.trim() : null,
-    costCp,
-    weightLb,
-    description: d.description,
-    hidden: d.hidden,
-  };
-}
-
-function ItemForm({ editing, onSave, onClose }: { editing: Editing; onSave: (input: ItemInput) => Promise<void>; onClose: () => void }) {
-  const [draft, setDraft] = useState(() => draftOf(editing));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const formId = useId();
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const setCoin = (coin: keyof Coins, value: string) => setDraft((d) => ({ ...d, coins: { ...d.coins, [coin]: value } }));
-  const from = editing.item ? itemOrigin(editing.item) : 'campaign';
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const input = draftInput(draft);
-    if (typeof input === 'string') { setError(input); return; }
-    setSaving(true);
-    setError(null);
-    try {
-      await onSave(input);
-    } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not save the item. Try again.');
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      closeDisabled={saving}
-      title={editing.item ? `Edit ${editing.item.name}` : 'New item'}
-      footer={<>
-        <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button type="submit" form={formId} loading={saving} disabled={draft.name.trim() === ''}>Save</Button>
-      </>}
-    >
-      <form id={formId} onSubmit={(e) => void submit(e)} className="space-y-u16">
-        {from !== 'campaign' && (
-          <p className="text-sm text-ink-secondary">
-            {from === 'server'
-              ? 'Saving keeps a version of this server item for this campaign; the server’s item stays as it is.'
-              : 'This campaign’s own version of a server item. Reset to server’s, under the item in the list, brings the server’s back.'}
-          </p>
-        )}
-        <Field label="Name" required>
-          {(p) => <Input {...p} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} autoFocus />}
-        </Field>
-        <div className="grid grid-cols-2 gap-u12">
-          <Field label="Type">
-            {(p) => (
-              <Select {...p} value={draft.kind} onChange={(e) => set('kind', e.target.value)}>
-                {ITEM_KINDS.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
-              </Select>
-            )}
-          </Field>
-          <Field label="Rarity">
-            {(p) => (
-              <Select {...p} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)}>
-                <option value="">Mundane</option>
-                {ITEM_RARITIES.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
-              </Select>
-            )}
-          </Field>
-        </div>
-        <fieldset>
-          <legend className="block text-sm font-semibold text-ink mb-2">Value</legend>
-          <div className="grid grid-cols-3 gap-u12">
-            {(['gp', 'sp', 'cp'] as const).map((coin) => (
-              <label key={coin} className="flex items-center gap-u8">
-                <Input type="number" inputMode="numeric" min={0} step={1} value={draft.coins[coin]} onChange={(e) => setCoin(coin, e.target.value)} aria-label={`Value, ${coin}`} className="min-w-0" />
-                <span aria-hidden="true" className="text-sm text-ink-secondary">{coin}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Field label="Weight (lb)">
-          {(p) => <Input {...p} type="number" inputMode="decimal" min={0} step="any" value={draft.weight} onChange={(e) => set('weight', e.target.value)} />}
-        </Field>
-        <div className="flex flex-wrap gap-u8">
-          <CheckChip checked={draft.requiresAttunement} onChange={(e) => set('requiresAttunement', e.target.checked)}>Requires attunement</CheckChip>
-          <CheckChip checked={draft.hidden} onChange={(e) => set('hidden', e.target.checked)}>Hidden from players</CheckChip>
-        </div>
-        {draft.requiresAttunement && (
-          <Field label="Attunement note" hint="Who may attune, as “by a cleric”.">
-            {(p) => <Input {...p} value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} />}
-          </Field>
-        )}
-        <Field label="Description">
-          {(p) => <Textarea {...p} value={draft.description} onChange={(e) => set('description', e.target.value)} rows={6} />}
-        </Field>
-        {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-      </form>
-    </Modal>
   );
 }
 
