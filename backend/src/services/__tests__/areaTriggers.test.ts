@@ -4,7 +4,7 @@
 import { creatureTypeOf, firesFor, movedInto } from '../areaTriggers';
 import { areaSentTo } from '../mapAreas';
 import { areaPath, type AreaFrame } from '../../utils/areaGeometry';
-import { tokenCentre } from '../../utils/tokenCentre';
+import { cellCentre, tokenCentre } from '../../utils/tokenCentre';
 import { NewAreaSchema } from '../../validators/areas';
 
 const frame: AreaFrame = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
@@ -23,6 +23,14 @@ describe('movedInto', () => {
   it('not for a walk beside it, nor one that starts in it', () => {
     expect(movedInto(square, frame, one, { x: 8, y: 11 }, { x: 12, y: 11 }, false)).toBe(false);
     expect(movedInto(square, frame, one, { x: 10, y: 10 }, { x: 12, y: 10 }, false)).toBe(false);
+  });
+
+  it('on a hex map too', () => {
+    const hex: AreaFrame = { ...frame, gridType: 'hexPointy' };
+    const at = cellCentre({ x: 10, y: 10 }, hex);
+    const cell = areaPath({ shape: 'sphere', anchorX: at.x, anchorY: at.y, angle: 0, sizeFt: 5, widthFt: null, exact: true }, hex).outline;
+    expect(movedInto(cell, hex, one, { x: 7, y: 10 }, { x: 13, y: 10 }, false)).toBe(true);
+    expect(movedInto(cell, hex, one, { x: 7, y: 14 }, { x: 13, y: 14 }, false)).toBe(false);
   });
 
   it('for a teleport, only where it lands', () => {

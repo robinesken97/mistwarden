@@ -129,14 +129,15 @@ export function movedInto(
   to: { x: number; y: number },
   teleport: boolean,
 ): boolean {
-  const inside = (position: { x: number; y: number }) => pointInArea(outline, tokenCentre({ ...token, position }, frame));
-  if (inside(from)) return false;
-  if (teleport) return inside(to);
-  // shortcut: the straight line from start to stop stands in for the path walked (token.move.end sends none); read the path once it does.
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) * 4));
+  const start = tokenCentre({ ...token, position: from }, frame);
+  const stop = tokenCentre({ ...token, position: to }, frame);
+  if (pointInArea(outline, start)) return false;
+  if (teleport) return pointInArea(outline, stop);
+  // shortcut: the straight line between the two centres stands in for the path walked (token.move.end sends none); read the path once it does.
+  const steps = Math.max(1, Math.ceil((Math.hypot(stop.x - start.x, stop.y - start.y) / frame.gridSize) * 4));
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (inside({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })) return true;
+    if (pointInArea(outline, { x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t })) return true;
   }
   return false;
 }

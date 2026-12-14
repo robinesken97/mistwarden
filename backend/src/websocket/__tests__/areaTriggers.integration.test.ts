@@ -25,6 +25,7 @@ import { tokenCentre } from '../../utils/tokenCentre';
 import type { AreaDamageEvent } from '../../services/areaZones';
 import type { TriggerFiredEvent } from '../../services/areaTriggers';
 import { areasFor } from '../../services/mapAreas';
+import { passAreaTime } from '../../services/areaZones';
 
 jest.setTimeout(30000);
 
@@ -161,6 +162,17 @@ describe('a hidden trigger', () => {
     expect((await gmRemoved).areaId).toBe(placed.id);
     await playerHearsNothing;
     expect(await prisma.mapArea.findUnique({ where: { id: placed.id! } })).toBeNull();
+  });
+});
+
+describe('a hidden trigger whose rounds run out', () => {
+  it('ends for the GM, and the players never hear of it', async () => {
+    const placed = await place(gm, glyph({ remainingRounds: 1 }));
+    const gmRemoved = waitForEvent<{ areaId: string }>(gm, 'area:removed', WAIT_MS);
+    const quiet = expectNoEvent(player, 'area:removed', 1500);
+    await passAreaTime(server.io, campaignId, 1);
+    expect((await gmRemoved).areaId).toBe(placed.id);
+    await quiet;
   });
 });
 
