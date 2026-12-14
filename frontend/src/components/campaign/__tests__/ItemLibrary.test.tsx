@@ -11,7 +11,9 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { chooseOption, optionLabels } from '@/test/select';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ItemLibrary, { unchanged } from '../ItemLibrary';
+import { draftInput, draftOf } from '../ItemEditor';
 import type { ItemInput, ItemSummary } from '@/types/items';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 const ctx = vi.hoisted(() => ({ trackEncumbrance: undefined as boolean | undefined }));
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -33,7 +35,7 @@ vi.mock('@/services/api', () => ({ api, default: api }));
 
 function item(over: Partial<ItemSummary>): ItemSummary {
   return {
-    id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
+    ...EMPTY_STRUCTURE, id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
     rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, damage: null, properties: [],
     armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
     updatedAt: '2026-12-01T00:00:00.000Z', ...over,
@@ -137,8 +139,11 @@ describe('Library › Items', () => {
   });
 
   it('makes no override for a save that changes nothing, which would flag every sheet holding the item', () => {
-    const input: ItemInput = { name: 'Tin Whistle', kind: 'gear', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, description: 'Plain.', hidden: false };
+    const input = draftInput(draftOf(WHISTLE, 'Plain.')) as ItemInput;
     expect(unchanged(input, WHISTLE, 'Plain.')).toBe(true);
+    // A list in the input (properties) compares by its entries.
+    expect(unchanged({ ...input, properties: [] }, WHISTLE, 'Plain.')).toBe(true);
+    expect(unchanged({ ...input, properties: ['Light'] }, WHISTLE, 'Plain.')).toBe(false);
     expect(unchanged({ ...input, costCp: 30 }, WHISTLE, 'Plain.')).toBe(false);
     expect(unchanged(input, WHISTLE, 'Other.')).toBe(false);
   });
@@ -151,13 +156,14 @@ describe('Library › Items', () => {
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Brass Compass' } });
     fireEvent.change(within(dialog).getByLabelText('Value, gp'), { target: { value: '12' } });
     fireEvent.change(within(dialog).getByLabelText('Value, sp'), { target: { value: '5' } });
-    fireEvent.click(within(dialog).getByText('Requires attunement'));
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Magical' }));
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Requires attunement' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', {
-      name: 'Brass Compass', kind: 'gear', rarity: null, requiresAttunement: true, attunementNote: null,
-      costCp: 1250, weightLb: null, description: '', hidden: false,
-    }));
+    await waitFor(() => expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', expect.objectContaining({
+      name: 'Brass Compass', kind: 'gear', rarity: 'uncommon', bonus: null, requiresAttunement: true, attunementNote: null,
+      costCp: 1250, weightLb: null, description: '', hidden: false, material: 'none', properties: [],
+    })));
     expect(await screen.findByText('Saved Brass Compass.')).toBeInTheDocument();
   });
 

@@ -17,6 +17,7 @@ import { prisma } from '../config/database';
 import { CreateItemSchema, UpdateItemSchema } from '../validators/items';
 import { issueMessages } from '../validators/issueMessages';
 import { campaignItem } from './itemLinks';
+import { withItemFields } from '../utils/rules/effects/itemFields';
 
 /** A campaign's id, or null for the instance's own items. */
 export type ItemScope = string | null;
@@ -70,7 +71,9 @@ export async function createItem(scope: ItemScope, userId: string, input: unknow
   const parsed = CreateItemSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   // Only a campaign's items can be hidden: the instance's are every campaign's.
-  const data = scope === null ? { ...parsed.data, hidden: false } : parsed.data;
+  const fields = withItemFields(null, parsed.data);
+  if (typeof fields === 'string') return refused(fields);
+  const data = scope === null ? { ...fields, hidden: false } : fields;
   if (await nameTaken(scope, data.name)) return nameTakenOutcome(scope);
   const tooMany = await full(scope);
   if (tooMany) return tooMany;
@@ -85,7 +88,9 @@ export async function updateItem(scope: ItemScope, itemId: string, input: unknow
   if (!parsed.success) return refused(issueMessages(parsed.error));
   const existing = await ownItem(scope, itemId);
   if (!existing) return notFound();
-  const data = scope === null ? { ...parsed.data, hidden: undefined } : parsed.data;
+  const fields = withItemFields(existing, parsed.data);
+  if (typeof fields === 'string') return refused(fields);
+  const data = scope === null ? { ...fields, hidden: undefined } : fields;
   if (data.name !== undefined && await nameTaken(scope, data.name, itemId)) return nameTakenOutcome(scope);
   const item = await prisma.itemTemplate.update({ where: { id: itemId }, data });
   return { status: 200, body: item };

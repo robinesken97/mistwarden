@@ -10,10 +10,11 @@ import {
 } from '../libraryRows';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 function item(over: Partial<ItemSummary> = {}): ItemSummary {
   return {
-    id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
+    ...EMPTY_STRUCTURE, id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
     subtype: 'Simple melee', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 250, weightLb: 4,
     damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'], armorClass: null, strengthReq: null, bonus: null,
     stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-01T10:00:00.000Z', ...over,
@@ -196,5 +197,14 @@ describe('a magic variant linked to its plain item', () => {
 
   it('keeps its name, price and bonus when the library is applied again', () => {
     expect(appliedItem(variant, chain)).toMatchObject({ name: '+2 Chain Mail', value: 6000, rarity: 'very rare', libraryBonus: 2, armor: { base: 16, bonus: 2 } });
+  });
+});
+
+describe('an SRD wand picked from the library', () => {
+  it('takes its charges and the roll each charge past the first adds, as a row the GM gives does', () => {
+    const [row] = withLibraryItem([], item({ id: 'wand', name: 'Wand of Fireballs', kind: 'wand', subtype: null, damage: null, properties: [] }));
+    expect(row).toMatchObject({ charges: { max: 7, used: 0, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '8d6', useRollPerCharge: '1d6', useRollType: 'fire' });
+    const [staff] = withLibraryItem([], item());
+    expect(staff).not.toHaveProperty('charges');
   });
 });

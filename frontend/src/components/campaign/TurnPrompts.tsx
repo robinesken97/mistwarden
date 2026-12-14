@@ -225,7 +225,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     const b = known ?? 0;
     return (
       <div className="flex flex-col gap-3" data-contest-roll={side}>
-        <BlockHeader>{`${who.name} rolls`}</BlockHeader>
+        <BlockHeader tone="sub">{`${who.name} rolls`}</BlockHeader>
         {side === 'target' && (
           <>
             <ChoiceSegments label={`${who.name} rolls`} hideLabel value={skill} onChange={setSkill} className={TRACK_SEG}
@@ -286,7 +286,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       {result && (
         <>
           <div className="flex flex-col gap-3">
-            <BlockHeader>{`Result on ${target.name}`}</BlockHeader>
+            <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
             <div className="flex flex-wrap gap-2">{chips}</div>
           </div>
           <div className={cn('grid gap-3', grappled && 'grid-cols-2')}>

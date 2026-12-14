@@ -14,6 +14,7 @@
  * carries, so the person importing learns what changed on the way in.
  */
 
+import { withItemFields } from '../utils/rules/effects/itemFields';
 import { randomUUID } from 'crypto';
 import type { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -779,8 +780,14 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
     report.warn(`Left out item "${label(rawName, fallback)}": ${describeIssue(fitted.issue)}`);
     return null;
   }
-  const { gameSystem, base, ...item } = fitted.value;
-  const whose = `Item "${label(item.name, fallback)}"`;
+  const { gameSystem, base, ...fields } = fitted.value;
+  const whose = `Item "${label(fields.name, fallback)}"`;
+  // An archive made before the editor's structured fields carries only their text: read from it.
+  const item = withItemFields(null, fields);
+  if (typeof item === 'string') {
+    report.warn(`Left out ${whose.charAt(0).toLowerCase()}${whose.slice(1)}: ${item}`);
+    return null;
+  }
   sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
   return {
     row: {

@@ -277,7 +277,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         )}
 
         <Block>
-          <BlockHeader as="div" count={targets.length} className="justify-between">Targets</BlockHeader>
+          <BlockHeader tone="sub" as="div" count={targets.length} className="justify-between">Targets</BlockHeader>
           <ul aria-label="Targets" className="flex flex-wrap gap-2">
             {targets.map((t) => (
               <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>
@@ -316,7 +316,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {condition && (
           <Block>
-            <BlockHeader as="div">Condition it applies</BlockHeader>
+            <BlockHeader tone="sub" as="div">Condition it applies</BlockHeader>
             <div className="flex flex-wrap gap-1.5">
               <StatusPill size="md" tone="brand" icon={<StateIcon name={conditionState(condition).icon} size={14} />}>{`${capital(condition)} by ${sourceName}`}</StatusPill>
             </div>
@@ -325,8 +325,8 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         )}
 
         {/* Control: a group of its own, set apart by a hairline (mock 8). */}
-        <Block className="border-t border-ink/12 pt-4">
-          <BlockHeader as="h3" id={ids.control}>Control</BlockHeader>
+        <Block className="-mt-3 border-t border-ink/12 pt-6">
+          <BlockHeader tone="sub" as="h3" id={ids.control}>Control</BlockHeader>
           <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" className="border-t-0! py-0!">
             <OnOff label="Hands over control" checked={control} onChange={setControl} />
           </SettingsRow>

@@ -8,6 +8,7 @@
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
+import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
@@ -104,15 +105,18 @@ const capitalWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the row says without the library. */
 export function itemSummary(item: ItemSummary): string {
+  // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+  const weapon = item.kind === 'weapon';
   return [
-    item.damage,
-    item.properties.length ? item.properties.join(', ') : null,
-    item.armorClass ? `AC ${item.armorClass}` : null,
+    weapon && item.damage,
+    weapon && item.properties.length ? item.properties.join(', ') : null,
+    (item.kind === 'armor' || item.kind === 'shield') && item.armorClass ? `AC ${item.armorClass}` : null,
   ].filter(Boolean).join('; ');
 }
 
 /** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData); its kind is one the server's validators/items.ts allows. */
-export const libraryRowData = (item: ItemSummary) => itemRowData(item) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus'>;
+// An SRD wand or staff also takes its charges and per-charge roll by name (effects/chargedItems.ts), as a row the GM gives does (backend services/itemGive.ts).
+export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }) }) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
 
 /** The library's fields as the row holds them, and the link to the row they came from. */
 function itemFields(item: ItemSummary) {

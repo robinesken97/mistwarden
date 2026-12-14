@@ -144,6 +144,11 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       z.object({ at: z.literal('combatStart'), do: z.literal('prompt'), text: shortText.min(1) }).strict(),
     ]),
   }),
+  // A feature's kill hook (effects/kill.ts): temporary hit points when the holder reduces a creature to 0 hit points.
+  z.object({
+    kind: z.literal('kill'),
+    hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
+  }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
@@ -331,5 +336,7 @@ export const TokenDamageSchema = z.object({
   magical: traitFlag,
   silvered: traitFlag,
   adamantine: traitFlag,
+  /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
+  attackerCharacterId: id.optional(),
 }).strict();
 export type TokenDamage = z.infer<typeof TokenDamageSchema>;

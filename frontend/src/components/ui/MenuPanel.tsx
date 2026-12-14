@@ -21,6 +21,7 @@ import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef } fr
 import { Check } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
+import { BlockHeader } from '@/components/ui/Block';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -61,6 +62,8 @@ export interface MenuPanelProps {
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
+  /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows (the inventory sort's "Equipped always stays first"). One column only. */
+  note?: string;
 }
 
 const GAP = 8;
@@ -71,7 +74,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, ...label },
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -208,9 +211,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           return (
             <Fragment key={i}>
               {heading !== undefined && (
-                // A group's name, muted; its 32 px height is the gap above the group.
-                <div aria-hidden="true" className="col-span-full flex h-8 items-end px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                  <span className={CAP}>{heading}</span>
+                // A group's name, the sub-header (ui/Block); its 32 px height is the gap above the group.
+                <div aria-hidden="true" className="col-span-full flex h-8 items-end px-3 pb-2">
+                  <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
                 </div>
               )}
               <div
@@ -250,6 +253,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             </Fragment>
           );
         })}
+        {note && <div aria-hidden="true" className="col-span-full px-3 pt-4 pb-2.5 text-[13px] leading-[18px] text-ink-muted"><span className={CAP}>{note}</span></div>}
       </div>
     </FloatingLayer>
   );

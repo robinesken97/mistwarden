@@ -261,7 +261,7 @@ describe('items', () => {
   });
   it('rolls without taking the charges off when the player counts them (spend false)', async () => {
     const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 2, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1' };
-    const { hook, srv, rollTotal } = setup({ data: sheet({ inventory: [wand] }), campaign: { automation: {} } });
+    const { hook, srv, rollTotal } = setup({ data: sheet({ inventory: [wand] }), campaign: { automation: { ammoCharges: 'manual' } } });
     expect(hook.result.current.sheetProps.live!.ammoCharges).toBe('manual');
     act(() => hook.result.current.sheetProps.live!.useItem(0, 'Wand of Magic Missiles', 2, false));
     await flush();

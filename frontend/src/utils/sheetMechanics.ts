@@ -251,11 +251,21 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
 
 /**
- * Campaign.automation.ammoCharges (ammunition and charges): `manual` where the campaign never set it (the Rules tab's
- * default), `auto` for a sheet without a campaign. The page spends as cast does: auto always, suggest when the player
- * said yes, manual never (the player counts by hand).
+ * Campaign.automation.ammoCharges (ammunition and charges): `auto` where the campaign never set it (the Rules tab's
+ * default, the owner's decision of 14.12.) and for a sheet without a campaign. The page spends as cast does: auto always,
+ * suggest when the player said yes, manual never (the player counts by hand).
  */
-export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? (automation ? 'manual' : 'auto');
+export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? 'auto';
+
+/**
+ * What using an item with charges does under the ammunition and charges rule, the same for one-tap Use and a wand's
+ * Spend charges die: auto spends them (`spend`), suggest asks first (`ask`: Spend or Just roll), manual only rolls (`roll`).
+ */
+export const chargeSpendChoice = (mode: SlotAutomation): 'spend' | 'ask' | 'roll' => (mode === 'auto' ? 'spend' : mode === 'suggest' ? 'ask' : 'roll');
+
+/** The line under a charged item's use, with the rule's tile (AutomationHint ammoCharges). */
+export const chargesHint = (mode: SlotAutomation): string =>
+  (mode === 'auto' ? 'The app takes the charges off.' : mode === 'suggest' ? 'The app asks before it takes the charges off.' : 'You count the charges by hand.');
 
 /** Campaign.automation.effectClock (durations, rests and passed time); `auto` where the campaign never set it and for a sheet without a campaign. */
 export const effectClockMode = (automation: { effectClock?: SlotAutomation } | null | undefined): SlotAutomation => automation?.effectClock ?? 'auto';

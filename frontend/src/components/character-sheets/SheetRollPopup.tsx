@@ -304,7 +304,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       {(situationRows || onInspiredAdvantage) && (
         // The rows keep 10 px under their last ring: 6 more make the section's 16.
         <Block className={`${SECTION} pb-1.5`}>
-          <BlockHeader as="div">Situation</BlockHeader>
+          <BlockHeader tone="sub" as="div">Situation</BlockHeader>
           {/* The rows bring their own 10 px above the ring: 12 px from the header to the ring is 2 more. */}
           <div className="-mt-2">
             <RollSituationRows
@@ -327,7 +327,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       )}
       {dieRows.length > 0 && (
         <Block data-roll-dice className={SECTION}>
-          <BlockHeader as="div">Feature dice</BlockHeader>
+          <BlockHeader tone="sub" as="div">Feature dice</BlockHeader>
           <div className="-my-1">
             {dieRows.map((row) => (
               <button
@@ -346,7 +346,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       )}
       {foretold && foretold.length > 0 && onForetold && (
         <Block data-roll-foretold className={SECTION}>
-          <BlockHeader as="div">Foretold</BlockHeader>
+          <BlockHeader tone="sub" as="div">Foretold</BlockHeader>
           <div className="flex flex-wrap gap-2">
             {foretold.map((value, i) => (
               <button key={`${i}-${value}`} type="button" aria-label={`Use foretold ${value} as the d20`} title={`Use ${value} as the d20`}

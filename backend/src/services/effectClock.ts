@@ -156,7 +156,8 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const magical = await sourceIsMagical(campaignId, effect.source);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical })
+    // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical }, row.sourceCharacterId)
     : false;
   if (healing) return tellIt(changed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
   if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);

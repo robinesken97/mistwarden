@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import type { TimePassRequest } from '@/types/effects';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface Step { label: string; said: string; request: TimePassRequest }
 
@@ -38,8 +39,8 @@ export default function PassTime() {
     <button key={step.label} type="button" className={`${BUTTON} ${span}`} onClick={() => pass(step)}><span className={CAP}>{step.label}</span></button>
   );
   return (
-    <section aria-labelledby="pass-time-heading" data-pass-time className="space-y-2">
-      <h3 id="pass-time-heading" className="text-xs font-semibold uppercase tracking-wide text-stone-gray">Pass time</h3>
+    <section aria-labelledby="pass-time-heading" data-pass-time className="flex flex-col gap-2">
+      <BlockHeader id="pass-time-heading" tone="sub" className="mb-1">Pass time</BlockHeader>
       <div className="grid grid-cols-6 gap-2">
         {MINUTES.map((step) => button(step, 'col-span-2'))}
         {RESTS.map((step) => button(step, 'col-span-3'))}

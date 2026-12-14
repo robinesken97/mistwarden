@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import type { FeatureUses } from '@/utils/featureEntries';
-import { chargedUseRoll } from '@/utils/sheetMechanics';
+import { chargedUseRoll, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
 import { formatFormula } from '@/utils/rollFormula';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -30,6 +30,22 @@ const COUNTS = Array.from({ length: MOST }, (_, i) => String(i + 1));
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** Suggest's question before charges are taken off (as Cast at asks for a slot): Spend, or Just roll without spending. Also one-tap Use's. */
+export function SpendAsk({ count, onBack, onAnswer }: { count: number; onBack: () => void; onAnswer: (spend: boolean) => void }) {
+  return (
+    <Block data-spend-ask>
+      <div className="flex h-3 items-center justify-between gap-2">
+        <BlockHeader as="div">{`Spend ${plural(count, 'charge')}?`}</BlockHeader>
+        <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={onBack}>Back</Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="soft-accent" onClick={() => onAnswer(true)}>Spend</Button>
+        <Button variant="soft" onClick={() => onAnswer(false)}>Just roll</Button>
+      </div>
+    </Block>
+  );
+}
+
 export default function ChargeSpend({ item, index, charges, live }: { item: InventoryItem; index: number; charges: FeatureUses; live: SheetLive }) {
   const left = charges.max - charges.used;
   const [chosen, setChosen] = useState('1');
@@ -38,24 +54,11 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
   const expression = chargedUseRoll(item, n) ?? '';
   const mode = live.ammoCharges ?? 'auto';
   const spendAndRoll = (spend: boolean) => { setAsking(false); live.useItem(index, item.name, n, spend); };
-  const roll = () => (mode === 'auto' ? spendAndRoll(true) : mode === 'suggest' ? setAsking(true) : spendAndRoll(false));
+  const roll = () => { const choice = chargeSpendChoice(mode); if (choice === 'ask') setAsking(true); else spendAndRoll(choice === 'spend'); };
   const type = item.useRollType;
   const hintId = `charge-spend-${index}`;
 
-  if (asking) {
-    return (
-      <Block>
-        <div className="flex h-3 items-center justify-between gap-2">
-          <BlockHeader as="div">{`Spend ${plural(n, 'charge')}?`}</BlockHeader>
-          <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={() => setAsking(false)}>Back</Button>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="soft-accent" onClick={() => spendAndRoll(true)}>Spend</Button>
-          <Button variant="soft" onClick={() => spendAndRoll(false)}>Just roll</Button>
-        </div>
-      </Block>
-    );
-  }
+  if (asking) return <SpendAsk count={n} onBack={() => setAsking(false)} onAnswer={spendAndRoll} />;
 
   return (<>
     <Block data-charge-spend>
@@ -85,8 +88,6 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
       <span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" />
       {plural(n, 'charge')}
     </RollEntry>
-    <AutomationHint ruleKey="ammoCharges">
-      {mode === 'auto' ? 'The app takes the charges off.' : mode === 'suggest' ? 'The app asks before it takes the charges off.' : 'You count the charges by hand.'}
-    </AutomationHint>
+    <AutomationHint ruleKey="ammoCharges">{chargesHint(mode)}</AutomationHint>
   </>);
 }

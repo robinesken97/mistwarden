@@ -3,7 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -869,6 +869,11 @@ class SocketClient {
   /** A hit on a token: the GM is told its defenses; a player only the damage, unless the campaign shows them defenses. */
   onTokenDamaged(callback: EventCallback<TokenDamagedEvent>) {
     this.addListener('token.damaged', callback);
+  }
+
+  /** A character's hit brought a creature to 0 hit points (the GM and the attacker's owner are told). */
+  onCreatureReducedToZero(callback: EventCallback<ReducedToZeroEvent>) {
+    this.addListener('creature.reducedToZero', callback);
   }
 
     /** The GM lets time pass: minutes, or a rest. */
