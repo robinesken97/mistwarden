@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from 'react';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { TeleportCheck } from '@/types/movement';
 import { useGameStore } from '@/stores/gameStore';
-import { RailCard } from '@/components/campaign/map/cardParts';
+import { Binary, CardButton, ColourGrid, Help, RailCard } from '@/components/campaign/map/cardParts';
+import { RULER_COLOURS } from '@/components/campaign/map/mapControlItems';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import TeleportCard from '@/components/campaign/map/TeleportCard';
 import type { Teleport } from '@/components/campaign/map/useTeleport';
@@ -105,6 +106,30 @@ const teleportMarks = (ctx: CanvasRenderingContext2D, viewport: Viewport) => {
 };
 
 const noop = () => {};
+
+// ?paint: the DM's Measure card with Paint difficult terrain on, beside the map with painted squares.
+const PAINTED = [...DIFFICULT, { x: 6, y: 5 }, { x: 6, y: 4 }, { x: 3, y: 2 }];
+const paintMarks = (ctx: CanvasRenderingContext2D, viewport: Viewport) => drawDifficult(ctx, PAINTED, viewport);
+function PaintVariant() {
+  return (
+    <div className="grid max-w-[76rem] gap-6 min-[1100px]:grid-cols-2">
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm text-ink-muted">Scene map, painted difficult squares</h2>
+        <Stage label="Painted difficult terrain" tokens={[ILSE, SKELETON]} draw={paintMarks} />
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm text-ink-muted">Measure card, DM</h2>
+        <RailCard title="Measure" onClose={noop}>
+          <ColourGrid label="Colour" swatches={RULER_COLOURS.map((c) => ({ name: c.name, value: c.swatch }))} value={RULER_COLOURS[0].swatch} valueName={RULER_COLOURS[0].name} onChange={noop} hex={false} custom={false} />
+          <Help>Click the start, then move the pointer to measure.</Help>
+          <Binary label="Paint difficult terrain" value onChange={noop} />
+          <Help>Tap a square to mark it, tap it again to clear it. Moving into one costs double.</Help>
+          <CardButton onClick={noop}>Clear difficult terrain</CardButton>
+        </RailCard>
+      </section>
+    </div>
+  );
+}
 /** The card's state as useTeleport would hold it after the server's preview. */
 const sample = (over: Partial<Teleport>): Teleport => ({
   tokenId: 'ilse', open: noop, close: noop, tool: {}, spell: DEFAULT_TELEPORT_SPELL, setSpell: noop,
@@ -121,6 +146,9 @@ export default function MoveTele() {
     } as never);
     return null;
   });
+  if (new URLSearchParams(window.location.search).has('paint')) {
+    return <main className="min-h-page bg-canvas p-4 text-ink"><h1 className="mb-4 text-xl font-semibold">Difficult terrain paint (dev)</h1><PaintVariant /></main>;
+  }
   const misty = sample({ dest: { x: 4, y: 6 }, check: SEEN });
   const door = sample({ spell: { name: 'Dimension Door', level: 4, school: 'Conjuration', castingTime: '1 action' }, reach: { rangeFt: 500, takeAlongMax: 1 }, takeAlong: ['odo'], blocked: 'Tap a square on the map to arrive there' });
   return (
