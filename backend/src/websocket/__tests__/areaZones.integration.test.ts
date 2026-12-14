@@ -64,14 +64,17 @@ const rowsOf = async (target: { tokenId?: string; characterId?: string }) =>
   (await zoneRows()).filter((r) => (target.tokenId ? r.targetTokenId === target.tokenId : r.targetCharacterId === target.characterId));
 const goblinHp = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === goblin)?.hp?.current;
 
-/** Move a token as the GM drags it, and wait until the hook has run (the move answers before it). */
+/** Move a token as the GM drags it; the hook runs after the move is told, so what follows is polled for. */
 async function move(tokenId: string, x: number, y: number): Promise<void> {
   const moved = waitForEvent(gm, 'token.moved');
   gm.emit('token.move.start', { tokenId, mapId });
   gm.emit('token.move.end', { tokenId, mapId, x, y });
   await moved;
-  await sleep(300);
 }
+const rowsSoon = (target: { tokenId?: string; characterId?: string }, count: number) => eventually(() => rowsOf(target), (rows) => rows.length === count);
+/** How long a test waits to see that nothing appears. */
+const QUIET_MS = 500;
+const DAMAGE_WAIT_MS = 10000;
 const place = (socket: ClientSocket, area: Record<string, unknown>) =>
   call(socket, 'area:add', { mapId, area: { shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 10, exact: true, element: 'none', ...area } });
 const setMode = (effects: 'auto' | 'suggest' | 'manual') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
@@ -128,7 +131,7 @@ describe('an area that follows a token', () => {
     expect(await at()).toMatchObject({ anchorX: centre(2, 2).x, anchorY: centre(2, 2).y, exact: true });
     const sent = waitForEvent<{ areas: Array<{ id: string; anchorX: number }> }>(player, 'areas:state');
     await move(paladin, 8, 8);
-    expect(await at()).toMatchObject({ anchorX: centre(8, 8).x, anchorY: centre(8, 8).y });
+    expect(await eventually(at, (a) => a.anchorX === centre(8, 8).x)).toMatchObject({ anchorX: centre(8, 8).x, anchorY: centre(8, 8).y });
     expect((await sent).areas.find((a) => a.id === placed.id)?.anchorX).toBe(centre(8, 8).x);
   });
 
@@ -145,11 +148,11 @@ describe('entering and leaving a zone', () => {
     const placed = await place(gm, { effect: 'slowed', label: 'Spirit Guardians', anchorX: x, anchorY: y, sizeFt: 15 });
     expect(await rowsOf({ tokenId: goblin })).toEqual([]);
     await move(goblin, 11, 10);
-    const [row] = await rowsOf({ tokenId: goblin });
+    const [row] = await rowsSoon({ tokenId: goblin }, 1);
     expect(row.effect).toMatchObject({ name: 'Spirit Guardians', source: { kind: 'area', id: placed.id } });
     expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: false });
     await move(goblin, 18, 18);
-    expect(await rowsOf({ tokenId: goblin })).toEqual([]);
+    expect(await rowsSoon({ tokenId: goblin }, 0)).toEqual([]);
   });
 
   it('ends the effects with the area', async () => {
@@ -173,9 +176,10 @@ describe('Aura of Protection', () => {
     expect((await rowsOf({ characterId: paladinChar })).map(bonus)).toEqual([{ kind: 'bonus', target: 'save.all', amount: 3 }]);
     expect((await rowsOf({ tokenId: ally })).map(bonus)).toEqual([{ kind: 'bonus', target: 'save.all', amount: 3 }]);
     await move(goblin, 2, 3);
+    await sleep(QUIET_MS);
     expect(await rowsOf({ tokenId: goblin })).toEqual([]);
     await move(paladin, 10, 2);
-    expect(await rowsOf({ tokenId: ally })).toEqual([]);
+    expect(await rowsSoon({ tokenId: ally }, 0)).toEqual([]);
     expect(await rowsOf({ characterId: paladinChar })).toHaveLength(1);
   });
 });
@@ -185,7 +189,7 @@ describe('dice on entering', () => {
 
   it('are proposed to the GM in suggest, the hit points left alone', async () => {
     await place(gm, zone());
-    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage');
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
     await move(goblin, 10, 10);
     const event = await told;
     expect(event).toMatchObject({ tokenId: goblin, name: 'Moonbeam', when: 'enter', mode: 'suggest', dice: '2d10', damageType: 'radiant', applied: false, save: { ability: 'wis', dc: 30, passed: false } });
@@ -197,17 +201,27 @@ describe('dice on entering', () => {
   it('are applied in auto', async () => {
     await setMode('auto');
     await place(gm, zone());
-    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage');
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
     await move(goblin, 10, 10);
     const event = await told;
     expect(event).toMatchObject({ mode: 'auto', applied: true });
     expect(await eventually(goblinHp, (hp) => hp !== 60)).toBe(60 - event.amount!);
   });
 
+  it('meet a creature that starts its turn inside', async () => {
+    await place(gm, zone());
+    await move(goblin, 10, 10);
+    await rowsSoon({ tokenId: goblin }, 1);
+    await sleep(QUIET_MS); // the entering roll is told first
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await onAreaTurn(server.io, campaignId, { prev: null, next: goblin, roundWrapped: false });
+    expect(await told).toMatchObject({ tokenId: goblin, when: 'turnStart', mode: 'suggest', applied: false });
+  });
+
   it('are only said in manual', async () => {
     await setMode('manual');
     await place(gm, zone());
-    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage');
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
     await move(goblin, 10, 10);
     const event = await told;
     expect(event).toMatchObject({ mode: 'manual', applied: false, dice: '2d10', save: { ability: 'wis', dc: 30 } });
@@ -245,6 +259,10 @@ describe('a wall that blocks sight', () => {
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true } });
     const before = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
     const sent = async () => tokensSentTo(await withAreaWalls(await prisma.map.findUniqueOrThrow({ where: { id: mapId } })), 'PLAYER', false, playerId).map((t) => t.id);
+    expect(await sent()).toContain(goblin);
+    // A DM-only wall is no player's.
+    expect(await place(gm, { shape: 'line', widthFt: 5, anchorX: 500, anchorY: 0, angle: Math.PI / 2, sizeFt: 100, blocksSight: true, audience: 'GM' })).toMatchObject({ ok: true });
+    expect((await withAreaWalls(before)).wallSegments).toEqual(before.wallSegments);
     expect(await sent()).toContain(goblin);
     expect(await place(gm, { shape: 'line', widthFt: 5, anchorX: 500, anchorY: 0, angle: Math.PI / 2, sizeFt: 100, blocksSight: true })).toMatchObject({ ok: true });
     const walls = (await withAreaWalls(before)).wallSegments as Array<{ type: string; x1: number; x2: number }>;

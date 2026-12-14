@@ -1833,7 +1833,10 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
         });
       }
       const areas = await tx.mapArea.findMany({ where: { mapId: id } });
-      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id })) });
+      // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
+      const sourceTokens = readTokens(source.tokens);
+      const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
+      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id, followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
       return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);

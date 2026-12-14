@@ -34,7 +34,7 @@ import { readTokens } from '../utils/prisma-json';
 import { areaPath, areaWalls, pointInArea, type AreaFrame } from '../utils/areaGeometry';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
-import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
+import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
 import type { AbilityKey, DamageType, Effect } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -281,7 +281,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     tokenId: token.id, mapId: area.mapId, ...(row.hidden && { secret: true }),
   });
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
-  const saved = ability ? await rollRowSave(io, campaignId, row, ability, `${name} (${ABILITY_LABELS[ability]})`, dc) : null;
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc) : null;
   const amount = saved?.passed ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
   let applied = false;
   if (mode === 'auto' && amount > 0) {
@@ -376,7 +376,8 @@ export async function passAreaTime(io: Server, campaignId: string, minutes: numb
  */
 export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { id: string; wallSegments: Prisma.JsonValue }>(map: M): Promise<M> {
   // Lines only: the cone rule does not change one.
-  const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, blocksSight: true } });
+  // A DM-only area is no player's wall: they are never sent it.
+  const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', blocksSight: true } });
   if (areas.length === 0) return map;
   const walls: WallSegment[] = areaWalls(areas, frameOf(map)).filter((w) => w.blocksSight)
     .map((w) => ({ id: w.id, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, type: 'wall' }));
