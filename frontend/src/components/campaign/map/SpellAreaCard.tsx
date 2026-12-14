@@ -495,7 +495,7 @@ export default function SpellAreaCard({
  */
 export function SaveRow({ choices, dcTyped = false }: { choices: AreaChoices; dcTyped?: boolean }) {
   // Short enough for one line at 360 beside the select and the DC.
-  const hint = !choices.saveAbility ? 'Full damage' : dcTyped ? 'Type the DC' : 'Half damage';
+  const hint = !choices.saveAbility ? 'Full damage' : dcTyped && choices.saveDc === null ? 'Type the DC' : 'Half damage';
   return (
     <BlockRow label="Save" hint={hint}>
       <>
