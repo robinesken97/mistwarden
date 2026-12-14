@@ -70,7 +70,7 @@ export default function TokenCards() {
   const [picked, setPicked] = useState<string>('Nobody');
   if (asPlayer) {
     return (
-      <main className="min-h-screen bg-canvas p-4 text-ink">
+      <main className="min-h-page bg-canvas p-4 text-ink">
         <h1 className="mb-4 text-xl font-semibold">Token cards (dev): detail card, player</h1>
         <div className="relative h-[48rem] max-w-[36rem] rounded-xl bg-[#14161b]">
           <TokenDetailsCard token={playerOgre} square={{ x: 3, y: 4 }} hp={null} mayMove={false} onClose={noop} onEndEffect={noop} />
@@ -79,7 +79,7 @@ export default function TokenCards() {
     );
   }
   return (
-    <main className="min-h-screen bg-canvas p-4 text-ink">
+    <main className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Token cards (dev)</h1>
       <div className="grid gap-6 min-[820px]:grid-cols-2">
         <section className="flex flex-col gap-2">
