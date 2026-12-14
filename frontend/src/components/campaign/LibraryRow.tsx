@@ -94,7 +94,8 @@ export interface ItemRowProps {
  */
 export function ItemRow({ symbol, name, parts, type, price, stacked, expanded, onToggle, children }: ItemRowProps) {
   const pill = <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>;
-  const priced = <span className="library-row-price text-base @max-[362px]:text-sm">{price}</span>;
+  // Stacked, the price keeps 16 px at every width (mock filters, Round 4); side by side it shrinks in a narrow panel.
+  const priced = <span className={cn('library-row-price text-base', !stacked && '@max-[362px]:text-sm')}>{price}</span>;
   return (
     <li className="border-t border-ink/12 first:border-t-0">
       <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row library-row-item', stacked && 'library-row-item-stacked')}>

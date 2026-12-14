@@ -56,6 +56,6 @@ export function BlockStack({ children, className, ...rest }: React.HTMLAttribute
 }
 
 /** A note under a control: 13/18 muted, its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
-export function Hint({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
-  return <p id={id} className={cn('-my-1 text-[13px] leading-[18px] text-ink-muted', className)}>{children}</p>;
+export function Hint({ children, className, id, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
+  return <Tag id={id} className={cn('-my-1 text-[13px] leading-[18px] text-ink-muted', className)}>{children}</Tag>;
 }
