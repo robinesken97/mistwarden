@@ -25,7 +25,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
-import { coinsInWords, coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
+import { coinsInWords, coinsOf, costFromCoins, priceForRow, type Coins } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, CheckChip, Field, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -36,7 +36,7 @@ import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import FilterBar from './FilterBar';
 import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType, RARITY_WORDS } from '@/utils/libraryRowContent';
-import { priceForRow } from '@/utils/itemCost';
+import Price from '@/components/ui/Price';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
@@ -221,14 +221,15 @@ function ItemLibraryContent() {
                 name={i.name}
                 parts={itemMeta(i)}
                 type={itemType(i.rarity)}
-                price={priceForRow(i.costCp)}
+                price={<Price costCp={i.costCp} />}
+                stacked
                 expanded={open}
                 onToggle={() => setOpenId(open ? null : i.id)}
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  <div className="px-4 pt-0.5 pb-2.5 space-y-2">
-                    <ItemDescription campaignId={campaignId} item={i} />
+                  <div className="pl-17 pr-4 pt-0.5 pb-2.5 space-y-3">
+                    <ItemDescription campaignId={campaignId} item={i} inRow />
                     <p className="text-xs text-ink-muted">Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></p>
                     <div className="flex flex-wrap gap-x-4">
                       <button type="button" className={SMALL_ACTION} onClick={() => void edit(i)} disabled={busy}>
@@ -311,23 +312,29 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
   return id;
 }
 
-/** campaignId null: an instance item, read outside any campaign (the builder). */
-export function ItemDescription({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
+/**
+ * An item's open details: the facts a row does not show as whole parts with short hairlines (index.css, .library-row-details), then the
+ * description. campaignId null: an instance item, read outside any campaign (the builder). `inRow`: under an Item Library row, which already
+ * shows the kind, subtype, AC and price, so the line names only what it does not ("Requirement: Str 13"; mock filters, legend 14).
+ */
+export function ItemDescription({ campaignId, item, inRow = false }: { campaignId: string | null; item: ItemSummary; inRow?: boolean }) {
   // The key LibraryLink's details use, so a sheet and the library share what they read.
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
-  // The row shows kind, price and rarity; whether the campaign changed it or hides it, the subtype, exact cost and weight are here.
+  // The exact cost only where the row's short form ("12.5k gp") is not already it.
+  const cost = item.costCp !== null && coinsInWords(item.costCp);
   const extra = [
     item.campaignId !== null && item.baseItemId !== null && 'Changed here',
     item.hidden && 'Hidden from players',
-    item.subtype,
+    !inRow && item.subtype,
     item.requiresAttunement && (item.attunementNote ? `Requires attunement ${item.attunementNote}` : 'Requires attunement'),
-    item.damage, item.properties.length > 0 && item.properties.join(', '), item.armorClass && `AC ${item.armorClass}`,
-    item.costCp !== null && coinsInWords(item.costCp),
+    item.damage, item.properties.length > 0 && item.properties.join(', '), !inRow && item.armorClass && `AC ${item.armorClass}`,
+    item.strengthReq && `Requirement: Str ${item.strengthReq}`,
+    cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
     item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
-  ].filter(Boolean).join(' · ');
+  ].filter((part): part is string => !!part);
   return (
-    <div className="space-y-1 text-xs">
-      {extra && <p className="text-ink-muted">{extra}</p>}
+    <div className="library-row-details space-y-3 text-xs leading-4">
+      {extra.length > 0 && <p className="library-row-parts">{extra.map((part) => <span key={part}>{part}</span>)}</p>}
       {full.isLoading && <p className="text-stone-gray">Loading description...</p>}
       {full.data?.description && <div className="prose-notes text-ink"><Markdown>{full.data.description}</Markdown></div>}
       {full.data && !full.data.description && <p className="text-stone-gray italic">No description.</p>}
