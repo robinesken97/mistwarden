@@ -22,7 +22,7 @@
  *
  * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale` and `aura` are evaluated so far (evaluate.ts),
  * `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
- * and `critRange`, `attackCount`, `magicStrikes`, `attackOption` and `attackNote` (attacks.ts), `kill` (kill.ts);
+ * and `critRange`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -162,9 +162,18 @@ export type Modifier =
   /**
    * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
    * once the attack scored a critical hit or its damage reduced a creature to 0 hit points (the server's `creature.reducedToZero`).
-   * shortcut: range and cover are computed nowhere yet, so a passive about them (no disadvantage at long range, cover ignored) is a note; make it a roll reason once they are.
+   * A passive about range or cover is an `attackIgnore`, which the roll counts; a note says the rest.
    */
-  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' };
+  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' }
+  /**
+   * A rule a weapon attack `on` fits does not follow (attacks.ts attackIgnores), read where the roll knows its target
+   * (rules/targetContext.ts): `longRange`, no disadvantage for attacking at long range; `cover`, the target's half and
+   * three-quarters cover count for nothing (total cover still stops the attack).
+   */
+  | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] };
+/** What an `attackIgnore` can set aside. */
+export const ATTACK_IGNORES = ['longRange', 'cover'] as const;
+export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
 /**
  * The weapon attacks an `attackOption` or `attackNote` fits: a melee one (reach 10 feet or less) with the heavy property, a ranged
  * one, a melee one made with Strength, any melee one.
@@ -174,7 +183,7 @@ export type AttackOn = (typeof ATTACK_ONS)[number];
 export const SPEED_FACTORS = [0, 0.5, 2] as const;
 /** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
 export const AURA_EFFECTS = ['protection', 'courage'] as const;
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'kill'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
 
 /**
  * A spell modifier, by what it does:
