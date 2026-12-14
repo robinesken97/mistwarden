@@ -8,7 +8,8 @@
  * attack beside its bonus, the die that rolls the damage beside the formula
  * with the riders that are on and the damage types under it. Then the running
  * spells' riders on the attack (Hunter's Mark, Divine Favor), each with a
- * switch. Then the actions every creature has, and Opportunity Attack with
+ * switch. Then the actions every creature has (in a fight the turn card,
+ * StandardActions), and Opportunity Attack with
  * the melee attacks the character has to hand.
  *
  * Worked-out attacks (utils/rules/effects/attacks.ts: an equipped weapon, a
@@ -45,6 +46,7 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
 import { SHEET_CHIP, SHEET_LINE, SHEET_TITLE, CAP } from '../sheetStyle';
+import StandardActions from './StandardActions';
 
 type Attack = FifthEditionAttack;
 
@@ -71,6 +73,8 @@ interface AttacksListProps {
   riders?: AttackRider[];
   /** A spell's school by name, for its ring (the sheet's spell list). */
   schoolOf?: (spell: string) => string | undefined;
+  /** The sheet in a fight: the turn card (StandardActions) takes the standard actions' line. */
+  turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; name: string } };
 }
 
 /** A name in a prose entry: bold, upright (no italics in UI text). */
@@ -272,7 +276,7 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [], riders: given, schoolOf }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [], riders: given, schoolOf, turn }) => {
   const list = attacks ?? [];
   const tokens = useGameStore((s) => s.tokens);
   // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
@@ -289,6 +293,8 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
     },
   };
   const firstWithRiders = riders.some((r) => r.effectId) ? 0 : -1;
+  // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
+  const standardLine = <p className={cn(SHEET_LINE, 'mt-3 border-t border-ink/12 pt-3')}><span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>;
   return (
     <>
       <section>
@@ -306,7 +312,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
               fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
         </div>
-        <p className={cn(SHEET_LINE, 'mt-3 border-t border-ink/12 pt-3')}><span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>
+        {turn ? <StandardActions data={turn.data} characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
       </section>
       {reactions.length > 0 && (
         <section>
@@ -345,7 +351,7 @@ const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, characte
   const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
   const target = useAttackTarget(characterId);
   return <AttacksList {...props} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })}
-    riders={sheetRiders(data, { applied: props.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} />;
+    riders={sheetRiders(data, { applied: props.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }} />;
 };
 
 /** Draws nothing: reads the library items of a sheet's linked weapons and reports its worked-out attacks (for the roll picker, which holds no list of its own). */
@@ -364,5 +370,5 @@ export const SheetAttacksList: React.FC<SheetAttacksProps> = (props) => {
   return useLibraryReadable(campaignId) && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
     ? <LinkedAttacks {...props} />
     : <AttacksList {...list} derived={sheetDerivedAttacks(data, rows.map(() => null), { applied: list.applied, target })}
-      riders={sheetRiders(data, { applied: list.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} />;
+      riders={sheetRiders(data, { applied: list.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }} />;
 };

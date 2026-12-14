@@ -14,6 +14,7 @@
 
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router';
@@ -377,6 +378,7 @@ function CampaignPageContent() {
       {/* A character of this user's: the death save prompt on its turn at 0 hit points, a concentration save owed; with no sheet open */}
       <TableNoticeHost />
       {user && <TableCharacterNotices userId={user.id} mine={myCharacterIds} isGm={userRole === 'GM'} />}
+      {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} />}
 
       {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button. */}
       <TableTour
