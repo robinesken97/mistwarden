@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (p05b).
 import { describe, it, expect } from 'vitest';
 import { defendedNpcHit } from '@/utils/rules/effects/evaluate';
-import { characterDamageRequest, hitPieces, hitTraits, tokenDamageRequest, type HandWeapon, type Piece } from '../handDamage';
+import { characterDamageRequest, hitPieces, previewPieces, hitTraits, tokenDamageRequest, type HandWeapon, type Piece } from '../handDamage';
 
 const words = (pieces: Piece[]) => pieces.map((p) => (typeof p === 'string' ? p : 'what' in p ? p.what : p.capital ? p.type.toUpperCase() : p.type)).join('');
 const WIGHT = { damageResistances: 'necrotic; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered' };
@@ -38,5 +38,13 @@ describe('damage typed by hand', () => {
     expect(words(hitPieces(two.amount, two))).toBe(' resists piercing from non-magical, non-silvered weapons: 11 becomes 5. RADIANT 3 in full. Takes 8');
     expect(words(hitPieces(10, defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none), false))).toBe(' resists piercing from non-magical, non-silvered weapons: 10 becomes 5. Not applied, effects are kept by hand: takes 10');
     expect(words(hitPieces(5, undefined))).toBe(' takes 5');
+  });
+
+  it('says before Apply what the defenses make of the hit (mock ride 12)', () => {
+    const resisted = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
+    expect(words(previewPieces('Wight', resisted.parts))).toBe('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing');
+    expect(words(previewPieces('Wight', defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], { magical: true }).parts))).toBe('Full damage, the resistance does not apply, magical weapon');
+    expect(words(previewPieces('Ogre', defendedNpcHit({}, [], [{ amount: 10, type: 'fire' }], none).parts))).toBe('Full damage, no resistance');
+    expect(words(previewPieces('Wight', resisted.parts, false))).toBe('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing. Not applied, effects are kept by hand');
   });
 });

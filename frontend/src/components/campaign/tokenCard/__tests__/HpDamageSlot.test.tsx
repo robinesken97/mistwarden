@@ -61,7 +61,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
     typeAmount('10');
-    expect(screen.getByText(/resists/).closest('p')).toHaveTextContent('Wight resists piercing from non-magical, non-silvered weapons: 10 becomes 5');
+    expect(screen.getByText(/Resisted/).closest('p')).toHaveTextContent('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing');
     fireEvent.click(screen.getByRole('button', { name: 'Deal 5 damage to Wight' }));
     await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'map-1', tokenId: 'tok-wight', parts: [{ amount: 10, type: 'piercing' }], magical: false, silvered: false, adamantine: false }));
     // The server's word is the result line.
@@ -91,6 +91,13 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-1', delta: -7, damageType: 'piercing', magical: false, silvered: false, adamantine: false }));
     act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 13, max: 30, temp: 0 } }));
     expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 7, no resistance');
+    // A change the server says no defense for, yet smaller (a DM-only effect): the hit points lost.
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Tamsin' }));
+    typeAmount('7');
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 7 damage to Tamsin' }));
+    await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(2));
+    act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 17, max: 30, temp: 0 } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 3');
     cleanup();
 
     useGameStore.setState({ tokens: {} } as never);

@@ -14,7 +14,7 @@ import { useState } from 'react';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
-import HitPointsForm, { HitResultLine } from '@/components/campaign/tokenCard/HitPointsForm';
+import HitPointsForm, { HitPointsControl, HitResultLine } from '@/components/campaign/tokenCard/HitPointsForm';
 import type { HpMode } from '@/components/campaign/tokenCard/handDamage';
 
 const WIGHT = {
@@ -24,6 +24,7 @@ const WIGHT = {
   statBlock: { damageResistances: 'necrotic; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered' },
 } as unknown as Token;
 const LONGBOW = { id: 'longbow', name: 'Longbow', type: 'piercing' as const, traits: { magical: false, silvered: false, adamantine: false } };
+const SILVER = { id: 'silver', name: 'Silvered Longsword', type: 'slashing' as const, traits: { magical: false, silvered: true, adamantine: false } };
 const noop = () => {};
 
 export default function HandDamage() {
@@ -55,13 +56,45 @@ export default function HandDamage() {
               <HitResultLine name="Wight" pieces={[' takes ', { what: '5' }]} />
             </div>
           </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Token card, docked (compact layout)</h2>
+            <div className="max-w-[22rem]">
+              <TokenDetailsCard token={WIGHT} square={WIGHT.position} hp={WIGHT.hp!} mayMove gmView docked onClose={noop} />
+            </div>
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Initiative list width, Heal</h2>
+            <div className="w-full max-w-[20rem] rounded-xl border border-ink/15 bg-surface p-2">
+              <HitPointsControl token={WIGHT} startMode="heal" />
+            </div>
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Temp HP</h2>
+            <div className="w-full max-w-[26rem] rounded-xl border border-ink/15 bg-surface p-4">
+              <HitPointsForm token={WIGHT} mapId="dev" mode="temp" onMode={noop} onClose={noop} start={{ amount: 8 }} />
+            </div>
+          </section>
         </div>
+        <div className="flex min-w-0 flex-col gap-6">
         <section className="flex min-w-0 flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Token card, Damage open</h2>
           <div className="w-full max-w-[26rem] rounded-xl border border-ink/15 bg-surface p-4">
             <HitPointsForm token={WIGHT} mapId="dev" mode={mode} onMode={setMode} onClose={noop} start={{ amount: 10, weapon: LONGBOW }} />
           </div>
         </section>
+        <section className="flex min-w-0 flex-col gap-2">
+          <h2 className="text-sm text-ink-muted">No weapon</h2>
+          <div className="w-full max-w-[26rem] rounded-xl border border-ink/15 bg-surface p-4">
+            <HitPointsForm token={WIGHT} mapId="dev" mode="damage" onMode={noop} onClose={noop} start={{ amount: 12 }} />
+          </div>
+        </section>
+        <section className="flex min-w-0 flex-col gap-2">
+          <h2 className="text-sm text-ink-muted">Silvered weapon, Magical by hand</h2>
+          <div className="w-full max-w-[26rem] rounded-xl border border-ink/15 bg-surface p-4">
+            <HitPointsForm token={WIGHT} mapId="dev" mode="damage" onMode={noop} onClose={noop} start={{ amount: 9, weapon: SILVER, byHand: { magical: true } }} />
+          </div>
+        </section>
+        </div>
       </div>
     </main>
   );

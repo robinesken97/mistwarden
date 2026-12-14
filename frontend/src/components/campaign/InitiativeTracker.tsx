@@ -33,8 +33,7 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
-import HitPointsForm from './tokenCard/HitPointsForm';
-import type { HpMode } from './tokenCard/handDamage';
+import { HitPointsControl } from './tokenCard/HitPointsForm';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
@@ -265,7 +264,7 @@ function CombatantRow({
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   // The GM's hit points by hand under the row, opened from its HP (the token card's form).
-  const [hpMode, setHpMode] = useState<HpMode | null>(null);
+  const [hpOpen, setHpOpen] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
   const inputRef = useRef<HTMLInputElement>(null);
   const valueButtonRef = useRef<HTMLButtonElement>(null);
@@ -464,8 +463,8 @@ function CombatantRow({
         {(entry.hp || down) && (
           <div className="text-xs text-stone-gray">
             {entry.hp && (isGM && token ? (
-              <button type="button" aria-expanded={hpMode !== null} onClick={() => setHpMode(hpMode ? null : 'damage')} title="Damage, heal or temporary hit points"
-                className="touch-hit rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
+              <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
+                className="touch-hit rounded-sm pointer-coarse:text-base hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
                 {`HP ${entry.hp.current}/${entry.hp.max}`}
               </button>
             ) : `HP ${entry.hp.current}/${entry.hp.max}`)}
@@ -554,9 +553,9 @@ function CombatantRow({
         </div>
       )}
     </div>
-    {hpMode && token && (
+    {hpOpen && token && (
       <div className="px-2 pb-2">
-        <HitPointsForm token={token} mode={hpMode} onMode={setHpMode} onClose={() => setHpMode(null)} />
+        <HitPointsControl token={token} startMode="damage" />
       </div>
     )}
     </>

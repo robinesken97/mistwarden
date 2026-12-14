@@ -13,9 +13,9 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { HitPointsControl, HitResultLine, useHitResult, useTokenHp } from './HitPointsForm';
 import type { TokenCardSlotProps } from './slotProps';
 
-export default function HpDamageSlot({ token, gmView, interactive }: TokenCardSlotProps) {
+export default function HpDamageSlot({ token, gmView, interactive, docked }: TokenCardSlotProps) {
   const hp = useTokenHp(token);
-  if (gmView && interactive && hp) return <HitPointsControl token={token} />;
+  if (gmView && interactive && hp) return <HitPointsControl token={token} docked={docked} />;
   return <LastHit {...{ token }} />;
 }
 

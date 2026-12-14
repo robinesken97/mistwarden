@@ -18,7 +18,7 @@
 // and under a combatant's hit points in the initiative list.
 // ============================================
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import socket from '@/services/socket';
 import api from '@/services/api';
@@ -46,10 +46,10 @@ import { FeedLine, What, Who } from '@/components/ui/FeedLine';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
-import { characterDamageRequest, hitPieces, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HpMode, type Piece, type Trait } from './handDamage';
+import { characterDamageRequest, hitPieces, previewPieces, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HpMode, type Piece, type Trait } from './handDamage';
 
-/** The most hit points one change may take (the server's DAMAGE_AMOUNT_MAX). */
-const AMOUNT_MAX = 100_000;
+/** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
+const AMOUNT_MAX = 99_999;
 const MODES = [['damage', 'Damage'], ['heal', 'Heal'], ['temp', 'Temp HP']] as const;
 const TRAIT_NAME: Record<Trait, string> = { magical: 'Magical', silvered: 'Silvered', adamantine: 'Adamantine' };
 const NO_TRAITS: Record<Trait, boolean> = { magical: false, silvered: false, adamantine: false };
@@ -67,7 +67,7 @@ function Pieces({ pieces }: { pieces: Piece[] }) {
   return (
     <>
       {pieces.map((p, i) => typeof p === 'string'
-        ? <span key={i}>{p}</span>
+        ? <Fragment key={i}>{p}</Fragment>
         : 'what' in p
           ? <What key={i}>{p.what}</What>
           : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{p.capital ? damageTypeName(p.type) : p.type}</span>)}
@@ -112,7 +112,7 @@ interface HitPointsFormProps {
   /** What the change did, for the result line: healing and temporary hit points at once, a character's damage once the server answers. */
   onResult?: (pieces: Piece[]) => void;
   /** A hit to start from: its amount and weapon (the dev page draws the mock's filled form). */
-  start?: { amount?: number; weapon?: HandWeapon };
+  start?: { amount?: number; weapon?: HandWeapon; byHand?: Partial<Record<Trait, boolean>> };
 }
 
 export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, onClose, onResult, start }: HitPointsFormProps) {
@@ -125,7 +125,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
   const [amount, setAmount] = useState<number | null>(start?.amount ?? null);
   const [type, setType] = useState<DamageType>(() => start?.weapon?.type ?? lastDamageType());
   const [weapon, setWeapon] = useState<HandWeapon | null>(start?.weapon ?? null);
-  const [byHand, setByHand] = useState(NO_TRAITS);
+  const [byHand, setByHand] = useState<Record<Trait, boolean>>({ ...NO_TRAITS, ...start?.byHand });
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -162,8 +162,14 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           if (e.characterId !== characterId) return;
           stop();
           const d = e.defense;
-          const parts: PartDefense[] = d ? [{ type: d.type as DamageType, level: d.level, from: d.from, amount: d.to, sources: d.sources, ...(d.nonmagical && { nonmagical: d.nonmagical }) }] : [{ type, level: null, from: typed, amount: typed, sources: [] }];
-          onResult?.(hitPieces(d && d.applied ? d.to : typed, { parts }, d ? d.applied : true));
+          if (d) {
+            const parts: PartDefense[] = [{ type: d.type as DamageType, level: d.level, from: d.from, amount: d.to, sources: d.sources, ...(d.nonmagical && { nonmagical: d.nonmagical }) }];
+            onResult?.(hitPieces(d.applied ? d.to : typed, { parts }, d.applied));
+            return;
+          }
+          // No defense said (none met, or a DM-only effect among its sources): the hit points lost say what it took.
+          const lost = hp.current + hp.temp - (e.hp.current + e.hp.temp);
+          onResult?.(lost === Math.min(typed, hp.current + hp.temp) ? hitPieces(typed, { parts: [{ type, level: null, from: typed, amount: typed, sources: [] }] }) : [' takes ', { what: String(lost) }]);
         };
         const timer = window.setTimeout(() => stop(), 10_000);
         const stop = () => { window.clearTimeout(timer); socket.off('character.hp.updated', told); waiting.current = null; };
@@ -199,7 +205,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
       <Block>
         <BlockHeader as="label" htmlFor={`hp-amount-${token.id}`}>{mode === 'damage' ? 'Amount and type' : 'Amount'}</BlockHeader>
         {/* The amount box is as wide as the largest amount (100000); the type takes the rest. */}
-        <div className={mode === 'damage' ? 'grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3' : 'grid grid-cols-[5.5rem] gap-3'}>
+        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
           <NumberField
             id={`hp-amount-${token.id}`}
             value={amount}
@@ -210,7 +216,10 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             placeholder="0"
             className="input-field input-field-number h-11 w-full rounded-xl border-transparent px-4! text-base tabular-nums"
           />
-          {mode === 'damage' && <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />}
+          {mode === 'damage'
+            ? <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />
+            // What the amount does, beside it, so the box does not stand alone in an empty row.
+            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hp.max, hp.current + typed)} / ${hp.max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has` : 'Temporary HP do not add up'}</span>}
         </div>
         {mode === 'damage' && <Hint>Starts with the last type you used.</Hint>}
       </Block>
@@ -248,11 +257,11 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         </Block>
       )}
       {preview && (
-        // The result line's own look (FeedLine, 14/20), before the hit is sent; the DM-only mark where players are not shown defenses.
-        <p className="m-0 flex items-start gap-2 text-sm leading-5 text-ink-muted">
-          <span className="min-w-0 flex-1"><Who>{name}</Who><Pieces pieces={hitPieces(taken, preview, !byHandEffects)} /></span>
-          {/* On the first line's box: the icon is as tall as the words' line, not nudged. */}
-          {!shownToPlayers && <span className="flex h-5 shrink-0 items-center" title="DM only"><EyeOff className="size-4 text-warning-ink" aria-label="DM only" role="img" /></span>}
+        // Mock ride 12: the type's symbol, then what the defenses make of the hit and why; the DM-only mark where players are not shown defenses.
+        <p className="m-0 flex items-start gap-1.5 text-[13px] leading-[18px] text-ink-muted">
+          <span className="flex h-[18px] shrink-0 items-center"><DamageTypeIcon type={type} size={14} /></span>
+          <span className="min-w-0 flex-1"><Pieces pieces={previewPieces(name, preview.parts, !byHandEffects)} /></span>
+          {!shownToPlayers && <span className="flex h-[18px] shrink-0 items-center" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
         </p>
       )}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
@@ -289,14 +298,23 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
  * Heal and Temp HP, each opening the form on its choice; Cancel or Apply
  * closes it again. Under it the last result line.
  */
-export function HitPointsControl({ token, mapId }: { token: Token; mapId?: string | null }) {
-  const [mode, setMode] = useState<HpMode | null>(null);
+export function HitPointsControl({ token, mapId, startMode = null, docked = false }: {
+  token: Token;
+  mapId?: string | null;
+  /** Open on this choice (the initiative list opens it from the HP). */
+  startMode?: HpMode | null;
+  /** In the compact layout's dock, which does not bound the card: the open form scrolls within half the map's height (the dock is a size container). */
+  docked?: boolean;
+}) {
+  const [mode, setMode] = useState<HpMode | null>(startMode);
   const [result, setResult] = useHitResult(token);
   const name = tokenDisplayName(token);
   return (
     <BlockStack>
       {mode ? (
-        <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setMode(null)} onResult={setResult} />
+        <div className={docked ? '-mx-1 max-h-[55cqh] overflow-y-auto overscroll-contain px-1' : undefined}>
+          <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setMode(null)} onResult={setResult} />
+        </div>
       ) : (
         <div className="grid grid-cols-3 gap-3">
           {MODES.map(([value, label]) => (

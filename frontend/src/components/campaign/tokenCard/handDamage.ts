@@ -7,7 +7,7 @@
 // ============================================
 
 import type { DamageType } from '@/utils/rules/effects/model';
-import type { HitTraits, PartDefense } from '@/utils/rules/effects/res';
+import { defenseLines, type HitTraits, type PartDefense } from '@/utils/rules/effects/res';
 import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import type { TokenDamageRequest, TokenDefense } from '@/types/effects';
 import type { CharacterHpUpdateEvent } from '@/types';
@@ -97,5 +97,38 @@ export function hitPieces(amount: number, defense: Pick<TokenDefense, 'parts'> |
   for (const p of parts.filter((q) => !q.level)) out.push('. ', { type: p.type as DamageType, capital: true }, ' ', { what: String(p.from) }, ' in full');
   if (!applied) out.push('. Not applied, effects are kept by hand: takes ', { what: String(amount) });
   else if (parts.length > 1) out.push('. Takes ', { what: String(amount) });
+  return out;
+}
+
+/** Why the defense changed the part, after the line: "The Wight resists non-magical, non-silvered piercing". */
+function reason(name: string, p: PartDefense): Piece[] {
+  const type = { type: p.type as DamageType };
+  switch (p.level) {
+    case 'immunity': return [` The ${name} is immune to `, type];
+    case 'vulnerability': return [` The ${name} is vulnerable to `, type];
+    case 'both': return [` The ${name} resists and is vulnerable to `, type];
+    default: return [` The ${name} resists ${p.nonmagical ? `non-magical${p.nonmagical.except ? `, non-${p.nonmagical.except}` : ''} ` : ''}`, type];
+  }
+}
+
+/**
+ * The line before Apply (mock ride 12): "Resisted: piercing ×½ (10 → 5). The Wight resists non-magical,
+ * non-silvered piercing"; "Full damage, the resistance does not apply, magical weapon"; "Full damage, no
+ * resistance". Where effects are kept by hand it says the damage goes in as typed.
+ */
+export function previewPieces(name: string, parts: readonly PartDefense[], applied = true): Piece[] {
+  const typed = parts.filter((p) => p.type);
+  const hit = typed.filter((p) => p.level);
+  const out: Piece[] = [];
+  if (hit.length === 0) {
+    const through = typed.find((p) => p.bypassed)?.bypassed;
+    out.push({ what: 'Full damage' }, through ? `, the resistance does not apply, ${through.by} weapon` : ', no resistance');
+  } else {
+    hit.forEach((p, i) => {
+      const [mark, rest] = defenseLines([p])[0].split(': ');
+      out.push(...(i > 0 ? [' '] : []), { what: `${mark}:` }, ` ${rest}.`, ...reason(name, p));
+    });
+  }
+  if (!applied) out.push('. Not applied, effects are kept by hand');
   return out;
 }
