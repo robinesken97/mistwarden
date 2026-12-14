@@ -1,4 +1,4 @@
-import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, isInvisibleToken, maskObscuredToken, tokenSentTo, type StatAction } from '../tokenMask';
+import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, hiddenByInvisibility, isAllyToken, isInvisibleToken, maskObscuredToken, tokenSentTo, type StatAction } from '../tokenMask';
 
 /**
  * What a player who does not control an obscured token is sent of it: a
@@ -128,15 +128,31 @@ describe('tokenSentTo', () => {
 
   it('notes invisibility on the copy a player is sent without sending it, though the condition is DM only or the token obscured', () => {
     const plain = tokenSentTo(token, false);
-    expect(isInvisibleToken(plain)).toBe(false);
-    const ghost = { ...token, conditions: [' Invisible '], hiddenConditions: ['invisible'], obscured: true };
+    expect(hiddenByInvisibility(plain)).toBe(false);
+    const ghost = { ...token, controlledBy: null, conditions: [' Invisible '], hiddenConditions: ['invisible'], obscured: true };
     const copy = tokenSentTo(ghost, false);
     expect(copy.conditions).toEqual([]);
-    expect(isInvisibleToken(copy)).toBe(true);
+    expect(hiddenByInvisibility(copy)).toBe(true);
     expect(JSON.parse(JSON.stringify(copy))).toEqual(copy);
     expect(Object.getOwnPropertySymbols(copy)).toEqual([]);
     expect(isInvisibleToken({ conditions: ['Invisible'] })).toBe(true);
     expect(isInvisibleToken({ conditions: ['Prone'] })).toBe(false);
+  });
+
+  it('lets invisibility hide only a creature off the players\' side (Robin 2026-12-14: allies see each other)', () => {
+    const inv = { conditions: ['Invisible'] };
+    expect(hiddenByInvisibility({ ...inv, controlledBy: 'user-b' })).toBe(false);
+    expect(hiddenByInvisibility({ ...inv, disposition: 'friendly' })).toBe(false);
+    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(false);
+    expect(hiddenByInvisibility({ ...inv, type: 'player', disposition: 'hostile' })).toBe(true);
+    expect(hiddenByInvisibility({ ...inv, disposition: 'hostile' })).toBe(true);
+    expect(hiddenByInvisibility({ ...inv, disposition: 'neutral' })).toBe(true);
+    expect(hiddenByInvisibility({ ...inv, disposition: null })).toBe(true);
+    expect(hiddenByInvisibility({ disposition: 'hostile', conditions: ['Prone'] })).toBe(false);
+    expect(isAllyToken({ controlledBy: null, disposition: 'neutral', type: 'npc' })).toBe(false);
+    // An ally's copy is not hidden though its Invisible is DM only: decided on the token, not the copy.
+    const ally = { ...token, conditions: ['Invisible'], hiddenConditions: ['Invisible'], obscured: false };
+    expect(hiddenByInvisibility(tokenSentTo(ally, false))).toBe(false);
   });
 
   it('carries the creature template link to the controller only', () => {

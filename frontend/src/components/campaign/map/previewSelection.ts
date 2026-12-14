@@ -15,7 +15,7 @@ import { TokenLayer, TokenType } from '@/types';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { tokenCentre } from '@/utils/tokenCentre';
 import { viewportFrame, type ViewportGrid } from './layers/types';
-import { tokenSentTo, isInvisibleToken } from '@/utils/tokenMask';
+import { tokenSentTo, hiddenByInvisibility } from '@/utils/tokenMask';
 
 /** The plane a previewed viewer is on: what they are sent, and see through. */
 export type PreviewPlane = 'material' | 'spirit';
@@ -195,7 +195,7 @@ export function tokensShownInPreview(
     if (!onViewersPlane(t, plane)) return false;
     if (viewerOwn(t) || !canSee) return true;
     const centre = tokenCentre(t, viewportFrame(viewport));
-    return canSee(centre.x, centre.y, isInvisibleToken(t));
+    return canSee(centre.x, centre.y, hiddenByInvisibility(t));
   });
 }
 

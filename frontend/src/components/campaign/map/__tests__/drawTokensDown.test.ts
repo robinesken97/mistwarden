@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { drawTokens, DOWN_MARKER_STROKES, DOWNED_TOKEN_ALPHA, type TokenDrawState } from '../layers/drawTokens';
+import { drawTokens, DOWN_MARKER_STROKES, DOWNED_TOKEN_ALPHA, HIDDEN_TOKEN_ALPHA, type TokenDrawState } from '../layers/drawTokens';
 import type { Viewport } from '../layers/types';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -67,5 +67,14 @@ describe('the down marker', () => {
   it('leaves a token still standing alone, for the DM and a player', () => {
     expect(draw(ogre({ hp: { current: 5, max: 20, temp: 0 } }), true).crossed).toBe(false);
     expect(draw(ogre({}), false).crossed).toBe(false);
+  });
+});
+
+describe('an invisible creature', () => {
+  it('is drawn faded for a player (an ally they still see), at full strength for the DM', () => {
+    const ally = ogre({ conditions: ['Invisible'], controlledBy: 'user-b' });
+    expect(draw(ally, false).letterAlpha).toBeCloseTo(HIDDEN_TOKEN_ALPHA);
+    expect(draw(ally, true).letterAlpha).toBeCloseTo(1);
+    expect(draw(ogre({}), false).letterAlpha).toBeCloseTo(1);
   });
 });

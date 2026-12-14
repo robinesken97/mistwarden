@@ -1434,6 +1434,174 @@
           "tier": "bright"
         }
       ]
+    },
+    {
+      "name": "allies see each other: an invisible creature another player controls, or a friendly one, is seen; a hostile or neutral one is not",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "partner",
+          "x": 2,
+          "y": 5,
+          "controlledBy": "p2",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "friend",
+          "x": 3,
+          "y": 5,
+          "disposition": "friendly",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "pc",
+          "x": 3,
+          "y": 6,
+          "type": "player",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "foe",
+          "x": 4,
+          "y": 5,
+          "disposition": "hostile",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "bystander",
+          "x": 4,
+          "y": 6,
+          "disposition": "neutral",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "turncoat",
+          "x": 4,
+          "y": 4,
+          "type": "player",
+          "disposition": "hostile",
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "partner",
+        "friend",
+        "pc"
+      ],
+      "samples": []
+    },
+    {
+      "name": "an invisible ally is still hidden by a wall, and by the GM's hide",
+      "globalIllumination": true,
+      "walls": [
+        {
+          "id": "w1",
+          "x1": 250,
+          "y1": 0,
+          "x2": 250,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "behind",
+          "x": 4,
+          "y": 5,
+          "disposition": "friendly",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "gmHidden",
+          "x": 1,
+          "y": 5,
+          "controlledBy": "p2",
+          "conditions": [
+            "Invisible"
+          ],
+          "visible": false
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": []
+    },
+    {
+      "name": "an invisible ally's torch lights its surroundings for everyone",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "partner",
+          "x": 3,
+          "y": 5,
+          "controlledBy": "p2",
+          "conditions": [
+            "Invisible"
+          ],
+          "light": {
+            "enabled": true,
+            "brightRadius": 4,
+            "dimRadius": 8,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "id": "bystander",
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "partner",
+        "bystander"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
     }
   ]
 }
