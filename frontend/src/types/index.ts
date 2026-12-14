@@ -17,6 +17,7 @@ import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { TurnEconomy } from './economy';
+import type { StatAction } from '@/utils/tokenMask';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -1100,6 +1101,12 @@ export interface Token {
    * see (utils/tokenMask.ts); never stored. Where `hp` is known, it decides.
    */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-14: the stat block's actions, bonus actions and
+   * reactions, sent to the token's controller alone in place of the stat
+   * block (utils/tokenMask.ts statBlockActions); never stored.
+   */
+  statActions?: StatAction[];
   /**
    * Mistwarden, 2026-12-13: the conditions of `conditions` the GM keeps DM
    * only. Players are sent the token without them and without this list

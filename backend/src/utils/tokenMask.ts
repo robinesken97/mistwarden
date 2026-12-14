@@ -68,6 +68,24 @@ export interface MaskableToken {
   elevation?: number;
   /** Worked out by tokenSentTo, never stored: at 0 hit points or fewer, sent where `hp` is not. */
   down?: boolean;
+  /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
+  statActions?: StatAction[];
+}
+
+/** One entry of a stat block's actions as the controller is sent it (`statActions`). */
+export interface StatAction { kind: 'action' | 'bonus' | 'reaction'; name: string; description: string }
+
+const ACTION_LISTS = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
+
+/** The actions, bonus actions and reactions of a stat block, in that order, as `statActions`. */
+export function statBlockActions(statBlock: unknown): StatAction[] {
+  if (!statBlock || typeof statBlock !== 'object') return [];
+  return ACTION_LISTS.flatMap(([key, kind]) => {
+    const list = (statBlock as Record<string, unknown>)[key];
+    return Array.isArray(list)
+      ? list.flatMap((e: { name?: unknown; description?: unknown } | null) => (e && typeof e.name === 'string' ? [{ kind, name: e.name, description: typeof e.description === 'string' ? e.description : '' }] : []))
+      : [];
+  });
 }
 
 /** Every field a masked token has, so a test can pin the exact set. */
@@ -201,6 +219,11 @@ export const PLAYER_TOKEN_FIELDS = [
  * (`hiddenConditions`, itself never sent) are taken out of `conditions` for
  * every player, the controller too, matched as the badges match a name
  * (trimmed, any case).
+ *
+ * Mistwarden, 2026-12-14: the controller acts with a creature (a summon, one
+ * an effect hands them: Dominate Person), so they are sent its stat block's
+ * actions, bonus actions and reactions as `statActions`, with its name and
+ * hit points; never the stat block itself (Robin 13.12., p06 Q1 a).
  */
 export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
@@ -219,6 +242,8 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (!own && token.nameHidden === true) sent.name = '';
   // The controller is sent the sight that counts: its own or its effects', whichever reaches farther (visibilityRule.ts sightSquares).
   if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
+  const actions = own ? statBlockActions(token.statBlock) : [];
+  if (actions.length > 0) sent.statActions = actions;
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
     const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
     sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
