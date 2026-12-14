@@ -353,7 +353,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
             <OnOff label="Magical" checked={draft.magical} onChange={(v) => set('magical', v)} describedBy={`${id}-magical`} />
           </SettingsRow>
           {draft.magical && (<>
-            <SettingsRow label="Rarity" hint="Shown in the library list" hintId={`${id}-rarity`}>
+            <SettingsRow label="Rarity" hint="How rare it is. Shown in the library" hintId={`${id}-rarity`}>
               <Select aria-label="Rarity" aria-describedby={`${id}-rarity`} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
                 {ITEM_RARITIES.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
               </Select>
