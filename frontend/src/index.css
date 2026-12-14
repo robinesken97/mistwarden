@@ -982,7 +982,10 @@ select:not([multiple], [size]) {
 @media not all and (min-width: 48rem) {
   .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
   .row.row-stack-phone > .row-trail { justify-content: flex-start; }
+  .row.row-stack-phone > .row-text:not(:has(> .row-line)) { min-height: 0; }
 }
+/* Stacked, a one-line text block has nothing beside it to line up with: its ink, so the row's 12 px of air hold (Inspiration effect). */
+.row.row-stack > .row-text:not(:has(> .row-line)) { min-height: 0; }
 /* A text or field at the left and a 240 px action at the right from the tablet up, under it on a phone. */
 .row.row-split { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 @media (min-width: 48rem) { .row.row-split { grid-template-columns: minmax(0, 1fr) 15rem; } }
@@ -1001,6 +1004,8 @@ select:not([multiple], [size]) {
 /* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
 .row-group + .row-group.row-group-ruled { margin-top: 0; }
+/* After a row, whose own 12 px of air is below its ink: the rest of the 16 (Automation's first group under Preset). */
+:is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
 /* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
