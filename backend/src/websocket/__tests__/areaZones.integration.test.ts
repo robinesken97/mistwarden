@@ -288,6 +288,7 @@ describe('cover on a Dexterity save', () => {
   });
 
   it('adds the cover the walls give to the save, and names it', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
     await dexGoblin();
     await place(gm, zone());
     const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);

@@ -33,7 +33,7 @@ export type OptionalRule = (typeof OPTIONAL_RULES)[number];
 export type OptionalRules = Record<OptionalRule, boolean>;
 
 /** A rule left out of the stored map: cover, feats and multiclassing on, flanking (a DMG variant) off. */
-export const OPTIONAL_RULE_DEFAULTS: Readonly<OptionalRules> = { cover: true, flanking: false, feats: true, multiclassing: true };
+export const OPTIONAL_RULE_DEFAULTS: Readonly<OptionalRules> = { cover: false, flanking: false, feats: true, multiclassing: true };
 
 /** The stored map read with its defaults: anything but a boolean counts as left out. */
 export function optionalRulesOf(stored: unknown): OptionalRules {
