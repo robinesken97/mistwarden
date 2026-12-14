@@ -204,8 +204,8 @@ export interface FifthEditionInventoryItem {
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
   librarySyncedAt?: string;
-  /** A magic variant's bonus on its base item: "+2 Chain Mail", linked to Chain Mail (Mistwarden, 2026-12-14). */
-  libraryBonus?: 1 | 2 | 3;
+  /** A magic variant's bonus (1 to 3) on its base item: "+2 Chain Mail", linked to Chain Mail (Mistwarden, 2026-12-14). */
+  libraryBonus?: number;
   /** The base item a base-dependent entry stands on: Adamantine Armor on Chain Mail. */
   libraryBaseItemId?: string;
   /** A magic item's rarity, as the library gave it. */

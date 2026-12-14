@@ -155,7 +155,7 @@ describe('a magic variant linked to its plain item', () => {
   const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', costCp: 7500, weightLb: 55 });
   const variant = {
     name: '+2 Chain Mail', quantity: 1, value: 6000, weight: 55, armor: { kind: 'heavy' as const, base: 16, bonus: 2 },
-    rarity: 'very rare' as const, libraryItemId: 'chain', libraryAppliedId: 'chain', libraryBonus: 2 as const,
+    rarity: 'very rare' as const, libraryItemId: 'chain', libraryAppliedId: 'chain', libraryBonus: 2,
   };
 
   it('takes no plain Chain Mail added from the library: that gets a row of its own', () => {
