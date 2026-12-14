@@ -20,7 +20,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { EyeOff, Eye, Gift, Pencil, RotateCcw, ShoppingBag, Trash2 } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -37,15 +37,13 @@ import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import FilterBar from './FilterBar';
 import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType, RARITY_WORDS } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
-import { Block } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 
 // shortcut: the first 200 matches are drawn, as in the sheet's picker, so thousands of imported items stay light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
 const MUNDANE = 'mundane';
-const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors disabled:opacity-50';
-
 /** Where a listed item comes from: the server's, the campaign's version of one of them, or the campaign's own. */
 export type ItemOrigin = 'server' | 'changed' | 'campaign';
 export const itemOrigin = (i: ItemSummary): ItemOrigin => (i.campaignId === null ? 'server' : i.baseItemId ? 'changed' : 'campaign');
@@ -229,27 +227,24 @@ function ItemLibraryContent() {
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap.
+                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Every part on its own line, 12 px apart (Block, Hint).
                   <div className="px-4 pt-0.5 pb-2.5"><Block className="ml-13">
                     <ItemDescription campaignId={campaignId} item={i} inRow />
-                    <p className="text-xs text-ink-muted">Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></p>
-                    <div className="flex flex-wrap gap-x-4">
-                      <button type="button" className={SMALL_ACTION} onClick={() => void edit(i)} disabled={busy}>
-                        <Pencil className="w-3 h-3" aria-hidden="true" /> {from === 'server' ? 'Change for this campaign' : 'Edit'}
-                      </button>
-                      <button type="button" className={SMALL_ACTION} onClick={() => setGiving(i)} disabled={busy}>
-                        <Gift className="w-3 h-3" aria-hidden="true" /> Give to character…
-                      </button>
-                      <button type="button" className={SMALL_ACTION} onClick={() => setHidden(i, !i.hidden)} disabled={busy}>
-                        {i.hidden ? <Eye className="w-3 h-3" aria-hidden="true" /> : <EyeOff className="w-3 h-3" aria-hidden="true" />}
-                        {i.hidden ? 'Show to players' : 'Hide from players'}
-                      </button>
+                    <Hint>Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></Hint>
+                    {/* Style B soft buttons, one row of equal columns filling the width; the short verb shown, the full meaning in the name. */}
+                    <div className="grid auto-cols-fr grid-flow-col gap-2">
+                      <Button variant="soft" className="px-0!" aria-label={from === 'server' ? 'Change for this campaign' : 'Edit'} onClick={() => void edit(i)} disabled={busy}>
+                        {from === 'server' ? 'Change' : 'Edit'}
+                      </Button>
+                      <Button variant="soft" className="px-0!" aria-label="Give to a character" onClick={() => setGiving(i)} disabled={busy}>Give</Button>
+                      <Button variant="soft" className="px-0!" aria-label={i.hidden ? 'Show to players' : 'Hide from players'} onClick={() => setHidden(i, !i.hidden)} disabled={busy}>
+                        {i.hidden ? 'Show' : 'Hide'}
+                      </Button>
                       {from !== 'server' && (
-                        <button type="button" className={cn(SMALL_ACTION, from === 'campaign' && 'text-danger-ink')} onClick={() => setConfirming({ item: i, reset: from === 'changed' })} disabled={busy}>
-                          {from === 'changed'
-                            ? <><RotateCcw className="w-3 h-3" aria-hidden="true" /> Reset to server’s</>
-                            : <><Trash2 className="w-3 h-3" aria-hidden="true" /> Delete</>}
-                        </button>
+                        <Button variant="soft" className={cn('px-0!', from === 'campaign' && 'text-danger-ink!')} aria-label={from === 'changed' ? 'Reset to the server’s item' : 'Delete'}
+                          onClick={() => setConfirming({ item: i, reset: from === 'changed' })} disabled={busy}>
+                          {from === 'changed' ? 'Reset' : 'Delete'}
+                        </Button>
                       )}
                     </div>
                   </Block></div>
@@ -315,9 +310,9 @@ async function saveOverride(campaignId: string, item: ItemSummary, input: ItemIn
 }
 
 /**
- * An item's open details: the facts a row does not show as whole parts with short hairlines (index.css, .library-row-details), then the
- * description. campaignId null: an instance item, read outside any campaign (the builder). `inRow`: under an Item Library row, which already
- * shows the kind, subtype, AC and price, so the line names only what it does not ("Requirement: Str 13"; mock filters, legend 14).
+ * An item's open details, each fact on its own line, then the description, 12 px apart ink to ink (Block, Hint). campaignId null: an
+ * instance item, read outside any campaign (the builder). `inRow`: under an Item Library row, which already shows the kind, subtype, AC and
+ * price, so the lines name only what it does not ("Requirement: Str 13"; mock filters, legend 14).
  */
 export function ItemDescription({ campaignId, item, inRow = false }: { campaignId: string | null; item: ItemSummary; inRow?: boolean }) {
   // The key LibraryLink's details use, so a sheet and the library share what they read.
@@ -336,11 +331,12 @@ export function ItemDescription({ campaignId, item, inRow = false }: { campaignI
     item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
   return (
-    <Block className="library-row-details text-xs leading-4">
-      {extra.length > 0 && <p className="library-row-parts">{extra.map((part) => <span key={part}>{part}</span>)}</p>}
-      {full.isLoading && <p className="text-stone-gray">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-ink"><Markdown>{full.data.description}</Markdown></div>}
-      {full.data && !full.data.description && <p className="text-stone-gray">No description.</p>}
+    <Block>
+      {extra.map((part) => <Hint key={part}>{part}</Hint>)}
+      {full.isLoading && <Hint>Loading description</Hint>}
+      {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
+      {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
+      {full.data && !full.data.description && <Hint>No description.</Hint>}
     </Block>
   );
 }

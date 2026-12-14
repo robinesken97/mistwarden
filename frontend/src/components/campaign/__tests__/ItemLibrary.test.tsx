@@ -98,7 +98,10 @@ describe('Library › Items', () => {
     expect(within(row).getByText('AC 16')).toBeInTheDocument();
     fireEvent.click(row);
     expect(await screen.findByText('Requirement: Str 13')).toBeInTheDocument();
-    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 13Disadvantage on Stealth checks55 lb$/);
+    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 13Disadvantage on Stealth checks55 lb/);
+    // Each fact on its own line, then the actions as soft buttons with their full meaning as the name.
+    expect(screen.getByText('Requirement: Str 13').tagName).toBe('P');
+    expect(await screen.findByRole('button', { name: 'Give to a character' })).toHaveTextContent(/^Give$/);
   });
 
   it("saves a server item's new price as the campaign's own version of it", async () => {
@@ -170,7 +173,7 @@ describe('Library › Items', () => {
     api.deleteCampaignItem.mockResolvedValue(undefined);
     renderLibrary([OVERRIDE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to server’s' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to the server’s item' }));
     const dialog = await screen.findByRole('dialog', { name: 'Reset item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1'));
@@ -196,7 +199,7 @@ describe('Library › Items', () => {
     api.giveItem.mockResolvedValue(undefined);
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');
-    fireEvent.click(screen.getByRole('button', { name: 'Give to character…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Give Ferry Lantern' });
     const select = await within(dialog).findByLabelText('Character');
     expect(optionLabels(select)).toEqual(['Wren (Ana)', 'Oswin (Ben)']);
