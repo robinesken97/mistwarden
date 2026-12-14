@@ -3,7 +3,7 @@
 // GM slide-over panel for adding and managing tokens on the current map
 // ============================================
 
-import { CHOICE_BTN, CHOICE_OFF, CHOICE_ON, CHOICE_ROW } from './choiceRow';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -55,10 +55,10 @@ const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full 
 const TOKEN_SOURCE = { label: 'Campaign', own: true };
 
 const SIZE_OPTIONS = [
-  { label: 'Tiny',      sublabel: '½×½', value: { width: 0.5, height: 0.5 } },
-  { label: 'Small/Med', sublabel: '1×1', value: { width: 1, height: 1 } },
-  { label: 'Large',     sublabel: '2×2', value: { width: 2, height: 2 } },
-  { label: 'Huge',      sublabel: '3×3', value: { width: 3, height: 3 } },
+  { label: 'Tiny',   note: '½×½ grid square', value: { width: 0.5, height: 0.5 } },
+  { label: 'Medium', note: '1×1 grid square, Small or Medium', value: { width: 1, height: 1 } },
+  { label: 'Large',  note: '2×2 grid squares', value: { width: 2, height: 2 } },
+  { label: 'Huge',   note: '3×3 grid squares', value: { width: 3, height: 3 } },
 ];
 
 // ============================================
@@ -411,28 +411,12 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Token Type Selector */}
           <div className="mb-u12">
-            <label className="text-xs text-stone-gray font-medium block mb-u4">
-              Token Type
-            </label>
-            <div className={CHOICE_ROW}>
-              {([
-                { type: TokenType.PLAYER, label: 'Player' },
-                { type: TokenType.NPC,    label: 'NPC' },
-                { type: TokenType.OBJECT, label: 'Object' },
-              ] as const).map(({ type, label }) => (
-                <button
-                  key={type}
-                  onClick={() => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
-                  className={`${CHOICE_BTN} ${
-                    tokenType === type
-                      ? CHOICE_ON
-                      : CHOICE_OFF
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <ChoiceSegments
+              label="Token type"
+              value={tokenType}
+              options={[[TokenType.PLAYER, 'Player'], [TokenType.NPC, 'NPC'], [TokenType.OBJECT, 'Object']]}
+              onChange={(type) => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
+            />
             {tokenType === TokenType.PLAYER && (
               <p className="text-xs text-stone-gray mt-u4">
                 A player token stands for a character: the token opens its sheet and rolls with its numbers. For summoned creatures, use NPC type and assign a player as controller.
@@ -550,29 +534,12 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Display Mode Selector — all token types */}
           <div className="mb-u12">
-            <label className="text-xs text-stone-gray font-medium block mb-u4">
-              Display Mode
-            </label>
-            <div className={CHOICE_ROW}>
-              {([
-                { mode: 'pog' as TokenDisplayMode,      label: 'Pog',      desc: 'Circular with border' },
-                { mode: 'top-down' as TokenDisplayMode,  label: 'Top-Down', desc: 'Circular, no border' },
-                { mode: 'full-art' as TokenDisplayMode,  label: 'Full Art', desc: 'Rectangular with alpha' },
-              ] as const).map(({ mode, label, desc }) => (
-                <button
-                  key={mode}
-                  onClick={() => setDisplayMode(mode)}
-                  title={desc}
-                  className={`${CHOICE_BTN} ${
-                    displayMode === mode
-                      ? CHOICE_ON
-                      : CHOICE_OFF
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <ChoiceSegments
+              label="Display mode"
+              value={displayMode}
+              options={[['pog', 'Pog'], ['top-down', 'Top-Down'], ['full-art', 'Full Art']]}
+              onChange={setDisplayMode}
+            />
             <p className="text-xs text-stone-gray mt-u4">
               {displayMode === 'pog' && 'Classic round token with a colored disposition ring.'}
               {displayMode === 'top-down' && 'Circular crop, ideal for overhead/bird\u2019s-eye art.'}
@@ -585,30 +552,13 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <>
               {/* Disposition */}
               <div className="mb-u12">
-                <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  Disposition
-                </label>
-                <div className={CHOICE_ROW}>
-                  {([
-                    { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
-                    { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  color: 'amber' },
-                    { d: TokenDisposition.HOSTILE,  label: 'Hostile',  color: 'red' },
-                  ] as const).map(({ d, label, color }) => (
-                    <button
-                      key={d}
-                      onClick={() => { setDisposition(d); setShowHpBar(showHpBarByDefault(d)); }}
-                      className={`${CHOICE_BTN} ${
-                        disposition === d
-                          ? color === 'teal'  ? DISPOSITION_PICKED.friendly
-                          : color === 'amber' ? DISPOSITION_PICKED.neutral
-                          :                    DISPOSITION_PICKED.hostile
-                          : CHOICE_OFF
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <ChoiceSegments
+                  label="Disposition"
+                  value={disposition}
+                  options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+                  onChange={(d) => { setDisposition(d); setShowHpBar(showHpBarByDefault(d)); }}
+                  chosenClass={DISPOSITION_PICKED}
+                />
               </div>
 
               {/* HP Max */}
@@ -690,58 +640,29 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Size */}
           <div className="mb-u12">
-            <label className="text-xs text-stone-gray font-medium block mb-u4">
-              Size (grid cells)
-            </label>
-            <div className={CHOICE_ROW}>
-              {SIZE_OPTIONS.map((opt) => {
-                const isSelected = tokenSize.width === opt.value.width;
-                return (
-                  <button
-                    key={opt.label}
-                    onClick={() => setTokenSize(opt.value)}
-                    className={`${CHOICE_BTN} ${
-                      isSelected
-                        ? CHOICE_ON
-                        : CHOICE_OFF
-                    }`}
-                  >
-                    <span className="block">{opt.label}</span>
-                    <span className="block text-xs">{opt.sublabel}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* The segments say the size, the line under them its squares (a segment holds one line). */}
+            <ChoiceSegments
+              label="Size"
+              value={String(tokenSize.width)}
+              options={SIZE_OPTIONS.map((opt) => [String(opt.value.width), opt.label] as const)}
+              onChange={(w) => setTokenSize(SIZE_OPTIONS.find((opt) => String(opt.value.width) === w)!.value)}
+              describedBy="token-manager-size-squares"
+            />
+            <p id="token-manager-size-squares" className="text-xs text-stone-gray mt-u4">
+              {SIZE_OPTIONS.find((opt) => opt.value.width === tokenSize.width)?.note ?? `${tokenSize.width}×${tokenSize.height} grid squares`}
+            </p>
           </div>
 
           {/* Layer (not shown for Object — always placed on material plane) */}
           {tokenType !== TokenType.OBJECT && (
             <div className="mb-u12">
-              <label className="text-xs text-stone-gray font-medium block mb-u4">
-                Place on Layer
-              </label>
-              <div className={CHOICE_ROW}>
-                <button
-                  onClick={() => setTokenLayer(TokenLayer.TOKEN)}
-                  className={`${CHOICE_BTN} ${
-                    tokenLayer === TokenLayer.TOKEN
-                      ? CHOICE_ON
-                      : CHOICE_OFF
-                  }`}
-                >
-                  Material Plane
-                </button>
-                <button
-                  onClick={() => setTokenLayer(TokenLayer.SPIRIT)}
-                  className={`${CHOICE_BTN} ${
-                    tokenLayer === TokenLayer.SPIRIT
-                      ? 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]'
-                      : CHOICE_OFF
-                  }`}
-                >
-                  Spirit Realm
-                </button>
-              </div>
+              <ChoiceSegments
+                label="Place on layer"
+                value={tokenLayer}
+                options={[[TokenLayer.TOKEN, 'Material Plane'], [TokenLayer.SPIRIT, 'Spirit Realm']]}
+                onChange={setTokenLayer}
+                chosenClass={{ [TokenLayer.SPIRIT]: 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' }}
+              />
             </div>
           )}
 

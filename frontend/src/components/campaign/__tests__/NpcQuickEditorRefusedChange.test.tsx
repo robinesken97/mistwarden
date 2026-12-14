@@ -117,10 +117,10 @@ describe('the other quick controls', () => {
   it('put the disposition back when the change was refused', async () => {
     updateToken.mockRejectedValue(refused);
     open({ ...goblin, disposition: TokenDisposition.NEUTRAL });
-    fireEvent.click(screen.getByRole('button', { name: /Hostile/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Hostile/ }));
     await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { disposition: TokenDisposition.HOSTILE });
-    expect(screen.getByRole('button', { name: /Hostile/ })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: /Neutral/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('radio', { name: /Hostile/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('radio', { name: /Neutral/ })).toHaveAttribute('aria-checked', 'true');
   });
 });
