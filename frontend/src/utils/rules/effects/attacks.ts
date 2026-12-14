@@ -29,7 +29,7 @@ import {
 } from '../fifthEdition';
 import { rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget } from './model';
+import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -508,6 +508,40 @@ export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier
     else out.prose.push(`${m.text} after a critical hit or a kill (${source.name})`);
   }
   return out;
+}
+
+/** The rules the sheet's `attackIgnore` modifiers set aside on this attack (no disadvantage at long range, cover ignored), each once, with the source that sets it aside. */
+export function attackIgnores(attack: OptionAttack, mods: readonly SourcedModifier[]): Array<{ ignore: AttackIgnore; from: string }> {
+  const out: Array<{ ignore: AttackIgnore; from: string }> = [];
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'attackIgnore' || !attackFits(attack, m.on) || out.some((o) => o.ignore === m.ignore)) continue;
+    out.push({ ignore: m.ignore, from: source.name });
+  }
+  return out;
+}
+
+/**
+ * A weapon attack's reach and range as the roll reads them (rules/targetContext.ts attackSituation): `reach` in feet for a
+ * melee attack, `range` (normal and long) for a ranged one, and for a thrown melee weapon both: it is thrown at a target
+ * beyond its reach. Read from the row as the sheet shows it: its `range` (reach, or normal range) and the properties
+ * "range 80/320" and "thrown (20/60)".
+ */
+export interface AttackReach {
+  reach?: number;
+  range?: { normal: number; long: number };
+  /** The rules set aside on it (attackIgnores). */
+  ignore?: AttackIgnore[];
+}
+
+export function attackReach(attack: OptionAttack): AttackReach {
+  const props = (attack.properties ?? []).map((p) => p.trim().toLowerCase());
+  const read = (re: RegExp) => props.map((p) => re.exec(p)).find((m) => !!m);
+  const ranged = read(/^range\s+(\d+)\s*\/\s*(\d+)/);
+  const thrown = read(/^thrown\s*\((?:range\s+)?(\d+)\s*\/\s*(\d+)\)/);
+  const melee = attack.range == null || attack.range <= 10;
+  const pair = (m: RegExpExecArray) => ({ normal: Number(m[1]), long: Number(m[2]) });
+  if (!melee) return { range: ranged ? pair(ranged) : { normal: attack.range!, long: attack.range! } };
+  return { reach: attack.range ?? 5, ...(thrown && { range: pair(thrown) }) };
 }
 
 /** The effect Reckless Attack puts on its holder. */

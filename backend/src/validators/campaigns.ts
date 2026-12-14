@@ -11,6 +11,7 @@ import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
+import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -30,6 +31,12 @@ export type CampaignRules = z.infer<typeof RulesSchema>;
 export const RULE_DEFAULTS: Required<CampaignRules> = {
   exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2014-contest', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
 };
+
+/** The optional rules a campaign switches (Campaign.optionalRules), each on or off; one left out keeps its value (utils/rules/optionalRules.ts). */
+export const OptionalRulesSchema = z.object(
+  Object.fromEntries(OPTIONAL_RULES.map((rule) => [rule, z.boolean({ error: `optionalRules.${rule} must be true or false` }).optional()])) as Record<OptionalRule, z.ZodOptional<z.ZodBoolean>>,
+  { error: 'optionalRules must be an object' },
+).strict();
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); services/librarySources.ts applies it. */
 export const CONTENT_POLICIES = ['2014-only', '2024-strict', '2024-legacy-fallback'] as const;
@@ -212,6 +219,8 @@ export const UpdateCampaignSchema = z.object({
   rules: RulesSchema.optional(),
   /** Left out with an `edition`, the edition's default (defaultContentPolicy). */
   contentPolicy: ContentPolicySchema.optional(),
+  /** Merged into the stored map, as `rules` is. */
+  optionalRules: OptionalRulesSchema.optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

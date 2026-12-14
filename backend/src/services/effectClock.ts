@@ -224,7 +224,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
  * campaign owner's roll (secret for a hidden row). `passed` is null where no
  * DC is known; the whole is null where it is the GM's to roll by hand.
  */
-export async function rollRowSave(io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
+export async function rollRowSave(io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number }): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
   const roller = await saveRoller(campaignId, row, ability);
   if (!roller) return null;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
@@ -234,9 +234,10 @@ export async function rollRowSave(io: Server, campaignId: string, row: Pick<Acti
   if (!campaign) return null;
   const d20 = roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
-    expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier)}`,
+    // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
+    expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
     characterName: roller.characterName,
-    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
     kind: 'save',
     label: `${effectName} · ${dc === null ? 'the spell save DC' : `DC ${dc}`}`,
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
