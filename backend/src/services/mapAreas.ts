@@ -58,6 +58,8 @@ export interface AreaSent {
   /** A wall (a line) that blocks sight, or movement. */
   blocksSight: boolean;
   blocksMovement: boolean;
+  /** Its squares are difficult terrain: a move into one costs double. */
+  difficultTerrain: boolean;
   /** `area`, or `trigger` (p10): a square that waits for a creature (services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -155,6 +157,7 @@ export function areaSent(row: MapArea): AreaSent {
     saveDc: row.saveDc,
     blocksSight: row.blocksSight,
     blocksMovement: row.blocksMovement,
+    difficultTerrain: row.difficultTerrain,
     kind: row.kind,
     triggerFiresOn: row.triggerFiresOn,
     triggerCreatureType: row.triggerCreatureType,

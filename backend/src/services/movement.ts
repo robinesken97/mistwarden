@@ -11,7 +11,9 @@
  * - A teleport costs no movement.
  * - Each square costs the map's feet per square, double where the token's
  *   footprint enters a square the DM painted as difficult terrain
- *   (`Map.difficultCells`, utils/movementCost.ts); on a hex map each hex costs
+ *   (`Map.difficultCells`, utils/movementCost.ts) or a square whose centre
+ *   lies in an area with difficult terrain for everyone (Spike Growth, Web;
+ *   utils/areaGeometry.ts areaDifficultCells); on a hex map each hex costs
  *   the feet per hex, terrain not counted.
  *
  * The budget is only shown (the speed, doubled while `dashed`;
@@ -24,6 +26,8 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { hexDistance, isHexGrid } from '../utils/tokenCentre';
 import { difficultCellSet, pathCostFt, straightPath } from '../utils/movementCost';
+import { areaDifficultCells } from '../utils/areaGeometry';
+import { frameOf } from './areaZones';
 import { getState } from '../websocket/initiativeState';
 import { getSocketInstance } from '../websocket/utils';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
@@ -37,7 +41,11 @@ export async function countMovement(io: Server, event: TokenMovedEvent): Promise
   if (!state.active || state.currentTokenId !== event.tokenId) return 0;
   const map = await prisma.map.findUnique({
     where: { id: event.mapId },
-    select: { campaignId: true, tokens: true, difficultCells: true, feetPerSquare: true, diagonalRule: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true },
+    select: {
+      campaignId: true, tokens: true, difficultCells: true, feetPerSquare: true, diagonalRule: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true,
+      campaign: { select: { gameSystem: true } },
+      areas: { where: { kind: 'area', audience: 'ALL' } },
+    },
   });
   if (!map || map.campaignId !== event.campaignId) return 0;
   const token = readTokens(map.tokens).find((t) => t.id === event.tokenId);
@@ -49,7 +57,8 @@ export async function countMovement(io: Server, event: TokenMovedEvent): Promise
     : pathCostFt(event.from, event.path ?? straightPath(event.from, event.to), {
       feetPerSquare,
       diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat',
-      difficult: difficultCellSet(map.difficultCells),
+      // shortcut: Plant Growth's overgrowth costs 4 squares a square and Spike Growth deals 2d4 per 5 ft moved; both count as plain difficult terrain (double) here, upgrade when an area can carry its own cost.
+      difficult: new Set([...difficultCellSet(map.difficultCells), ...areaDifficultCells(map.areas, frameOf(map, map.campaign?.gameSystem))]),
       size: token.size,
     });
   if (feet <= 0) return 0;

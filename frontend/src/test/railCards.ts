@@ -2,7 +2,7 @@
 // and the segmented radio groups the cards are made of.
 import { fireEvent, screen, within } from '@testing-library/react';
 
-export type GmTab = 'Fog' | 'Walls' | 'Lights';
+export type GmTab = 'Fog' | 'Walls' | 'Lights' | 'Terrain';
 
 /** The GM tools card's tab list, or null while the card is away. */
 export const gmTabs = () => screen.queryByRole('tablist', { name: 'DM tools' });

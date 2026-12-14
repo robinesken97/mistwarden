@@ -449,20 +449,25 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
   );
 }
 
-/** A card's tabs (GM tools' Fog · Walls · Lights): underlined, so they do not read as a mode switch. */
-export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; tour?: string }[]; value: T; onChange: (value: T) => void }) {
+/**
+ * A card's tabs (GM tools' Fog · Walls · Lights · Terrain): underlined, so they do not read as a mode switch. 16 px as
+ * every control in the cards; the line under them ends on the content edge, as the rows' hairlines (terrain mock 4).
+ * A tab's count is for screen readers only: four names fit one line at 360 without it.
+ */
+export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="-mx-4 grid auto-cols-fr grid-flow-col border-b border-ink/10 px-4">
+    <div role="tablist" aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-ink/10">
       {tabs.map((t) => (
         <button
           key={t.value}
           type="button"
           role="tab"
           aria-selected={t.value === value}
+          aria-label={t.count ? `${t.label} (${t.count})` : undefined}
           data-tour={t.tour}
           onClick={() => onChange(t.value)}
           className={cn(
-            'flex h-10 pointer-coarse:h-11 items-center justify-center px-1 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            'flex h-11 items-center justify-center px-1 text-base whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
             t.value === value ? 'font-semibold text-brand-ink shadow-[inset_0_-3px_0_var(--color-brand)]' : 'font-medium text-ink-muted hover:text-ink',
           )}
         >

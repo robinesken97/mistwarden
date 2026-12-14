@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (C-p08).
 import { difficultCellSet, gridFeet, movementBudgetFt, movementLeftFt, pathCostFt, stepCosts, straightPath } from '../movementCost';
 import { sightLineBlocked } from '../raycasting';
+import { areaDifficultCells } from '../areaGeometry';
 import type { WallSegment } from '../../types/walls';
 
 const none = new Set<string>();
@@ -61,5 +62,35 @@ describe('a line of sight', () => {
     expect(sightLineBlocked(a, b, [wall('door-open')])).toBe(false);
     expect(sightLineBlocked(a, b, [wall('window')])).toBe(false);
     expect(sightLineBlocked(a, { x: 90, y: 100 }, [wall('wall')])).toBe(false);
+  });
+});
+
+// Mistwarden, 2026-12-14 (terrain): an area with difficult terrain makes the squares whose centre it covers cost double.
+describe('difficult terrain from an area', () => {
+  // 10 by 6 squares of 50 px; a square's centre is ((x + 0.5) * 50, (6 - y - 0.5) * 50).
+  const frame = { width: 10, height: 6, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' as const };
+  const square = (x: number, y: number, extra: Record<string, unknown> = {}) => ({
+    shape: 'cube', anchorX: (x + 0.5) * 50, anchorY: (6 - y - 0.5) * 50, angle: 0, sizeFt: 5, widthFt: null, exact: false, audience: 'ALL', difficultTerrain: true, ...extra,
+  });
+
+  it('covers each square whose centre is inside, on the map only', () => {
+    expect([...areaDifficultCells([square(3, 0)], frame)]).toEqual(['3,0']);
+    // A 5 ft radius on a grid corner: the four squares round it; the next ones' centres are 79 px off.
+    const circle = { ...square(0, 0), shape: 'sphere', anchorX: 100, anchorY: 200, exact: true, sizeFt: 5 };
+    expect([...areaDifficultCells([circle], frame)].sort()).toEqual(['1,1', '1,2', '2,1', '2,2']);
+    expect([...areaDifficultCells([{ ...square(0, 0), sizeFt: 15 }], frame)].sort()).toEqual(['0,0', '0,1', '1,0', '1,1']);
+  });
+
+  it('counts the older difficult effect, and leaves out a switch that is off, a trigger and an area for the DM alone', () => {
+    expect(areaDifficultCells([square(3, 0, { difficultTerrain: false, effect: 'difficult' })], frame).size).toBe(1);
+    expect(areaDifficultCells([square(3, 0, { difficultTerrain: false })], frame).size).toBe(0);
+    expect(areaDifficultCells([square(3, 0, { kind: 'trigger' })], frame).size).toBe(0);
+    expect(areaDifficultCells([square(3, 0, { audience: 'GM' })], frame).size).toBe(0);
+    expect(areaDifficultCells([square(3, 0)], { ...frame, gridType: 'hexPointy' }).size).toBe(0);
+  });
+
+  it('costs double, the same as a painted square', () => {
+    const difficult = new Set([...difficultCellSet([{ x: 5, y: 0 }]), ...areaDifficultCells([square(3, 0)], frame)]);
+    expect(stepCosts({ x: 1, y: 0 }, straightPath({ x: 1, y: 0 }, { x: 6, y: 0 }), { feetPerSquare: 5, difficult })).toEqual([5, 10, 5, 10, 5]);
   });
 });

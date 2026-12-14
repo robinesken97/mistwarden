@@ -9,7 +9,7 @@
 // ============================================
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { WandSparkles } from 'lucide-react';
+import { Backpack, WandSparkles } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { Select } from '@/components/ui';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -28,10 +28,30 @@ export type ChosenSpell = Pick<SpellAoE, 'spellId' | 'label' | 'about'> | null;
  * `trigger` (p10, mock trig-item 6): the field is the trigger's Effect, any spell may be picked (a spell without an area
  * gets a one-square one, which a trigger never reads), and it fills the dice and the save.
  */
-export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = false, parts }: { campaignId: string; chosen: ChosenSpell; onPick: (aoe: SpellAoE) => void; trigger?: boolean; /** The meta line in place of the spell's level and facts (a trigger's dice and save). */ parts?: ReactNode[] }) {
+export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = false, parts, item }: {
+  campaignId: string; chosen: ChosenSpell; onPick: (aoe: SpellAoE) => void; trigger?: boolean; /** The meta line in place of the spell's level and facts (a trigger's dice and save). */ parts?: ReactNode[];
+  /** The inventory item the area was placed from (terrain mock 15): From item, its symbol and meta line; a tap still picks a spell. */
+  item?: SpellAoE['fromItem'] | null;
+}) {
   const [picking, setPicking] = useState(false);
   const hintId = useId();
   const about = chosen?.about;
+  if (item && !trigger) return (
+    <Block>
+      <BlockHeader as="div" icon={Backpack}>From item</BlockHeader>
+      <LibraryField
+        aria-label={`From item: ${item.name}`}
+        aria-describedby={hintId}
+        placeholder="Choose a spell"
+        name={item.name}
+        symbol={<SymbolDisc {...item.symbol} className="size-10" />}
+        parts={item.parts}
+        onClick={() => setPicking(true)}
+      />
+      <Hint id={hintId}>{item.hint}</Hint>
+      {picking && <SpellDialog campaignId={campaignId} chosenId={chosen?.spellId ?? undefined} anySpell={false} onPick={(aoe) => { onPick(aoe); setPicking(false); }} onClose={() => setPicking(false)} />}
+    </Block>
+  );
   return (
     <Block>
       {trigger
@@ -47,8 +67,8 @@ export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = 
         parts={chosen && parts ? parts : about ? [levelInWords(about.level), ...about.parts] : []}
         onClick={() => setPicking(true)}
       />
-      <Hint id={hintId}>{trigger ? 'Opens the spell picker. The spell fills the damage and the save' : 'Opens the spell picker. The spell fills shape, size, label and duration'}</Hint>
-      {picking && <SpellDialog campaignId={campaignId} chosenId={chosen?.spellId} anySpell={trigger} onPick={(aoe) => { onPick(aoe); setPicking(false); }} onClose={() => setPicking(false)} />}
+      <Hint id={hintId}>{trigger ? 'Opens the spell picker. The spell fills the damage and the save' : 'The spell fills shape, size, label, duration and what the area does'}</Hint>
+      {picking && <SpellDialog campaignId={campaignId} chosenId={chosen?.spellId ?? undefined} anySpell={trigger} onPick={(aoe) => { onPick(aoe); setPicking(false); }} onClose={() => setPicking(false)} />}
     </Block>
   );
 }

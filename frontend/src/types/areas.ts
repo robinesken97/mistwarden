@@ -44,6 +44,8 @@ export interface MapArea {
   /** A wall (a line) that blocks sight, or movement. */
   blocksSight: boolean;
   blocksMovement: boolean;
+  /** Its squares are difficult terrain: a move into one costs double. */
+  difficultTerrain: boolean;
   /** `area`, or `trigger` (p10): a square that waits for a creature (backend services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -83,6 +85,8 @@ export interface NewArea {
   /** GM only, and only on a line. */
   blocksSight?: boolean;
   blocksMovement?: boolean;
+  /** Its squares are difficult terrain (Spike Growth, Web), whatever `effect` says. */
+  difficultTerrain?: boolean;
   /** `trigger`: the DM's alone; no follow, wall or zone effect. */
   kind?: AreaKind;
   /** A trigger's: `any` (the default) or `kind`, which needs `triggerCreatureType` (SRD creature types, lower case). */
