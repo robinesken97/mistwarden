@@ -12,7 +12,9 @@
  * traits and actions as `**Name.** text` (or `***Name.***`), and sections as a
  * bold line or a `####` heading (`**Actions**`, `#### Reactions`). A plain
  * paragraph after an entry belongs to it: a list of spells, numbered options.
- * Dice written as LaTeX (`$2\text{d}6 + 3$`) are read as plain text.
+ * Dice written as LaTeX (`$2\text{d}6 + 3$`) are read as plain text; HTML
+ * comments other than a page marker are left out, and a word a line wrap
+ * split is put back together in the entries' text (markdownText.ts).
  *
  * A block ends at the next heading (a `####` that is no section), a page
  * marker `<!-- p. 12 -->`, a rule `---`, or a bold line that is no section
@@ -31,6 +33,7 @@
 import { CreateCreatureSchema, type CreateCreatureInput } from '../validators/creatures';
 import { normalizeSkillKey, proficiencyBonusForCR, MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { SIZE_MAP } from './creatureSeed';
+import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
 
 /** A creature read from a block, checked as the Creature Library checks one it is given. */
 export type ReadCreature = CreateCreatureInput & { size: { width: number; height: number } };
@@ -171,7 +174,7 @@ const continuesRules = (text: string): boolean =>
   && !/\b(?:its|the|a) lair\b|\bregion containing\b|\binitiative count 20\b/i.test(text);
 
 /** One block's lines, from the line after its heading. Returns the row and the index it stopped at. */
-function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number): { row: MarkdownBlockRow; stop: number } {
+function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, words: Set<string>): { row: MarkdownBlockRow; stop: number } {
   const warnings: string[] = [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
@@ -342,7 +345,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     block.proficiencies = { bonusOverride: pb };
   }
   for (const key of Object.keys(lists) as ListKey[]) {
-    if (lists[key].length) block[key] = lists[key].map((e) => ({ name: e.name, description: e.parts.join('\n') }));
+    if (lists[key].length) block[key] = lists[key].map((e) => ({ name: e.name, description: joinHyphenated(e.parts.join('\n'), words) }));
   }
 
   const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
@@ -381,7 +384,8 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
 
 /** Every stat block in `markdown`, or under one heading of it. */
 export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOptions = {}): MarkdownReadResult {
-  const lines = markdown.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), true);
+  const words = wordsOf(markdown);
   let from = 0;
   let to = lines.length;
   if (options.onlyUnderHeading?.trim()) {
@@ -401,7 +405,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     if (BOLD_ARMOR_CLASS.test(raw)) armorClassLines++;
     const heading = HEADING.exec(raw);
     if (heading && heading[1].length === 3) {
-      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1);
+      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, words);
       rows.push(row);
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
       i = stop - 1;

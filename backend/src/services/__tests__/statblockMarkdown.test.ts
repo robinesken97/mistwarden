@@ -367,6 +367,19 @@ describe('readStatBlockMarkdown', () => {
     expect(only(rows, 'skipped')).toEqual([expect.objectContaining({ name: 'Pebble Hound Pack', reason: SKIPPED_NO_ARMOR_CLASS })]);
   });
 
+  it('leaves out other comments, joining the sentence one broke, and puts back a word a line wrap split', () => {
+    const markdown = GOBLIN
+      .replace('as a bonus action on each', 'as a bonus ac-\ntion on each')
+      .replace('reach 5 ft., one target.', 'reach 5 ft., one\n\n<!-- Book p. 3 -->\n\ntarget.')
+      .replace('**Actions**', '<!-- Book p. 4 -->\n\n**Actions**')
+      + '\n<!-- p. 5 -->\n\n**Pack Tactics.** Not read: the page marker ends the block.\n';
+    const { creature: c, warnings } = creature(markdown);
+    expect(warnings).toEqual([]);
+    expect(c.statBlock.traits).toEqual([{ name: 'Nimble Escape', description: 'The goblin can take the Disengage or Hide action as a bonus action on each of its turns.' }]);
+    expect(c.statBlock.actions?.[0]).toEqual({ name: 'Scimitar', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.' });
+    expect(c.statBlock.actions?.map((a) => a.name)).toEqual(['Scimitar', 'Shortbow']);
+  });
+
   it('skips and lists a heading without Armor Class, an older one-line block and an Armor Class outside a heading', () => {
     const markdown = `${OLD}\n### Spectral Template\n\nA creature with this template gains the following traits.\n\n${GOBLIN}\n<!-- p. 3 -->\n\n**Armor Class** 11\n`;
     const { rows } = readStatBlockMarkdown(markdown);
