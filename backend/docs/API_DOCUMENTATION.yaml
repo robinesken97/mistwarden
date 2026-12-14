@@ -2801,6 +2801,16 @@ paths:
                     default), it starts at 1x1. The token route itself takes
                     whatever size it is sent. Anything but `true` or `false`
                     answers 400 with "useCreatureSize must be true or false".
+                trackEncumbrance:
+                  type: boolean
+                  description: >-
+                    Whether the sheets track what a character carries (carried
+                    weight, capacity, Bulk); off, they hide it. Off for a
+                    campaign created since 2026-12-14 (Mistwarden); a campaign
+                    created before keeps its setting, and an archive without
+                    the field imports with it on. Anything but `true` or
+                    `false` answers 400 with "trackEncumbrance must be true or
+                    false".
                 edition:
                   type: string
                   enum: ['2014', '2024']
@@ -14624,7 +14634,7 @@ paths:
       tags: [Items]
       summary: List the server's items, no campaign's
       description: >-
-        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, without descriptions.
+        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, without descriptions, and without the generic family entries ("Armor, +1, +2, or +3" and the like).
       operationId: listInstanceItems
       security:
         - cookieAuth: []
@@ -14738,7 +14748,10 @@ paths:
         descriptions. An instance item the campaign overrides is left out; its
         override is listed. A hidden item is listed for the GM, and for a
         member one of whose characters in the campaign links to it (or to its
-        base); for anyone else it is not there. Any member.
+        base); for anyone else it is not there. Any member. The generic
+        family entries ("Armor, +1, +2, or +3", and Weapon, Shield,
+        Ammunition) are left out: they are given only on a base item. Each
+        row carries `family` (false here).
       operationId: listCampaignItems
       security:
         - cookieAuth: []
@@ -14925,6 +14938,26 @@ paths:
         `character.updated`. updatedAt moves, so a save from an editor opened
         before answers 409. A hidden item becomes visible to the character's
         player.
+
+
+        Magic variants (Mistwarden, 2026-12-14): with `bonus`, a base armor,
+        shield, weapon or ammunition item (Arrows, a row of subtype
+        Ammunition) is given as "+N <Base>": the base's fields,
+        `armor.bonus` = N for armor and shields (a weapon's bonus is the "+N"
+        of its name), `libraryBonus` = N, and the `rarity` and `value` the
+        campaign library's family row ("Armor, +1, +2, or +3", likewise
+        Weapon, Shield, Ammunition) names: the rarity for that bonus from its
+        type line, the price from its `costCp`. With no family row, or one
+        naming neither, the variant has no rarity or value. A family row as
+        `itemId` needs `baseItemId` and `bonus` (400 otherwise; 400 for a
+        base of another family; 404 for a base not found). A base-dependent
+        entry (a magic armor or weapon row with no AC or damage of its own:
+        Adamantine Armor, Armor of Resistance) takes `baseItemId` and no
+        bonus: "<Entry> (<Base>)", the base's fields, the entry's rarity,
+        attunement and price, linked to the entry with `libraryBaseItemId`
+        = the base; armor must be of a weight class its subtype names and not
+        one it rules out ("but not hide"). The same root, bonus and base add
+        to one row; a variant never adds to its plain item's row.
       operationId: giveCampaignItem
       security:
         - cookieAuth: []
@@ -14944,6 +14977,14 @@ paths:
                   minimum: 1
                   maximum: 10000
                   default: 1
+                bonus:
+                  type: integer
+                  enum: [1, 2, 3]
+                  description: The variant's magic bonus, on a base armor, shield, weapon or ammunition item or a family entry.
+                baseItemId:
+                  type: string
+                  format: uuid
+                  description: The base item a family entry or a base-dependent entry is given on.
       responses:
         '200':
           description: Given
@@ -18887,6 +18928,13 @@ components:
         hidden: { type: boolean }
         baseItemId: { type: string, nullable: true, description: 'The server item this campaign item overrides.' }
         updatedAt: { type: string, format: date-time }
+        family:
+          type: boolean
+          description: >-
+            Worked out from the name: true for a generic family entry ("Armor,
+            +1, +2, or +3", and Weapon, Shield, Ammunition), which the lists
+            leave out and which is given only on a base item. Sent by the
+            lists and by GET of one item.
     ItemTemplate:
       allOf:
         - $ref: '#/components/schemas/ItemSummary'
@@ -19104,6 +19152,10 @@ components:
           type: boolean
           default: false
           description: A token placed from a creature takes the stat block's size; off, it starts at 1x1.
+        trackEncumbrance:
+          type: boolean
+          default: false
+          description: The sheets track carried weight and encumbrance; off, they hide it. Off for a new campaign since 2026-12-14.
         rollHistoryClearedAt:
           type: string
           format: date-time

@@ -249,8 +249,9 @@ model Campaign {
 
   // Mistwarden, 2026-12-13: whether the sheets track what a character carries
   // (the carried weight and capacity, Bulk, encumbrance). Off, they hide it
-  // and nothing changes otherwise; on is how every campaign played until now.
-  trackEncumbrance Boolean @default(true)
+  // and nothing changes otherwise. Off for a new campaign since 2026-12-14 (C-p12);
+  // campaigns made before keep theirs, and an older archive imports with it on.
+  trackEncumbrance Boolean @default(false)
 
   // Mistwarden, 2026-12-13: whether players may ask the server's AI for a draft
   // (a character backstory, a session summary), and how many drafts each player

@@ -149,3 +149,23 @@ describe('shortLine: damage and range, or AC, no semicolon', () => {
     expect(shortLine('')).toBe('');
   });
 });
+
+// Mistwarden, 2026-12-14 (C-p12): a magic variant the GM gave links to its plain item, and is not it.
+describe('a magic variant linked to its plain item', () => {
+  const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', costCp: 7500, weightLb: 55 });
+  const variant = {
+    name: '+2 Chain Mail', quantity: 1, value: 6000, weight: 55, armor: { kind: 'heavy' as const, base: 16, bonus: 2 },
+    rarity: 'very rare' as const, libraryItemId: 'chain', libraryAppliedId: 'chain', libraryBonus: 2,
+  };
+
+  it('takes no plain Chain Mail added from the library: that gets a row of its own', () => {
+    const next = withLibraryItem([variant], chain);
+    expect(next).toHaveLength(2);
+    expect(next[0]).toEqual(variant);
+    expect(next[1]).toMatchObject({ name: 'Chain Mail', quantity: 1 });
+  });
+
+  it('keeps its name, price and bonus when the library is applied again', () => {
+    expect(appliedItem(variant, chain)).toMatchObject({ name: '+2 Chain Mail', value: 6000, rarity: 'very rare', libraryBonus: 2, armor: { base: 16, bonus: 2 } });
+  });
+});

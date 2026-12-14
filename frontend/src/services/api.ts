@@ -1663,8 +1663,14 @@ class ApiClient {
     return response.data;
   }
 
-  /** The GM gives a 5E character of the campaign `quantity` of an item. */
-  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number }): Promise<void> {
+  /**
+   * The GM gives a 5E character of the campaign `quantity` of an item. With
+   * `bonus`, a base armor, shield, weapon or ammunition item is given as its
+   * "+N" variant (rarity and price from the library's family row); a family
+   * entry ("Armor, +1, +2, or +3") needs `baseItemId` and `bonus`, a
+   * base-dependent entry (Adamantine Armor) `baseItemId` alone.
+   */
+  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number; bonus?: 1 | 2 | 3; baseItemId?: string }): Promise<void> {
     await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`, data);
   }
 

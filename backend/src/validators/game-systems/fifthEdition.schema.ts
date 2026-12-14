@@ -285,6 +285,13 @@ const inventoryItemSchema = z.object({
   value: z.number().min(0).optional(),
   libraryItemId: libraryId.optional(),
   ...libraryLink,
+  // Mistwarden (2026-12-14): a magic variant the GM gave from the library
+  // (services/itemGive.ts): its bonus on a base item ("+2 Chain Mail", linked
+  // to Chain Mail), the base a base-dependent entry stands on (Adamantine
+  // Armor on Chain Mail, linked to Adamantine Armor), and its rarity.
+  libraryBonus: z.number().int().min(1).max(3).optional(),
+  libraryBaseItemId: libraryId.optional(),
+  rarity: z.enum(['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact']).optional(),
   // Mistwarden (2026-12-11): charges as a feature's uses count them, plus the
   // roll some items regain them by ("1d6+1"); what using one rolls (a
   // potion's "2d4+2"); and whether using it uses it up.
