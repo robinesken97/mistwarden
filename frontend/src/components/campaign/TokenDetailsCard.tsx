@@ -81,6 +81,8 @@ interface TokenDetailsCardProps {
    * line under the name (Carried, only once the token has moved).
    */
   above?: ReactNode;
+  /** Where the token stands on difficult terrain, what makes it so: "In Spike Growth, difficult terrain" (terrain mock 7). */
+  terrain?: string | null;
   /**
    * The GM's way to the token's stat block (or its character's sheet): a
    * soft button under the head, named `statBlockLabel`, sharing its row with
@@ -142,7 +144,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -219,6 +221,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
                 </span>
               )}
               {above}
+              {terrain && <span>{terrain}</span>}
               {!mayMove && <span>Not yours to move</span>}
             </div>
           </div>
@@ -284,6 +287,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               )}
             </div>
 
+            {terrain && <div className="mt-1.5 text-xs text-warm-gray">{terrain}</div>}
             {!mayMove && (
               <div className="mt-1.5 text-xs text-warm-gray">
                 Not yours to move

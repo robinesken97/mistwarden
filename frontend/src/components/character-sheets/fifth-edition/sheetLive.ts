@@ -117,6 +117,8 @@ export interface SheetLive {
   useUpItem?: (index: number, name: string) => void;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number) => void;
+  /** A weapon's hands set from its row's Two-handed switch (Mistwarden, 2026-12-14); absent, the switch is not offered. */
+  setItemHands?: (index: number, name: string, hands: 1 | 2) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;

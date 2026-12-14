@@ -7,6 +7,13 @@
 import { joinHyphenated, withoutComments, wordsOf } from '../markdownText';
 
 describe('withoutComments', () => {
+  it('blanks a picture caption line, and joins a sentence it broke', () => {
+    const lines = ['The lantern hums', '', '*[Illustration: A lantern on a hook]*', '', 'softly at night.', '_[Map 2.1: Old Mill (Book p. 9)]_', '*[Full-page illustration]*', 'See *[Illustration: kept inline]* here.'];
+    const out = withoutComments(lines, false);
+    expect(out).toHaveLength(lines.length);
+    expect(out).toEqual(['The lantern hums softly at night.', '', '', '', '', '', '', 'See *[Illustration: kept inline]* here.']);
+  });
+
   it('blanks a comment line, keeping the line count, and takes inline comments out', () => {
     const lines = ['A lamp.', '', '<!-- Book p. 3 -->', '', 'B <!-- Book Page 4 --> C', '<!-- x --> At the start.', 'At the end. <!-- x -->'];
     expect(withoutComments(lines, false)).toEqual(['A lamp.', '', '', '', 'B C', 'At the start.', 'At the end.']);

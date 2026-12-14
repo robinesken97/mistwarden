@@ -54,7 +54,8 @@ export function rollAbility(random: () => number = Math.random): number {
 }
 
 export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }
-export interface BuilderItem { name: string; quantity: number; libraryItemId?: string }
+/** An item added in the builder; one from the Item Library keeps the library's own data (rules/fifthEdition.ts itemRowData, armorOf). */
+export type BuilderItem = { name: string; quantity: number; libraryItemId?: string } & Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'armor'>;
 export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
 
 /** A feat of the campaign's options (`id`), or the player's own; `ability` is the pick where the feat raises one of several. */
@@ -448,7 +449,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   ])];
   const inventory = withWornArmor([
     ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
-    ...state.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.libraryItemId ? { libraryItemId: i.libraryItemId } : {}) })),
+    ...state.items.map((i) => ({ ...i })),
   ]);
   const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
 

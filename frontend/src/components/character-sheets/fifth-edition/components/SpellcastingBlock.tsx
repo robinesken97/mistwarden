@@ -10,7 +10,7 @@
  * narrow, the tags move into the opened part.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus, WandSparkles } from 'lucide-react';
 import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityKey, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -18,7 +18,7 @@ import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { areaInWords } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { arcaneRecovery, castLevels, type SlotPool, concentrationOnCast, levelName, spendsOnCast } from '@/utils/sheetMechanics';
+import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concentrationOnCast, levelName, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
@@ -341,16 +341,23 @@ function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): 
  * The Cast button: style B's soft button (Button variant soft: 44 px, radius 10, the fill, 16 px semibold) as wide as its slot; while the
  * Cast at block is open its word is in the accent (mock `.btn.on`). Written out, as the words' colour changes with the state.
  */
-const CAST_BUTTON = 'inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-fill px-1 text-base font-semibold whitespace-nowrap transition-colors hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const CAST_BUTTON = 'inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-fill px-1 text-base font-semibold whitespace-nowrap transition-colors enabled:hover:bg-fill-on disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /** The prepare pill in the Cast slot: as wide as the slot, 32 px high (44 on a touch screen). */
 const PREPARE_PILL = cn(SHEET_PILL, 'w-full min-h-8 px-1 whitespace-nowrap');
 const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
-interface RowContext { /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
+/**
+ * Worn armor the character is not proficient with (SRD 5.1, "Armor": no spellcasting; rules/fifthEdition.ts unproficientArmor),
+ * as the Equipment slots rule takes it: Auto turns the Cast buttons off, Suggest asks before a cast, Manual only says it.
+ */
+interface CastBlock { reason: string; mode: SlotAutomation; id: string }
 
-const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage }) => {
+interface RowContext { castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
+
+const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [askingCast, setAskingCast] = useState(false);
   // The Cast at block's cast at the level chosen there: the row's Cast button runs it while the block is open.
   const commit = useRef<(() => void) | null>(null);
   // Blessed Healer: the player says the spell heals another creature (the sheet knows no target).
@@ -423,6 +430,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
     };
   };
   const cantripAsks = !!live && spell.level === 0 && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
+  const castNow = () => (spell.level === 0 && !cantripAsks ? live?.cast(build(null, false, false)) : picking ? commit.current?.() : setPicking(true));
   return (
     <li className="group/spell">
       <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-2.5 [--chev:2.75rem] group-first/spell:border-t-0',
@@ -448,7 +456,8 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           </button>
         ) : live && (
           <button type="button" aria-expanded={spell.level > 0 || cantripAsks ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking ? 'text-accent-ink' : 'text-ink')}
-            onClick={() => (spell.level === 0 && !cantripAsks ? live.cast(build(null, false, false)) : picking ? commit.current?.() : setPicking(true))}>
+            disabled={castBlock?.mode === 'auto'} aria-describedby={castBlock?.id}
+            onClick={() => (castBlock?.mode === 'suggest' && !picking ? setAskingCast(true) : castNow())}>
             <span className={CAP}>Cast</span>
           </button>
         )}
@@ -462,6 +471,13 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </div>
+      {live && askingCast && castBlock && (
+        <div role="group" aria-label={`Cast ${spell.name}`} data-cast-confirm className="flex flex-wrap items-center gap-2 pb-2.5 pl-13">
+          <p className="mr-auto text-sm text-ink">{castBlock.reason}. Cast anyway?</p>
+          <Button variant="soft" onClick={() => { setAskingCast(false); castNow(); }}>Cast</Button>
+          <Button variant="soft" onClick={() => setAskingCast(false)}>Cancel</Button>
+        </div>
+      )}
       {live && picking && <CastPicker spell={spell} linked={linked} spellcasting={spellcasting} live={live} held={held} build={build} preview={preview} cantrip={spell.level === 0} commit={commit}
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setPicking(false)} />}
       {open && (
@@ -731,7 +747,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       action: live && !recovery.used && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-expanded={recovering} disabled={recovery.spent.length === 0} onClick={() => setRecovering(!recovering)}><span className={CAP}>Recover</span></button>,
     }] : []),
   ];
-  const ctx = { prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
+  const castBlockId = useId();
+  const noCasting = sheet ? unproficientArmor(sheet) : [];
+  const castBlock: CastBlock | null = noCasting.length ? { reason: `Not proficient with ${noCasting.join(' and ')}, so no spellcasting`, mode: live?.equipSlots ?? 'suggest', id: castBlockId } : null;
+  const ctx = { castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
 
   return (
     <section>
@@ -755,6 +774,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             : <span data-prepared-count className={cn('tabular-nums', over && 'font-semibold text-warning-ink')}>{countText}</span>)}
         </span>
       </h3>
+      {castBlock && (
+        <div id={castBlock.id} data-armor-no-casting role="status" className="mb-2">
+          {castBlock.mode === 'auto'
+            ? <AutomationHint ruleKey="equipSlots">{castBlock.reason}. Cast is off while it is worn.</AutomationHint>
+            : <p className="text-[13px] text-warning-ink">{castBlock.reason}. Fine if your DM allows it.</p>}
+        </div>
+      )}
       {over && <p data-over-max role="status" className="mb-2 text-[13px] text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
       {preparingNow && (
         <div data-prepare-bar className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-2 text-sm text-ink">

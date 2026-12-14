@@ -9,7 +9,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { WallType } from '@/types/walls';
-import { Binary, ButtonRow, CardButton, CardSelect, ColourGrid, Help, Seg, Sep, Slider, type SegOption } from './map/cardParts';
+import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { ButtonRow, CardButton, CardSelect, ColourGrid, Help, Seg, Sep, Slider, type SegOption } from './map/cardParts';
 import { wallSnapFlags, wallSnapOf, type WallSnap } from './map/mapControlItems';
 
 export type WallToolMode = 'wall-draw' | 'wall-select' | 'wall-split' | 'wall-erase' | 'wall-polygon' | 'wall-brush' | null;
@@ -201,7 +203,11 @@ export default function GmWallControls({
 
       {/* Shift's adding to the selection, for a finger or a pen. */}
       {wallMode === 'wall-select' && onAddToSelectionChange && (
-        <Binary label="Add to selection" hint="A tap adds a wall, as Shift does" value={addToSelection} onChange={onAddToSelectionChange} />
+        <BlockRows ruleFirst gap={8}>
+          <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does">
+            <OnOff label="Add to selection" checked={addToSelection} onChange={onAddToSelectionChange} />
+          </BlockRow>
+        </BlockRows>
       )}
 
       {/* An endpoint chosen with Select: merge the two walls there into one straight wall. */}

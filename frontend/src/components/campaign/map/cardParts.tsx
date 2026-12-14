@@ -47,7 +47,7 @@ export function Help({ children, className }: { children: ReactNode; className?:
  * Under a switch row, whose 52 px keeps about 10 px of air under its grey line, the line comes up into that air: 12 of ink.
  */
 export function Sep({ wide = false }: { wide?: boolean }) {
-  return <div aria-hidden="true" data-sep className={cn('my-[3.5px] h-px shrink-0 bg-ink/10 [[data-binary]+&]:-mt-[3px]', wide && '-mx-4')} />;
+  return <div aria-hidden="true" data-sep className={cn('my-[3.5px] h-px shrink-0 bg-ink/10 [[data-binary]+&]:-mt-[1.5px]', wide && '-mx-4')} />;
 }
 
 export interface SegOption<T> {
@@ -146,7 +146,7 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
  * A yes/no setting: a settings row (Robin 14.12., the terrain mock's "Paint difficult terrain"): its title (16 ink) with a one-line grey
  * description 10 px of ink under it, the shared switch at the right centred on the two lines, 52 px high. A hairline above every row
  * but the first of a group (under a sub-header, after a Sep, or first in the card); the card's 8 px gap is given back over the line,
- * so the line has the rows' own air on both sides. Under a sub-header the row comes up 10.5 px: 12 px of ink from the header.
+ * so the line has the rows' own air on both sides. Under a sub-header the row comes up 8.5 px: 12 px of ink from the header.
  * Two named choices that are not on and off (Everyone | Only me) pass choices and stay two segments.
  */
 export function Binary({ label, caption, hint, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
@@ -158,7 +158,7 @@ export function Binary({ label, caption, hint, value, onChange, off = 'Off', on 
   if (!choices) return (
     <div data-binary="" data-tour={tour} className={cn(
       '-mt-2 flex min-h-13 items-center justify-between gap-3 border-t border-ink/10 py-1 text-base leading-5 text-ink',
-      'first:mt-0 first:border-t-0 [[data-sep]+&]:mt-0 [[data-sep]+&]:border-t-0 [[data-group-head]+&]:-mt-[10.5px] [[data-group-head]+&]:border-t-0',
+      'first:mt-0 first:border-t-0 [[data-sep]+&]:mt-0 [[data-sep]+&]:border-t-0 [[data-group-head]+&]:-mt-[8.5px] [[data-group-head]+&]:border-t-0',
     )}>
       {caption !== null && <RowLabel label={caption ?? label} hint={hint} />}
       <OnOff label={label} checked={value} disabled={disabled} onChange={onChange} />
@@ -462,20 +462,25 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
   );
 }
 
-/** A card's tabs (GM tools' Fog · Walls · Lights): underlined, so they do not read as a mode switch. */
-export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; tour?: string }[]; value: T; onChange: (value: T) => void }) {
+/**
+ * A card's tabs (GM tools' Fog · Walls · Lights · Terrain): underlined, so they do not read as a mode switch. 16 px as
+ * every control in the cards; the line under them ends on the content edge, as the rows' hairlines (terrain mock 4).
+ * A tab's count is for screen readers only: four names fit one line at 360 without it.
+ */
+export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="-mx-4 grid auto-cols-fr grid-flow-col border-b border-ink/10 px-4">
+    <div role="tablist" aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-ink/10">
       {tabs.map((t) => (
         <button
           key={t.value}
           type="button"
           role="tab"
           aria-selected={t.value === value}
+          aria-label={t.count ? `${t.label} (${t.count})` : undefined}
           data-tour={t.tour}
           onClick={() => onChange(t.value)}
           className={cn(
-            'flex h-10 pointer-coarse:h-11 items-center justify-center px-1 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            'flex h-11 items-center justify-center px-1 text-base whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
             t.value === value ? 'font-semibold text-brand-ink shadow-[inset_0_-3px_0_var(--color-brand)]' : 'font-medium text-ink-muted hover:text-ink',
           )}
         >
