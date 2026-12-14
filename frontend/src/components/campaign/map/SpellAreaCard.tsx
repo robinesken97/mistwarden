@@ -527,7 +527,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
   return (
     <Block className={GROUP}>
       <BlockHeader tone="sub" as="h4" count={placed.length}>Areas on this scene</BlockHeader>
-      <ul aria-label="Areas on this scene" className="-mt-2.5">
+      <ul aria-label="Areas on this scene" className="row-list">
         {placed.map((area) => {
           const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);
           return (
