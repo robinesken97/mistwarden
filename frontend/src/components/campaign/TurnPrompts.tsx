@@ -22,7 +22,7 @@ import { useEffect, useState } from 'react';
 import { Hand, Hourglass, Sword } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
-import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -308,13 +308,11 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
 /** Every open reaction card and contest of this member, each a table notice. Mounted once on the table page. */
 export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boolean }) {
-  const ws = useOptionalWebSocket();
-  const socket = ws?.socket;
-  const joinedEpoch = ws?.joinedEpoch;
+  // The table page always has the socket (as TableCharacterNotices reads it).
+  const { socket, joinedEpoch } = useWebSocket();
   const [offers, setOffers] = useState<ReactionOffer[]>([]);
   const [contests, setContests] = useState<Contest[]>([]);
   useEffect(() => {
-    if (!socket) return;
     const offered = (o: ReactionOffer) => setOffers((list) => [...list.filter((x) => x.id !== o.id), o]);
     const resolved = ({ id }: { id: string }) => setOffers((list) => list.filter((x) => x.id !== id));
     const contested = (c: Contest) => setContests((list) => [...list.filter((x) => x.id !== c.id), c]);
@@ -329,7 +327,7 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
   }, [socket]);
   // On the first join and after every rejoin: what was open while away is dropped, the server sends what is open now.
   useEffect(() => {
-    if (!socket || !joinedEpoch) return;
+    if (!joinedEpoch) return;
     setOffers([]);
     setContests([]);
     socket.emitReactionsRequestState();
