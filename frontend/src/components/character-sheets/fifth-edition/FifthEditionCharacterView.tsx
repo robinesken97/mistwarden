@@ -11,7 +11,7 @@
  */
 
 import React, { useId, useMemo, useState } from 'react';
-import { Box, Minus, Pencil, Plus } from 'lucide-react';
+import { Box, Minus, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -26,7 +26,7 @@ import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
-import { FeatureGroups } from './components/FeatureGroups';
+import { FeaturesSection } from './components/FeatureGroups';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
@@ -677,23 +677,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} />
-          <section>
-            <h3 className={cn(SECTION_HEADING, 'items-center')}>
-              <span>Features &amp; Traits</span>
-              {/* The section's one action sits in its header, at the right: a round pen, 44 px (the mock). It is named for the section, so it is no second "Edit" beside the header's. */}
-              {onEdit && (
-                <button type="button" onClick={onEdit} aria-label="Edit features and traits" title="Edit features and traits"
-                  className="grid size-11 shrink-0 place-items-center rounded-full border border-ink/20 text-ink-secondary tracking-normal hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
-                  <Pencil className="size-[18px]" aria-hidden="true" />
-                </button>
-              )}
-            </h3>
-            {features.length > 0 ? (
-              <FeatureGroups groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} />
-            ) : (
-              <p className="text-ink-muted">None recorded</p>
-            )}
-          </section>
+          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
             <h3 className={cn(SECTION_HEADING, 'items-center')}>
               <span>Proficiencies &amp; Senses</span>
