@@ -34,14 +34,14 @@ import {
 } from '../../utils/rules/hitPoints';
 import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../validators/characters';
 import { resendInitiativeState } from '../../services/initiative';
-import { markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
+import { getState, markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
-import { ackFrom, refuseRequest } from '../ack';
+import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
@@ -564,25 +564,25 @@ async function takeConcentrationSave(characterId: string, back?: PendingConcentr
  * it is the GM's; a spectator changes none. Otherwise the refusal is sent,
  * `notYours` to a player on someone else's character, and the answer is null.
  */
-async function characterToChange(socket: AuthenticatedSocket, campaignId: string, characterId: string, notYours: string): Promise<Character | null> {
+async function characterToChange(socket: AuthenticatedSocket, campaignId: string, characterId: string, notYours: string, ack: SocketAck | null = null): Promise<Character | null> {
   const character = await prisma.character.findUnique({ where: { id: characterId } });
   if (!character) {
-    socket.emit('error', { message: 'Character not found' });
+    refuseRequest(socket, ack, 'Character not found');
     return null;
   }
   if (!(await characterInCampaign(character, campaignId))) {
-    socket.emit('error', { message: 'Character is not in this campaign' });
+    refuseRequest(socket, ack, 'Character is not in this campaign');
     return null;
   }
   // A spectator is watching, not playing: not even a character they own,
   // since a token bound to it follows the sheet on every screen. The GM
   // can still cover for them.
   if (socket.role === 'SPECTATOR') {
-    socket.emit('error', { message: 'Spectators cannot change a character' });
+    refuseRequest(socket, ack, 'Spectators cannot change a character');
     return null;
   }
   if (character.userId !== socket.userId && socket.role !== 'GM') {
-    socket.emit('error', { message: notYours });
+    refuseRequest(socket, ack, notYours);
     return null;
   }
   return character;
@@ -785,33 +785,36 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * simply declines to send it. Same permission rule as HP: the character's
    * owner, or the GM covering for an absent player.
    */
-  socket.on('character.hitdice.spend', async (data: { characterId: string; index: number; heal?: boolean; roll?: unknown }) => {
+  socket.on('character.hitdice.spend', async (data: { characterId: string; index: number; heal?: boolean; roll?: unknown }, ackArg?: unknown) => {
+    // Answered through the acknowledgement where one is passed (`{ ok: true }` once the sheet went out), so a button can wait for it.
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId) {
-        socket.emit('error', { message: 'Not authenticated to a campaign' });
+        refuse('Not authenticated to a campaign');
         return;
       }
 
-      if (!withinCeiling(socket, 'character.hitdice.spend')) return;
+      if (!withinCeiling(socket, 'character.hitdice.spend', ack)) return;
 
       const { characterId, index } = data ?? {};
 
       if (!characterId || typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
-        socket.emit('error', { message: 'characterId (string) and index (integer) are required' });
+        refuse('characterId (string) and index (integer) are required');
         return;
       }
 
       // As for hit points: the character's owner, or the GM.
-      const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to spend this character\'s hit dice');
+      const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to spend this character\'s hit dice', ack);
       if (!character) return;
 
       if (character.gameSystem !== 'FIFTH_EDITION') {
-        socket.emit('error', { message: 'Hit dice are not tracked for this game system' });
+        refuse('Hit dice are not tracked for this game system');
         return;
       }
 
       if (data.heal === true) {
-        await spendHitDieAndHeal(io, socket, character, index, hitDieRollContext(data.roll));
+        if (await spendHitDieAndHeal(io, socket, character, index, hitDieRollContext(data.roll), refuse)) ack?.({ ok: true });
         return;
       }
 
@@ -826,7 +829,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return { updated: await tx.character.update({ where: { id: characterId }, data: { data: toJson(spent.data) } }) };
       });
       if ('error' in outcome) {
-        socket.emit('error', { message: outcome.error });
+        refuse(outcome.error ?? 'Failed to spend hit die');
         return;
       }
       const updated = outcome.updated;
@@ -841,10 +844,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         userId: socket.userId,
         tokensChanged: false,
       });
-
+      ack?.({ ok: true });
     } catch (error) {
       logger.error('character.hitdice.spend failed', { err: error });
-      socket.emit('error', { message: 'Failed to spend hit die' });
+      refuse('Failed to spend hit die');
     }
   });
 
@@ -859,25 +862,54 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * next rest (featureUses.ts takeRest) clears it. Without `heal` the event
    * only counts the die down, for a client that rolls it itself.
    */
-  async function spendHitDieAndHeal(io: Server, socket: AuthenticatedSocket, character: Character, index: number, context: HitDieRollContext): Promise<void> {
+  async function spendHitDieAndHeal(io: Server, socket: AuthenticatedSocket, character: Character, index: number, context: HitDieRollContext, refuse: (message: string) => void): Promise<boolean> {
     const campaignId = socket.campaignId!;
     const sheet = sheetAsRead(character.gameSystem, character.data) as CharacterHpData & { songOfRestHeard?: unknown };
-    // Refused before anything is rolled, so a refused spend logs no roll; checked again under the lock.
+    // Refused before anything is spent or rolled; checked again under the lock.
     const check = spendHitDie(sheet, index);
     if ('error' in check) {
-      socket.emit('error', { message: check.error });
-      return;
+      refuse(check.error);
+      return false;
     }
     const con = abilityKeyModifier(sheet, 'con');
     const die = hitDieRoll(sheet, index, con);
     if (!die) {
-      socket.emit('error', { message: 'That hit dice pool names no die to roll' });
-      return;
+      refuse('That hit dice pool names no die to roll');
+      return false;
     }
     if (!sheet.hp || typeof sheet.hp.maximum !== 'number') {
-      socket.emit('error', { message: 'Character does not have HP tracking' });
-      return;
+      refuse('Character does not have HP tracking');
+      return false;
     }
+    const extra = sheet.songOfRestHeard !== true ? partyRestHealDie(await partySheets(campaignId, { id: character.id, name: character.name, data: sheet })) : null;
+    // The die (and the Song of Rest die) is taken under the row's lock before anything is rolled, so of two
+    // spends of the last die only one rolls and logs; the other is refused here.
+    const taken = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+      const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
+      if (!fresh) return { error: 'Character not found' } as const;
+      const read = sheetAsRead(character.gameSystem, fresh.data) as CharacterHpData;
+      const spent = spendHitDie(read, index);
+      if ('error' in spent) return spent;
+      const sings = !!extra && read.songOfRestHeard !== true;
+      await tx.character.update({ where: { id: character.id }, data: { data: toJson(sings ? { ...spent.data, songOfRestHeard: true } : spent.data) } });
+      return { sings };
+    });
+    if ('error' in taken) {
+      refuse(taken.error ?? 'Failed to spend hit die');
+      return false;
+    }
+    // A roll or a heal that fails gives the die (and the song) back.
+    const giveBack = () => prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+      const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
+      const read = fresh?.data as (CharacterHitDiceData & { songOfRestHeard?: unknown }) | undefined;
+      const pool = Array.isArray(read?.hitDice) ? (read!.hitDice as HitDiceEntry[])[index] : undefined;
+      if (!read || !pool) return;
+      const hitDice = (read.hitDice as HitDiceEntry[]).map((entry, at) => (at === index ? { ...entry, remaining: (typeof entry.remaining === 'number' ? entry.remaining : 0) + 1 } : entry));
+      const { songOfRestHeard: _heard, ...rest } = read;
+      await tx.character.update({ where: { id: character.id }, data: { data: toJson(taken.sings ? { ...rest, hitDice } : { ...read, hitDice }) } });
+    });
     const roller = { campaignId, userId: socket.userId!, role: socket.role };
     // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
     const filed = { characterName: character.name, ...context };
@@ -886,19 +918,17 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
     }, socket);
     if (!rolled.ok) {
-      socket.emit('error', { message: rolled.error });
-      return;
+      await giveBack();
+      refuse(rolled.error);
+      return false;
     }
     const healing = hitDieHealing(sheet, Math.max(0, rolled.roll.result));
-    let song: number | null = null;
-    if (sheet.songOfRestHeard !== true) {
-      const extra = partyRestHealDie(await partySheets(campaignId, { id: character.id, name: character.name, data: sheet }));
-      if (extra) {
-        const sung = await rollForMember(io, roller, {
-          ...filed, expression: `${extra.count}d${extra.sides}`, purpose: `${extra.name} (${extra.from})`, kind: 'custom', label: extra.name,
-        }, socket);
-        if (sung.ok) song = Math.max(0, sung.roll.result);
-      }
+    let song = 0;
+    if (taken.sings && extra) {
+      const sung = await rollForMember(io, roller, {
+        ...filed, expression: `${extra.count}d${extra.sides}`, purpose: `${extra.name} (${extra.from})`, kind: 'custom', label: extra.name,
+      }, socket);
+      if (sung.ok) song = Math.max(0, sung.roll.result);
     }
     const mode = await campaignDeathSavesMode(campaignId);
     const outcome = await prisma.$transaction(async (tx) => {
@@ -906,21 +936,17 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
       if (!fresh) return { error: 'Character not found' } as const;
       const read = sheetAsRead(character.gameSystem, fresh.data) as CharacterHpData;
-      const spent = spendHitDie(read, index);
-      if ('error' in spent) return spent;
-      // Another spend took the Song of Rest die meanwhile: this one heals by its own die alone.
-      const sung = song !== null && read.songOfRestHeard !== true;
       // Healing stops at the maximum as the effects in force read it (Aid).
       const maxBonus = await liveHpMaxBonus(tx, campaignId, character.id, character.gameSystem, read);
-      const applied = applyHpDelta(character.gameSystem, spent.data, healing + (sung ? song! : 0), mode, false, false, maxBonus);
+      const applied = applyHpDelta(character.gameSystem, read, healing + song, mode, false, false, maxBonus);
       if ('error' in applied) return applied;
-      const data = sung ? { ...applied.data, songOfRestHeard: true } : applied.data;
-      const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
+      const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson(applied.data) } });
       return { updated, applied };
     });
     if ('error' in outcome) {
-      socket.emit('error', { message: outcome.error });
-      return;
+      await giveBack();
+      refuse(outcome.error ?? 'Failed to spend hit die');
+      return false;
     }
     const { applied } = outcome;
     void notifyCharacterChanged(campaignId, character.id);
@@ -934,6 +960,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sendProposals(io, campaignId, character.id);
     }
     await emitCharacterUpdated(campaignId, outcome.updated, { characterId: character.id, userId: socket.userId, tokensChanged: false });
+    return true;
   }
 
   /**
@@ -1037,10 +1064,17 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
 
       // One save a turn: the turn is claimed before the roll, with no wait between the check and the claim, so a second
-      // request (the sheet's prompt and the table's, two tabs) is refused and logs no roll. Off its turn, a save is not counted.
+      // request (the sheet's prompt and the table's, two tabs) is refused and logs no roll.
       const turn = markDeathSaveRolled(socket.campaignId, characterId);
       if (turn === 'already') {
         socket.emit('error', { message: 'The death save for this turn is already made' });
+        return;
+      }
+      // Off its turn in a fight a player's save is refused; the GM may roll it any time, and `manual` only reports
+      // the roll, so it refuses nothing. Outside a fight there is no turn, and every roll counts.
+      const mode = await campaignDeathSavesMode(socket.campaignId);
+      if (turn === 'notTurn' && socket.role !== 'GM' && mode !== 'manual' && getState(socket.campaignId).active) {
+        socket.emit('error', { message: 'A death save is rolled on that character\'s turn' });
         return;
       }
       // A saving throw like any: what features add to saves (Stone of Good Luck) counts, a hand-rolled d20 included.
@@ -1063,7 +1097,6 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const byHandRoll = typeof byHand === 'number';
       // Made this turn, in every mode: the prompt is not offered again until the turn moves.
       if (turn === 'marked') await resendInitiativeState(io, socket.campaignId);
-      const mode = await campaignDeathSavesMode(socket.campaignId);
       if (mode !== 'auto') {
         // Manual: the roll is logged and the counters stay the player's to
         // mark. Suggest: the outcome is proposed, and deathSave.accept applies

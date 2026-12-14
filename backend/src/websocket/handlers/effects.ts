@@ -39,7 +39,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
       const outcome = await applyEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
-      await grantEffectTempHp(io, socket.campaignId, outcome.applied);
+      await grantEffectTempHp(io, socket.campaignId, outcome.created);
       ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending });
     } catch (error) {
       logger.error('effect.apply failed', { err: error });
