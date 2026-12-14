@@ -29,6 +29,7 @@ import LibraryField from '@/components/ui/LibraryField';
 import PromptCard from '@/components/ui/PromptCard';
 import { FeedLine, What, Who } from '@/components/ui/FeedLine';
 import DiceResult from '@/components/campaign/DiceResult';
+import HealChipSample from './HealChipSample';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
@@ -129,6 +130,7 @@ export default function BlocksGallery() {
   const [hidden, setHidden] = useState(true);
   const [darkness, setDarkness] = useState(false);
   if (new URLSearchParams(window.location.search).has('picker')) return <main className="min-h-page bg-canvas"><PickerSample /></main>;
+  if (new URLSearchParams(window.location.search).has('heal')) return <HealChipSample />;
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="w-full max-w-[85rem]">
