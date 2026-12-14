@@ -131,7 +131,8 @@ export function DisplaySettings() {
           ))}
         </div>
       </div>
-      <div>
+      {/* Out of the Show on map group: a hairline 12 px under its last row and 12 over this, 24 between the groups. */}
+      <div className="border-t border-ink/10 pt-3">
         <ChoiceSegments
           label="Large map pictures"
           value={light ? 'light' : 'full'}

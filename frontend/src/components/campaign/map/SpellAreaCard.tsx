@@ -268,7 +268,7 @@ export default function SpellAreaCard({
           </Select>
         </Block>
         {/* Stays on the map: a group of its own, set apart by a hairline (round 7). */}
-        <Block className="-mt-2.5 border-t border-ink/12 pt-3">
+        <Block className="-mt-3 border-t border-ink/12 pt-3">
           <BlockHeader tone="sub" as="h4">Stays on the map</BlockHeader>
           <label htmlFor="spell-area-rounds" className={LABEL}><span className={CAP}>Duration</span></label>
           <div className="flex items-center gap-3">
@@ -411,7 +411,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
   // The spells of the placed areas, for their school's symbol; asked only where an area came from one.
   const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
   return (
-    <Block className="-mt-2 border-t border-ink/12 pt-3">
+    <Block className="-mt-3 border-t border-ink/12 pt-3">
       <BlockHeader tone="sub" as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
       <ul aria-label="Areas on this scene" className="-mt-2.5">
         {placed.map((area) => {
