@@ -39,7 +39,7 @@ export interface EffectRowProps {
   ring: string;
   name: string;
   /** The meta line: the key facts, whole, with short hairlines between them ("3 rounds", "Odo"). */
-  parts?: string[];
+  parts?: ReactNode[];
   /** Chips 6 px under the meta line (StatusPill size md). */
   chips?: ReactNode;
   /** One entry per slot of the list; null leaves that slot empty. A row whose entries are all null (or none) runs its text to the right edge. */

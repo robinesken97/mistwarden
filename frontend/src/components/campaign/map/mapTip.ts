@@ -40,6 +40,8 @@ export interface MapTipOptions {
   tone?: MapTipTone;
   /** 'left': `x` is the tip's left edge; otherwise its centre. */
   align?: 'center' | 'left';
+  /** A colour for the border in place of the tone's: a spell area's own (p04, mock aura-zone 1). */
+  edge?: string;
 }
 
 /**
@@ -64,7 +66,7 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   box(0);
   ctx.fillStyle = TIP_FILL;
   ctx.fill();
-  ctx.strokeStyle = TIP_EDGE[options.tone ?? 'neutral'];
+  ctx.strokeStyle = options.edge ?? TIP_EDGE[options.tone ?? 'neutral'];
   ctx.lineWidth = unit;
   ctx.stroke();
   ctx.textAlign = 'left';

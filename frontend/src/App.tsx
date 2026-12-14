@@ -42,6 +42,7 @@ const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
 const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
+const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
 const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 
@@ -197,6 +198,7 @@ function App() {
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
+          {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
 

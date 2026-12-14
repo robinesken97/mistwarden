@@ -124,7 +124,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   name: ReactNode;
   /** Line 2, grey; one short cell. */
   line?: string;
-  /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (a damage type's symbol and name). */
+  /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (an accent word, a damage type's symbol before its dice). */
   parts?: ReactNode[];
   /** The role slot: a RowPill or a Select (class `library-row-pill`). */
   pill?: ReactNode;

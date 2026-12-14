@@ -1,0 +1,429 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// The Spell area card beside the map's rail (night briefs p04, mock
+// aura-zone 4 to 11 and 13): From spell, the template's shape and size, where
+// it snaps, and, placed for everyone, its label and audience, its look, and
+// what it keeps on the map: how long it lasts on the round clock, the token
+// it follows, what it does to the tokens inside, and for a DM's line whether
+// it blocks sight or movement. For the DM the areas of the scene follow, each
+// with End.
+//
+// Its choices for a placed area are kept by useAreaChoices in MapCanvas, so
+// a placement started here still has them once the card is put away.
+// Blocks 16 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
+// muted 14 under the 16/600 group headers (round 7b).
+// ============================================
+
+import { useState } from 'react';
+import { Droplet, EyeOff, Users } from 'lucide-react';
+import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement } from '@/constants/areaLimits';
+import type { MapArea, NewArea } from '@/types/areas';
+import type { Token } from '@/types';
+import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { cn } from '@/utils/cn';
+import { Select } from '@/components/ui/Input';
+import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
+import EffectRow from '@/components/ui/EffectRow';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
+import type { SpellAoE } from '@/utils/spells';
+import type { AoEConfig, AoEShape } from './layers/drawOverlays';
+import { AREA_ELEMENT_STYLES } from './layers/drawAreas';
+import type { MapAreas } from './useMapAreas';
+import SpellAreaPicker, { type ChosenSpell } from './SpellAreaPicker';
+import { areaParts } from './areaWords';
+import { CardButton, Seg } from './cardParts';
+
+const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
+/** The four shapes the card offers; a cylinder (a spell's) is drawn as a circle and shows as Circle. */
+const SHAPES: Array<{ value: AoEShape; label: string }> = [
+  { value: 'sphere', label: 'Circle' }, { value: 'cone', label: 'Cone' }, { value: 'line', label: 'Line' }, { value: 'cube', label: 'Square' },
+];
+const COMMON_FT = [10, 15, 20, 30];
+const UNITS = { rounds: 1, minutes: 10, hours: 600 } as const;
+type DurationUnit = keyof typeof UNITS | 'none';
+/** The server's dice (validators/areas.ts). */
+const DICE = /^[1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?$/;
+
+/** An element's symbol in the Look menu: its damage type's, in that type's colour; water a drop; a plain template none. */
+const elementIcon = (element: string) => (element === 'water'
+  ? <Droplet className="size-4 text-info-ink" aria-hidden="true" />
+  : (DAMAGE_TYPES as readonly string[]).includes(element) ? <DamageTypeIcon type={element as DamageType} /> : null);
+
+/** A field's label under a group header: muted 14, its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
+const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+/**
+ * A closed ghost select in a block: 44 px, its words on the text edge, and the 16 px of air over and under its
+ * capitals given back, so label, value and hint keep the 12 px ink rhythm (mock base.css r7 `.field>.sel`).
+ */
+const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base';
+/** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
+const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
+const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
+
+/** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
+export function useAreaChoices() {
+  const [element, setElement] = useState<AreaElement>('fire');
+  const [label, setLabel] = useState('');
+  const [gmOnly, setGmOnly] = useState(false);
+  // The Spell Library spell the template was filled from, which a placed area keeps a reference to, and what From spell shows of it.
+  const [spellId, setSpellId] = useState<string | null>(null);
+  const [spell, setSpell] = useState<ChosenSpell>(null);
+  const [unit, setUnit] = useState<DurationUnit>('none');
+  const [count, setCount] = useState(1);
+  const [followTokenId, setFollowTokenId] = useState<string | null>(null);
+  const [effect, setEffect] = useState<'none' | 'slowed' | 'damage'>('none');
+  const [dice, setDice] = useState('');
+  const [damageType, setDamageType] = useState<DamageType>('fire');
+  const [saveAbility, setSaveAbility] = useState<AbilityKey | null>(null);
+  const [saveDc, setSaveDc] = useState<number | null>(null);
+  const [blocksSight, setBlocksSight] = useState(false);
+  const [blocksMovement, setBlocksMovement] = useState(false);
+  /** A spell's look, name and reference, and its clock, dice and save where the library has them. */
+  const applySpell = (aoe: SpellAoE) => {
+    setElement(aoe.element);
+    setLabel(aoe.label.slice(0, AREA_LIMITS.maxLabelLength));
+    setSpellId(aoe.spellId);
+    setSpell({ spellId: aoe.spellId, label: aoe.label, about: aoe.about });
+    if (!aoe.zone) return;
+    const { rounds, damage } = aoe.zone;
+    const fits = rounds !== null && rounds <= AREA_LIMITS.maxRounds;
+    const unitFor: DurationUnit = !fits ? 'none' : rounds % 600 === 0 ? 'hours' : rounds % 10 === 0 ? 'minutes' : 'rounds';
+    setUnit(unitFor);
+    if (fits) setCount(rounds / (unitFor === 'none' ? 1 : UNITS[unitFor]));
+    setEffect(damage ? 'damage' : 'none');
+    setDice(damage ?? '');
+    if (aoe.zone.damageType) setDamageType(aoe.zone.damageType);
+    setSaveAbility(aoe.zone.saveAbility);
+    setSaveDc(null);
+  };
+  /**
+   * What a placed area keeps on the map, as area:add takes it, or the reason it
+   * cannot be placed yet (Damage with no dice). A wall's flags are the DM's, on a line.
+   */
+  const zone = (shape: AoEShape, isGM: boolean): Partial<NewArea> | string => {
+    const typed = dice.trim().toLowerCase();
+    if (effect === 'damage' && !DICE.test(typed)) return 'Type the damage dice first, as 3d8';
+    const deals = effect !== 'none' && DICE.test(typed);
+    return {
+      followTokenId,
+      remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
+      effect,
+      damage: deals ? typed : null,
+      damageType: deals ? damageType : null,
+      saveAbility: deals ? saveAbility : null,
+      saveDc: deals && saveAbility ? saveDc : null,
+      ...(isGM && shape === 'line' && { blocksSight, blocksMovement }),
+    };
+  };
+  return {
+    element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, setSpellId, applySpell, zone,
+    /** The spell From spell names: the one the template was filled from, until the shape changes. */
+    spell: spellId && spell?.spellId === spellId ? spell : null,
+    unit, setUnit, count, setCount, followTokenId, setFollowTokenId, effect, setEffect, dice, setDice,
+    damageType, setDamageType, saveAbility, setSaveAbility, saveDc, setSaveDc, blocksSight, setBlocksSight, blocksMovement, setBlocksMovement,
+  };
+}
+export type AreaChoices = ReturnType<typeof useAreaChoices>;
+
+export interface SpellAreaCardProps {
+  campaignId: string | undefined;
+  isGM: boolean;
+  /** Whether this member may place an area for everyone (utils/drawingRules.ts canDraw). */
+  mayDraw: boolean;
+  coarsePointer: boolean;
+  userId: string | undefined;
+  /** The map's tokens, for Follows and the DM's list. */
+  tokens: readonly Token[];
+  config: AoEConfig;
+  setConfig: React.Dispatch<React.SetStateAction<AoEConfig>>;
+  anchored: boolean;
+  clearAnchor: () => void;
+  snap: boolean;
+  setSnap: (on: boolean) => void;
+  persist: boolean;
+  setPersist: (on: boolean) => void;
+  choices: AreaChoices;
+  areas: MapAreas;
+  /** A spell's area: its template, look and name (MapCanvas applySpellAoE). */
+  onSpell: (aoe: SpellAoE) => void;
+  /** Told before the areas are cleared, so a tapped one is let go. */
+  onCleared: () => void;
+}
+
+export default function SpellAreaCard({
+  campaignId, isGM, mayDraw, coarsePointer, userId, tokens, config, setConfig, anchored, clearAnchor, snap, setSnap, persist, setPersist, choices, areas, onSpell, onCleared,
+}: SpellAreaCardProps) {
+  const [clearArmed, setClearArmed] = useState(false);
+  const sizeLabel = config.shape === 'sphere' || config.shape === 'cylinder' ? 'Radius' : config.shape === 'cube' ? 'Side' : 'Length';
+  const aims = config.shape === 'cone' || config.shape === 'line';
+  // A player may have an area follow only a token they control (the server's rule); an object is never followed.
+  const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
+  const followed = followable.find((t) => t.id === choices.followTokenId);
+  const placed = areas.areas.filter((a) => a.kind === 'area');
+  const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
+  return (
+    <BlockStack>
+      {campaignId && <SpellAreaPicker campaignId={campaignId} chosen={choices.spell} onPick={onSpell} />}
+      <Block>
+        <div className={LABEL}><span className={CAP}>Shape</span></div>
+        <Seg
+          size="field"
+          label="Shape"
+          caption={null}
+          options={SHAPES}
+          value={config.shape === 'cylinder' ? 'sphere' : config.shape}
+          onChange={(shape) => { if (shape) { setConfig((prev) => ({ ...prev, shape })); choices.setSpellId(null); } }}
+        />
+      </Block>
+      <Block>
+        <label htmlFor="spell-area-size" className={LABEL}><span className={CAP}>{`${sizeLabel} in feet`}</span></label>
+        {/* The typed number and the common sizes on one 44 px line (mock legend 7). */}
+        <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-3">
+          <input
+            id="spell-area-size"
+            type="number"
+            min={5}
+            max={500}
+            step={5}
+            value={config.sizeFt}
+            onChange={(e) => setConfig((prev) => ({ ...prev, sizeFt: Math.max(5, parseInt(e.target.value) || 5) }))}
+            className={NUMBER_BOX}
+          />
+          <div className="grid">
+            <Seg
+              size="beside"
+              label="Common sizes in feet"
+              caption={null}
+              options={COMMON_FT.map((ft) => ({ value: ft, label: String(ft) }))}
+              value={COMMON_FT.includes(config.sizeFt) ? config.sizeFt : null}
+              onChange={(ft) => ft !== null && setConfig((prev) => ({ ...prev, sizeFt: ft }))}
+            />
+          </div>
+        </div>
+        <Hint>5 ft is one square. Type any size or tap a common one</Hint>
+      </Block>
+      {config.shape === 'line' && (
+        <Block>
+          <label htmlFor="spell-area-width" className={LABEL}><span className={CAP}>Width in feet</span></label>
+          <input
+            id="spell-area-width"
+            type="number"
+            min={5}
+            max={100}
+            step={5}
+            value={config.widthFt ?? 5}
+            onChange={(e) => setConfig((prev) => ({ ...prev, widthFt: Math.max(5, parseInt(e.target.value) || 5) }))}
+            className={NUMBER_BOX}
+          />
+        </Block>
+      )}
+      {/* Alt's free placement, for a finger or a pen. */}
+      <Block>
+        <div className={LABEL}><span className={CAP}>Snap</span></div>
+        <Seg size="field" label="Snap" caption={null} options={GRID_OR_OFF} value={snap} onChange={(v) => v !== null && setSnap(v)} />
+      </Block>
+      {/* Place for everyone: a stored area the whole table sees, in an element's look. */}
+      {mayDraw && (
+        <SettingsRow label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape" className="border-t-0! py-0!">
+          <OnOff label="Place for everyone" checked={persist} onChange={(on) => { setPersist(on); clearAnchor(); }} />
+        </SettingsRow>
+      )}
+      {mayDraw && persist && (<>
+        <Block>
+          <label htmlFor="spell-area-label" className={LABEL}><span className={CAP}>{isGM ? 'Label and who sees it' : 'Label'}</span></label>
+          <input
+            id="spell-area-label"
+            type="text"
+            value={choices.label}
+            maxLength={AREA_LIMITS.maxLabelLength}
+            onChange={(e) => choices.setLabel(e.target.value)}
+            placeholder="Optional"
+            className={TEXT_BOX}
+          />
+          {isGM && (
+            <Seg<boolean>
+              size="field"
+              label="Who sees it"
+              caption={null}
+              options={[{ value: false, label: 'Everyone', icon: Users }, { value: true, label: 'Only me', icon: EyeOff }]}
+              value={choices.gmOnly}
+              onChange={(v) => v !== null && choices.setGmOnly(v)}
+            />
+          )}
+        </Block>
+        <Block>
+          <div className={LABEL}><span className={CAP}>Look</span></div>
+          <Select aria-label="Element" value={choices.element} onChange={(e) => choices.setElement(e.target.value as AreaElement)} optionIcon={elementIcon} menuColumns={2} className={GHOST_IN_BLOCK}>
+            {AREA_ELEMENTS.map((element) => <option key={element} value={element}>{AREA_ELEMENT_STYLES[element].name}</option>)}
+          </Select>
+        </Block>
+        {/* Stays on the map: a group of its own, set apart by a hairline (round 7). */}
+        <Block className="border-t border-ink/12 pt-4">
+          <BlockHeader as="h4">Stays on the map</BlockHeader>
+          <label htmlFor="spell-area-rounds" className={LABEL}><span className={CAP}>Duration</span></label>
+          <div className="flex items-center gap-3">
+            {choices.unit !== 'none' && (
+              <input
+                id="spell-area-rounds"
+                type="number"
+                min={1}
+                max={999}
+                value={choices.count}
+                onChange={(e) => choices.setCount(Math.max(1, parseInt(e.target.value) || 1))}
+                className={NUMBER_BOX}
+              />
+            )}
+            <Select aria-label="Duration unit" value={choices.unit} onChange={(e) => choices.setUnit(e.target.value as DurationUnit)} className="-ml-3 w-auto self-start text-base">
+              <option value="none">Until ended</option>
+              <option value="rounds">Rounds</option>
+              <option value="minutes">Minutes</option>
+              <option value="hours">Hours</option>
+            </Select>
+          </div>
+          <Hint>{choices.unit === 'none' ? 'It stays until it is ended' : `Counts down on the round clock${followed ? `, from ${tokenDisplayName(followed)}'s turn` : ''}`}</Hint>
+        </Block>
+        <Block>
+          <div className={LABEL}><span className={CAP}>Follows</span></div>
+          <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_BLOCK}>
+            <option value="">Nobody</option>
+            {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
+          </Select>
+          <Hint>The area moves with this token. Nobody: it stays where it was placed</Hint>
+        </Block>
+        <Block>
+          <div className={LABEL}><span className={CAP}>Tokens inside</span></div>
+          <Seg
+            size="field"
+            label="Tokens inside"
+            caption={null}
+            options={[{ value: 'none', label: 'Nothing' }, { value: 'slowed', label: 'Slowed' }, { value: 'damage', label: 'Damage' }]}
+            value={choices.effect}
+            onChange={(v) => v !== null && choices.setEffect(v as 'none' | 'slowed' | 'damage')}
+          />
+          {choices.effect !== 'none' && (
+            <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+              <input
+                type="text"
+                value={choices.dice}
+                onChange={(e) => choices.setDice(e.target.value)}
+                placeholder="3d8"
+                aria-label="Damage dice"
+                spellCheck={false}
+                autoComplete="off"
+                className={cn(TEXT_BOX, 'px-3!')}
+              />
+              <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="text-base" />
+            </div>
+          )}
+          {choices.effect !== 'none' && (
+            // The save and its DC on one 44 px line; an empty DC is the followed caster's spell save DC (the server's areaSaveDc).
+            <div className="flex items-center gap-3">
+              <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 min-h-11! w-auto text-base">
+                <option value="">No save</option>
+                {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save`}</option>)}
+              </Select>
+              {choices.saveAbility && (
+                <input
+                  type="number"
+                  min={AREA_LIMITS.minSaveDc}
+                  max={AREA_LIMITS.maxSaveDc}
+                  value={choices.saveDc ?? ''}
+                  placeholder="DC"
+                  aria-label="Save DC"
+                  onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
+                  className={NUMBER_BOX}
+                />
+              )}
+            </div>
+          )}
+          <Hint>
+            {choices.effect === 'slowed'
+              ? 'Moving costs double. Dice, if any, roll when a token enters and on its turn inside'
+              : choices.effect === 'damage'
+                ? `The dice roll when a token enters and on its turn inside. The DM applies them${choices.saveAbility ? '. A save halves them, an empty DC is the caster\'s spell save DC' : ''}`
+                : 'Slowed: moving costs double. Damage: the dice roll on each token\'s turn inside'}
+          </Hint>
+        </Block>
+        {isGM && config.shape === 'line' && (
+          <Block>
+            <div className={LABEL}><span className={CAP}>Walls</span></div>
+            <div>
+              <SettingsRow label="Blocks sight" hint="Tokens cannot see through it" className="py-1!">
+                <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
+              </SettingsRow>
+              <SettingsRow label="Blocks movement" hint="Tokens cannot walk through it" className="py-1!">
+                <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
+              </SettingsRow>
+            </div>
+            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it</Hint>
+          </Block>
+        )}
+      </>)}
+      <Block>
+        <Hint>
+          {persist
+            ? aims
+              ? (anchored ? 'Click where it points to place it for everyone.' : 'Click its square, then where it points.')
+              : 'Click the map to place it for everyone.'
+            : anchored ? 'Click the map to move it.' : 'Click the map to place the shape.'}
+          {/* Cone and line pivot about the square clicked; a finger has no hover to aim with, nor an Alt key. */}
+          {aims && ' ' + (anchored
+            ? (coarsePointer ? 'Drag from its square to aim it.' : 'Move the pointer to aim it round that square.')
+            : !snap ? 'Placed freely, off the grid.'
+              : coarsePointer ? 'Snap Off places it freely, off the grid.' : 'Alt+click places it freely, off the grid.')}
+        </Hint>
+        {anchored && <CardButton onClick={clearAnchor}>Clear placement</CardButton>}
+      </Block>
+      {/* The DM's list of the scene's areas (mock 13): each a library row, End in a fixed slot. */}
+      {isGM && placed.length > 0 && <AreaList campaignId={campaignId} placed={placed} tokens={tokens} onEnd={areas.erase} />}
+      {/* Clear the placed areas: the GM's every one, a player's own. */}
+      {theirs && (
+        <CardButton
+          danger
+          onClick={() => {
+            if (!clearArmed) { setClearArmed(true); return; }
+            setClearArmed(false);
+            onCleared();
+            areas.clear();
+          }}
+          onBlur={() => setClearArmed(false)}
+        >
+          {clearArmed ? 'Press again to clear' : isGM ? 'Clear all areas' : 'Clear my areas'}
+        </CardButton>
+      )}
+    </BlockStack>
+  );
+}
+
+/** The DM's "Areas on this scene": each area's spell symbol in its school's ring, its label, the meta line and End. */
+function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | undefined; placed: MapArea[]; tokens: readonly Token[]; onEnd: (area: MapArea) => void }) {
+  // The spells of the placed areas, for their school's symbol; asked only where an area came from one.
+  const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
+  return (
+    <Block className="border-t border-ink/12 pt-4">
+      <BlockHeader as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
+      <ul aria-label="Areas on this scene">
+        {placed.map((area) => {
+          const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);
+          return (
+            <EffectRow
+              key={area.id}
+              icon={<img src={symbol.src} alt="" className="size-2/3" draggable={false} />}
+              ring={symbol.ring}
+              name={area.label ?? 'Area'}
+              parts={areaParts(area, tokens)}
+              actions={[{ label: 'End', onClick: () => onEnd(area) }]}
+            />
+          );
+        })}
+      </ul>
+    </Block>
+  );
+}

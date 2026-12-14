@@ -19,6 +19,8 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
+import { zoneRowParts } from '@/components/campaign/map/areaWords';
 import { STATE_KIND_TONE, StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -49,6 +51,7 @@ export interface EffectsSectionProps extends TokenCardSlotProps {
 
 export default function EffectsSection({ effects, interactive, onEnd, onAccept, onHide }: EffectsSectionProps) {
   const tokens = useGameStore((s) => s.tokens);
+  const areas = useAreasOnScreen((s) => s.areas);
   if (effects.length === 0) return null;
   const shown = effects.slice(0, EFFECTS_SHOWN);
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
@@ -72,13 +75,17 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
           const state = effectState(view);
           const by = sourceName(view, tokens);
           const source = view.effect.source.name;
+          // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
+          const zone = view.effect.source.kind === 'area';
           return (
             <EffectRow
               key={view.id}
               icon={<StateDisc icon={state.icon} kind={state.kind} />}
               ring={STATE_KIND_TONE[state.kind].ring}
               name={view.effect.name}
-              parts={[view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
+              parts={zone
+                ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
+                : [view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
               chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
               actions={actionsOf(view)}
               slotWidth={widths}

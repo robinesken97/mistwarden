@@ -242,6 +242,25 @@ describe('the area layer', () => {
     expect(calls.find((c) => c.method === 'fillText')?.args[0]).toBe('Trap');
   });
 
+  it('draws only what this device shows: auras, zones, names, and a dot per area on each token in it (p04)', () => {
+    const shown = { auras: true, zones: true, names: true, dots: true };
+    const zone = area('none', { id: 'z', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Fog Cloud' });
+    const aura = area('none', { id: 'a', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Aura', followTokenId: 'tok' });
+    const base = { areas: [zone, aura], frame: frame(), showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
+    const inside = { x: 100, y: 100, r: 25 };
+    const outside = { x: 400, y: 400, r: 25 };
+    const draw = (show: typeof shown) => {
+      const { ctx, calls } = recordingContext(document.createElement('canvas'));
+      drawAreas(ctx, { ...base, show, dotTokens: [inside, outside] }, viewport);
+      return { labels: calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]), dots: calls.filter((c) => c.method === 'arc' && c.args[2] === 6.25).length };
+    };
+    // Two labels; the token inside gets a dot for each area (half its radius across, 6.25), the one outside none.
+    expect(draw(shown)).toEqual({ labels: ['Fog Cloud', 'Aura'], dots: 2 });
+    expect(draw({ ...shown, auras: false })).toEqual({ labels: ['Fog Cloud'], dots: 1 });
+    expect(draw({ ...shown, zones: false, names: false })).toEqual({ labels: [], dots: 1 });
+    expect(draw({ ...shown, dots: false }).dots).toBe(0);
+  });
+
   it('ticks slowly for areas only when the budget made them still, and not at all for areas that do not move', () => {
     // Device switch off, reduced motion, not animated or off screen: areasMoving is false.
     for (const level of [FX_FULL, FX_STILL]) expect(overlayTickMs(false, level, false, 2)).toBeNull();
