@@ -20,6 +20,8 @@
  */
 
 import React from 'react';
+import { Calculator } from 'lucide-react';
+import Tooltip from '@/components/ui/Tooltip';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
@@ -114,12 +116,17 @@ const TypeName: React.FC<{ type: DamageType }> = ({ type }) => (
   <span className="whitespace-nowrap"><DamageTypeIcon type={type} size={14} className={INLINE_SYMBOL} />{damageTypeName(type)}</span>
 );
 
-/** The Auto tag of a worked-out row: opens what its numbers are made of, and Make manual. */
+/**
+ * A worked-out row's breakdown button (Robin 14.12.: the word "Auto" said nothing and read as the automation): a calculator in a
+ * square sheet chip, its name in the styled tooltip; a tap opens what its numbers are made of, and Make manual.
+ */
 const AutoSource: React.FC<{ attack: DerivedAttack; open: boolean; onToggle: () => void }> = ({ attack, open, onToggle }) => (
-  <button type="button" className={cn(SHEET_CHIP, open && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={open}
-    aria-label={`Auto: how ${attack.name} is worked out`} title={derivedAttackLines(attack).join('\n')} onClick={onToggle} data-attack-auto>
-    <span className={CAP}>Auto</span>
-  </button>
+  <Tooltip content="How it is worked out">
+    <button type="button" className={cn(SHEET_CHIP, 'w-8.5 px-0 pointer-coarse:w-11', open && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={open}
+      aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={onToggle} data-attack-auto>
+      <Calculator aria-hidden="true" className="size-4" />
+    </button>
+  </Tooltip>
 );
 
 /** Rounds left as a rider row says them: "8 rounds", past a minute in minutes ("58 min"); a clockless effect as the sheet says it. */

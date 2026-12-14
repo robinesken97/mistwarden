@@ -6,7 +6,7 @@
  * that is never written by being shown.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
@@ -34,17 +34,25 @@ const rolled = (face: number): DiceRolledEvent => ({ result: face + 5, breakdown
 const actions = () => screen.getByRole('heading', { name: 'Actions' }).closest('section')!;
 
 describe('worked-out attacks on the sheet', () => {
-  it('shows an equipped weapon in the attack row layout, with an Auto tag that says what it is made of', async () => {
+  it('names the breakdown button in a styled tooltip, not a native title', () => {
+    render(<FifthEditionCharacterView character={fighter()} onRoll={vi.fn()} />);
+    const auto = within(actions()).getByRole('button', { name: 'How Longsword is worked out' });
+    expect(auto.title).toBe('');
+    expect(auto.closest('[data-tooltip-wrap], span')).toBeInTheDocument();
+  });
+
+  it('shows an equipped weapon in the attack row layout, with a breakdown button that says what it is made of', async () => {
     render(<FifthEditionCharacterView character={fighter()} onRoll={vi.fn()} />);
     const section = within(actions());
     expect(section.getByText(/\+5 to hit, reach 5 ft\./)).toBeInTheDocument();
     expect(section.getByRole('button', { name: /To hit \+5/ })).toBeInTheDocument();
     expect(section.getByText('1d8+3')).toBeInTheDocument();
-    const auto = section.getByRole('button', { name: 'Auto: how Longsword is worked out' });
-    expect(auto.querySelector('span')).toHaveClass('[text-box:trim-both_cap_alphabetic]');
-    expect(auto.title).toContain('To hit +5 = Strength +3 + Proficiency +2');
+    const auto = section.getByRole('button', { name: 'How Longsword is worked out' });
+    expect(auto.querySelector('svg')).toBeInTheDocument();
+    expect(auto.textContent).toBe('');
     await userEvent.click(auto);
     const source = actions().querySelector('[data-attack-source]') as HTMLElement;
+    expect(source.textContent).toContain('To hit +5 = Strength +3 + Proficiency +2');
     expect(source).toHaveClass('lining-nums');
     expect(source.textContent).toContain('Dice from SRD weapon table');
     expect(source.textContent).not.toMatch(/[;…]/);
@@ -53,21 +61,21 @@ describe('worked-out attacks on the sheet', () => {
   it('offers Make manual to whoever may edit, and hands it the row', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={fighter()} live={l} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Auto: how Longsword is worked out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'How Longsword is worked out' }));
     await userEvent.click(screen.getByRole('button', { name: 'Make manual' }));
     expect(l.makeAttackManual).toHaveBeenCalledWith(expect.objectContaining({ name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', derivedFrom: { inventoryIndex: 0 } }));
   });
 
   it('offers no Make manual to a reader', async () => {
     render(<FifthEditionCharacterView character={fighter()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Auto: how Longsword is worked out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'How Longsword is worked out' }));
     expect(screen.queryByRole('button', { name: 'Make manual' })).not.toBeInTheDocument();
   });
 
   it('shows a stored row named as the weapon in its place, as always', () => {
     render(<FifthEditionCharacterView character={fighter({ attacks: [{ name: 'Longsword', attackBonus: 9, damageRoll: '1d8+7', damageType: 'slashing' }] })} />);
     expect(screen.getByText(/\+9 to hit/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Auto/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /is worked out$/ })).not.toBeInTheDocument();
   });
 
   it('after a natural 20 rolls the damage as a critical hit: the dice twice, named Critical', async () => {
@@ -123,7 +131,8 @@ describe('two-weapon fighting on the sheet', () => {
     expect(section.getByText(/Dagger \(Off-hand\)\./)).toBeInTheDocument();
     expect(section.getByText(/finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
     // Strength 16 and proficiency +2: +5 to hit, and 1d4 with no +3.
-    expect(section.getByRole('button', { name: 'Auto: how Dagger (Off-hand) is worked out' }).title).toContain('Damage 1d4 = 1d4 + ');
+    fireEvent.click(section.getByRole('button', { name: 'How Dagger (Off-hand) is worked out' }));
+    expect(actions().querySelector('[data-attack-source]')!.textContent).toContain('Damage 1d4 = 1d4 + ');
     expect(section.getAllByRole('button', { name: /Damage 1d4$/ })).toHaveLength(1);
     expect(section.getAllByRole('button', { name: /Damage 1d4\+3$/ })).toHaveLength(1);
   });
