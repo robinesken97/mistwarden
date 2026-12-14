@@ -1,0 +1,111 @@
+// Added for Mistwarden on 2026-12-14 (p05b).
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
+import { TokenLayer, TokenType, type Token } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
+import HpDamageSlot from '../HpDamageSlot';
+
+const socketMock = vi.hoisted(() => {
+  const listeners = new Map<string, (data: unknown) => void>();
+  return {
+    listeners,
+    emitTokenDamage: vi.fn(async () => ({ ok: true })),
+    emitCharacterHpUpdate: vi.fn(),
+    emitCharacterTemporaryHp: vi.fn(),
+    onTokenDamaged: vi.fn((cb: (data: unknown) => void) => { listeners.set('token.damaged', cb); }),
+    on: vi.fn((event: string, cb: (data: unknown) => void) => { listeners.set(event, cb); }),
+    off: vi.fn(),
+  };
+});
+vi.mock('@/services/socket', () => ({ default: socketMock }));
+const apiMock = vi.hoisted(() => ({ updateToken: vi.fn(async () => ({ message: 'ok', token: null })) }));
+vi.mock('@/services/api', () => ({ default: apiMock }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ campaign: { id: 'camp', automation: {} } }) }));
+// The picker reads the Item Library; here it offers one silvered sword.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', () => ({
+  ItemPicker: ({ onPick }: { onPick: (item: unknown) => string }) => (
+    <button type="button" onClick={() => onPick({ id: 'sword', name: 'Silvered Longsword', kind: 'weapon', damage: '1d8 slashing', properties: ['versatile'], rarity: null, bonus: null })}>Pick the sword</button>
+  ),
+}));
+
+const token = (extra: Partial<Token>) => ({
+  id: 'tok-wight', name: 'Wight', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
+  type: TokenType.NPC, conditions: [], rotation: 0, controlledBy: null, characterId: null,
+  hp: { current: 45, max: 45, temp: 0 },
+  statBlock: { damageResistances: 'necrotic; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered' },
+  ...extra,
+}) as unknown as Token;
+const wight = token({});
+
+const typeAmount = (n: string) => {
+  const box = screen.getByLabelText('Amount and type');
+  fireEvent.change(box, { target: { value: n } });
+};
+
+describe('the token card hit points block (mock ride 8 to 12)', () => {
+  beforeEach(() => {
+    localStorage.setItem('mistwarden-hand-damage-type', 'piercing');
+    useGameStore.setState({ tokensMapId: 'map-1', effects: [], characterHp: {} } as never);
+    vi.clearAllMocks();
+  });
+  afterEach(() => cleanup());
+
+  it('is for the GM in the card that stays open; a player sees nothing until a hit', () => {
+    const { container } = render(<HpDamageSlot token={wight} gmView={false} interactive docked={false} />);
+    expect(container).toBeEmptyDOMElement();
+    act(() => socketMock.listeners.get('token.damaged')!({ tokenId: 'tok-wight', mapId: 'map-1', amount: 5, applied: true }));
+    expect(screen.getByText('Wight').closest('li')).toHaveTextContent('Wight takes 5');
+  });
+
+  it('previews the resistance, names the amount on Apply and sends the typed hit', async () => {
+    render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
+    typeAmount('10');
+    expect(screen.getByText(/Resisted/).closest('p')).toHaveTextContent('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing');
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 5 damage to Wight' }));
+    await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'map-1', tokenId: 'tok-wight', parts: [{ amount: 10, type: 'piercing' }], magical: false, silvered: false, adamantine: false }));
+    // The server's word is the result line.
+    act(() => socketMock.listeners.get('token.damaged')!({ tokenId: 'tok-wight', mapId: 'map-1', amount: 5, applied: true, defense: { parts: [{ type: 'piercing', level: 'resistance', amount: 5, from: 10, sources: ['Stat block'], nonmagical: { except: 'silvered' } }], lines: [] } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Wight resists piercing from non-magical, non-silvered weapons: 10 becomes 5');
+  });
+
+  it('takes the type and a locked switch from the weapon, so a silvered sword gets through', async () => {
+    render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
+    typeAmount('10');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a weapon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pick the sword' }));
+    expect(screen.getByRole('switch', { name: 'Silvered' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Silvered' })).toBeDisabled();
+    expect(screen.getAllByText('From the Silvered Longsword')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 10 damage to Wight' }));
+    await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'map-1', tokenId: 'tok-wight', parts: [{ amount: 10, type: 'slashing' }], itemId: 'sword', magical: false, silvered: true, adamantine: false }));
+  });
+
+  it('sends a character\'s damage to its sheet with the type, and heals a creature\'s token', async () => {
+    useGameStore.setState({ characterHp: { 'char-1': { current: 20, max: 30, temp: 0 } } } as never);
+    render(<HpDamageSlot token={token({ id: 'tok-pc', name: 'Tamsin', characterId: 'char-1', hp: undefined, statBlock: undefined })} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Tamsin' }));
+    typeAmount('7');
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 7 damage to Tamsin' }));
+    await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-1', delta: -7, damageType: 'piercing', magical: false, silvered: false, adamantine: false }));
+    act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 13, max: 30, temp: 0 } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 7, no resistance');
+    // A change the server says no defense for, yet smaller (a DM-only effect): the hit points lost.
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Tamsin' }));
+    typeAmount('7');
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 7 damage to Tamsin' }));
+    await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(2));
+    act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 17, max: 30, temp: 0 } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 3');
+    cleanup();
+
+    useGameStore.setState({ tokens: {} } as never);
+    render(<HpDamageSlot token={token({ hp: { current: 30, max: 45, temp: 0 } })} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Heal for Wight' }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Heal Wight by 20' }));
+    await waitFor(() => expect(apiMock.updateToken).toHaveBeenCalledWith('camp', 'map-1', 'tok-wight', { hp: { current: 45, max: 45, temp: 0 } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Wight heals 15');
+  });
+});

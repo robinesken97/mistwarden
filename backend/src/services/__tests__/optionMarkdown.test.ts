@@ -174,6 +174,20 @@ describe('feats', () => {
     expect(found[2].description).toContain('Fast Mending');
   });
 
+  it('leaves out comments, joining the sentence one broke, and puts back a word a line wrap split', () => {
+    const file = [
+      '## Lantern Ward',
+      'You keep a lamp lit. Any crea-',
+      'ture you choose within 30 feet of the',
+      '',
+      '<!-- Book p. 3 -->',
+      '',
+      'lamp sees by its light. <!-- p. 4 --> No other creature does.',
+    ].join('\n');
+    const [feat] = entries(readOptionMarkdown('feat', file)).map((e) => CreateFeatSchema.parse(e.entry));
+    expect(feat.description).toBe('You keep a lamp lit. Any creature you choose within 30 feet of the lamp sees by its light. No other creature does.');
+  });
+
   it('reads a list of feats one per item, under a named heading', () => {
     const file = [
       '## Rules',

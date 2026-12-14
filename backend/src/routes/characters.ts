@@ -7,7 +7,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -814,6 +814,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const campaign = await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { automation: true } });
         const reset = deathSavesAfterHitPoints({ before, after, damageThrough: 0 }, sheet.deathSaves, deathSavesMode(campaign?.automation));
         if (reset?.applied) sheet.deathSaves = reset.proposed;
+      }
+    }
+    // The Equipment slots rule at Auto: a save that wears a second body armor keeps the one newly put on (utils/rules/fifthEdition.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null) {
+      const worn = withOneBodyArmor(character.data, sheetData);
+      if (worn !== sheetData) {
+        const campaign = await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { automation: true } });
+        if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts).

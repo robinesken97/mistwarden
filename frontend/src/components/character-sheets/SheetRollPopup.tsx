@@ -210,7 +210,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
     ...(auto && ctx?.tags.length ? { context: ctx.tags } : {}),
   };
   const attackTarget: AttackTarget | undefined = ctx
-    ? { conditions: targetProne && (auto || proneTouched) ? ctx.conditions.filter((c) => c !== 'prone') : ctx.conditions, distanceFt: ctx.distanceFt }
+    ? { conditions: targetProne && (auto || proneTouched) ? ctx.conditions.filter((c) => c !== 'prone') : ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against }
     : undefined;
   const ruled = rules ? rules.roll('normal', situation, attackTarget) : null;
   const appMode: RollMode = (counting && ruled?.mode) || 'normal';
