@@ -26,7 +26,7 @@
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { withMapsLocked, isOnSnapStep, mayPlaceFreely } from '../utils/mapTokens';
+import { withMapsLocked, isOnSnapStep, mayPlaceFreely, clampTokenPosition } from '../utils/mapTokens';
 import { cellOnMap, hexDistance, isHexGrid, tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { gridFeet } from '../utils/movementCost';
 import { sightLineBlocked } from '../utils/raycasting';
@@ -70,11 +70,21 @@ export type TeleportOutcome =
 
 const refuse = (error: string): TeleportOutcome => ({ ok: false, error });
 
-/** The spell's range and companions: the known table, else the range the request names and up to TAKE_ALONG_MAX. */
-export function spellReach(spell: string, rangeFt: number | undefined): { rangeFt: number; takeAlong: number } | null {
+/**
+ * The spell's range and companions: the known table, else the range the
+ * request names, with up to TAKE_ALONG_MAX companions for the DM and none for
+ * a player (an unknown spell would otherwise let them move creatures they do not control).
+ */
+export function spellReach(spell: string, rangeFt: number | undefined, gm: boolean): { rangeFt: number; takeAlong: number } | null {
   const known = Object.entries(TELEPORT_SPELLS).find(([name]) => name.toLowerCase() === spell.toLowerCase())?.[1];
   if (known) return known;
-  return rangeFt === undefined ? null : { rangeFt, takeAlong: TAKE_ALONG_MAX };
+  return rangeFt === undefined ? null : { rangeFt, takeAlong: gm ? TAKE_ALONG_MAX : 0 };
+}
+
+/** Whether a token of `size` standing at `to` is wholly on the map (clampTokenPosition would leave it where it is). */
+function fitsOnMap(to: { x: number; y: number }, size: { width: number; height: number } | null | undefined, frame: GridFrame): boolean {
+  const kept = clampTokenPosition(to, size ?? { width: 1, height: 1 }, frame);
+  return cellOnMap(to, frame) && kept.x === to.x && kept.y === to.y;
 }
 
 /** Range and line of sight from `token` to `to` on a map. */
@@ -104,9 +114,9 @@ const vanished = new Map<string, { campaignId: string; mapId: string }>();
 
 /** Teleport a token (the file's head says the rules). */
 export async function teleportToken(io: Server, actor: EconomyActor, data: TeleportRequest): Promise<TeleportOutcome> {
-  const reach = spellReach(data.spell, data.rangeFt);
-  if (!reach) return refuse(`Name the range of ${data.spell}: only ${Object.keys(TELEPORT_SPELLS).join(' and ')} are known`);
   const gm = actor.role === 'GM';
+  const reach = spellReach(data.spell, data.rangeFt, gm);
+  if (!reach) return refuse(`Name the range of ${data.spell}: only ${Object.keys(TELEPORT_SPELLS).join(' and ')} are known`);
 
   const map = await prisma.map.findUnique({
     where: { id: data.mapId },
@@ -121,7 +131,7 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
 
   const size = token.size ?? { width: 1, height: 1 };
   if (!isOnSnapStep(data.to, size) && !mayPlaceFreely(actor.role, map)) return refuse('Pick a whole square to arrive in');
-  if (!cellOnMap(data.to, map)) return refuse('The destination is off the map');
+  if (!fitsOnMap(data.to, token.size, map)) return refuse('The destination is off the map');
 
   const check = checkTeleport(token, data.to, map, reach);
   if (data.preview) return { ok: true, check, moved: false };
@@ -148,23 +158,25 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
       const why = takeAlongRefusal(actor, self, other, fresh.feetPerSquare || 5);
       if (why) return { refused: why };
       const to = { x: other!.position.x + shift.x, y: other!.position.y + shift.y };
-      if (!cellOnMap(to, fresh)) return { refused: `There is no room for ${tokenPublicName(other!)} beside the destination` };
+      if (!fitsOnMap(to, other!.size, fresh)) return { refused: `There is no room for ${tokenPublicName(other!)} beside the destination` };
       moves.push({ id: other!.id, from: other!.position, to });
     }
+    // Only a shown token vanishes: one the DM keeps hidden stays hidden, and is not shown at its next turn.
+    const vanishes = !!data.vanish && self.visible !== false;
     for (const m of moves) next = uncouple(next, m.id);
     next = next.map((t) => {
       const m = moves.find((mv) => mv.id === t.id);
       if (!m) return t;
-      return { ...t, position: m.to, ...(data.vanish && t.id === self.id && { visible: false }) };
+      return { ...t, position: m.to, ...(vanishes && t.id === self.id && { visible: false }) };
     });
     const row = await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next) } });
-    return { row, moves };
+    return { row, moves, vanishes };
   });
   if ('refused' in written) return refuse(written.refused ?? 'That did not work');
 
-  if (data.vanish) vanished.set(token.id, { campaignId: actor.campaignId, mapId: map.id });
+  if (written.vanishes) vanished.set(token.id, { campaignId: actor.campaignId, mapId: map.id });
   await broadcastMapData(io, actor.campaignId, written.row);
-  if (data.vanish) await resendInitiativeState(io, actor.campaignId);
+  if (written.vanishes) await resendInitiativeState(io, actor.campaignId);
   for (const m of written.moves) {
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: m.id, from: m.from, to: m.to, byUserId: actor.userId, kind: 'teleport' });
   }

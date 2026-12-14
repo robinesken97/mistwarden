@@ -187,7 +187,15 @@ describe('token.teleport', () => {
   it('refuses another player\'s token and an unknown spell without a range', async () => {
     expect(await call(player, 'token.teleport', { tokenId: 'cultist', mapId, spell: 'Misty Step', to: { x: 4, y: 1 } })).toMatchObject({ ok: false });
     expect(await teleport(gm, { to: { x: 4, y: 1 }, spell: 'Far Leap' })).toMatchObject({ ok: false });
-    expect(await teleport(gm, { to: { x: 4, y: 1 }, spell: 'Far Leap', rangeFt: 15 })).toMatchObject({ ok: true });
+    expect(await teleport(player, { to: { x: 4, y: 1 }, spell: 'Far Leap', rangeFt: 15, takeAlong: ['odo'] })).toMatchObject({ ok: false, error: 'Far Leap takes no one along' });
+    expect(await teleport(gm, { to: { x: 4, y: 1 }, spell: 'Far Leap', rangeFt: 15, takeAlong: ['odo'] })).toMatchObject({ ok: true });
+  });
+
+  it('keeps a large token wholly on the map', async () => {
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === 'brann' ? { ...t, size: { width: 2, height: 2 } } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    expect(await teleport(player, { to: { x: 4, y: 9 } })).toMatchObject({ ok: false, error: 'The destination is off the map' });
+    expect(await teleport(player, { to: { x: 4, y: 6 } })).toMatchObject({ ok: true });
   });
 
   it('ends a grapple when the grappled creature teleports out of reach, as a walk would', async () => {
@@ -203,13 +211,26 @@ describe('token.teleport', () => {
   it('Vanish hides the token until its next turn starts, in a fight only', async () => {
     expect(await teleport(player, { to: { x: 4, y: 1 }, vanish: true })).toMatchObject({ ok: false });
     await start();
+    const sent = waitForEvent<{ mapData: { tokens: Array<{ id: string }> } }>(player, 'map.changed');
     expect(await teleport(player, { to: { x: 4, y: 1 }, vanish: true })).toMatchObject({ ok: true });
     expect((await tokenOf('brann')).visible).toBe(false);
+    // Hidden from everyone but the DM, its own player included (the map filter sends no player a hidden token).
+    expect((await sent).mapData.tokens.map((t) => t.id)).not.toContain('brann');
     await next();
     expect((await tokenOf('brann')).visible).toBe(false);
     const shown = waitForEvent(player, 'map.changed');
     await next();
     await shown;
     expect((await tokenOf('brann')).visible).toBe(true);
+  });
+
+  it('Vanish leaves a token the DM hid hidden at its next turn', async () => {
+    await start();
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === 'brann' ? { ...t, visible: false } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    expect(await teleport(gm, { to: { x: 4, y: 1 }, vanish: true })).toMatchObject({ ok: true });
+    await next();
+    await next();
+    expect((await tokenOf('brann')).visible).toBe(false);
   });
 });
