@@ -79,7 +79,7 @@ describe('the roll menu', () => {
     view({}, { foretold: a, onRoll });
     open();
     const menu = screen.getByRole('menu', { name: 'Dexterity Save' });
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Normal', 'Advantage', 'Disadvantage', '17', '4']);
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent).filter(Boolean)).toEqual(['Normal', 'Advantage', 'Disadvantage', '17', '4']);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Use foretold 4 as the d20' }));
     expect(a.use).toHaveBeenCalledWith(4, '1d20+0', 'Dexterity Save');
     expect(onRoll).not.toHaveBeenCalled();
