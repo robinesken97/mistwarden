@@ -178,7 +178,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 </Select>
               );
             })}
-            {!numbers.flexibleAbilities && <button type="button" aria-pressed={!!state.customOrigin} onClick={() => set({ customOrigin: state.customOrigin ? null : {} })}
+            {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
+            {(!numbers.flexibleAbilities || state.customOrigin) && <button type="button" aria-pressed={!!state.customOrigin} onClick={() => set({ customOrigin: state.customOrigin ? null : {} })}
               className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[13px]', state.customOrigin ? 'border-brand/60 bg-brand/14 font-semibold text-brand-ink' : 'border-dashed border-ink/30 text-ink-muted')}>
               Custom origin
             </button>}
