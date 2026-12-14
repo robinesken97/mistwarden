@@ -371,7 +371,7 @@ describe('the token menu on the compact layout', () => {
     await choose('Roll...');
 
     expect(sheetNamed('Roll for Character')).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByText('Loading rolls…')).toBeInTheDocument();
+    expect(screen.getByText('Loading rolls')).toBeInTheDocument();
   });
 });
 
