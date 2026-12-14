@@ -19,6 +19,7 @@ import { sheetAccentVariables } from '@/components/character-sheets/fifth-editio
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { inventorySortKey } from '@/utils/inventorySort';
 import { optionalStorage } from '@/utils/optionalStorage';
 
@@ -28,7 +29,7 @@ const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const TRACK = !STATE.has('notrack');
 
 const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary => ({
-  id, name, source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
+  ...EMPTY_STRUCTURE, id, name, source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
   attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
   stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-14T00:00:00.000Z', ...over,
 });
