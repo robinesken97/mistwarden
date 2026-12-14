@@ -964,7 +964,7 @@ select:not([multiple], [size]) {
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
 /* A ghost select (no fill) in the trailing slots gives its 44 px back down to the text block's 30, so it never sets the row height. */
-.row > .row-trail > [role=combobox]:not(.bg-fill) { margin-block: calc((var(--row-tb) - 2.75rem) / 2); }
+:is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: calc((var(--row-tb) - 2.75rem) / 2); }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 .row.row-stack > .row-trail { justify-content: flex-start; }
