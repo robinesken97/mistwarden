@@ -18,6 +18,7 @@ import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/util
 import { badgeLayout, drawStateBadge, STATE_TONES } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
+import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
 import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
@@ -580,6 +581,8 @@ export function drawTokens(
       ctx.globalAlpha *= DOWNED_TOKEN_ALPHA;
     }
     if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
+    // An invisible creature a player is sent (an ally, or one a sense perceives) is drawn faded, as the GM sees a hidden one.
+    if (!isGM && isInvisibleToken(token)) ctx.globalAlpha *= HIDDEN_TOKEN_ALPHA;
     // A flying token is lifted: a shadow under its disc, outside it only (the
     // mock's drop-shadow 0 7px 3px), as two offset discs: shadowBlur costs a
     // slow iPad on every frame.

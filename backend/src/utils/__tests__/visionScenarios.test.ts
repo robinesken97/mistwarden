@@ -17,6 +17,7 @@ import type { GridFrame } from '../tokenCentre';
 interface ScenarioToken {
   id: string; x: number; y: number; controlledBy?: string; sightRadius?: number;
   blindsightRadius?: number; truesightRadius?: number; seesInvisible?: boolean; conditions?: string[];
+  disposition?: string; type?: string;
   size?: { width: number; height: number }; visible?: boolean; light?: CarriedLight;
 }
 interface Scenario {
@@ -40,6 +41,7 @@ function toToken(t: ScenarioToken): Token {
     controlledBy: t.controlledBy ?? null, rotation: 0, conditions: t.conditions ?? [], metadata: {},
     sightRadius: t.sightRadius ?? 0, light: t.light ?? null,
     blindsightRadius: t.blindsightRadius, truesightRadius: t.truesightRadius, seesInvisible: t.seesInvisible,
+    disposition: t.disposition ?? null, type: t.type ?? 'npc',
   } as unknown as Token;
 }
 

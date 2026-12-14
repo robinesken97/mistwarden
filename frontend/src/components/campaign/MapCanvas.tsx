@@ -139,7 +139,7 @@ import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
-import { isInvisibleToken } from '@/utils/tokenMask';
+import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
 
@@ -2235,7 +2235,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // their plane).
     const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
     const bearers = pool.flatMap((t) => (t.light?.enabled === true
-      ? [{ id: t.id, invisible: isInvisibleToken(t), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
+      ? [{ id: t.id, invisible: hiddenByInvisibility(t), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
       : []));
     const carried: LightSource[] = bearers.map((b) => b.light);
     const mapLights = lightSources.filter((l) => l.enabled);
@@ -2264,7 +2264,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }));
     // Closed doors lie exactly on a sight polygon's boundary, so each viewer
     // tests the point nudged 2px toward itself, as the door filter always has.
-    // `invisible`: the point is a creature with the Invisible condition, seen only by the viewers that perceive it (isSeenToken).
+    // `invisible`: the point is a creature invisibility hides (hiddenByInvisibility), seen only by the viewers that perceive it (isSeenToken).
     const canSee = (x: number, y: number, invisible = false) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;
