@@ -9,7 +9,8 @@
 // FilterSelect. Unset, a segment shows its name ("Kind"); set, its value in
 // the accent ink, semibold, the name for a screen reader. A choice with a long
 // name (an import's title) shows its short word (the tag) here, the full name
-// in the list and the title; a tag too long wraps, never cut. The open segment
+// in the list and the title. Words never wrap or cut: a segment is as wide as its words and may reach into
+// its neighbour's free space (a centred or end-aligned item overflows its track). The open segment
 // is filled as an open Select is.
 //
 // A segment opens the app's one menu (MenuPanel, as a Select's), as wide as the bar: one row per
@@ -48,9 +49,9 @@ export interface FilterField {
   onChange: (value: string) => void;
 }
 
-// A ghost select's box (ui/Select): 44 px, words and a 20 px chevron 6 px apart; a minimum, so a wrapped tag makes it taller.
+// A ghost select's box (ui/Select): 44 px, words and a 20 px chevron 6 px apart; a minimum, never cut.
 const SEGMENT =
-  'relative grid min-h-11 min-w-0 grid-cols-[minmax(0,auto)_1.25rem] items-center gap-x-1.5 rounded-[10px] py-1 pl-3 pr-2 text-left text-base transition-colors ' +
+  'relative grid min-h-11 grid-cols-[auto_1.25rem] items-center gap-x-1.5 rounded-[10px] py-1 pl-3 pr-2 text-left text-base transition-colors ' +
   'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const base = useId();
@@ -127,7 +128,7 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
                 onClick={() => openAt(isOpen ? null : n)}
                 className={SEGMENT}
               >
-                <span className={cn('min-w-0 [overflow-wrap:anywhere]', on ? 'font-semibold text-brand-ink' : 'text-ink', CAP)}>{on ? <><span className="sr-only">{f.label}: </span>{shown}</> : f.label}</span>
+                <span className={cn('whitespace-nowrap', on ? 'font-semibold text-brand-ink' : 'text-ink', CAP)}>{on ? <><span className="sr-only">{f.label}: </span>{shown}</> : f.label}</span>
                 <ChevronDown aria-hidden="true" className="size-5 text-ink-muted" />
               </button>
             );

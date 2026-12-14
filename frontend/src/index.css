@@ -953,7 +953,10 @@ select:not([multiple], [size]) {
 .row.row-lead { grid-template-columns: var(--row-ring) minmax(0, 1fr) auto; column-gap: var(--row-lead-gap); }
 .row > .row-ring { display: grid; place-items: center; width: var(--row-ring); height: var(--row-ring); }
 .row-text { display: flex; flex-direction: column; min-width: 0; }
-.row > .row-text { justify-content: center; min-height: var(--row-tb); }
+/* A one-line text block is as tall as a two-line one (--row-tb), so single and double rows line up; a two-line block keeps its
+   ink height, so its 12 px of air is exact at every scale (--row-tb is rounded up from it). */
+.row > .row-text { justify-content: center; }
+.row > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
 .row-lead .row-title { font-weight: 700; }
 /* A title with a tag beside it: one capital-high line, the tag centred on it and overhanging. */
@@ -966,8 +969,8 @@ select:not([multiple], [size]) {
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
-/* A ghost select (no fill) in the trailing slots gives its 44 px back down to the text block's 30, so it never sets the row height. */
-:is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: calc((var(--row-tb) - 2.75rem) / 2); }
+/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 30, two lines about 29), so it never sets the row height. */
+:is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 .row.row-stack > .row-trail { justify-content: flex-start; }

@@ -61,9 +61,9 @@ export function BlockStack({ children, className, ...rest }: React.HTMLAttribute
   return <div className={cn('flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
-/** A note under a control: 13/18 muted, its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
+/** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
 export function Hint({ children, className, id, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
-  return <Tag id={id} className={cn('-my-1 text-[13px] leading-[18px] text-ink-muted', className)}>{children}</Tag>;
+  return <Tag id={id} className={cn('-my-1 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</Tag>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.
