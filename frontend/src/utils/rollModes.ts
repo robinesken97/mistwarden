@@ -12,9 +12,11 @@ import { withAdvantage, withDisadvantage } from './characterRolls';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
 import { sheetRollReasons, type SourcedModifier } from './rules/effects/evaluate';
 import type { RollSelector } from './rules/effects/model';
+import type { TargetContext } from './rules/targetContext';
 import {
   conditionsOnRollsMode,
   exhaustionRuleOf,
+  rollModeFor,
   rollModeInSituation,
   type D20RollKind,
   type RollSituation,
@@ -106,7 +108,13 @@ export function applyRollMode(
 ): RolledInMode {
   if (!conditions || gameSystem !== 'FIFTH_EDITION') return inMode(expression, purpose, mode, gameSystem);
   const automation = conditionsOnRollsMode(conditions.automation);
-  if (automation === 'manual') return inMode(expression, purpose, mode, gameSystem);
+  if (automation === 'manual') {
+    // The map's target is told, never rolled: its reasons come back for the menu, the mode stays the player's.
+    const target = conditions.situation?.target;
+    if (!target) return inMode(expression, purpose, mode, gameSystem);
+    const told = rollModeInSituation({ kind: conditions.kind }, { target });
+    return { ...inMode(expression, purpose, mode, gameSystem), reasons: told.reasons };
+  }
   // What features give this roll; a context tag the sheet cannot know makes a reason conditional, told only by the table.
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === conditions.ability)] as AbilityKey | undefined;
   const selector: RollSelector = { kind: conditions.kind, ...(key && { ability: key }), ...(conditions.skill && { skill: conditions.skill }) };
@@ -129,11 +137,13 @@ export function applyRollMode(
   const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
   if (automation === 'suggest') {
     // What the player told with a tap is their own choice, as a picked mode is: it sets the mode rolled.
-    const taken = conditions.situation ? rollModeInSituation({
+    // The map's target (situation.target) is no tap: in `suggest` it is only highlighted, never rolled.
+    const tapped = conditions.situation && { ...conditions.situation, target: undefined };
+    const taken = tapped ? rollModeInSituation({
       kind: conditions.kind, ability: conditions.ability, chosenMode: mode,
       conditions: (conditions.conditions ?? []).filter((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
-      extra: conditions.situation.context?.length ? fromEffects : [],
-    }, conditions.situation).mode : mode;
+      extra: tapped.context?.length ? fromEffects : [],
+    }, tapped).mode : mode;
     const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
     const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
     return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra };
@@ -143,6 +153,31 @@ export function applyRollMode(
   const rolled = inMode(penalised, purpose, ruled.mode, gameSystem);
   const note = why.length ? ruleNote(ruled, why, labels) : '';
   return { ...rolled, ...(note && { purpose: named(ruled.mode, note) }), ...extra };
+}
+
+/** What an attack on a mapped target is rolled in, as the campaign's `conditionsOnRolls` says. */
+export interface TargetMode {
+  /** The mode rolled. */
+  mode: RollMode;
+  /** `suggest` only: the mode the rules give, to highlight; null where it is the one rolled or nothing is suggested. */
+  highlight: RollMode | null;
+  /** The reasons, for the menu to show: the attacker's and the target's conditions, and the player's choice. */
+  reasons: RollModeReason[];
+}
+
+/**
+ * The campaign's `conditionsOnRolls` applied to a target context
+ * (rules/targetContext.ts) and the mode the player picked: `auto` rolls in the
+ * mode the rules give (the pick counted with them, so an advantage and a
+ * disadvantage cancel); `suggest` rolls the pick and highlights the rules'
+ * mode where it differs; `manual` rolls the pick and gives the reasons only.
+ */
+export function targetModeFor(ctx: Pick<TargetContext, 'reasons'>, automation: unknown, chosen: RollMode = 'normal'): TargetMode {
+  const ruled = rollModeFor({ kind: 'attack', chosenMode: chosen, extra: ctx.reasons });
+  const mode = conditionsOnRollsMode(automation);
+  if (mode === 'auto') return { mode: ruled.mode, highlight: null, reasons: ruled.reasons };
+  if (mode === 'suggest') return { mode: chosen, highlight: ruled.mode !== chosen ? ruled.mode : null, reasons: ruled.reasons };
+  return { mode: chosen, highlight: null, reasons: ctx.reasons };
 }
 
 /**

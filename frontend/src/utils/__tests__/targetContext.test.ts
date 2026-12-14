@@ -1,0 +1,193 @@
+// Added for Mistwarden on 2026-12-14.
+import { describe, expect, it } from 'vitest';
+import { appliesOnTarget, targetContext, tokenDistanceFt, type ContextMap, type ContextToken } from '../rules/targetContext';
+import { applyRollMode, targetModeFor } from '../rollModes';
+import { tokenSentTo, type MaskableToken } from '../tokenMask';
+import type { EffectView } from '@/types/effects';
+import { TokenLayer } from '@/types';
+
+const tok = (id: string, x: number, y: number, extra: Partial<ContextToken> = {}): ContextToken => ({
+  id, position: { x, y }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token' as ContextToken['layer'], ...extra,
+});
+const map = (tokens: ContextToken[], feetPerSquare = 5): ContextMap => ({ feetPerSquare, diagonalRule: 'flat', tokens });
+
+const rogue = tok('rogue', 0, 0, { disposition: 'friendly' as ContextToken['disposition'] });
+const rogueSheet = { classes: [{ name: 'Rogue', level: 3 }] };
+
+describe('distance', () => {
+  it('counts squares on a 5 ft map: adjacent 5 ft, one between 10 ft, diagonal as one', () => {
+    const m = map([]);
+    expect(tokenDistanceFt(rogue, tok('t', 1, 0), m)).toBe(5);
+    expect(tokenDistanceFt(rogue, tok('t', 2, 0), m)).toBe(10);
+    expect(tokenDistanceFt(rogue, tok('t', 1, 1), m)).toBe(5);
+    expect(tokenDistanceFt(rogue, tok('t', 0, 0), m)).toBe(0);
+  });
+
+  it('counts the nearest squares of a Large token', () => {
+    const big = tok('ogre', 2, 0, { size: { width: 2, height: 2 } });
+    expect(tokenDistanceFt(rogue, big, map([]))).toBe(10);
+    expect(tokenDistanceFt(tok('r', 4, 1), big, map([]))).toBe(5);
+  });
+
+  it('counts squares of the map on a 10 ft map: adjacent is 10 ft, beyond 5 ft', () => {
+    const m = map([], 10);
+    const half = { width: 0.5, height: 0.5 };
+    const a = tok('a', 0, 0, { size: half });
+    expect(tokenDistanceFt(a, tok('t', 1, 0, { size: half }), m)).toBe(10);
+    expect(tokenDistanceFt(a, tok('t', 0, 0, { size: half }), m)).toBe(0);
+    const ctx = targetContext(a, tok('t', 1, 0, { size: half, conditions: ['Prone'] }), m);
+    expect(ctx.distanceFt).toBe(10);
+    expect(ctx.tags).not.toContain('targetWithin5ft');
+    expect(ctx.suggestedMode).toBe('disadvantage');
+  });
+
+  it('counts elevation as a third axis', () => {
+    expect(tokenDistanceFt(rogue, tok('bat', 1, 0, { elevation: 30 }), map([]))).toBe(30);
+  });
+
+  it('follows the alternating diagonal rule', () => {
+    expect(tokenDistanceFt(rogue, tok('t', 3, 3), { ...map([]), diagonalRule: 'alternating' })).toBe(20);
+  });
+});
+
+describe('target conditions', () => {
+  it('a prone target within 5 ft gives advantage', () => {
+    const ctx = targetContext(rogue, tok('t', 1, 0, { conditions: ['prone'] }), map([]));
+    expect(ctx.suggestedMode).toBe('advantage');
+    expect(ctx.reasons).toContainEqual({ label: 'Target prone', effect: 'adv' });
+    expect(ctx.tags).toContain('targetWithin5ft');
+  });
+
+  it('a prone target beyond 5 ft gives disadvantage', () => {
+    const ctx = targetContext(rogue, tok('t', 6, 0, { conditions: ['prone'] }), map([]));
+    expect(ctx.distanceFt).toBe(30);
+    expect(ctx.suggestedMode).toBe('disadvantage');
+    expect(ctx.reasons).toContainEqual({ label: 'Target prone', effect: 'dis' });
+  });
+
+  it.each(['restrained', 'blinded', 'paralyzed', 'stunned', 'unconscious'])('a %s target gives advantage at any distance', (condition) => {
+    const ctx = targetContext(rogue, tok('t', 8, 0, { conditions: [condition[0].toUpperCase() + condition.slice(1)] }), map([]));
+    expect(ctx.conditions).toEqual([condition]);
+    expect(ctx.suggestedMode).toBe('advantage');
+  });
+
+  it('counts a condition the table\'s effects give the target', () => {
+    const held: Pick<EffectView, 'effect' | 'targetTokenId'> = {
+      targetTokenId: 't',
+      effect: { name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, modifiers: [{ kind: 'condition', condition: 'paralyzed' }] },
+    };
+    const ctx = targetContext(rogue, tok('t', 3, 0), map([]), [held]);
+    expect(ctx.conditions).toEqual(['paralyzed']);
+    expect(ctx.suggestedMode).toBe('advantage');
+    expect(targetContext(rogue, tok('t', 3, 0), map([]), [{ ...held, hidden: true }]).suggestedMode).toBe('normal');
+  });
+
+  it('the attacker\'s own conditions count as today, and cancel with the target\'s', () => {
+    const poisoned = { ...rogue, conditions: ['Poisoned'] };
+    expect(targetContext(poisoned, tok('t', 1, 0), map([])).suggestedMode).toBe('disadvantage');
+    const ctx = targetContext(poisoned, tok('t', 1, 0, { conditions: ['restrained'] }), map([]));
+    expect(ctx.suggestedMode).toBe('normal');
+    expect(ctx.reasons.map((r) => r.label)).toEqual(['Poisoned', 'Target restrained']);
+  });
+
+  it('reads disposition, creature type and size', () => {
+    const ctx = targetContext(rogue, tok('t', 1, 0, { disposition: 'hostile' as ContextToken['disposition'], statBlock: { name: 'Goblin', creatureType: 'Small humanoid (goblinoid), neutral evil' } as unknown as ContextToken['statBlock'] }), map([]));
+    expect(ctx).toMatchObject({ disposition: 'hostile', creatureType: 'humanoid', size: 'Small' });
+    expect(targetContext(rogue, tok('t', 1, 0, { size: { width: 2, height: 2 } }), map([])).size).toBe('Large');
+  });
+});
+
+describe('Sneak Attack (appliesOnTarget)', () => {
+  const goblin = tok('gob', 2, 0, { disposition: 'hostile' as ContextToken['disposition'] });
+
+  it('applies with advantage', () => {
+    const ctx = targetContext(rogue, { ...goblin, conditions: ['restrained'] }, map([rogue, goblin]));
+    expect(appliesOnTarget(rogueSheet, ctx)).toEqual([{ feature: 'Sneak Attack', applies: true, reason: 'Advantage' }]);
+  });
+
+  it('applies with an ally within 5 ft of the target and no disadvantage', () => {
+    const fighter = tok('fighter', 3, 0, { type: 'player' as ContextToken['type'] });
+    const ctx = targetContext(rogue, goblin, map([rogue, goblin, fighter]));
+    expect(ctx.tags).toContain('allyNearTarget');
+    expect(appliesOnTarget(rogueSheet, ctx)[0]).toMatchObject({ applies: true, reason: 'Ally within 5 ft of the target' });
+  });
+
+  it('does not apply with an ally near but disadvantage', () => {
+    const fighter = tok('fighter', 3, 0, { disposition: 'friendly' as ContextToken['disposition'] });
+    const ctx = targetContext({ ...rogue, conditions: ['poisoned'] }, goblin, map([rogue, goblin, fighter]));
+    expect(appliesOnTarget(rogueSheet, ctx)[0]).toMatchObject({ applies: false, reason: 'Disadvantage' });
+  });
+
+  it('does not apply with no ally near: the ally too far, an enemy, an incapacitated ally, the rogue itself', () => {
+    const far = tok('far', 5, 0, { disposition: 'friendly' as ContextToken['disposition'] });
+    const orc = tok('orc', 3, 0, { disposition: 'hostile' as ContextToken['disposition'] });
+    const out = tok('out', 2, 1, { disposition: 'friendly' as ContextToken['disposition'], conditions: ['Unconscious'] });
+    const adjacentRogue = { ...rogue, position: { x: 1, y: 0 } };
+    const ctx = targetContext(adjacentRogue, goblin, map([adjacentRogue, goblin, far, orc, out]));
+    expect(ctx.tags).not.toContain('allyNearTarget');
+    expect(appliesOnTarget(rogueSheet, ctx)[0]).toMatchObject({ applies: false });
+  });
+
+  it('lists nothing for a sheet without the Rogue class', () => {
+    const ctx = targetContext(rogue, { ...goblin, conditions: ['restrained'] }, map([]));
+    expect(appliesOnTarget({ classes: [{ name: 'Fighter', level: 3 }] }, ctx)).toEqual([]);
+  });
+});
+
+describe('privacy: a DM-only condition', () => {
+  const gmToken: MaskableToken & ContextToken = {
+    id: 'gob', name: 'Goblin', imageUrl: '', rotation: 0, metadata: {}, layer: TokenLayer.TOKEN, visible: true,
+    position: { x: 1, y: 0 }, size: { width: 1, height: 1 },
+    conditions: ['restrained'], hiddenConditions: ['Restrained'], disposition: 'hostile' as ContextToken['disposition'],
+  };
+
+  it('gives no advantage to a player sent the token, and names nothing', () => {
+    const sent = tokenSentTo(gmToken, false);
+    expect(sent.conditions).toEqual([]);
+    const ctx = targetContext(rogue, sent, map([rogue, sent]));
+    expect(ctx.suggestedMode).toBe('normal');
+    expect(ctx.conditions).toEqual([]);
+    expect(JSON.stringify(ctx).toLowerCase()).not.toContain('restrained');
+  });
+
+  it('is not counted on the GM\'s client either, so a public roll\'s log cannot name it', () => {
+    const ctx = targetContext(rogue, gmToken, map([rogue, gmToken]));
+    expect(ctx.suggestedMode).toBe('normal');
+    expect(JSON.stringify(ctx).toLowerCase()).not.toContain('restrained');
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', situation: { target: ctx } });
+    expect(rolled.purpose.toLowerCase()).not.toContain('restrained');
+  });
+
+  it('a hidden effect\'s condition is not counted', () => {
+    const view = { targetTokenId: 'gob', hidden: true as const, effect: { name: 'Web', source: { kind: 'spell' as const, name: 'Web' }, modifiers: [{ kind: 'condition' as const, condition: 'restrained' as const }] } };
+    expect(targetContext(rogue, { ...gmToken, conditions: [], hiddenConditions: [] }, map([]), [view]).suggestedMode).toBe('normal');
+  });
+});
+
+describe('conditionsOnRolls', () => {
+  const prone = targetContext(rogue, tok('t', 1, 0, { conditions: ['prone'] }), map([]));
+
+  it('auto sets the mode', () => {
+    expect(targetModeFor(prone, { conditionsOnRolls: 'auto' })).toMatchObject({ mode: 'advantage', highlight: null });
+    expect(targetModeFor(prone, undefined, 'disadvantage').mode).toBe('normal');
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'auto' }, situation: { target: prone } });
+    expect(rolled.expression).toBe('2d20kh1+5');
+    expect(rolled.purpose).toBe('Dagger Attack (Advantage: Target prone)');
+  });
+
+  it('suggest highlights the mode only', () => {
+    expect(targetModeFor(prone, { conditionsOnRolls: 'suggest' })).toMatchObject({ mode: 'normal', highlight: 'advantage' });
+    expect(targetModeFor(prone, { conditionsOnRolls: 'suggest' }, 'advantage').highlight).toBeNull();
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'suggest' }, situation: { target: prone } });
+    expect(rolled.expression).toBe('1d20+5');
+    expect(rolled.ruledMode).toBe('advantage');
+  });
+
+  it('manual gives the reason only', () => {
+    const m = targetModeFor(prone, { conditionsOnRolls: 'manual' });
+    expect(m).toMatchObject({ mode: 'normal', highlight: null });
+    expect(m.reasons).toContainEqual({ label: 'Target prone', effect: 'adv' });
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'manual' }, situation: { target: prone } });
+    expect(rolled).toEqual({ expression: '1d20+5', purpose: 'Dagger Attack', reasons: [{ label: 'Target prone', effect: 'adv' }] });
+  });
+});

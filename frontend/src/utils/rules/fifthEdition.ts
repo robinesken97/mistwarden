@@ -821,6 +821,12 @@ export interface RollSituation {
   fearSourceInSight?: boolean;
   /** For an attack: the target is prone, and the attacker within 5 feet of it or farther away. */
   targetProne?: 'within5ft' | 'farther';
+  /**
+   * For an attack: the target as the map tells it (rules/targetContext.ts), its
+   * conditions as the client is sent them and how far it is. Its conditions that
+   * change attacks against it count, named "Target <condition>"; it takes the place of `targetProne`.
+   */
+  target?: { conditions: readonly string[]; distanceFt: number | null };
 }
 
 /**
@@ -833,7 +839,11 @@ export function rollModeInSituation(input: RollModeInput, situation: RollSituati
   const ruled = rollModeFor(input);
   const reasons: RollModeReason[] = ruled.reasons.map((r) =>
     situation.fearSourceInSight && r.label === 'Frightened' && r.conditional ? { label: r.label, effect: r.effect } : r);
-  if (situation.targetProne && input.kind === 'attack') {
+  if (situation.target && input.kind === 'attack') {
+    const { conditions, distanceFt } = situation.target;
+    const against = rollModeFor({ kind: 'attackAgainst', conditions, within5ft: distanceFt === null ? undefined : distanceFt <= 5 });
+    reasons.push(...against.reasons.map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` })));
+  } else if (situation.targetProne && input.kind === 'attack') {
     const against = rollModeFor({ kind: 'attackAgainst', conditions: ['prone'], within5ft: situation.targetProne === 'within5ft' });
     reasons.push(...against.reasons.map((r) => ({ ...r, label: 'Target prone' })));
   }
