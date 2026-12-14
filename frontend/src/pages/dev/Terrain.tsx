@@ -145,6 +145,7 @@ function useOpenWand() {
       const hit = document.querySelector<HTMLElement>('[aria-label="Details of Wand of Web"]');
       if (!hit) return;
       hit.click();
+      document.querySelector<HTMLElement>('[aria-label="Details of Caltrops (bag of 20)"]')?.click();
       window.clearInterval(timer);
     }, 100);
     return () => window.clearInterval(timer);
@@ -152,18 +153,18 @@ function useOpenWand() {
 }
 
 /** A Spell area card as the DM fills it: from `aoe`, or on a line for the Walls group. */
-function AreaCard({ aoe, line = false }: { aoe?: typeof SPIKE_AOE; line?: boolean }) {
+function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: typeof SPIKE_AOE; line?: boolean; follow?: string | null; strip?: boolean }) {
   const choices = useAreaChoices();
   const [config, setConfig] = useState<AoEConfig>(line ? { shape: 'line', sizeFt: 30, widthFt: 5 } : aoe!.config);
   const [snap, setSnap] = useState(true);
   const [persist, setPersist] = useState(true);
   useState(() => {
     if (aoe) choices.applySpell(aoe);
-    if (aoe === SPIKE_AOE) choices.setFollowTokenId(null);
+    choices.setFollowTokenId(follow);
     return null;
   });
   return (
-    <RailCard title="Spell area" onClose={noop}>
+    <RailCard title="Spell area" onClose={noop} strip={strip}>
       <SpellAreaCard
         campaignId={CAMPAIGN} isGM mayDraw coarsePointer={false} userId="dm" tokens={PLAYER_TOKENS}
         config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}
@@ -209,10 +210,20 @@ export default function Terrain() {
                 </RailCard>
               </section>
               <section className="flex flex-col gap-2">
-                <h2 className="text-sm text-ink-muted">DM tools, Fog</h2>
+                <h2 className="text-sm text-ink-muted">DM tools, Fog off</h2>
                 <RailCard title="DM tools" onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
-                  <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled onFogEnabledChange={noop} />
+                  <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled={false} onFogEnabledChange={noop} />
                 </RailCard>
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="text-sm text-ink-muted">DM tools, Terrain, as a phone strip</h2>
+                <div className="relative overflow-hidden rounded-xl [container-type:size] h-[24rem]">
+                  <div className="absolute inset-x-0 bottom-0">
+                    <RailCard title="DM tools" onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                      <GmTerrainControls painting={false} onPaintingChange={noop} count={9} onClearAll={noop} />
+                    </RailCard>
+                  </div>
+                </div>
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Spell area, a line (Walls)</h2>
@@ -242,7 +253,7 @@ export default function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Spell area, from the Wand of Web</h2>
-                <AreaCard aoe={WAND_AOE} />
+                <AreaCard aoe={WAND_AOE} follow="ilse" />
               </section>
             </div>
           </div>

@@ -73,7 +73,7 @@ export function Hint({ children, className, id, as: Tag = 'p' }: { children: Rea
 export function BlockRow({ label, hint, hintId, children, className }: { label: ReactNode; hint?: ReactNode; hintId?: string; children?: ReactNode; className?: string }) {
   return (
     // A grid as the mock's .srow: the text block one cell, the control the other, centred on the whole block.
-    <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-3', className)}>
+    <div data-block-row className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-3', className)}>
       <div className="min-w-0">
         <div className="flex h-3 items-center text-base leading-5 text-ink"><span className={CAP}>{label}</span></div>
         {/* Its 18 px lines kept (whole pixels, wrapped or not), the air over its capitals and under its baseline given back (mock .srow .mt.w). */}

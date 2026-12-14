@@ -21,6 +21,7 @@ import type { MapArea } from '@/types/areas';
 import type { AreaElement } from '@/constants/areaLimits';
 import { areaBounds, areaPath, makesDifficult, pointInArea, traceArea, type AreaFrame } from '../aoeGeometry';
 import { hatchArea } from './drawDifficult';
+import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
 import { areaSizeLabel } from './drawOverlays';
@@ -185,7 +186,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       ctx.fill();
     }
     // Difficult terrain inside it (terrain mock 7): the painted squares' hatch, clipped to its outline; only where movement counts it.
-    if (area.audience === 'ALL' && makesDifficult(area)) {
+    if (area.audience === 'ALL' && makesDifficult(area) && !isHexGrid(state.frame)) {
       ctx.save();
       traceArea(ctx, path.outline);
       ctx.clip();

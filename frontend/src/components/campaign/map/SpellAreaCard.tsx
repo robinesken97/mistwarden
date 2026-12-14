@@ -73,7 +73,10 @@ export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
 export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
-/** A group under a lilac sub-header: a hairline 12 px of ink below what is above (the stack's 16 less 4) and 12 above the sub-header. */
+/**
+ * A group under a lilac sub-header: a hairline 12 px of ink below what is above (the stack's 16 less 4) and 12 above the sub-header.
+ * Once BlockStack is 24 px apart (PR #299, three-tier rhythm) this is -mt-3, as #299's own groups.
+ */
 const GROUP = '-mt-1 border-t border-ink/12 pt-3';
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
 const GHOST_IN_ROW = '-my-2.5 -mr-2 min-h-11! w-auto shrink-0 text-base';
