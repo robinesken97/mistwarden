@@ -21,6 +21,7 @@ import { recklessEffect } from '@/utils/rules/effects';
 import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { ActiveEffects } from '@/components/character-sheets/fifth-edition/components/ActiveEffects';
+import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems/fifthEdition';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import DiceResult from '@/components/campaign/DiceResult';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
@@ -59,6 +60,15 @@ const view = (id: string, name: string, remainingRounds: number, extra: Partial<
   id, remainingRounds, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-tamsin', sourceCharacterId: 'char-tamsin',
   effect: { ...srdSpellEffect(name)!, ...extra },
 });
+
+/** Someone else's Bless on Tamsin, for the Dispel states (Robin 14.12.): a caster who may Dispel, one who has it unprepared, one without it. */
+const OTHERS: EffectView[] = [{ ...view('fx-bless', 'Bless', 8), sourceCharacterId: 'char-cleric' }];
+const DISPEL_CASTERS = [
+  ['dispel-active', 'Dispel Magic prepared, a 3rd-level slot left', { slots: { '3': { total: 2, expended: 0 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: true }] }],
+  ['dispel-unprepared', 'Dispel Magic on the list, not prepared', { slots: { '3': { total: 2, expended: 0 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: false }] }],
+  ['dispel-noslot', 'Dispel Magic prepared, no 3rd-level slot left', { slots: { '3': { total: 2, expended: 2 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: true }] }],
+  ['dispel-none', 'Dispel Magic not on the list', { slots: { '3': { total: 2, expended: 0 } }, spells: [] }],
+] as const;
 
 const APPLIED: EffectView[] = [view('fx-mark', "Hunter's Mark", 580, { markTargetId: 'fanatic' }), view('fx-favor', 'Divine Favor', 8)];
 
@@ -111,6 +121,13 @@ export default function RideSheet() {
         </div>
         <div className="flex flex-col gap-6">
           <div className={card}><ActiveEffects effects={[]} applied={APPLIED} characterId="char-tamsin" schoolOf={schoolOf} /></div>
+          {DISPEL_CASTERS.map(([key, note, casting]) => (
+            <div key={key} className={card} data-ride={key}>
+              <p className="mb-3 text-sm text-ink-muted">{note}</p>
+              <ActiveEffects effects={[]} applied={OTHERS} characterId="char-tamsin" schoolOf={schoolOf}
+                spellcasting={{ ability: 'wisdom', spellSaveDC: 15, spellAttackBonus: 7, ...casting } as unknown as Spellcasting} />
+            </div>
+          ))}
           <div className={`${card} flex flex-col gap-3`} data-ride="log">
             <DiceResult dense isCurrentUser roll={roll(hit1.purpose, hit1.expression, [{ sides: 8, results: [6] }, { sides: 6, results: [3] }, { sides: 4, results: [2] }], 4, 15)} />
             <DiceResult dense isCurrentUser roll={roll(hit2.purpose, hit2.expression, [{ sides: 6, results: [5] }, { sides: 4, results: [2] }], 4, 11)} />
