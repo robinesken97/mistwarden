@@ -46,6 +46,7 @@ const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Au
 const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
+const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -204,6 +205,7 @@ function App() {
           {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
+          {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
 
           {/* Catch-all redirect */}

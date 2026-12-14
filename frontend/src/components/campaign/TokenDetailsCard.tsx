@@ -163,7 +163,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const sections = (className: string) => (
     <Sections
       className={className}
-      slot={{ token, gmView, interactive: !!onClose, docked }}
+      slot={{ token, gmView, interactive: !!onClose, docked, mayMove }}
       onEnd={onEndEffect}
       onAccept={onAcceptEffect}
       onHide={onHideEffect}
