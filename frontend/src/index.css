@@ -1056,9 +1056,13 @@ select:not([multiple], [size]) {
 @layer components {
   .sheet-title + * { margin-top: var(--row-in); text-box: trim-start cap alphabetic; }
   .sheet-title + :is(:has(> :is(.row, [data-row], [data-row-item]):first-child), .row, [data-row], [data-row-item]) { margin-top: 0; text-box: none; }
-  /* A list of rows that ends the section gives its last row's 12 px of air back: what follows (a card's padding, the next
-     section) measures from the row's ink. */
-  .sheet-title ~ :last-child:has(> [data-row-item]:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+  /* A list of rows: a row whose slots hold a 44 px control (End, Move) sets its 40 px ring that much lower in its air (--ring-drop).
+     A note over the list keeps 16 px of ink from its last baseline to the first ring, and a list ending the section gives its last
+     row's air back, so the last ring is 16 px from what follows (a card's bottom edge, P; the next section): equal air, by the rings. */
+  .sheet-title ~ ul { --ring-drop: 0px; }
+  .sheet-title ~ ul:has(> [data-row-item] .library-row-cell :is(button, [role=button])) { --ring-drop: calc((2.75rem - var(--row-ring)) / 2); }
+  .sheet-title ~ p + ul:has(> [data-row-item]:first-child) { margin-top: calc(1rem - var(--row-air) - var(--ring-drop)); }
+  .sheet-title ~ :last-child:has(> [data-row-item]:last-child) { margin-bottom: calc(-1 * (var(--row-air) + var(--ring-drop))); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
