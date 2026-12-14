@@ -2985,6 +2985,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       spellId: areaChoices.spellId,
       audience: isGM && areaChoices.gmOnly ? 'GM' : 'ALL',
       ...zone,
+      // A token chosen on another map is not followed here.
+      followTokenId: tokens.some((t) => t.id === zone.followTokenId) ? zone.followTokenId : null,
     });
   };
 

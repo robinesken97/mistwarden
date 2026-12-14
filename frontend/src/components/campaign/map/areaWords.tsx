@@ -34,16 +34,17 @@ export function zoneRowParts(effect: Effect, by: string | undefined, area: MapAr
 }
 
 /**
- * The DM list's meta line, one line at 360 (mock 13): the dice with their
- * type's symbol, else the size (none for an aura, whose size is its rule's);
- * whom it follows in the accent, else "Stays"; the time left.
+ * The DM list's meta line, one line at 360 (mock 13): for an area that stays,
+ * its dice with their type's symbol, else its size; for one that follows a
+ * token, its size (none for Aura of Protection, whose size is its rule's) and
+ * whom it follows in the accent; then the time left.
  */
 export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] {
   const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
   const type = damageType(area.damageType);
   return [
-    !area.damage && area.effect !== 'protection' && areaSizeLabel(area),
-    area.damage && (
+    (area.followTokenId || !area.damage) && area.effect !== 'protection' && areaSizeLabel(area),
+    !area.followTokenId && area.damage && (
       <span className="inline-flex items-center gap-1">
         {type && <DamageTypeIcon type={type} size={14} named />}
         {area.damage}

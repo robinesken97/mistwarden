@@ -11,6 +11,9 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/hooks/queries';
+import type { SpellSummary } from '@/types/spells';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import type { MapArea } from '@/types/areas';
@@ -52,10 +55,10 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
 });
 
 const AREAS: MapArea[] = [
-  area('sg', { label: 'Spirit Guardians', element: 'force', anchorX: 3.5 * CELL, anchorY: 3.2 * CELL, sizeFt: 15, followTokenId: 'ilse', remainingRounds: 90, effect: 'slowed', damage: '3d8', damageType: 'radiant', saveAbility: 'wis' }),
+  area('sg', { spellId: 'sg', label: 'Spirit Guardians', element: 'force', anchorX: 3.5 * CELL, anchorY: 3.2 * CELL, sizeFt: 15, followTokenId: 'ilse', remainingRounds: 90, effect: 'slowed', damage: '3d8', damageType: 'radiant', saveAbility: 'wis' }),
   area('ap', { label: 'Aura of Protection', element: 'cold', anchorX: 6.5 * CELL, anchorY: 4.5 * CELL, sizeFt: 10, followTokenId: 'tamsin', effect: 'protection' }),
-  area('fog', { label: 'Fog Cloud', anchorX: 7.85 * CELL, anchorY: 4.5 * CELL, sizeFt: 20, remainingRounds: 580, effect: 'heavilyObscured' }),
-  area('wf', { label: 'Wall of Fire', element: 'fire', shape: 'line', anchorX: 1.5 * CELL, anchorY: 8.2 * CELL, angle: -0.25, sizeFt: 20, widthFt: 5, remainingRounds: 8, damage: '5d8', damageType: 'fire', saveAbility: 'dex' }),
+  area('fog', { spellId: 'fog', label: 'Fog Cloud', anchorX: 7.85 * CELL, anchorY: 4.5 * CELL, sizeFt: 20, remainingRounds: 580, effect: 'heavilyObscured' }),
+  area('wf', { spellId: 'wf', label: 'Wall of Fire', element: 'fire', shape: 'line', anchorX: 1.5 * CELL, anchorY: 8.2 * CELL, angle: -0.25, sizeFt: 20, widthFt: 5, remainingRounds: 8, damage: '5d8', damageType: 'fire', saveAbility: 'dex' }),
 ];
 
 const zoneEffect = (id: string, name: string, by: string, extra: Partial<EffectView['effect']> = {}): EffectView => ({
@@ -67,6 +70,12 @@ const EFFECTS: EffectView[] = [
   zoneEffect('sg', 'Spirit Guardians', 'ilse', { tone: 'harmful' }),
   { id: 'bless', targetTokenId: 'brann', remainingRounds: 8, pending: false, concentration: true, canEnd: true, canAccept: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [], tone: 'beneficial' } },
 ];
+
+/** The spells the DM list names its areas' schools from, as the library would send them. */
+const SPELLS = ([['sg', 'Spirit Guardians', 'Conjuration'], ['fog', 'Fog Cloud', 'Conjuration'], ['wf', 'Wall of Fire', 'Evocation']] as const).map(([id, name, school]) => ({
+  id, name, school, level: 3, source: 'srd', gameSystem: null, campaignId: null, castingTime: null, range: null, components: null, duration: null,
+  concentration: true, ritual: false, area: null, element: 'none', updatedAt: '2026-12-14T00:00:00.000Z',
+})) as unknown as SpellSummary[];
 
 const SPIRIT_GUARDIANS = spellAoE({
   id: 'sg', name: 'Spirit Guardians', level: 3, school: 'Conjuration', area: { shape: 'sphere', sizeFt: 15 }, element: 'radiant',
@@ -125,8 +134,10 @@ function SampleMap() {
 }
 
 export default function AuraZone() {
-  // Seeded once, before the first render: the cards read the stores.
+  const queryClient = useQueryClient();
+  // Seeded once, before the first render: the cards read the stores and the library list.
   useState(() => {
+    queryClient.setQueryData(queryKeys.campaignSpells('dev'), SPELLS);
     useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), effects: EFFECTS });
     useAreasOnScreen.setState({ areas: AREAS });
     return null;

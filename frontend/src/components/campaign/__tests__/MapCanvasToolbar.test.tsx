@@ -358,9 +358,9 @@ describe("the Spell area card's size", () => {
     const card = screen.getByRole('region', { name: 'Spell area' });
     // The soft card button is 44 px for every pointer (Blocks-2, B21).
     expect(classesOf(within(card).getByRole('button', { name: 'Clear placement' }))).toContain('h-11');
-    // The card's segments are 40 px in a 44 px track at any pointer, with the 44 px number box beside the common sizes (round 7).
+    // The card's segments are 44 px at any pointer; the common sizes 40 in a 44 px track, beside the 44 px number box (round 7).
     for (const name of ['10', '15', '20', '30']) expect(classesOf(radio('Common sizes in feet', name, card))).toContain('h-10');
-    for (const name of ['Grid', 'Off']) expect(classesOf(radio('Snap', name, card))).toContain('h-10');
+    for (const name of ['Grid', 'Off']) expect(classesOf(radio('Snap', name, card))).toContain('h-11');
   });
 });
 

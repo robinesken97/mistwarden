@@ -82,6 +82,7 @@ export function useAreaChoices() {
   const [dice, setDice] = useState('');
   const [damageType, setDamageType] = useState<DamageType>('fire');
   const [saveAbility, setSaveAbility] = useState<AbilityKey | null>(null);
+  const [saveDc, setSaveDc] = useState<number | null>(null);
   const [blocksSight, setBlocksSight] = useState(false);
   const [blocksMovement, setBlocksMovement] = useState(false);
   /** A spell's look, name and reference, and its clock, dice and save where the library has them. */
@@ -100,6 +101,7 @@ export function useAreaChoices() {
     setDice(damage ?? '');
     if (aoe.zone.damageType) setDamageType(aoe.zone.damageType);
     setSaveAbility(aoe.zone.saveAbility);
+    setSaveDc(null);
   };
   /**
    * What a placed area keeps on the map, as area:add takes it, or the reason it
@@ -116,6 +118,7 @@ export function useAreaChoices() {
       damage: deals ? typed : null,
       damageType: deals ? damageType : null,
       saveAbility: deals ? saveAbility : null,
+      saveDc: deals && saveAbility ? saveDc : null,
       ...(isGM && shape === 'line' && { blocksSight, blocksMovement }),
     };
   };
@@ -124,7 +127,7 @@ export function useAreaChoices() {
     /** The spell From spell names: the one the template was filled from, until the shape changes. */
     spell: spellId && spell?.spellId === spellId ? spell : null,
     unit, setUnit, count, setCount, followTokenId, setFollowTokenId, effect, setEffect, dice, setDice,
-    damageType, setDamageType, saveAbility, setSaveAbility, blocksSight, setBlocksSight, blocksMovement, setBlocksMovement,
+    damageType, setDamageType, saveAbility, setSaveAbility, saveDc, setSaveDc, blocksSight, setBlocksSight, blocksMovement, setBlocksMovement,
   };
 }
 export type AreaChoices = ReturnType<typeof useAreaChoices>;
@@ -171,7 +174,7 @@ export default function SpellAreaCard({
       <Block>
         <div className={LABEL}><span className={CAP}>Shape</span></div>
         <Seg
-          big
+          size="field"
           label="Shape"
           caption={null}
           options={SHAPES}
@@ -195,8 +198,8 @@ export default function SpellAreaCard({
           />
           <div className="grid">
             <Seg
-              big
-              label={`Common sizes in feet`}
+              size="beside"
+              label="Common sizes in feet"
               caption={null}
               options={COMMON_FT.map((ft) => ({ value: ft, label: String(ft) }))}
               value={COMMON_FT.includes(config.sizeFt) ? config.sizeFt : null}
@@ -224,7 +227,7 @@ export default function SpellAreaCard({
       {/* Alt's free placement, for a finger or a pen. */}
       <Block>
         <div className={LABEL}><span className={CAP}>Snap</span></div>
-        <Seg big label="Snap" caption={null} options={GRID_OR_OFF} value={snap} onChange={(v) => v !== null && setSnap(v)} />
+        <Seg size="field" label="Snap" caption={null} options={GRID_OR_OFF} value={snap} onChange={(v) => v !== null && setSnap(v)} />
       </Block>
       {/* Place for everyone: a stored area the whole table sees, in an element's look. */}
       {mayDraw && (
@@ -246,7 +249,7 @@ export default function SpellAreaCard({
           />
           {isGM && (
             <Seg<boolean>
-              big
+              size="field"
               label="Who sees it"
               caption={null}
               options={[{ value: false, label: 'Everyone', icon: Users }, { value: true, label: 'Only me', icon: EyeOff }]}
@@ -297,7 +300,7 @@ export default function SpellAreaCard({
         <Block>
           <div className={LABEL}><span className={CAP}>Tokens inside</span></div>
           <Seg
-            big
+            size="field"
             label="Tokens inside"
             caption={null}
             options={[{ value: 'none', label: 'Nothing' }, { value: 'slowed', label: 'Slowed' }, { value: 'damage', label: 'Damage' }]}
@@ -320,16 +323,31 @@ export default function SpellAreaCard({
             </div>
           )}
           {choices.effect !== 'none' && (
-            <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={GHOST_IN_BLOCK}>
-              <option value="">No save</option>
-              {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save, half on a success`}</option>)}
-            </Select>
+            // The save and its DC on one 44 px line; an empty DC is the followed caster's spell save DC (the server's areaSaveDc).
+            <div className="flex items-center gap-3">
+              <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 min-h-11! w-auto text-base">
+                <option value="">No save</option>
+                {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save`}</option>)}
+              </Select>
+              {choices.saveAbility && (
+                <input
+                  type="number"
+                  min={AREA_LIMITS.minSaveDc}
+                  max={AREA_LIMITS.maxSaveDc}
+                  value={choices.saveDc ?? ''}
+                  placeholder="DC"
+                  aria-label="Save DC"
+                  onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
+                  className={NUMBER_BOX}
+                />
+              )}
+            </div>
           )}
           <Hint>
             {choices.effect === 'slowed'
               ? 'Moving costs double. Dice, if any, roll when a token enters and on its turn inside'
               : choices.effect === 'damage'
-                ? 'The dice roll when a token enters and on its turn inside. The DM applies them'
+                ? `The dice roll when a token enters and on its turn inside. The DM applies them${choices.saveAbility ? '. A save halves them, an empty DC is the caster\'s spell save DC' : ''}`
                 : 'Slowed: moving costs double. Damage: the dice roll on each token\'s turn inside'}
           </Hint>
         </Block>
