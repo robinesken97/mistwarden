@@ -190,7 +190,7 @@ const usesPart = (f: ItemFacts) => f.charges ?? (f.subtype ? subtypeWord(f.subty
  *              A magic weapon's bonus is in its shown name (Longsword +2), not repeated here.
  *   armor      weight class | AC                                Heavy | AC 17 (Adamantine, Mithral: Medium or heavy)
  *   shield     AC                                               AC +2
- *   potion     the roll it makes                                2d4+2
+ *   potion     the roll it makes (an SRD healing potion's in the Library)   2d4+2
  *   scroll     (no spell level is stored: the kind word)        Scroll
  *   wand, rod, staff   charges                                  7 charges, on a sheet 5 / 7 charges
  *   ring, wondrous     attunement                               Attunement, on a sheet Attuned
@@ -227,6 +227,11 @@ function baseWeightsOf(subtype: string | null): string | null {
 }
 
 /** A Library item's facts: its structured fields (read from its text where the backfill has not reached it), its AC with the bonus, an SRD wand's charges. */
+/** SRD 5.1 healing potions: the hit points each restores, the roll a Library potion row shows (the Library stores no use roll). */
+const SRD_POTION_ROLLS: Record<string, string> = {
+  'potion of healing': '2d4+2', 'potion of greater healing': '4d4+4', 'potion of superior healing': '8d4+8', 'potion of supreme healing': '10d4+20',
+};
+
 export function libraryItemFacts(i: ItemSummary): ItemFacts {
   const s = filledStructure(i, { ...i, properties: i.properties ?? [] });
   const armor = armorOf({ ...i, ...s });
@@ -240,6 +245,7 @@ export function libraryItemFacts(i: ItemSummary): ItemFacts {
     armor: armor ? { kind: armor.kind, base: armor.base, bonus: armor.bonus } : null,
     baseWeights: i.kind === 'armor' && !armor ? baseWeightsOf(i.subtype) : null,
     charges: charged ? `${charged.charges.max} charges` : null,
+    useRoll: SRD_POTION_ROLLS[i.name.trim().toLowerCase()] ?? null,
     attunement: i.requiresAttunement ? 'needs' : null,
     weightLb: i.weightLb,
   };

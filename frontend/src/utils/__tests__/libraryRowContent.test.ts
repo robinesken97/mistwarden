@@ -77,7 +77,9 @@ describe("a Library row's line 2", () => {
     it('shield: its AC', () => expect(meta({ name: 'Shield', kind: 'shield', armorClass: '+2' })).toEqual([{ text: 'AC +2' }]));
     it('potion: the roll it makes, else its kind', () => {
       expect(itemMeta({ kind: 'potion', useRoll: '2d4+2' })).toEqual([{ text: '2d4+2' }]);
-      expect(meta({ name: 'Potion of Healing', kind: 'potion' })).toEqual([{ text: 'Potion' }]);
+      expect(meta({ name: 'Potion of Healing', kind: 'potion' })).toEqual([{ text: '2d4+2' }]);
+      expect(meta({ name: 'Potion of Supreme Healing', kind: 'potion' })).toEqual([{ text: '10d4+20' }]);
+      expect(meta({ name: 'Potion of Climbing', kind: 'potion' })).toEqual([{ text: 'Potion' }]);
     });
     it('scroll: its kind (no spell level is stored)', () => expect(meta({ name: 'Spell Scroll', kind: 'scroll' })).toEqual([{ text: 'Scroll' }]));
     it("wand: an SRD wand's charges", () => expect(meta({ name: 'Wand of Magic Missiles', kind: 'wand' })).toEqual([{ text: '7 charges' }]));
