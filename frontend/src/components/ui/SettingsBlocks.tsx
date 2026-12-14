@@ -17,6 +17,7 @@
 import { useId } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { BlockHeader } from './Block';
 
 /** The page's side padding: a 1360 px column from 1360 px up. */
 export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
@@ -189,6 +190,40 @@ export function RowLabel({ label, hint, hintId, tag, small }: { label: React.Rea
   );
 }
 
+/**
+ * A row inside a dialog's sub-header group (Robin 14.12., three-tier rhythm, mock itemedit `.srow`): 12 px above and
+ * below its text, a hairline above it but none on the first row under the sub-header (SettingsGroup), the title 16/20
+ * on its cap band, the grey line 13/18 10 px of ink under it. A control at the right (a switch, a ghost select)
+ * overhangs the padding; a filled control under the text (`stacked`) sits 12 px under its ink.
+ */
+export const GROUP_ROW = 'border-t border-ink/12 py-3 text-[1rem] leading-5 text-ink first:border-t-0';
+/** A group row's grey line: it keeps its 18 px line boxes (it may wrap) and gives back their air over the caps and under the baseline. */
+const GROUP_HINT = 'mt-1.5 -mb-1 text-[13px] leading-[18px] text-ink-muted';
+
+/** A group row's title and grey line. */
+export function GroupRowLabel({ label, hint, hintId }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className={cn('block h-3', CAP)}>{label}</span>
+      {hint && <span id={hintId} className={GROUP_HINT}>{hint}</span>}
+    </span>
+  );
+}
+
+/**
+ * A sub-header group of a dialog (Robin 14.12.): a full-width hairline with 12 px of ink on either side (24 between two
+ * groups), the sub-header (BlockHeader tone="sub"), then its rows, the first 12 px of ink under it.
+ */
+export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
+  const titleId = useId();
+  return (
+    <section data-group="" aria-labelledby={titleId} className={cn('mt-3 border-t border-ink/12 pt-3 [[data-group]+&]:mt-0', className)}>
+      <BlockHeader as="h3" id={titleId} tone="sub">{title}</BlockHeader>
+      <div className="flex flex-col">{children}</div>
+    </section>
+  );
+}
+
 interface SettingsRowProps {
   label: string;
   /** A grey line under the label. */
@@ -199,12 +234,24 @@ interface SettingsRowProps {
   tag?: string;
   /** A row among a form's fields: no hairline and no padding, the form's own gaps space it, and the form's type scale (label 14 as a field label, grey line 12 as a hint). */
   bare?: boolean;
+  /** A row in a dialog's sub-header group (SettingsGroup, GROUP_ROW): the three-tier rhythm. */
+  group?: boolean;
+  /** In a group: the controls under the text, each 12 px under what is above it, at the row's full width. */
+  stacked?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right. */
-export function SettingsRow({ label, hint, hintId, tag, bare, className, children }: SettingsRowProps) {
+export function SettingsRow({ label, hint, hintId, tag, bare, group, stacked, className, children }: SettingsRowProps) {
+  if (group) {
+    return (
+      <div className={cn(GROUP_ROW, stacked ? 'flex flex-col [&>*+*]:mt-3' : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3', className)}>
+        <GroupRowLabel label={label} hint={hint} hintId={hintId} />
+        {children}
+      </div>
+    );
+  }
   return (
     <div className={cn(ROW, bare && 'min-h-11 border-t-0! py-0! text-sm! font-medium text-ink-muted!', className)}>
       <RowLabel label={label} hint={hint} hintId={hintId} tag={tag} small={bare} />

@@ -8,8 +8,11 @@
 // before it. Its box is one 12 px line with the capitals centred in it (whole
 // pixels; a cap-trimmed 16 px line is 11.2 px), the icon overhangs it by 4 px
 // above and below, so the gaps around it are measured from the ink.
+// tone="sub": the sub-header one tier below (Robin 14.12.), a group label over
+// rows or controls inside a block: the same box in the accent (brand-ink), no icon.
 // Block: one block's parts (header, control, note), 12 px apart, ink to ink.
-// BlockStack: blocks 16 px apart. Hint: 13/18 muted text; it keeps its line
+// BlockStack: blocks 24 px apart (three-tier rhythm, Robin 14.12.: 12 inside a group, 24 before the next).
+// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: 13/18 muted text; it keeps its line
 // box and gives back the 4 px of air over its capitals and under its
 // baseline, so it sits 12 px from the control above it, ink to ink.
 // ============================================
@@ -28,16 +31,18 @@ export interface BlockHeaderProps {
   /** A quiet count or value at the header's end (muted, regular weight). */
   count?: ReactNode;
   /** The heading element; a `label` names a field. */
-  as?: 'h3' | 'h4' | 'div' | 'label';
+  as?: 'h3' | 'h4' | 'div' | 'label' | 'p';
+  /** 'sub': a group label over rows or controls, in the accent and without an icon. */
+  tone?: 'sub';
   htmlFor?: string;
   id?: string;
   className?: string;
 }
 
-export function BlockHeader({ children, icon, count, as: Tag = 'h3', htmlFor, id, className }: BlockHeaderProps) {
+export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className }: BlockHeaderProps) {
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
   return (
-    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold text-ink', className)}>
+    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold', tone === 'sub' ? 'text-brand-ink' : 'text-ink', className)}>
       {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
       {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}
@@ -50,9 +55,9 @@ export function Block({ children, className, ...rest }: React.HTMLAttributes<HTM
   return <div className={cn('flex flex-col gap-3', className)} {...rest}>{children}</div>;
 }
 
-/** Blocks 16 px apart, ink to ink. */
+/** Blocks 24 px apart, ink to ink. */
 export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-4', className)} {...rest}>{children}</div>;
+  return <div className={cn('flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
 /** A note under a control: 13/18 muted, its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */

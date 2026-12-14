@@ -16,6 +16,7 @@ import type { SpellSummary } from '@/types/spells';
 import type { ItemSummary } from '@/types/items';
 import { librarySortKey } from '../LibraryRow';
 import { chooseOption, nativeSelect } from '@/test/select';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, userRole: 'GM', currentMap: null, viewedMap: null }),
@@ -158,7 +159,7 @@ describe('Library › Spells filters', () => {
 
 function item(over: Partial<ItemSummary>): ItemSummary {
   return {
-    id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
+    ...EMPTY_STRUCTURE, id: 'i1', name: 'Tin Whistle', source: 'custom', gameSystem: null, campaignId: null, kind: 'gear', subtype: null,
     rarity: null, requiresAttunement: false, attunementNote: null, costCp: 20, weightLb: 0.5, damage: null, properties: [],
     armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null,
     updatedAt: '2026-12-01T00:00:00.000Z', ...over,
