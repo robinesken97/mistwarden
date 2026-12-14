@@ -10,12 +10,13 @@
  * rounds it has left. A player's proposal waits for the GM and says so; the
  * GM has an Accept in a slot of its own. Whoever may end one has End. A
  * spell's effect has Dispel: Dispel Magic cast by this sheet's character, for
- * the GM too (never a creature selected on the map). Only where that character
- * can cast it: Dispel Magic on its list, prepared where it prepares spells
- * (always prepared counts; a caster who knows its spells needs none), and
- * where the app spends slots (slotsOnCast auto) a slot of 3rd level or higher
- * or a pact slot of that level left, or one just cast from the list. An effect
- * the character cast itself has no Dispel, only End. With more than one slot
+ * the GM too (never a creature selected on the map). Only where Dispel Magic
+ * is on that character's list; greyed out, with why in a tooltip, where it
+ * cannot be cast now: not prepared where the character prepares spells
+ * (always prepared counts; a caster who knows its spells needs none), or,
+ * where the app spends slots (slotsOnCast auto), no slot of 3rd level or
+ * higher and no pact slot of that level left and none just cast from the
+ * list. An effect the character cast itself has no Dispel, only End. With more than one slot
  * level to cast it with, the Cast at choice of the spell list asks which;
  * the server spends the slot and rolls the check a higher spell needs
  * (services/effectDispel.ts). A Dispel Magic just cast from the spell list
@@ -108,11 +109,12 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   const caster = characterId ?? undefined;
   // The levels Dispel Magic may be cast with: where the app spends the slot, those with one left.
   const dispelLevels = castLevels({ spellcasting }, DISPEL_MAGIC_LEVEL).filter(({ left }) => (live?.slotsOnCast ?? 'auto') !== 'auto' || left > 0);
-  // The character can cast Dispel Magic now (as the spell list names and prepares it: SpellcastingBlock).
+  // Dispel Magic on the character's list, and why it cannot be cast now (as the spell list names and prepares it: SpellcastingBlock).
   const dispelSpell = spellcasting?.spells?.find((spell) => spell.name?.trim().toLowerCase() === DISPEL_MAGIC.toLowerCase());
-  const canDispel = !!dispelSpell && (!prepares || isPrepared(dispelSpell)) && ((!!caster && dispelCastLeft(caster) !== null) || dispelLevels.length > 0);
+  const dispelWhyNot = dispelSpell && prepares && !isPrepared(dispelSpell) ? 'Not prepared'
+    : (!!caster && dispelCastLeft(caster) !== null) || dispelLevels.length > 0 ? undefined : 'No 3rd-level slot left';
   // A spell's effect in force that someone else cast: one's own gets End only.
-  const dispellable = (view: EffectView): boolean => canDispel && view.effect.source.kind === 'spell' && !view.pending && (!caster || view.sourceCharacterId !== caster);
+  const dispellable = (view: EffectView): boolean => !!dispelSpell && view.effect.source.kind === 'spell' && !view.pending && (!caster || view.sourceCharacterId !== caster);
   const dispel = connected && applied.some(dispellable);
   const widths = [...(accept ? [72] : []), ...(move ? [64] : []), ...(dispel ? [72] : []), ...(end ? [64] : [])];
   const nameOf = (id: string) => {
@@ -163,7 +165,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
       ? { label: 'Move', disabled: !target || inFlight.pending(`move:${view.id}`), ariaLabel: target ? `Move ${view.effect.name} to ${target.name}` : `Move ${view.effect.name}: select the new target on the map`, onClick: () => moveMark(view) }
       : null] : []),
     ...(dispel ? [dispellable(view)
-      ? { label: 'Dispel', disabled: inFlight.pending(`dispel:${view.id}`), ariaLabel: `Dispel ${view.effect.name}`, onClick: () => dispelIt(view) }
+      ? { label: 'Dispel', disabled: inFlight.pending(`dispel:${view.id}`), reason: dispelWhyNot, ariaLabel: `Dispel ${view.effect.name}`, onClick: () => dispelIt(view) }
       : null] : []),
     ...(end ? [view.canEnd ? { label: view.pending ? 'Decline' : 'End', disabled: inFlight.pending(`end:${view.id}`), onClick: () => endIt(view) } : null] : []),
   ];

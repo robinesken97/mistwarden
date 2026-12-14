@@ -37,6 +37,21 @@ const slots3 = (expended: number) => ({ '3': { total: 2, expended } });
 const dispeller = (spellcasting: Record<string, unknown> = {}, over: Record<string, unknown> = {}) =>
   fifthEditionCharacter({ spellcasting: { ability: 'intelligence', spellSaveDC: 15, spellAttackBonus: 7, slots: slots3(0), spells: [DISPEL], ...spellcasting }, ...over });
 const dispelOn = (name: string) => within(within(list()).getByText(name).closest('li')!).queryByRole('button', { name: `Dispel ${name}` });
+/** Dispel on Shield of Faith is active. */
+const active = () => {
+  const button = dispelOn('Shield of Faith');
+  expect(button).not.toBeNull();
+  expect(button!.getAttribute('aria-disabled')).toBeNull();
+};
+/** Dispel on Shield of Faith is greyed out, still focusable, and a tap shows `reason` in the styled tooltip; it casts nothing. */
+const greyedOut = async (reason: string) => {
+  const button = dispelOn('Shield of Faith')!;
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect((button as HTMLButtonElement).disabled).toBe(false);
+  await userEvent.click(button);
+  expect(screen.getByRole('tooltip').textContent).toBe(reason);
+  expect(socket.emitEffectDispel).not.toHaveBeenCalled();
+};
 
 beforeEach(() => {
   cleanup();
@@ -156,16 +171,22 @@ describe('who gets Dispel (Robin 14.12.)', () => {
   // From another character: Dispel Magic may end it.
   const theirs: EffectView = { ...shield, sourceCharacterId: 'char-2' };
 
-  it('shows Dispel where the character can cast Dispel Magic and the effect is someone else\'s', () => {
+  it('shows Dispel active where the character can cast Dispel Magic and the effect is someone else\'s', () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller()} />);
-    expect(dispelOn('Shield of Faith')).not.toBeNull();
+    active();
   });
 
-  it('hides Dispel where Dispel Magic is on the list but not prepared', () => {
+  it('greys Dispel out where Dispel Magic is on the list but not prepared: "Not prepared"', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ spells: [{ ...DISPEL, prepared: false }] })} />);
-    expect(dispelOn('Shield of Faith')).toBeNull();
+    await greyedOut('Not prepared');
+  });
+
+  it('says "Not prepared" where no slot is left either', async () => {
+    useGameStore.setState({ effects: [theirs] });
+    render(<FifthEditionCharacterView character={dispeller({ slots: slots3(2), spells: [{ ...DISPEL, prepared: false }] })} />);
+    await greyedOut('Not prepared');
   });
 
   it('hides Dispel where Dispel Magic is not on the list at all', () => {
@@ -177,38 +198,38 @@ describe('who gets Dispel (Robin 14.12.)', () => {
   it('shows Dispel for an always-prepared Dispel Magic (a domain or oath spell)', () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ spells: [{ ...DISPEL, prepared: false, alwaysPrepared: true }] })} />);
-    expect(dispelOn('Shield of Faith')).not.toBeNull();
+    active();
   });
 
   it('shows Dispel for a caster who knows its spells, with nothing to prepare', () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ spells: [{ ...DISPEL, prepared: false }] }, { class: 'Sorcerer' })} />);
-    expect(dispelOn('Shield of Faith')).not.toBeNull();
+    active();
   });
 
-  it('hides Dispel where no slot of 3rd level or higher and no pact slot is left', () => {
+  it('greys Dispel out where no slot of 3rd level or higher and no pact slot is left: "No 3rd-level slot left"', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ slots: { '1': { total: 4, expended: 0 }, '2': { total: 3, expended: 0 }, ...slots3(2) } })} />);
-    expect(dispelOn('Shield of Faith')).toBeNull();
+    await greyedOut('No 3rd-level slot left');
   });
 
   it('shows Dispel where only a pact slot of 3rd level is left', () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ slots: {}, pactSlots: { level: 3, total: 2, expended: 1 }, spells: [{ ...DISPEL, prepared: false }] }, { class: 'Warlock' })} />);
-    expect(dispelOn('Shield of Faith')).not.toBeNull();
+    active();
   });
 
-  it('hides Dispel where the pact slots are below 3rd level', () => {
+  it('greys Dispel out where the pact slots are below 3rd level', async () => {
     useGameStore.setState({ effects: [theirs] });
     render(<FifthEditionCharacterView character={dispeller({ slots: {}, pactSlots: { level: 2, total: 2, expended: 0 }, spells: [{ ...DISPEL, prepared: false }] }, { class: 'Warlock' })} />);
-    expect(dispelOn('Shield of Faith')).toBeNull();
+    await greyedOut('No 3rd-level slot left');
   });
 
   it('still shows Dispel right after Dispel Magic was cast from the list with the last slot', () => {
     useGameStore.setState({ effects: [theirs] });
     noteDispelCast('char-1', 3);
     render(<FifthEditionCharacterView character={dispeller({ slots: slots3(2) })} />);
-    expect(dispelOn('Shield of Faith')).not.toBeNull();
+    active();
   });
 
   it('hides Dispel on an effect the character cast itself, and keeps its End', () => {
@@ -216,6 +237,8 @@ describe('who gets Dispel (Robin 14.12.)', () => {
     render(<FifthEditionCharacterView character={dispeller()} />);
     expect(dispelOn('Shield of Faith')).toBeNull();
     expect(within(list()).getByRole('button', { name: 'End Shield of Faith' })).toBeTruthy();
+    // No row shows Dispel: no empty Dispel column either (End's 64 alone).
+    expect((list().querySelector('li')!.firstElementChild as HTMLElement).style.getPropertyValue('--slots')).toBe('4rem');
   });
 });
 
