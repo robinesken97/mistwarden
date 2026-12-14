@@ -172,7 +172,7 @@ describe('cover', () => {
   it('is read on an attack only while the campaign plays with it', () => {
     const a = friend('a', 0, 0);
     const t = foe('t', 5, 0);
-    expect(attackSituation(a, t, board([a, t], [wall(3, -5, 3, 10)]), LONGBOW, rules()).cover).toBe('total');
+    expect(attackSituation(a, t, board([a, t], [wall(3, -5, 3, 10)]), LONGBOW, rules({ cover: true })).cover).toBe('total');
     expect(attackSituation(a, t, board([a, t], [wall(3, -5, 3, 10)]), LONGBOW, rules({ cover: false })).cover).toBeNull();
   });
 });
