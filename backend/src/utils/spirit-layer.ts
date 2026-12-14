@@ -4,6 +4,7 @@ import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
 import { isSeen, carriedLightCounts, sightSquares, type Viewer, type Lit, type InsideFn } from './visibilityRule';
+import { darknessTest, type AreaOutline } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
 import { tokenSentTo } from './tokenMask';
@@ -333,7 +334,7 @@ export function filterTokensByLighting(
   tokens: Token[],
   playerUserId: string | undefined,
   walls: unknown,
-  map: GridFrame,
+  map: SightFrame,
   lightingEnabled: boolean,
   lights?: unknown,
   /**
@@ -491,6 +492,12 @@ export interface PlayerSight {
 }
 
 /**
+ * A map's frame, and the magical darkness a player is sent on it
+ * (services/areaZones.ts withAreaWalls): darkvision and light do not work in it.
+ */
+export type SightFrame = GridFrame & { magicalDarkness?: readonly AreaOutline[] };
+
+/**
  * The sight `filterTokensByLighting` applies, kept so it can be asked again:
  * the line-of-sight polygons are the expensive part, and a drag tests sixty
  * positions a second against the same ones. `tokens` are the tokens the
@@ -501,7 +508,7 @@ export function playerSightOnLitMap(
   tokens: Token[],
   playerUserId: string | undefined,
   walls: unknown,
-  map: GridFrame,
+  map: SightFrame,
   lights: unknown,
   globalIllumination: boolean
 ): PlayerSight {
@@ -560,6 +567,7 @@ export function playerSightOnLitMap(
   // What each light reaches, bounded by its own walls: the same for every
   // player, so worked out once per map read (litsFor).
   const inside: InsideFn = (p, poly) => isPointVisible(p, poly);
+  const dark = darknessTest(map.magicalDarkness ?? []);
   const mapLits = litsFor(walls, lights, wallSegs, enabledLights, mapWidthPx, mapHeightPx, gridSize);
 
   // Lights the tokens carry, at their centres. Which count differs from one
@@ -592,15 +600,16 @@ export function playerSightOnLitMap(
     // A bearer is seen by its own light wherever it is in sight. Asked
     // outright, since a drag asks at each frame's position while `lits`
     // hold the light where the token stood.
+    // Not in magical darkness: a torch there is smothered (visibilityRule.ts).
     seesToken: (t) =>
       t.controlledBy === playerUserId
-      || (t.light?.enabled === true && carriedLightCounts(false, tokenCentre(t, map), viewers, inside))
-      || isSeen(tokenCentre(t, map), viewers, lits, globalIllumination, inside),
+      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside))
+      || isSeen(tokenCentre(t, map), viewers, lits, globalIllumination, inside, dark),
     seesPoint: (x, y) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;
       const d = Math.hypot(dx, dy) || 1;
-      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside);
+      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside, dark);
     }),
   };
 }
@@ -893,7 +902,7 @@ export const TIME_OF_DAY_SELECT = { vibeSettings: true, currentVibe: true } as c
 export type MapTokenSight = Pick<
   MapRow,
   'tokens' | 'lightingEnabled' | 'wallSegments' | 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'lights' | 'globalIllumination'
->;
+> & Pick<SightFrame, 'magicalDarkness'>;
 
 /**
  * The tokens of a map one member is sent: those the role filter keeps for

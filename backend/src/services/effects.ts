@@ -39,6 +39,7 @@ import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTok
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
+import { withMagicalDarkness } from './areaZones';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
@@ -219,10 +220,11 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const map = campaign?.currentMapId
     ? await prisma.map.findFirst({
       where: { id: campaign.currentMapId, campaignId },
-      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, ...GRID_FRAME_SELECT },
+      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT },
     })
     : null;
-  const shown: MapTokenSight | null = map && { ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) };
+  // Magical darkness counts for what a player is sent (services/areaZones.ts).
+  const shown: MapTokenSight | null = map && await withMagicalDarkness({ ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) });
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
   for (const { userId, role } of players) {

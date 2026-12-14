@@ -29,6 +29,7 @@ import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
+import { withMagicalDarkness } from './areaZones';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canReadMap } from './permissions';
@@ -141,7 +142,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const [maps, campaign] = await Promise.all([
     prisma.map.findMany({
       where: { id: { in: mapIds }, campaignId },
-      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, ...GRID_FRAME_SELECT },
+      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT },
     }),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
   ]);
@@ -151,7 +152,8 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   // map, added there or moved there mid-fight, stays the GM's.
   const onTable = maps.find((m) => m.id === campaign?.currentMapId);
   // With its Global light as the time of day leaves it (utils/lightsDecide.ts).
-  const shown = onTable && { ...onTable, globalIllumination: effectiveGlobalIllumination(onTable.globalIllumination, campaign) };
+  // Magical darkness counts for what a player is sent (services/areaZones.ts).
+  const shown = onTable && await withMagicalDarkness({ ...onTable, globalIllumination: effectiveGlobalIllumination(onTable.globalIllumination, campaign) });
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
   if (overtaken()) return;

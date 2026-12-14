@@ -337,6 +337,20 @@ export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outli
   return tokens.filter((t) => pointInArea(outline, tokenCentre(t, frame)));
 }
 
+/**
+ * The outlines of the areas that are magical darkness (effect `magicalDarkness`).
+ * Only those every reader is sent (audience ALL): the server and each browser
+ * must name the same darkness, and a GM-only area is never sent to a player.
+ */
+export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string }>, frame: AreaFrame): AreaOutline[] {
+  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL').map((a) => areaPath(a, frame).outline);
+}
+
+/** Whether a point lies in any of these outlines; undefined for none, which visibilityRule.ts reads as no darkness. */
+export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => boolean) | undefined {
+  return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
+}
+
 /** A wall area's middle line, in map pixels: what it blocks. */
 export interface AreaWall {
   id: string;

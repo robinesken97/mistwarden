@@ -18,6 +18,7 @@ import { GRID_TYPES, tokenCentre, type GridType } from '@/utils/tokenCentre';
 import type { VisionSource } from '../vision';
 import { applyViewport, withinBackingLimit } from '../layerCanvas';
 import { BRIGHT, DIM } from '@/utils/visibilityRule';
+import { pointInArea, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 
 /** Mutable holder for a persistent offscreen canvas (a React ref works). */
 export interface CanvasHolder {
@@ -38,6 +39,12 @@ export interface LightingDrawState {
   lightVision: readonly VisionSource[];
   /** Everything in line of sight counts as lit; the map's setting. */
   globalIllumination: boolean;
+  /**
+   * Magical darkness on the map (utils/areaGeometry.ts darknessOutlines), the
+   * same array while it is the same: global light, darkvision and light do not
+   * work in it, and darkvision does not reach past it (utils/visibilityRule.ts).
+   */
+  darkness?: readonly AreaOutline[];
   /**
    * Persistent offscreen canvases (fog composite + light coverage + sight
    * mask), the size of the map in map pixels, or smaller on a map over
@@ -97,6 +104,8 @@ export interface LightingComposite {
   /** Each viewer token's position and size, for the square it always sees. */
   viewers: readonly number[];
   globalIllumination: boolean;
+  /** The magical darkness, by identity. */
+  darkness: readonly AreaOutline[] | undefined;
   /** The explored raster, by identity: it is made again when the cells change. */
   explored: HTMLCanvasElement | null;
   /** The map's width and height in squares, its grid size, and its grid type (0 square, 1 pointy, 2 flat) and offset. */
@@ -141,6 +150,7 @@ function compositeOf(state: LightingDrawState, viewport: Viewport, canvases: rea
     lights,
     viewers,
     globalIllumination: state.globalIllumination,
+    darkness: state.darkness,
     explored: state.explored,
     map: [viewport.mapWidth, viewport.mapHeight, viewport.gridSize, GRID_TYPES.indexOf(viewportFrame(viewport).gridType as GridType), viewport.gridOffsetX ?? 0, viewport.gridOffsetY ?? 0],
   };
@@ -157,8 +167,60 @@ function sameComposite(a: LightingComposite | null, b: LightingComposite): boole
     && sameItems(a.lights, b.lights)
     && sameItems(a.viewers, b.viewers)
     && a.globalIllumination === b.globalIllumination
+    && a.darkness === b.darkness
     && a.explored === b.explored
     && sameItems(a.map, b.map);
+}
+
+/** Points on an outline's edge, for a hull of the area: a curve's rim is taken just outside it, so a shadow never falls short. */
+function outlinePoints(outline: AreaOutline): Pt[] {
+  if (outline.kind === 'polygon') return outline.points;
+  const STEPS = 48;
+  const r = outline.radius / Math.cos(Math.PI / STEPS);
+  if (outline.kind === 'circle') {
+    return Array.from({ length: STEPS }, (_, i) => ({
+      x: outline.centre.x + Math.cos((i / STEPS) * 2 * Math.PI) * r,
+      y: outline.centre.y + Math.sin((i / STEPS) * 2 * Math.PI) * r,
+    }));
+  }
+  const arc = Array.from({ length: STEPS / 2 + 1 }, (_, i) => {
+    const a = outline.from + ((outline.to - outline.from) * i) / (STEPS / 2);
+    return { x: outline.centre.x + Math.cos(a) * r, y: outline.centre.y + Math.sin(a) * r };
+  });
+  return [outline.centre, ...arc];
+}
+
+/** The convex hull of some points (Andrew's monotone chain). */
+function hull(points: Pt[]): Pt[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (list: Pt[]) => {
+    const h: Pt[] = [];
+    for (const q of list) {
+      while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop();
+      h.push(q);
+    }
+    h.pop();
+    return h;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
+/**
+ * The ground darkvision cannot make out from `from` because an area of
+ * magical darkness is in the way: the area and all that lies behind it, as a
+ * convex polygon. `far` is further than any point of the map. The rule it
+ * draws (visibilityRule.ts crossesDarkness) asks point by point whether the
+ * line to it crosses the area, which is the same ground.
+ */
+// shortcut: assumes a convex area (cube, sphere, cone and line all are); a concave shape would need a shadow per edge.
+function darknessShadow(from: Pt, outline: AreaOutline, far: number): Pt[] {
+  const edge = outlinePoints(outline);
+  const cast = edge.map((q) => {
+    const d = Math.hypot(q.x - from.x, q.y - from.y) || 1;
+    return { x: from.x + ((q.x - from.x) / d) * far, y: from.y + ((q.y - from.y) / d) * far };
+  });
+  return hull([...edge, ...cast]);
 }
 
 /** How far the darkness's edge is softened, in CSS pixels. */
@@ -388,6 +450,7 @@ function drawComposite(
   // zones contribute 0.5. Alphas sum via 'lighter' compositing and are
   // clamped at 1.0 — so two overlapping dim zones (0.5 + 0.5) become
   // bright. This is the "dim overlap → bright" house rule.
+  const darkness = state.darkness ?? [];
   const covCtx = coverage.getContext('2d')!;
   covCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
   covCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
@@ -421,6 +484,8 @@ function drawComposite(
     const light = state.enabledLights[li];
     const poly = state.lightVision[li]?.poly;
     if (!poly || poly.points.length < 3) continue;
+    // A light in magical darkness is smothered.
+    if (darkness.some((o) => pointInArea(o, { x: light.x, y: light.y }))) continue;
 
     const dimRadiusPx = light.dimRadius * viewport.gridSize;
     const brightRadiusPx = light.brightRadius * viewport.gridSize;
@@ -474,26 +539,30 @@ function drawComposite(
   covCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
   covCtx.globalCompositeOperation = 'lighter';
 
-  if (state.globalIllumination) {
-    // Everything in line of sight is as good as lit.
-    covCtx.fillStyle = `rgba(255, 255, 255, ${BRIGHT})`;
-    for (const { poly } of state.tokenSight) {
-      if (poly.points.length >= 3) {
-        tracePoly(covCtx, poly);
-        covCtx.fill();
-      }
+  /** Draw `paint` where magical darkness is not, and clear of the shadows given: global light, darkvision and light do not work in it. */
+  const outsideDarkness = (paint: () => void, shadows: readonly (readonly Pt[])[] = []) => {
+    covCtx.save();
+    // The map's rectangle and a path, even-odd: only what lies outside the path stays open.
+    const clipOutside = (trace: () => void) => {
+      trace();
+      covCtx.rect(0, 0, mapWidthPx, mapHeightPx);
+      covCtx.clip('evenodd');
+    };
+    for (const outline of darkness) clipOutside(() => traceArea(covCtx, outline));
+    for (const shadow of shadows) {
+      clipOutside(() => {
+        covCtx.beginPath();
+        shadow.forEach((q, i) => (i === 0 ? covCtx.moveTo(q.x, q.y) : covCtx.lineTo(q.x, q.y)));
+        covCtx.closePath();
+      });
     }
-  } else {
-    // Darkvision shows the dark as dim, out to its reach...
+    paint();
+    covCtx.restore();
+  };
+  // A token always knows where it stands: its own square is dim even with no
+  // darkvision and no light, so it can see and drag itself, in darkness too.
+  const drawOwnSquares = () => {
     covCtx.fillStyle = `rgba(255, 255, 255, ${DIM})`;
-    for (const { poly } of state.tokenVision) {
-      if (poly.points.length >= 3) {
-        tracePoly(covCtx, poly);
-        covCtx.fill();
-      }
-    }
-    // ...and a token always knows where it stands: its own square is dim
-    // even with no darkvision and no light, so it can see and drag itself.
     for (const token of state.myTokens) {
       const { x: cx, y: cy } = tokenCentre(token, viewportFrame(viewport));
       const selfPx = (Math.max(token.size.width, token.size.height) / 2) * viewport.gridSize;
@@ -501,10 +570,37 @@ function drawComposite(
       covCtx.arc(cx, cy, selfPx, 0, Math.PI * 2);
       covCtx.fill();
     }
+  };
+
+  if (state.globalIllumination) {
+    // Everything in line of sight is as good as lit, magical darkness aside.
+    outsideDarkness(() => {
+      covCtx.fillStyle = `rgba(255, 255, 255, ${BRIGHT})`;
+      for (const { poly } of state.tokenSight) {
+        if (poly.points.length >= 3) {
+          tracePoly(covCtx, poly);
+          covCtx.fill();
+        }
+      }
+    });
+    if (darkness.length > 0) drawOwnSquares();
+  } else {
+    // Darkvision shows the dark as dim, out to its reach, but not into or
+    // past magical darkness: each viewer leaves out its shadow of it.
+    const far = Math.hypot(mapWidthPx, mapHeightPx) * 2;
+    for (const { poly, cx, cy } of state.tokenVision) {
+      if (poly.points.length < 3) continue;
+      outsideDarkness(() => {
+        covCtx.fillStyle = `rgba(255, 255, 255, ${DIM})`;
+        tracePoly(covCtx, poly);
+        covCtx.fill();
+      }, darkness.map((outline) => darknessShadow({ x: cx, y: cy }, outline, far)));
+    }
+    drawOwnSquares();
   }
 
-  // ...then the light the viewer can see, added on top.
-  covCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx);
+  // ...then the light the viewer can see, added on top, but not in darkness.
+  outsideDarkness(() => covCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx));
   covCtx.globalCompositeOperation = 'source-over';
 
   // ── Build fog with coverage subtracted ──────────────────────────

@@ -22,6 +22,7 @@ import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '
 import { computeVisionState, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
+import type { AreaOutline } from '@/utils/areaGeometry';
 import type { Token } from '@/types';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 import type { FogState, LightSource, WallSegment } from '@/types/walls';
@@ -1107,6 +1108,8 @@ describe('drawDynamicLighting', () => {
     noSight?: boolean;
     /** The screen's pixel ratio, and the view; 1 and the plain view by default. */
     dpr?: number; view?: Pick<Viewport, 'zoom' | 'panOffset'>;
+    /** Magical darkness on the map. */
+    darkness?: AreaOutline[];
   }) {
     const at: Viewport = { ...viewport, ...opts.view };
     const main = makeOpRecorder();
@@ -1132,6 +1135,7 @@ describe('drawDynamicLighting', () => {
       tokenSight: opts.wholeMap || opts.wholeMapUnflagged ? [wholeMapSight(W, H)] : opts.noSight ? [] : vision.tokenSight,
       lightVision: vision.lightVision,
       globalIllumination: gi,
+      darkness: opts.darkness,
       lightingCanvas: holderFor(lighting.ctx, W, H),
       coverageCanvas: coverageHolder,
       lightCanvas: lightHolder,
@@ -1160,6 +1164,31 @@ describe('drawDynamicLighting', () => {
     const scratch = lightOnly.ops.filter((c) => c.method === 'drawImage');
     expect(scratch.filter((c) => c.src === explored && c.op === 'source-over')).toHaveLength(1);
     expect(scratch.filter((c) => c.src === coverageCanvas && c.op === 'destination-out')).toHaveLength(3);
+  });
+
+  // Magical darkness (visibilityRule.ts): nothing but the viewer's own square
+  // is lit in it, and a light in it is smothered.
+  describe('with magical darkness', () => {
+    const around = (x: number, y: number): AreaOutline => ({ kind: 'circle', centre: { x, y }, radius: 20 });
+    const clips = (ops: { method: string; args: unknown[] }[]) => ops.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd');
+
+    it('a light inside it makes no glow, one outside does', () => {
+      expect(run({ withLight: true, darkness: [around(75, 75)] }).lightOnly.gradients).toHaveLength(0);
+      expect(run({ withLight: true, darkness: [around(10, 10)] }).lightOnly.gradients).toHaveLength(2);
+      expect(run({ withLight: true }).lightOnly.gradients).toHaveLength(2);
+    });
+
+    it('keeps global light and the light layer out of it by clipping, and only then', () => {
+      expect(clips(run({ withLight: false, globalIllumination: true }).coverage.ops)).toHaveLength(0);
+      // The sight fill and the light layer each draw clear of the one area.
+      expect(clips(run({ withLight: false, globalIllumination: true, darkness: [around(75, 75)] }).coverage.ops)).toHaveLength(2);
+    });
+
+    it('darkvision is clipped clear of the area and of the ground behind it', () => {
+      const { coverage } = run({ withLight: false, sightRadius: 3, darkness: [around(100, 75)] });
+      // Per sight fill: the area and its shadow; the light layer: the area.
+      expect(clips(coverage.ops)).toHaveLength(3);
+    });
   });
 
   // Hard circles read as stickers on the map; each zone's edge now fades over

@@ -64,3 +64,53 @@ describe('tierAt', () => {
     expect(isSeen({ x: 900, y: 900 }, [viewer()], [], false, inside)).toBe(false);
   });
 });
+
+describe('magical darkness', () => {
+  // A square of darkness from (300,50) to (400,150): the viewer at (100,100) looks along y = 100 into it.
+  const dark = (p: RulePoint) => p.x >= 300 && p.x <= 400 && p.y >= 50 && p.y <= 150;
+  const dv = viewer({ darkvisionPx: 600 });
+  const at = (x: number, y: number, v = dv, lights: Lit[] = [], gi = false) => tierAt({ x, y }, [v], lights, gi, inside, dark);
+
+  it('is the same as no darkness where there is none', () => {
+    expect(tierAt({ x: 250, y: 100 }, [dv], [], false, inside, undefined)).toBe('dim');
+    expect(at(250, 100)).toBe('dim');
+    expect(at(250, 100, viewer())).toBe('dark');
+  });
+
+  it('darkvision shows nothing inside it', () => {
+    expect(at(350, 100)).toBe('dark');
+  });
+
+  it('darkvision does not see through it, though the point is in range and in sight', () => {
+    expect(at(500, 100)).toBe('dark');
+    expect(at(500, 300)).toBe('dim');
+  });
+
+  it('a viewer inside it makes nothing out by darkvision, but knows where it stands', () => {
+    const inDark = viewer({ cx: 350, cy: 100, darkvisionPx: 600 });
+    expect(at(360, 100, inDark)).toBe('dim');
+    expect(at(500, 100, inDark)).toBe('dark');
+    expect(at(250, 100, inDark)).toBe('dark');
+  });
+
+  it('light does not illuminate it, but lights what lies beyond', () => {
+    const lamp = torch({ cx: 500, cy: 100, brightPx: 400, dimPx: 500 });
+    expect(at(350, 100, viewer(), [lamp])).toBe('dark');
+    expect(at(550, 100, viewer(), [lamp])).toBe('bright');
+  });
+
+  it('a light inside it is smothered', () => {
+    const lamp = torch({ cx: 350, cy: 100, brightPx: 400, dimPx: 500 });
+    expect(at(250, 100, viewer(), [lamp])).toBe('dark');
+  });
+
+  it('global illumination does not reach it', () => {
+    expect(at(350, 100, viewer(), [], true)).toBe('dark');
+    expect(at(500, 100, viewer(), [], true)).toBe('bright');
+  });
+
+  it('isSeen follows', () => {
+    expect(isSeen({ x: 350, y: 100 }, [dv], [], false, inside, dark)).toBe(false);
+    expect(isSeen({ x: 250, y: 100 }, [dv], [], false, inside, dark)).toBe(true);
+  });
+});

@@ -24,6 +24,10 @@
  *   when time passes. At 0 the area ends, and its rows with it.
  * - Walls: a line that blocks sight is a wall for what players are sent
  *   (withAreaWalls, utils/areaGeometry.ts areaWalls).
+ * - Magical darkness: an area with effect `magicalDarkness` and audience ALL
+ *   is darkness for what players are sent: darkvision and light do not work
+ *   in it (withMagicalDarkness, utils/visibilityRule.ts). A GM-only one is
+ *   not: the page is never sent it, so the two could not agree.
  */
 
 import { randomUUID } from 'crypto';
@@ -31,14 +35,14 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
-import { areaPath, areaWalls, pointInArea, type AreaFrame } from '../utils/areaGeometry';
+import { areaPath, areaWalls, darknessOutlines, pointInArea, type AreaFrame, type AreaOutline } from '../utils/areaGeometry';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
 import type { AbilityKey, DamageType, Effect } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import type { Token } from '../websocket/shared';
+import { resendSightAfterChange, type Token } from '../websocket/shared';
 import type { WallSegment } from '../types/walls';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -199,9 +203,11 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
 
 /** Move the areas that follow this token onto its centre; true where one moved (they are sent again). */
 async function followToken(campaignId: string, mapId: string, tokenId: string): Promise<boolean> {
+  let darkness = false;
   const moved = await withMapsLocked([mapId], async (tx) => {
-    const following = await tx.mapArea.findMany({ where: { mapId, followTokenId: tokenId }, select: { id: true } });
+    const following = await tx.mapArea.findMany({ where: { mapId, followTokenId: tokenId }, select: { id: true, effect: true } });
     if (following.length === 0) return false;
+    darkness = following.some((a) => a.effect === 'magicalDarkness');
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
     const token = map && readTokens(map.tokens).find((t) => t.id === tokenId);
     if (!map || !token) return false;
@@ -210,6 +216,8 @@ async function followToken(campaignId: string, mapId: string, tokenId: string): 
     return true;
   });
   if (moved) await resendAreas(campaignId, mapId);
+  // Darkness that moves changes who sees whom (a wall that follows does not resend; unchanged).
+  if (moved && darkness) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
   return moved;
 }
 
@@ -332,7 +340,7 @@ export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promis
 }
 
 /** End these areas (their clock ran out): each map's readers are told, and its zones worked out again. */
-async function expire(io: Server, campaignId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'mapId' | 'audience' | 'authorId' | 'blocksSight'>>): Promise<void> {
+async function expire(io: Server, campaignId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'mapId' | 'audience' | 'authorId' | 'blocksSight' | 'effect'>>): Promise<void> {
   for (const mapId of new Set(rows.map((r) => r.mapId))) {
     await dropAreas(campaignId, mapId, rows.filter((r) => r.mapId === mapId));
     await syncZones(io, campaignId, mapId);
@@ -372,17 +380,38 @@ export async function passAreaTime(io: Server, campaignId: string, minutes: numb
 /**
  * The map as a player is sent it, with each line area that blocks sight as a
  * wall: so which tokens they are sent, and the sight their page draws, stop
- * at it. A no-op for a map without such areas.
+ * at it. A no-op for a map without such areas. Magical darkness comes with it
+ * (withMagicalDarkness).
  */
-export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { id: string; wallSegments: Prisma.JsonValue }>(map: M): Promise<M> {
+export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { id: string; wallSegments: Prisma.JsonValue }>(map: M): Promise<M & MagicalDarkness> {
+  const lit = await withMagicalDarkness(map);
   // Lines only: the cone rule does not change one.
   // A DM-only area is no player's wall: they are never sent it.
   const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', blocksSight: true } });
-  if (areas.length === 0) return map;
+  if (areas.length === 0) return lit;
   const walls: WallSegment[] = areaWalls(areas, frameOf(map)).filter((w) => w.blocksSight)
     .map((w) => ({ id: w.id, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, type: 'wall' }));
   const stored = Array.isArray(map.wallSegments) ? map.wallSegments : [];
-  return { ...map, wallSegments: [...stored, ...walls] as unknown as Prisma.JsonValue };
+  return { ...lit, wallSegments: [...stored, ...walls] as unknown as Prisma.JsonValue };
+}
+
+/** A map with the magical darkness players are sent on it (utils/spirit-layer.ts SightFrame). */
+export interface MagicalDarkness { magicalDarkness?: AreaOutline[] }
+
+/**
+ * The map with the outlines of its magical darkness (effect `magicalDarkness`,
+ * audience ALL), for the sight a player's tokens have on it: the same areas
+ * their page draws darkness from. A no-op for a map without any. Read afresh
+ * wherever a map is read to decide who sees a token.
+ */
+export async function withMagicalDarkness<M extends Parameters<typeof frameOf>[0] & { id: string }>(map: M): Promise<M & MagicalDarkness> {
+  const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', effect: 'magicalDarkness' } });
+  if (areas.length === 0) return map;
+  // Only a cone depends on the game system (its rule).
+  const gameSystem = areas.some((a) => a.shape === 'cone')
+    ? (await prisma.map.findUnique({ where: { id: map.id }, select: { campaign: { select: { gameSystem: true } } } }))?.campaign.gameSystem
+    : undefined;
+  return { ...map, magicalDarkness: darknessOutlines(areas, frameOf(map, gameSystem)) };
 }
 
 let unhook: (() => void) | null = null;

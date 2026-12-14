@@ -137,6 +137,7 @@ import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeen, carriedLightCounts, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
+import { darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
@@ -933,6 +934,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule } : null),
     [currentMap, coneRule]
   );
+  // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
+  const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
+  const darknessFn = useMemo(() => darknessTest(darkness), [darkness]);
   const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL')) ?? null;
   // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
   const [areaFxCache] = useState(createAreaFxCache);
@@ -2248,10 +2252,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const dx = v.cx - x;
       const dy = v.cy - y;
       const d = Math.hypot(dx, dy) || 1;
-      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside);
+      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside, darknessFn);
     });
-    return { vision, enabledLights, globalIllumination, canSee };
-  }, [lightSources, wallSegments, globalLightNow, isGM, tokens, previewedPlane]);
+    return { vision, enabledLights, globalIllumination, canSee, darkness };
+  }, [lightSources, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -2404,6 +2408,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           tokenSight: wholeMapSights,
           lightVision: rule.vision.lightVision,
           globalIllumination: rule.globalIllumination,
+          darkness: rule.darkness,
           lightingCanvas: lightingOffscreenRef,
           coverageCanvas: lightCoverageOffscreenRef,
           lightCanvas: lightOnlyOffscreenRef,
@@ -2550,6 +2555,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             tokenSight: rule.vision.tokenSight,
             lightVision: rule.vision.lightVision,
             globalIllumination: rule.globalIllumination,
+            darkness: rule.darkness,
             lightingCanvas: lightingOffscreenRef,
             coverageCanvas: lightCoverageOffscreenRef,
             lightCanvas: lightOnlyOffscreenRef,

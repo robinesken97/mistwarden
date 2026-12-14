@@ -13,6 +13,13 @@
 // Then darkvision and light, adding up the way the coverage mask draws them:
 // dim + dim is bright, and darkvision in dim light is bright. A viewer's own
 // square always counts as dim: you know where you stand.
+//
+// Magical darkness (the Darkness spell, an area with effect `magicalDarkness`)
+// is the exception to "darkvision and light add up": darkvision cannot see
+// through it and nonmagical light cannot illuminate it. So inside it neither
+// Global Illumination, darkvision nor any light counts, a light whose centre
+// lies in it is smothered, and darkvision does not reach a point whose line
+// from the viewer crosses it. Walls and the viewer's own square still count.
 // ============================================
 
 /** Coverage-mask alpha for bright light. */
@@ -54,6 +61,12 @@ export interface Lit {
 
 export type Tier = 'bright' | 'dim' | 'dark';
 
+/** Whether a point lies in magical darkness; absent where the map has none. */
+export type DarkFn = (p: RulePoint) => boolean;
+
+/** Spacing of the points tested along a line of sight for darkness, in px; areas are at least a square wide. */
+const DARK_STEP_PX = 4;
+
 /**
  * How far a token makes things out unlit, in grid squares: its own sight
  * (the sheet's darkvision, or the GM's number) or what the effects on it
@@ -70,25 +83,41 @@ function distance(p: RulePoint, o: { cx: number; cy: number }): number {
   return Math.hypot(p.x - o.cx, p.y - o.cy);
 }
 
-/** How well a point is seen by any of the viewers, given the lights. */
+/** Whether the line from a viewer to a point passes through magical darkness, either end included. */
+// shortcut: sampled every DARK_STEP_PX, not intersected; darkness thinner than that could slip through, an area is at least a square wide. Upgrade if one ever is not.
+function crossesDarkness(v: Viewer, p: RulePoint, dark: DarkFn): boolean {
+  const d = distance(p, v);
+  const steps = Math.ceil(d / DARK_STEP_PX);
+  for (let i = 0; i <= steps; i++) {
+    const t = steps === 0 ? 0 : i / steps;
+    if (dark({ x: v.cx + (p.x - v.cx) * t, y: v.cy + (p.y - v.cy) * t })) return true;
+  }
+  return false;
+}
+
+/** How well a point is seen by any of the viewers, given the lights and the map's magical darkness. */
 export function tierAt(
   p: RulePoint,
   viewers: readonly Viewer[],
   lights: readonly Lit[],
   globalIllumination: boolean,
-  inside: InsideFn
+  inside: InsideFn,
+  dark?: DarkFn
 ): Tier {
   const seeing = viewers.filter((v) => inside(p, v.sight));
   if (seeing.length === 0) return 'dark';
-  if (globalIllumination) return 'bright';
+  const unlit = !!dark && dark(p);
+  if (globalIllumination && !unlit) return 'bright';
 
   let alpha = 0;
   if (seeing.some((v) => distance(p, v) <= v.selfPx)) {
     alpha += DIM;
-  } else if (seeing.some((v) => v.darkvisionPx > 0 && distance(p, v) <= v.darkvisionPx)) {
+  } else if (!unlit && seeing.some((v) => v.darkvisionPx > 0 && distance(p, v) <= v.darkvisionPx && !(dark && crossesDarkness(v, p, dark)))) {
     alpha += DIM;
   }
+  if (unlit) return alpha > 0 ? 'dim' : 'dark';
   for (const light of lights) {
+    if (dark && dark({ x: light.cx, y: light.cy })) continue;
     if (!inside(p, light.reach)) continue;
     const d = distance(p, light);
     alpha += d <= light.brightPx ? BRIGHT : d <= light.dimPx ? DIM : 0;
@@ -102,9 +131,10 @@ export function isSeen(
   viewers: readonly Viewer[],
   lights: readonly Lit[],
   globalIllumination: boolean,
-  inside: InsideFn
+  inside: InsideFn,
+  dark?: DarkFn
 ): boolean {
-  return tierAt(p, viewers, lights, globalIllumination, inside) !== 'dark';
+  return tierAt(p, viewers, lights, globalIllumination, inside, dark) !== 'dark';
 }
 
 /**
