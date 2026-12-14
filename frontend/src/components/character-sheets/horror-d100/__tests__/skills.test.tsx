@@ -15,6 +15,7 @@ import { HorrorD100CharacterView } from '../HorrorD100CharacterView';
 import { SkillsList } from '../components/SkillsList';
 import { HORROR_D100_SPECIALTIES_OFFERED, horrorD100SpecialtyBase } from '../specialisations';
 import type { CharacterData } from '../../../../types';
+import { chooseOption, nativeSelect, optionLabels } from '@/test/select';
 import type { HorrorD100Sheet, HorrorD100SheetSkills } from '@/types/game-systems/horrorD100Sheet';
 import { blankSkills, horrorD100Character } from './sheetFixture';
 
@@ -53,11 +54,11 @@ const add = (label: string, choice?: string) => {
     return;
   }
   const category = CATEGORY_OF[label];
-  const select = screen.getByLabelText(`${category} skill to add`) as HTMLSelectElement;
+  const select = screen.getByLabelText(`${category} skill to add`);
   const wanted = choice ? `${label} (${choice})` : label;
-  const option = Array.from(select.options).find((found) => found.textContent === wanted || found.textContent?.startsWith(`${wanted}, `));
+  const option = Array.from(nativeSelect(select).options).find((found) => found.textContent === wanted || found.textContent?.startsWith(`${wanted}, `));
   if (!option) throw new Error(`${category} offers no ${wanted}`);
-  fireEvent.change(select, { target: { value: option.value } });
+  chooseOption(select, option.value);
   fireEvent.click(screen.getByRole('button', { name: `Add ${category} skill` }));
 };
 
@@ -144,7 +145,7 @@ describe('the add controls', () => {
 
   it('offer every skill of the category that comes in specialties: the rules\' choices at their base chances, Other, or the skill alone', () => {
     openSkills();
-    const offered = (category: string) => Array.from((screen.getByLabelText(`${category} skill to add`) as HTMLSelectElement).options).map((option) => option.textContent);
+    const offered = (category: string) => optionLabels(screen.getByLabelText(`${category} skill to add`));
     expect(offered('Combat')).toEqual([
       'Artillery', 'Energy Weapon',
       'Firearm (Handgun), 20%', 'Firearm (Machine Gun), 15%', 'Firearm (Pistol), 20%', 'Firearm (Revolver), 20%', 'Firearm (Rifle), 25%',

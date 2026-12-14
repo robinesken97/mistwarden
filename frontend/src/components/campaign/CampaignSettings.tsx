@@ -26,7 +26,7 @@ import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, Campaig
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import { CAP, EX, FIELD, OnOff, ROW, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
+import { CAP, EX, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
@@ -36,6 +36,7 @@ import { RowPill, StaticLibraryRow } from './LibraryRow';
 import ScenesMenu from './ScenesMenu';
 import RulesSettings from './RulesSettings';
 import { useCampaignSave } from './useCampaignSave';
+import { useServerConfigQuery } from '@/hooks/queries';
 
 interface CampaignSettingsProps {
   /** Back to the table. */
@@ -110,6 +111,10 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
 
   // ── Chat: the seconds as typed, saved when the box is left ──
   const [secondsText, setSecondsText] = useState('5');
+  // ── Players' AI help: the drafts a day as typed, saved when the box is left ──
+  const { data: serverConfig } = useServerConfigQuery();
+  const aiOnServer = serverConfig?.ai?.enabled === true;
+  const [draftsText, setDraftsText] = useState('10');
 
   // ── Members ──────────────────────────────────
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
@@ -154,6 +159,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
       setName(campaign.name);
       setDescription(campaign.description ?? '');
       setSecondsText(String(campaign.chatCooldownSeconds));
+      setDraftsText(String(campaign.aiDraftsPerDay ?? 10));
       setDeleteConfirmName('');
       setActiveTab('campaign');
       lastSent.current = '';
@@ -268,6 +274,22 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
     if (seconds === campaign.chatCooldownSeconds) return;
     void save({ chatCooldownSeconds: seconds }, 'Failed to save chat settings', 'Chat settings saved').then((saved) => {
       if (!saved) setSecondsText(String(campaign.chatCooldownSeconds));
+    });
+  };
+
+  /** The drafts a player gets a day, one to 100, saved when the box is left or Enter is pressed. */
+  const commitDrafts = () => {
+    const parsed = Math.trunc(Number(draftsText));
+    const stored = campaign.aiDraftsPerDay ?? 10;
+    if (draftsText.trim() === '' || !Number.isFinite(parsed)) {
+      setDraftsText(String(stored));
+      return;
+    }
+    const drafts = Math.max(1, Math.min(100, parsed));
+    setDraftsText(String(drafts));
+    if (drafts === stored) return;
+    void save({ aiDraftsPerDay: drafts }, 'Failed to save the draft limit', 'Draft limit saved').then((saved) => {
+      if (!saved) setDraftsText(String(stored));
     });
   };
 
@@ -508,6 +530,40 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                     </div>
                   </SettingsCard>
 
+                  {/* ════ PLAYERS ════ */}
+                  <SettingsCard title="Players">
+                    <SettingsRow
+                      label="Players may use AI writing help"
+                      hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider." : 'Not set up on this server.'}
+                      tag={aiOnServer ? 'Server' : undefined}
+                    >
+                      <OnOff
+                        label="Players may use AI writing help"
+                        checked={aiOnServer && (shown.playersMayUseAi ?? campaign.playersMayUseAi ?? false)}
+                        disabled={!aiOnServer}
+                        onChange={(on) => void save({ playersMayUseAi: on }, 'Failed to save the AI setting', 'AI setting saved')}
+                      />
+                    </SettingsRow>
+                    <div className={cn(ROW, !aiOnServer && 'opacity-50')}>
+                      <RowLabel label="Drafts per player per day" hint="Resets at midnight UTC." />
+                      <Input
+                        id="cs-ai-drafts"
+                        aria-label="Drafts per player per day"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={100}
+                        value={draftsText}
+                        disabled={!aiOnServer}
+                        onChange={(e) => setDraftsText(e.target.value)}
+                        onBlur={commitDrafts}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                        className="min-h-11 w-22! shrink-0 bg-canvas! px-2! text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      />
+                    </div>
+                    <p className={cn(SUB_LINE, 'border-t border-ink/10 pt-4')}>You see every player draft under Drafts in the Notes panel.</p>
+                  </SettingsCard>
+
                   {/* ════ EXPORT ════ */}
                   <SettingsCard
                     title="Export"
@@ -562,16 +618,14 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
                               const role = roleChoice(e.target.value);
                               if (role) void handleChangeRole(membership, role);
                             }}
-                            // The closed picker shows the short form (the span over it); its list reads the full words.
-                            className="library-row-pill h-11 w-full rounded-full text-sm text-transparent aria-disabled:opacity-60 [&_option]:text-ink"
+                            // The closed picker shows the short form; its menu reads the full words.
+                            display={ROLE_SHORT[pendingRole ?? membership.role]}
+                            className="library-row-pill h-11! w-full rounded-full border border-ink-muted/30 text-center! text-sm aria-disabled:opacity-60"
                           >
                             {ROLE_CHOICES.map((role) => (
                               <option key={role} value={role}>{ROLE_FULL[role]}</option>
                             ))}
                           </Select>
-                          <span aria-hidden="true" className="library-row-role-label pointer-events-none">
-                            <span className="text-sm pointer-coarse:text-base text-ink">{ROLE_SHORT[pendingRole ?? membership.role]}</span>
-                          </span>
                         </div>
                       ) : (
                         <RowPill role on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>

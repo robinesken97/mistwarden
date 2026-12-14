@@ -101,6 +101,7 @@ import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { inspirationCount } from '@/utils/inspiration';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 /**
  * The sheet as this editor holds it.
@@ -1823,18 +1824,18 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   className="flex-1 min-w-36 px-2 py-1 text-sm border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
 
-                <select
+                <Select
                   value={custom.ability}
                   onChange={(e) => updateField(`customSkills.${index}.ability`, e.target.value)}
                   aria-label={`Ability used by ${custom.name || 'this skill'}`}
-                  className="px-2 py-1 text-sm border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
+                  className="w-auto text-sm"
                 >
                   {FIFTH_EDITION_ABILITY_NAMES.map((ability) => (
                     <option key={ability} value={ability}>
                       {ability.slice(0, 3).toUpperCase()}
                     </option>
                   ))}
-                </select>
+                </Select>
 
                 <CheckChip
                   checked={!!custom.proficient}
@@ -3115,7 +3116,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div>
                   <label htmlFor={`item-${index}-armor-kind`} className="block text-xs font-semibold text-ink-secondary mb-1">Armor</label>
-                  <select
+                  <Select
                     id={`item-${index}-armor-kind`}
                     value={item.armor?.kind ?? ''}
                     onChange={(e) => {
@@ -3128,14 +3129,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                         updateField(`inventory.${index}.acBonus`, undefined);
                       }
                     }}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
+                    className="w-full"
                   >
                     <option value="">None</option>
                     <option value="light">Light</option>
                     <option value="medium">Medium</option>
                     <option value="heavy">Heavy</option>
                     <option value="shield">Shield</option>
-                  </select>
+                  </Select>
                 </div>
                 {/* A flat Armor Class bonus from a row that is not armor (a ring, a cloak): counted while equipped, and attuned where it asks. */}
                 {!item.armor && (
@@ -3376,7 +3377,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                     </label>
                     <label className="flex items-center gap-2">
                       <span className="max-sm:min-w-16">Recharge</span>
-                      <select
+                      <Select
                         value={feature.uses?.recharge ?? 'long'}
                         disabled={!feature.uses}
                         onChange={(e) =>
@@ -3388,13 +3389,13 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                           )
                         }
                         aria-label={`Feature ${index + 1} recharge`}
-                        className="px-2 py-1 text-sm border border-ink/20 rounded-sm bg-paper disabled:opacity-50 focus:outline-hidden focus:ring-2 focus:ring-brand"
+                        className="w-auto text-sm"
                       >
                         <option value="short">Short rest</option>
                         <option value="long">Long rest</option>
                         <option value="dawn">Dawn</option>
                         <option value="none">By hand</option>
-                      </select>
+                      </Select>
                     </label>
                     {/* d20s the feature rolls in advance after a long rest, to replace a d20 later (utils/foretold.ts). 0 or empty: none. Set by the owner, never by a rule. */}
                     <label className="flex items-center gap-2">

@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import { FantasyD20CharacterEditor } from '../FantasyD20CharacterEditor';
 import { FantasyD20CharacterView } from '../FantasyD20CharacterView';
 import type { CharacterData } from '../../../../types';
@@ -69,7 +70,7 @@ describe('the editor', () => {
 
   it('offers one rank, which sets both', async () => {
     const save = open(wizard({ proficiencyRank: 'trained', itemBonus: 0 }, { proficiencyRank: 'trained', itemBonus: 0 }));
-    fireEvent.change(screen.getByLabelText('Spellcasting proficiency'), { target: { value: 'master' } });
+    chooseOption(screen.getByLabelText('Spellcasting proficiency'), 'master');
 
     const saved = (await save()).spellcasting;
     expect(saved.spellAttackBonus.proficiencyRank).toBe('master');

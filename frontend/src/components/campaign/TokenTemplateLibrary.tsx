@@ -44,6 +44,7 @@ import { toQuarter } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
   return {
@@ -769,19 +770,19 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Token Type</label>
-          <select value={type} onChange={(e) => setType(e.target.value)} className="input-field w-full text-xs">
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-full text-xs">
             <option value="object">Object</option>
             <option value="npc">NPC</option>
             <option value="player">Player</option>
-          </select>
+          </Select>
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Display Mode</label>
-          <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="input-field w-full text-xs">
+          <Select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="w-full text-xs">
             <option value="pog">Pog (circular)</option>
             <option value="top-down">Top-Down</option>
             <option value="full-art">Full Art</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -797,12 +798,12 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
-          <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="input-field w-full text-xs">
+          <Select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="w-full text-xs">
             <option value="">None</option>
             <option value="friendly">Friendly</option>
             <option value="neutral">Neutral</option>
             <option value="hostile">Hostile</option>
-          </select>
+          </Select>
         </div>
       </div>
 

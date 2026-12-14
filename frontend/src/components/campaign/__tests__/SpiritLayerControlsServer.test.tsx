@@ -10,8 +10,9 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { switchOf } from '@/test/railCards';
+import { chooseOption } from '@/test/select';
 import userEvent from '@testing-library/user-event';
 import { useGameStore } from '@/stores/gameStore';
 import { TokenLayer, type Token } from '@/types';
@@ -75,7 +76,7 @@ it('puts the style back when the server refuses it', async () => {
   updateCampaign.mockRejectedValue({ response: { status: 400, data: { message: 'Invalid spirit layer style' } } });
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
   const atmosphere = screen.getByRole('combobox', { name: 'Atmosphere' });
-  fireEvent.change(atmosphere, { target: { value: 'shadow' } });
+  chooseOption(atmosphere, 'shadow');
 
   expect(await screen.findByText('Invalid spirit layer style')).toBeInTheDocument();
   await waitFor(() => expect(atmosphere).toHaveValue('wispy'));
@@ -88,7 +89,7 @@ it('keeps a veil opened while a style was being saved', async () => {
   let answer: () => void = () => {};
   updateCampaign.mockReturnValue(new Promise<void>((resolve) => { answer = resolve; }));
   const { rerender } = render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  fireEvent.change(screen.getByRole('combobox', { name: 'Atmosphere' }), { target: { value: 'shadow' } });
+  chooseOption(screen.getByRole('combobox', { name: 'Atmosphere' }), 'shadow');
 
   veil.open = true;
   rerender(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);

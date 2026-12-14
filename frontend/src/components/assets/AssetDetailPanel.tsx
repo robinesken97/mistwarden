@@ -29,6 +29,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import FramingDialog from './FramingDialog';
+import { Select } from '@/components/ui/Input';
 
 interface AssetDetailPanelProps {
   asset: Asset;
@@ -354,10 +355,10 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                     <label className="block text-sm text-stone-gray mb-1">
                       Select campaign
                     </label>
-                    <select
+                    <Select
                       value={moveCampaignId}
                       onChange={(e) => setMoveCampaignId(e.target.value)}
-                      className="w-full px-3 py-2 bg-paper-white border border-moss-green/30 rounded-lg text-stone-gray text-sm focus:outline-hidden focus:border-moss-green"
+                      className="w-full text-sm"
                     >
                       <option value="">— choose a campaign —</option>
                       {campaignTargets.map((c) => (
@@ -365,7 +366,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                           {c.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 )}
 

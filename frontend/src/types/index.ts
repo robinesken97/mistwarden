@@ -623,6 +623,10 @@ export interface Campaign {
   trackEncumbrance?: boolean;
   /** Players read the text of a spell imported from Markdown; off, only the GM and an administrator do. */
   playersReadImportedTexts?: boolean;
+  /** Players may ask the server's AI for a backstory or a session summary. Absent, off. */
+  playersMayUseAi?: boolean;
+  /** Drafts a player gets per UTC day. */
+  aiDraftsPerDay?: number;
   /** Players are told a creature's damage defenses (resistance, "11 becomes 5"); off, only the GM and a character's owner are. */
   playersSeeDefenses?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
@@ -1437,6 +1441,10 @@ export interface UpdateCampaignRequest {
   useCreatureSize?: boolean;
   trackEncumbrance?: boolean;
   playersReadImportedTexts?: boolean;
+  /** Players may ask the server's AI for a backstory or a session summary. Absent, off. */
+  playersMayUseAi?: boolean;
+  /** Drafts a player gets per UTC day. */
+  aiDraftsPerDay?: number;
   playersSeeDefenses?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;

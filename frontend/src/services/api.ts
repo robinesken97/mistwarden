@@ -13,6 +13,7 @@ import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, Spel
 import type { MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
+import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
 import type {
   User,
   AdminListedUser,
@@ -981,6 +982,27 @@ class ApiClient {
   // Mistwarden, 2026-11-27: a GM's writing help.
   async writeWithAi(campaignId: string, kind: 'npc' | 'read-aloud' | 'note', prompt: string): Promise<{ text: string }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/ai/write`, { kind, prompt }, { timeout: 70_000 });
+    return response.data;
+  }
+
+  // Mistwarden, 2026-12-13: a player's writing help.
+  async getAiHelpStatus(campaignId: string): Promise<AiHelpStatus> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/ai/player-help`);
+    return response.data;
+  }
+
+  async writeBackstory(campaignId: string, body: BackstoryRequest): Promise<AiDraftResult> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/ai/backstory`, body, { timeout: 70_000 });
+    return response.data;
+  }
+
+  async summarizeSession(campaignId: string, body: { noteId: string; useNotes: boolean; useLog: boolean }): Promise<AiDraftResult> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/ai/session-summary`, body, { timeout: 70_000 });
+    return response.data;
+  }
+
+  async listAiDrafts(campaignId: string): Promise<{ drafts: AiDraftSummary[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/ai/drafts`);
     return response.data;
   }
 

@@ -14,6 +14,7 @@ import type { Token } from '@/types';
 import { Binary, Caption, ColourGrid, GroupHeading, Help, Seg, Sep } from './map/cardParts';
 import { parseSpiritStyle } from '@/utils/styleAllowlists';
 import { apiErrorMessage } from '@/utils/errors';
+import { Select } from '@/components/ui/Input';
 
 // ============================================
 // Spirit Layer Style Options
@@ -266,9 +267,9 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       <Caption value={isSavingStyle ? 'Saving…' : undefined}>Atmosphere</Caption>
       <div className="relative shrink-0">
         <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full border border-ink/30" style={{ background: swatchOf(selectedStyle) }} />
-        <select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="input-field w-full pl-9 text-sm pointer-coarse:text-base">
+        <Select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="w-full pl-9! text-sm pointer-coarse:text-base">
           {SPIRIT_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
-        </select>
+        </Select>
       </div>
       <Help>{style.description}</Help>
       {selectedStyle === 'custom' && (<>

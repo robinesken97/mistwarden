@@ -26,6 +26,7 @@ import NewCharacterTemplateModal from '@/components/character/NewCharacterTempla
 import CharacterTemplateEditorModal from '@/components/character/CharacterTemplateEditorModal';
 import ImportCharacterModal from '@/components/character/ImportCharacterModal';
 import CheckChip from '@/components/ui/CheckChip';
+import { Select } from '@/components/ui/Input';
 
 /**
  * A template's sheet as a new character starts from it. A Horror d100
@@ -184,11 +185,11 @@ export default function CharacterTemplatesPage() {
               )}
             </div>
 
-            <select
+            <Select
               value={systemFilter}
               onChange={(e) => setSystemFilter(e.target.value)}
               aria-label="Filter by game system"
-              className="input-field lg:w-64"
+              className="lg:w-64"
             >
               <option value="">All game systems</option>
               {GAME_SYSTEM_OPTIONS.map((opt) => (
@@ -197,7 +198,7 @@ export default function CharacterTemplatesPage() {
                 </option>
               ))}
               <option value="flexible">Flexible (No System)</option>
-            </select>
+            </Select>
 
             <CheckChip checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} className="whitespace-nowrap">
               Only mine

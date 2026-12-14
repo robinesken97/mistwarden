@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { chooseOption, optionLabels } from '@/test/select';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ItemLibrary, { unchanged } from '../ItemLibrary';
 import type { ItemInput, ItemSummary } from '@/types/items';
@@ -187,8 +188,8 @@ describe('Library › Items', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Give to character…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Give Ferry Lantern' });
     const select = await within(dialog).findByLabelText('Character');
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Wren (Ana)', 'Oswin (Ben)']);
-    fireEvent.change(select, { target: { value: 'ch3' } });
+    expect(optionLabels(select)).toEqual(['Wren (Ana)', 'Oswin (Ben)']);
+    chooseOption(select, 'ch3');
     fireEvent.change(within(dialog).getByLabelText('Quantity'), { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
 

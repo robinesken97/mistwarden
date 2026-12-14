@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { chooseOption, optionLabels } from '@/test/select';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData } from '../../../../types';
@@ -80,9 +81,9 @@ describe('the item picker', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add item from library' });
     await within(dialog).findByRole('button', { name: 'Add Ironwood Staff' });
 
-    fireEvent.change(within(dialog).getByLabelText('Rarity'), { target: { value: 'uncommon' } });
+    chooseOption(within(dialog).getByLabelText('Rarity'), 'uncommon');
     expect(within(dialog).queryByRole('button', { name: 'Add Ironwood Staff' })).toBeNull();
-    fireEvent.change(within(dialog).getByLabelText('Rarity'), { target: { value: '' } });
+    chooseOption(within(dialog).getByLabelText('Rarity'), '');
     fireEvent.change(within(dialog).getByLabelText('Search items'), { target: { value: 'iron' } });
     expect(within(dialog).queryByRole('button', { name: 'Add Moth Lamp' })).toBeNull();
 
@@ -118,7 +119,7 @@ describe('the spell picker', () => {
     tab(/Spells/);
     fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add spell from library' });
-    fireEvent.change(within(dialog).getByLabelText('Level'), { target: { value: '1' } });
+    chooseOption(within(dialog).getByLabelText('Level'), '1');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Hush Bell' }));
     expect(within(dialog).getByRole('status')).toHaveTextContent('Hush Bell is on the sheet already');
@@ -192,7 +193,7 @@ describe('the spell picker with a highest level', () => {
     );
     expect(await screen.findByRole('button', { name: 'Add Hush Bell' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Sleet Lance' })).not.toBeInTheDocument();
-    expect(within(screen.getByRole('combobox', { name: 'Level' })).queryByRole('option', { name: /2nd/ })).not.toBeInTheDocument();
+    expect(optionLabels(screen.getByRole('combobox', { name: 'Level' })).some((l) => /2nd/.test(l))).toBe(false);
   });
 });
 

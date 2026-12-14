@@ -10,6 +10,7 @@ import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { DeletionBlocker } from '@/types';
+import { Select } from '@/components/ui/Input';
 
 interface DeletionBlockersProps {
   campaigns: DeletionBlocker[];
@@ -49,19 +50,19 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
             <p className="font-medium text-brand-ink">{c.name}</p>
             {c.members.length > 0 ? (
               <div className="flex items-center gap-2">
-                <select
+                <Select
                   aria-label={`New DM for ${c.name}`}
                   value={heir}
                   onChange={(e) => setHeirs((prev) => ({ ...prev, [c.id]: e.target.value }))}
                   disabled={busy}
-                  className="input-field text-xs flex-1"
+                  className="text-xs flex-1"
                 >
                   {c.members.map((m) => (
                     <option key={m.userId} value={m.userId}>
                       {m.displayName} ({m.role.toLowerCase()})
                     </option>
                   ))}
-                </select>
+                </Select>
                 <button
                   type="button"
                   onClick={() => act(c.id, () => api.transferGM(c.id, heir), 'Failed to hand over the campaign')}

@@ -13,6 +13,7 @@ const patchAssetScope = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => ({ user: { id: 'u1', platformRole: 'USER', globalAssetManager: false } }));
 const myCampaigns = vi.hoisted(() => ({ list: [] as Array<{ id: string; name: string; userRole: string }> }));
 import AssetDetailPanel from '../AssetDetailPanel';
+import { optionLabels } from '@/test/select';
 import type { Asset } from '@/types';
 import { AssetType, AssetScope } from '@/types';
 
@@ -129,8 +130,9 @@ describe('the Campaign choice', () => {
     myCampaigns.list = [{ id: 'c1', name: 'Friday game', userRole: 'PLAYER' }, { id: 'c2', name: 'My table', userRole: 'GM' }];
     render(<AssetDetailPanel asset={myMap} onClose={vi.fn()} onDelete={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Campaign' }));
-    expect(screen.getByRole('option', { name: 'My table' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Friday game' })).not.toBeInTheDocument();
+    const labels = optionLabels(screen.getByRole('combobox'));
+    expect(labels).toContain('My table');
+    expect(labels).not.toContain('Friday game');
   });
 });
 

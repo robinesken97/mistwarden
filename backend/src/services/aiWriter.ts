@@ -16,12 +16,20 @@
  *
  * What is sent: the GM's request, the kind of text, and the campaign's name
  * and game system. Nothing about players, maps or documents.
+ *
+ * Since 2026-12-13 a player may ask too (backstory, session-summary), on the
+ * same server access and within the campaign's daily limit; what a player's
+ * request holds is built in services/playerAi.ts.
  */
 
 import Anthropic from '@anthropic-ai/sdk';
 
-export const AI_KINDS = ['npc', 'read-aloud', 'note'] as const;
+/** What the DM may ask for, and what a player's help writes (services/playerAi.ts). */
+export const GM_AI_KINDS = ['npc', 'read-aloud', 'note'] as const;
+export const PLAYER_AI_KINDS = ['backstory', 'session-summary'] as const;
+export const AI_KINDS = [...GM_AI_KINDS, ...PLAYER_AI_KINDS] as const;
 export type AiKind = (typeof AI_KINDS)[number];
+export const isPlayerKind = (kind: AiKind): kind is (typeof PLAYER_AI_KINDS)[number] => (PLAYER_AI_KINDS as readonly string[]).includes(kind);
 
 export interface AiConfig {
   provider: 'anthropic' | 'openai';
@@ -59,11 +67,21 @@ const SHAPE: Record<AiKind, string> = {
     'Write a passage the DM reads aloud to the players: present tense, addressed to the players as a group, concrete ' +
     'sensory detail, 80 to 150 words. Describe only what the characters can perceive; no rules, numbers or secrets.',
   note: 'Write concise notes for the DM in Markdown: short headings and bullet points, no preamble.',
+  backstory:
+    'Write the backstory of the player character described in the request, in the third person and past tense, as plain prose ' +
+    'without headings. Use the facts given, and invent only small connecting detail. Leave open hooks the DM can use. ' +
+    'Keep to the length asked for.',
+  'session-summary':
+    'Summarise the session from the material in the request: one short paragraph, then three to five Markdown bullet points ' +
+    'for what happened, what the party learned, and a last bullet starting "Next:" for what is still open. Use only what the ' +
+    'material says; do not invent events, names or outcomes.',
 };
 
 function systemPrompt(kind: AiKind, campaign: { name: string; gameSystem: string | null }): string {
   return [
-    'You help the Dungeon Master of a tabletop role-playing game prepare a session.',
+    isPlayerKind(kind)
+      ? 'You help a player of a tabletop role-playing game write about their own character and sessions.'
+      : 'You help the Dungeon Master of a tabletop role-playing game prepare a session.',
     `The campaign is "${campaign.name}"${campaign.gameSystem ? `, played with ${campaign.gameSystem}` : ''}.`,
     SHAPE[kind],
     'Answer in the language the request is written in. Give only the text itself, without an introduction or closing remark.',
@@ -107,7 +125,7 @@ async function viaOpenAiCompatible(config: AiConfig, system: string, prompt: str
   return stripThinking(content);
 }
 
-/** The text for `kind` from the GM's `prompt`. Throws AiNotConfiguredError or AiProviderError. */
+/** The text for `kind` from the `prompt` (the DM's, or one built from a player's own text). Throws AiNotConfiguredError or AiProviderError. */
 export async function writeForGm(
   kind: AiKind,
   prompt: string,

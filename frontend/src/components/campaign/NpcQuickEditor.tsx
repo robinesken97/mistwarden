@@ -54,6 +54,7 @@ import FramedPicture from '@/components/assets/FramedPicture';
 import FramingDialog from '@/components/assets/FramingDialog';
 import { framingAssetId } from '@/hooks/useAssetFraming';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 /** A symbol's name as the editor lists it. */
 const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
@@ -1233,15 +1234,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           <label htmlFor={`${token.id}-symbol`} className="block text-xs text-stone-gray mb-1">
             Symbol, drawn while the token has no picture
           </label>
-          <select
+          <Select
             id={`${token.id}-symbol`}
             value={isTokenIcon(current.icon) ? current.icon : 'auto'}
             onChange={(e) => { void saveUpdate({ icon: e.target.value === 'auto' ? null : e.target.value as TokenIcon }); }}
-            className="input-field w-full text-sm pointer-coarse:h-11"
+            className="w-full text-sm pointer-coarse:h-11"
           >
             <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
             {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
-          </select>
+          </Select>
           <SettingsRow bare className="mt-3" label="Hide name from players" hint="Players see no name plate and the order calls it an unknown creature." hintId={`${token.id}-name-hidden-help`}>
             <OnOff label="Hide name from players" checked={current.nameHidden ?? false} onChange={(v) => { if (v !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v }); }} describedBy={`${token.id}-name-hidden-help`} />
           </SettingsRow>
@@ -1252,11 +1253,11 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
             Controlled By
           </h3>
-          <select
+          <Select
             aria-label="Controlled By"
             value={controlledBy ?? 'none'}
             onChange={(e) => handleControllerChange(e.target.value === 'none' ? null : e.target.value)}
-            className="input-field w-full text-sm"
+            className="w-full text-sm"
           >
             <option value="none">Nobody (DM controls)</option>
             {/* A controller who is no longer a player is shown, so the
@@ -1273,7 +1274,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   {m.user?.displayName ?? m.userId}
                 </option>
               ))}
-          </select>
+          </Select>
           {controller.kind === 'player' && (
             <p className="text-xs text-stone-gray mt-1">
               This player can move the token on the map.

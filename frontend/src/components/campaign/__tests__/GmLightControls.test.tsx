@@ -10,6 +10,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseOption } from '@/test/select';
 import ts from 'typescript';
 import GmLightControls from '../GmLightControls';
 import { switchOf, turn } from '@/test/railCards';
@@ -84,7 +85,7 @@ describe('GmLightControls', () => {
     render(<GmLightControls lightMode="light-place" onLightModeChange={vi.fn()} lightCount={0} onClearAll={vi.fn()}
       onDefaultsChange={onDefaultsChange} placementDefaults={{ brightRadius: 4, dimRadius: 8, color: '#ffcc66' }} />);
     expect(screen.getByRole('combobox', { name: 'Preset' })).toHaveValue('Torch');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Preset' }), { target: { value: 'Lantern' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Preset' }), 'Lantern');
     expect(onDefaultsChange).toHaveBeenCalledWith({ brightRadius: 6, dimRadius: 12, color: '#ffcc66' });
   });
 });
