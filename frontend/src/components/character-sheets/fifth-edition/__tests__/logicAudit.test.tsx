@@ -32,10 +32,18 @@ const caster = (className: string, prepared: boolean) => fifthEditionCharacter({
     spells: [{ name: 'Detect Magic', level: 1, prepared, ritual: true, concentration: true }],
   },
 });
-const openCast = async () => {
+/**
+ * The ways the cast menu lets Detect Magic be cast: the names of its enabled choices ("1st", "Ritual"), none where
+ * the Cast button is gone or disabled. Hidden or disabled both count as not offered: how is the mock's to decide.
+ */
+const offered = async (): Promise<string[]> => {
   await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
-  return screen.getByText('Cast at').closest('[data-cast-picker]') as HTMLElement;
+  const cast = screen.queryByRole('button', { name: 'Cast Detect Magic' });
+  if (!cast || (cast as HTMLButtonElement).disabled) return [];
+  await userEvent.click(cast);
+  const picker = document.querySelector('[data-cast-picker]') as HTMLElement | null;
+  if (!picker) return [];
+  return within(picker).queryAllByRole('radio').filter((radio) => !(radio as HTMLButtonElement).disabled && radio.getAttribute('aria-disabled') !== 'true').map((radio) => radio.textContent ?? '');
 };
 
 beforeEach(() => {
@@ -46,24 +54,29 @@ beforeEach(() => {
 });
 
 describe('ritual casting (SRD 5.1: a class feature or a feat gives it, from prepared spells, or a wizard\'s spellbook)', () => {
-  it('a wizard may cast an unprepared ritual from the book as a ritual, but not with a slot', async () => {
+  it('a wizard may cast an unprepared ritual from the book as a ritual (holds)', async () => {
     render(<FifthEditionCharacterView character={caster('Wizard', false)} live={live()} />);
-    const picker = await openCast();
-    expect(within(picker).getByRole('radio', { name: 'Ritual' })).toBeEnabled();
-    expect(within(picker).getByRole('radio', { name: '1st' })).toBeDisabled();
+    expect(await offered()).toContain('Ritual');
+  });
+
+  it('an unprepared spell is not cast with a slot (the prepared rule, not the ritual one)', async () => {
+    render(<FifthEditionCharacterView character={caster('Wizard', false)} live={live()} />);
+    expect(await offered()).not.toContain('1st');
   });
 
   it('a cleric casts a ritual only once it is prepared', async () => {
     render(<FifthEditionCharacterView character={caster('Cleric', false)} live={live()} />);
-    const picker = await openCast();
-    expect(within(picker).queryByRole('radio', { name: 'Ritual' })).toBeNull();
+    expect(await offered()).not.toContain('Ritual');
   });
 
   it('a sorcerer has no ritual casting: a ritual spell is cast with a slot only', async () => {
     render(<FifthEditionCharacterView character={caster('Sorcerer', true)} live={live()} />);
-    const picker = await openCast();
-    expect(within(picker).queryByRole('radio', { name: 'Ritual' })).toBeNull();
-    expect(within(picker).getByRole('radio', { name: '1st' })).toBeEnabled();
+    expect(await offered()).toEqual(['1st']);
+  });
+
+  it('manual enforces nothing: every way stays open, even unprepared and without ritual casting (holds; a fix must keep it)', async () => {
+    render(<FifthEditionCharacterView character={caster('Sorcerer', false)} live={live({ slotsOnCast: 'manual' })} />);
+    expect(await offered()).toEqual(['1st', 'Ritual']);
   });
 });
 
