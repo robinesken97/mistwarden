@@ -315,6 +315,8 @@ const inventoryItemSchema = z.object({
     base: z.number().int().min(0).max(30),
     bonus: z.number().int().min(-5).max(10).optional(),
     strengthReq: z.number().int().min(1).max(30).optional(),
+    // Mistwarden (2026-12-14): adamantine armor, from the Item Library's material; a critical hit against the wearer is a normal hit.
+    adamantine: z.literal(true).optional(),
   }).optional(),
   // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
   acBonus: manualBonusSchema.optional(),

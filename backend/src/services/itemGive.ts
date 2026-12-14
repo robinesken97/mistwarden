@@ -112,8 +112,12 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
 export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
+  // The entry's material on the base's armor: Adamantine Armor turns critical hits, Mithral Armor asks no Strength.
+  const { strengthReq: _str, ...unburdened } = row.armor ?? {};
+  const armor = row.armor && (entry.material === 'adamantine' ? { ...row.armor, adamantine: true as const } : entry.material === 'mithral' ? unburdened : null);
   return {
     ...row,
+    ...(armor && { armor }),
     name: dependentName(entry.name, base.name),
     ...(entry.costCp !== null && { value: entry.costCp / 100 }),
     ...(rarity && { rarity }),

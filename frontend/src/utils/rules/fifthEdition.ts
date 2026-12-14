@@ -1171,31 +1171,61 @@ export interface ItemArmor {
   base: number;
   bonus?: number;
   strengthReq?: number;
+  /** Adamantine armor: a critical hit against the wearer is a normal hit (SRD 5.1, Adamantine Armor). */
+  adamantine?: true;
 }
 
 /**
- * What a library armor or shield gives the sheet, read only from the formats
- * the Item Library holds for plain armor: kind "armor" with the subtype
- * "Light Armor", "Medium Armor" or "Heavy Armor" and an AC that fits it
- * ("11 + Dex modifier", "14 + Dex modifier (max 2)", "16"), or kind "shield"
- * with an AC of "+2". Anything else gives nothing, and the row is then not
- * counted in the Armor Class: a magic armor or shield ("Armor (plate)", "rare
- * (+1)"), an AC with other text, a weight class that does not fit the AC.
- * The player sets those in the editor. The item's own magic `bonus`
- * (ItemTemplate.bonus) comes along as the armor's bonus.
+ * What a library armor or shield gives the sheet. The item editor's fields
+ * first (ItemTemplate armorCategory and baseAc, a shield's shieldAc); without
+ * them, read only from the formats the Item Library holds for plain armor:
+ * kind "armor" with the subtype "Light Armor", "Medium Armor" or "Heavy
+ * Armor" and an AC that fits it ("11 + Dex modifier", "14 + Dex modifier
+ * (max 2)", "16"), or kind "shield" with an AC of "+2". Anything else gives
+ * nothing, and the row is then not counted in the Armor Class: a magic armor
+ * or shield ("Armor (plate)", "rare (+1)"), an AC with other text, a weight
+ * class that does not fit the AC. The player sets those in the editor. The
+ * item's own magic `bonus` (ItemTemplate.bonus) comes along as the armor's
+ * bonus. Mithral asks no Strength; adamantine comes along (ItemArmor).
  */
-export function armorOf(item: { kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null }): ItemArmor | undefined {
+export function armorOf(item: {
+  kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null;
+  material?: string | null; armorCategory?: string | null; baseAc?: number | null; shieldAc?: number | null;
+}): ItemArmor | undefined {
   const ac = item.armorClass?.trim() ?? '';
   const magic = typeof item.bonus === 'number' && Number.isInteger(item.bonus) && item.bonus !== 0 ? { bonus: item.bonus } : {};
   if (item.kind === 'shield') {
-    const bonus = /^\+(\d)$/.exec(ac);
-    return bonus ? { kind: 'shield', base: Number(bonus[1]), ...magic } : undefined;
+    const bonus = typeof item.shieldAc === 'number' ? item.shieldAc : /^\+(\d)$/.exec(ac) ? Number(ac.slice(1)) : undefined;
+    return bonus !== undefined ? { kind: 'shield', base: bonus, ...magic } : undefined;
   }
-  const weight = item.kind === 'armor' ? /^(light|medium|heavy) armor$/i.exec(item.subtype?.trim() ?? '')?.[1].toLowerCase() : undefined;
+  if (item.kind !== 'armor') return undefined;
+  const extra = {
+    ...(item.strengthReq && item.material !== 'mithral' ? { strengthReq: item.strengthReq } : {}),
+    ...magic,
+    ...(item.material === 'adamantine' ? { adamantine: true as const } : {}),
+  };
+  if ((item.armorCategory === 'light' || item.armorCategory === 'medium' || item.armorCategory === 'heavy') && typeof item.baseAc === 'number') {
+    return { kind: item.armorCategory, base: item.baseAc, ...extra };
+  }
+  const weight = /^(light|medium|heavy) armor$/i.exec(item.subtype?.trim() ?? '')?.[1].toLowerCase();
   const shape = { light: /^(\d{1,2}) \+ Dex modifier$/i, medium: /^(\d{1,2}) \+ Dex modifier \(max 2\)$/i, heavy: /^(\d{1,2})$/ }[weight as 'light' | 'medium' | 'heavy'];
   const base = shape?.exec(ac);
   if (!weight || !base) return undefined;
-  return { kind: weight as ArmorKind, base: Number(base[1]), ...(item.strengthReq ? { strengthReq: item.strengthReq } : {}), ...magic };
+  return { kind: weight as ArmorKind, base: Number(base[1]), ...extra };
+}
+
+/**
+ * Whether the character wears adamantine armor (equipped, attuned where it
+ * asks): its row's `armor.adamantine`, or "Adamantine" in its name. A critical
+ * hit against them is a normal hit (SRD 5.1, Adamantine Armor).
+ */
+export function wearsAdamantine(data: unknown): boolean {
+  const inventory = recOf(data).inventory;
+  return Array.isArray(inventory) && inventory.some((raw) => {
+    const row = recOf(raw);
+    const worn = row.equipped && !(row.requiresAttunement && !row.attuned) ? armorOfRow(row) : null;
+    return !!worn && worn.kind !== 'shield' && (recOf(row.armor).adamantine === true || /\badamantine\b/i.test(worn.name));
+  });
 }
 
 function recOf(value: unknown): Record<string, unknown> {

@@ -236,6 +236,8 @@ export interface FifthEditionItemArmor {
   base: number;
   bonus?: number;
   strengthReq?: number;
+  /** Adamantine armor (Item Library material): a critical hit against the wearer is a normal hit. */
+  adamantine?: true;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */

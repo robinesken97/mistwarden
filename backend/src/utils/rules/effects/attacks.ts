@@ -178,19 +178,27 @@ export function libraryWeaponStats(item: LibraryWeapon): WeaponStats | undefined
   };
 }
 
-/** What an Item Library row reads as here: a weapon's name, properties, damage ("1d8 piercing"), magic bonus and rarity. */
-export interface HitItem { name: string; properties?: readonly string[]; damage?: string | null; bonus?: number | null; rarity?: string | null }
+/** What an Item Library row reads as here: a weapon's name, properties, damage ("1d8 piercing"), magic bonus, rarity and material (itemFields.ts). */
+export interface HitItem { name: string; properties?: readonly string[]; damage?: string | null; bonus?: number | null; rarity?: string | null; material?: string | null }
 
 /**
  * The damage type and traits of a hit made with a library item (the hand
  * damage's "Weapon"): the type its damage names, and res.ts weaponHitTraits
  * of its name, properties and magic bonus (weaponBonus), magical too where it
- * has a rarity (a magic item, as services/effectClock.ts sourceIsMagical reads it).
+ * has a rarity (a magic item, as services/effectClock.ts sourceIsMagical reads it),
+ * silvered or adamantine too where the editor's material says so.
  */
 export function itemHit(item: HitItem): { type: DamageType | null; traits: HitTraits } {
   const traits = weaponHitTraits(item.name, item.properties ?? [], weaponBonus(item.name, item));
   const words = (item.damage ?? '').trim().split(/\s+/);
-  return { type: readDamageType(words[words.length - 1]), traits: { ...traits, magical: traits.magical || (typeof item.rarity === 'string' && item.rarity.trim() !== '') } };
+  return {
+    type: readDamageType(words[words.length - 1]),
+    traits: {
+      magical: traits.magical || (typeof item.rarity === 'string' && item.rarity.trim() !== ''),
+      silvered: traits.silvered || item.material === 'silvered',
+      adamantine: traits.adamantine || item.material === 'adamantine',
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
