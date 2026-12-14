@@ -13,7 +13,8 @@
  * - a Grapple or Shove contest (`contest.state`): the sides as library rows
  *   with their totals in the ring, the side this member rolls for as a roll
  *   block (the target picks Athletics or Acrobatics), then the result on the
- *   target as chips, Release for a grapple in force, and Done.
+ *   target as chips, Release for a grapple in force, and Done (Close while
+ *   it is open: the server drops an unfinished contest without a word).
  * Asks for the open cards again on mount (`reactions.request_state`).
  */
 
@@ -202,13 +203,16 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const { attacker, target, result } = contest;
   const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
   const mayRoll = (token: Token | undefined) => isGm || (!!token && token.controlledBy === userId);
-  const bonus = (side: 'attacker' | 'target', of: ContestSkill) =>
-    side === 'attacker' ? contestBonus(of, attackerSheet, attackerToken?.statBlock) : contestBonus(of, targetSheet, targetToken?.statBlock);
+  // A character's bonus waits for its sheet (null until then), so a roll never goes out with a +0 it does not have.
+  const bonus = (side: 'attacker' | 'target', of: ContestSkill) => {
+    const [token, sheet] = side === 'attacker' ? [attackerToken, attackerSheet] : [targetToken, targetSheet];
+    return token?.characterId && !sheet ? null : contestBonus(of, sheet, token?.statBlock);
+  };
 
   const roll = async (side: 'attacker' | 'target', of: ContestSkill) => {
     if (!socket) return;
     setBusy(true);
-    const answer = await socket.rollContest({ contestId: contest.id, side, skill: of, expression: checkExpression(bonus(side, of) ?? 0) });
+    const answer = await socket.rollContest({ contestId: contest.id, side, skill: of, expression: checkExpression(bonus(side, of)!) });
     setBusy(false);
     if (!answer.ok) showToast(answer.error, 'error');
   };
@@ -217,21 +221,22 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const rollBlock = (side: 'attacker' | 'target') => {
     const who = contest[side];
     const of: ContestSkill = side === 'attacker' ? 'athletics' : skill;
-    const b = bonus(side, of) ?? 0;
+    const known = bonus(side, of);
+    const b = known ?? 0;
     return (
       <div className="flex flex-col gap-3" data-contest-roll={side}>
         <BlockHeader>{`${who.name} rolls`}</BlockHeader>
         {side === 'target' && (
           <>
             <ChoiceSegments label={`${who.name} rolls`} hideLabel value={skill} onChange={setSkill} className={TRACK_SEG}
-              options={[['athletics', `Athletics ${formatModifier(bonus('target', 'athletics') ?? 0)}`], ['acrobatics', `Acrobatics ${formatModifier(bonus('target', 'acrobatics') ?? 0)}`]]} />
+              options={(['athletics', 'acrobatics'] as const).map((k) => { const n = bonus('target', k); return [k, n === null ? skillLabel(k) : `${skillLabel(k)} ${formatModifier(n)}`] as const; })} />
             <Hint>The target chooses which skill answers. Higher total wins, a tie keeps the target free.</Hint>
           </>
         )}
         <div className={side === 'target' ? 'mt-1' : undefined}>
           <RollEntry expression={checkExpression(b)} headline={`1d20 ${formatModifier(b)}`} at={skillLabel(of)} label={`Roll ${skillLabel(of)} for ${who.name}`}
-            onRoll={busy ? undefined : () => void roll(side, of)}>
-            Tap the die to roll for {who.name}
+            onRoll={busy || known === null ? undefined : () => void roll(side, of)}>
+            {known === null ? `Reading the bonus of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>
         </div>
       </div>
@@ -277,6 +282,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
         <Who>{attacker.name}</Who> {contest.kind === 'grapple' ? 'grapples' : 'shoves'} <What>{target.name}</What>, contested Athletics
       </p>
       {sides}
+      {!result && <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Close</Button>}
       {result && (
         <>
           <div className="flex flex-col gap-3">
@@ -302,7 +308,9 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
 /** Every open reaction card and contest of this member, each a table notice. Mounted once on the table page. */
 export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boolean }) {
-  const socket = useOptionalWebSocket()?.socket;
+  const ws = useOptionalWebSocket();
+  const socket = ws?.socket;
+  const joinedEpoch = ws?.joinedEpoch;
   const [offers, setOffers] = useState<ReactionOffer[]>([]);
   const [contests, setContests] = useState<Contest[]>([]);
   useEffect(() => {
@@ -313,13 +321,19 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
     socket.onReactionOffer(offered);
     socket.onReactionResolved(resolved);
     socket.onContestState(contested);
-    socket.emitReactionsRequestState();
     return () => {
       socket.off('reaction.offer', offered);
       socket.off('reaction.resolved', resolved);
       socket.off('contest.state', contested);
     };
   }, [socket]);
+  // On the first join and after every rejoin: what was open while away is dropped, the server sends what is open now.
+  useEffect(() => {
+    if (!socket || !joinedEpoch) return;
+    setOffers([]);
+    setContests([]);
+    socket.emitReactionsRequestState();
+  }, [socket, joinedEpoch]);
   return (
     <>
       {offers.map((o) => <TableNotice key={o.id} data-reaction-card><ReactionCard offer={o} isGm={isGm} /></TableNotice>)}

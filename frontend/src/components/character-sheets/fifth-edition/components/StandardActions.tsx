@@ -7,7 +7,7 @@
  * library rows with Use in a fixed slot (`economy.use`; Grapple and Shove
  * start a contest against the creature selected on the map). An action in
  * force reads Active, and line 2 says until when in the accent; tapping
- * Active takes it back. Ready asks for its trigger, Shove for prone or push,
+ * Active takes it back; a readied action reads Fire for the DM (ready.fire). Ready asks for its trigger, Shove for prone or push,
  * in the row's details. Out of a fight the economy does not exist: the
  * section keeps its one line of the standard actions.
  */
@@ -80,7 +80,9 @@ export default function StandardActions({ fallback, ...props }: StandardActionsP
 }
 
 function TurnCard({ data, characterId, target, combatant, socket }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
-  const mode = useOptionalCampaign()?.campaign?.automation?.standardActions ?? 'suggest';
+  const campaign = useOptionalCampaign();
+  const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
+  const isGm = campaign?.userRole === 'GM';
   const dodging = useEffectsOfCharacter(characterId).find((e) => e.effect.name === 'Dodging' && !e.pending);
   const { showToast } = useToast();
   const [open, setOpen] = useState<'ready' | 'shove' | null>(null);
@@ -132,7 +134,7 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
         {TURN_ROWS.map(({ key, name: row, meta }) => {
           const Icon = ICONS[key];
           const until = activeUntil(key, economy, !!dodging);
-          const gone = key === 'ready' ? economy.reaction : actionGone;
+          const gone = actionGone || (key === 'ready' && economy.reaction);
           return (
             <StaticLibraryRow
               key={key}
@@ -142,7 +144,10 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
               parts={[until ? <span className="text-brand-ink">{until}</span> : meta]}
               slots={[{
                 width: USE_SLOT,
-                node: until
+                node: key === 'ready' && until && isGm
+                  // The DM says the trigger happened: the player gets the reaction card (ready.fire).
+                  ? <Button variant="soft-accent" aria-label={`Fire ${name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className="w-full">Fire</Button>
+                  : until
                   ? (
                     <Button variant="soft" aria-pressed="true" aria-label={`${row} is active. Take it back`} onClick={() => undo(key)}
                       disabled={key === 'dodge' && !dodging?.canEnd} className="w-full bg-fill-on! text-brand-ink!">Active</Button>
