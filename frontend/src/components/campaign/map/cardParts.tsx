@@ -62,6 +62,8 @@ interface SegProps<T> {
   columns?: number;
   /** Icon over a 12 px label (Draw's tools). */
   tools?: boolean;
+  /** 40 px segments with 16 px words in a 44 px track at any pointer, the size of the fields beside them (the Spell area card, round 7). */
+  big?: boolean;
   /** A press on the chosen segment clears the choice (Fog's Reveal | Hide). */
   deselect?: boolean;
   disabled?: boolean;
@@ -73,7 +75,7 @@ interface SegProps<T> {
  * Segments in equal columns, one chosen: a radio group, the arrow keys
  * moving the choice as a radio group's do.
  */
-export function Seg<T extends string | number | boolean>({ label, caption, options, value, onChange, columns, tools = false, deselect = false, disabled = false, tour }: SegProps<T>) {
+export function Seg<T extends string | number | boolean>({ label, caption, options, value, onChange, columns, tools = false, big = false, deselect = false, disabled = false, tour }: SegProps<T>) {
   const group = useRef<HTMLDivElement>(null);
   const chosen = options.findIndex((o) => o.value === value);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -114,13 +116,13 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
               className={cn(
                 'flex min-w-0 items-center justify-center rounded-lg px-2 whitespace-nowrap transition-colors select-none',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-                tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : 'h-9 pointer-coarse:h-11 gap-2 text-sm pointer-coarse:text-[1rem]',
+                tools ? 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4' : big ? 'h-10 gap-2 text-base' : 'h-9 pointer-coarse:h-11 gap-2 text-sm pointer-coarse:text-[1rem]',
                 // The chosen segment as ChoiceSegments (ui/ChoiceSegments.tsx) shows it: filled, style B.
                 on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
               {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
-              <span className="truncate">{o.label}</span>
+              <span className={big ? 'whitespace-nowrap [text-box:trim-both_cap_alphabetic]' : 'truncate'}>{o.label}</span>
             </button>
           );
         })}

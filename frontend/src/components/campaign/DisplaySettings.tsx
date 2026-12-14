@@ -19,6 +19,8 @@ import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
+import { areaShow, setAreaShow, type AreaShow } from './map/areaDisplay';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -31,6 +33,14 @@ const MIST_LABELS: Record<FogMistMode, string> = { mist: 'Mist', still: 'Still m
 const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'On hover or tap', never: 'Never' };
 
 const SELECT = 'w-full text-sm';
+
+/** Show on map's switches (p04, mock aura-zone 12), each with its line. */
+const AREA_SWITCHES: Array<{ key: keyof AreaShow; label: string; hint: string }> = [
+  { key: 'auras', label: 'Auras', hint: 'Areas around a token, like Aura of Protection' },
+  { key: 'zones', label: 'Zones and spell areas', hint: 'Spirit Guardians, Fog Cloud, walls' },
+  { key: 'names', label: 'Area names', hint: 'The labels on the map' },
+  { key: 'dots', label: 'Zone dots on tokens', hint: 'Which zone a token stands in' },
+];
 
 /** The choices, each with a line saying what it does. */
 export function DisplaySettings() {
@@ -47,6 +57,8 @@ export function DisplaySettings() {
   const [animate, setAnimate] = useState(animateAreas);
   const [light, setLight] = useState(mapDetailLight);
   const [sound, setSound] = useState(diceSoundOn);
+  const [shown, setShown] = useState(areaShow);
+  const showId = useId();
   return (
     <div className="space-y-3">
       <div>
@@ -107,6 +119,17 @@ export function DisplaySettings() {
         <SettingsRow bare label="Animate spell areas" hint="Fire burns, frost glints and lightning strikes in a placed area. Off, or with reduced motion, each shows as a still picture." hintId={`${areasId}-help`}>
           <OnOff label="Animate spell areas" checked={animate} onChange={(v) => { setAnimate(v); setAnimateAreas(v); }} describedBy={`${areasId}-help`} />
         </SettingsRow>
+      </div>
+      <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-4">
+        <BlockHeader as="h3" id={showId}>Show on map</BlockHeader>
+        <Hint>Only on your screen. Hides the drawing, the effects still apply</Hint>
+        <div>
+          {AREA_SWITCHES.map(({ key, label, hint }) => (
+            <SettingsRow key={key} bare label={label} hint={hint} hintId={`${showId}-${key}`}>
+              <OnOff label={label} checked={shown[key]} onChange={(v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }} describedBy={`${showId}-${key}`} />
+            </SettingsRow>
+          ))}
+        </div>
       </div>
       <div>
         <ChoiceSegments

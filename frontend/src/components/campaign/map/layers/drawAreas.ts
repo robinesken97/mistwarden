@@ -19,11 +19,12 @@
 
 import type { MapArea } from '@/types/areas';
 import type { AreaElement } from '@/constants/areaLimits';
-import { areaBounds, areaPath, traceArea, type AreaFrame } from '../aoeGeometry';
+import { areaBounds, areaPath, pointInArea, traceArea, type AreaFrame } from '../aoeGeometry';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
 import { areaSizeLabel } from './drawOverlays';
-import { drawLabelPlate } from '../namePlates';
+import { drawMapTip } from '../mapTip';
+import { areaDrawn, type AreaShow } from '../areaDisplay';
 import type { Viewport } from './types';
 
 interface ElementStyle {
@@ -101,7 +102,14 @@ export interface AreasLayerState {
   visible: Box | null;
   /** The effects made for each area, and the time budget, kept by the caller across repaints (createAreaFxCache). */
   cache: AreaFxCache;
+  /** What this device draws (Display on this device › Show on map); everything when left out. */
+  show?: AreaShow;
+  /** The tokens this screen draws, by centre and radius: each gets a dot per area it stands in. */
+  dotTokens?: ReadonlyArray<{ x: number; y: number; r: number }>;
 }
+
+/** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
+const DOT_RIM = 'rgb(38, 38, 36)';
 
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
@@ -120,12 +128,15 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const builds = fx.builds;
   let movingMs = 0;
   let moved = false;
+  const dotAreas: Array<{ outline: ReturnType<typeof areaPath>['outline']; colour: string }> = [];
   for (const area of state.areas) {
     if (!state.showGmOnly && area.audience !== 'ALL') continue;
+    if (state.show && !areaDrawn(area, state.show)) continue;
     const path = areaPath(area, state.frame);
+    const style = areaStyle(area.element);
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.outline, colour: style.stroke });
     const box = areaBounds(path.outline);
     if (!overlaps(box, state.visible)) continue;
-    const style = areaStyle(area.element);
     ctx.save();
     const now = moves(area) && level < FX_STILL ? state.now : null;
     const started = performance.now();
@@ -154,20 +165,38 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.setLineDash([]);
     if (shake) ctx.translate(-shake.x, -shake.y);
 
-    // The label, or the size, over where it starts.
-    const text = area.label ?? areaSizeLabel(area);
-    const fontSize = Math.max(10, 12 / zoom);
-    const { x: ox, y: oy } = path.origin;
-    drawLabelPlate(ctx, text, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, {
-      ink: style.ink,
-      // A plain template's grey edge would vanish on the dark plate: it gets no dot.
-      accent: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke,
-    });
+    // The label, or the size, over where it starts: a map tip edged in the area's colour (mapTip.ts).
+    if (state.show?.names !== false) {
+      const text = area.label ?? areaSizeLabel(area);
+      const fontSize = Math.max(10, 12 / zoom);
+      const { x: ox, y: oy } = path.origin;
+      // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
+      drawMapTip(ctx, text, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
+    }
     ctx.restore();
   }
 
   // A frame that made an area's geometry or marks costs once, not every frame: it is left out.
   if (moved && fx.builds === builds) fx.budget.record(movingMs);
+
+  // A dot per area a token stands in, at its top right (at most three), in the area's colour.
+  if (dotAreas.length > 0) {
+    ctx.save();
+    for (const t of state.dotTokens ?? []) {
+      const colours = dotAreas.filter((a) => pointInArea(a.outline, t)).map((a) => a.colour).slice(0, 3);
+      const d = Math.max(7 / zoom, t.r * 0.5);
+      colours.forEach((colour, i) => {
+        ctx.beginPath();
+        ctx.arc(t.x + t.r * 0.9 - (colours.length - 1 - i) * (d + 2 / zoom), t.y - t.r * 0.9, d / 2, 0, TAU);
+        ctx.fillStyle = colour;
+        ctx.fill();
+        ctx.strokeStyle = DOT_RIM;
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.stroke();
+      });
+    }
+    ctx.restore();
+  }
 
   if (state.highlighted.length > 0) {
     ctx.save();

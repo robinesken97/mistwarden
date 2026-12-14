@@ -118,6 +118,8 @@ import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
 import { aimAngle, areaBounds, areaPath, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
+import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
+import { useAreasOnScreen } from './map/areasOnScreen';
 import SpellAreaCard, { useAreaChoices } from './map/SpellAreaCard';
 import { PLACE_SPELL_AREA_EVENT, type SpellAoE } from '@/utils/spells';
 import { AREA_LIMITS } from '@/constants/areaLimits';
@@ -614,6 +616,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     window.addEventListener(ANIMATE_AREAS_EVENT, read);
     return () => window.removeEventListener(ANIMATE_AREAS_EVENT, read);
   }, []);
+  // This device's choice: which placed areas, names and zone dots are drawn (map/areaDisplay.ts).
+  const [areaShow, setAreaShow] = useState(areaShowHere);
+  useEffect(() => {
+    const read = () => setAreaShow(areaShowHere());
+    window.addEventListener(AREA_SHOW_EVENT, read);
+    return () => window.removeEventListener(AREA_SHOW_EVENT, read);
+  }, []);
   // The Spell area card's choices for an area placed for everyone (map/SpellAreaCard.tsx).
   const areaChoices = useAreaChoices();
   const placeAreaRef = useRef<(anchor: AoEAnchor, aim: { x: number; y: number } | null) => void>(() => {});
@@ -924,6 +933,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     socket, mapId: currentMap?.id, joinedEpoch, role: userRole, userId: user?.id, markDirty,
     onRefused: (message) => showToast(message, 'error'),
   });
+  // The token card reads them (tokenCard/EffectsSection.tsx): what a zone does to the token.
+  useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
   const areaFrame = useMemo<AreaFrame | null>(
     () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule } : null),
@@ -947,8 +958,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       minX: -panOffset.x / zoom, minY: -panOffset.y / zoom,
       maxX: (canvasSize.width - panOffset.x) / zoom, maxY: (canvasSize.height - panOffset.y) / zoom,
     };
-    return areasAnimate(mapAreas.areas, areaFrame, isGM && !previewing, visible);
-  }, [areasMoveHere, prefersReducedMotion, areaFrame, mapAreas.areas, isGM, previewing, mapControls.zoom, mapControls.panOffset, canvasSize.width, canvasSize.height]);
+    return areasAnimate(mapAreas.areas.filter((a) => areaDrawn(a, areaShow)), areaFrame, isGM && !previewing, visible);
+  }, [areasMoveHere, prefersReducedMotion, areaFrame, mapAreas.areas, areaShow, isGM, previewing, mapControls.zoom, mapControls.panOffset, canvasSize.width, canvasSize.height]);
   // The mist and moving areas repaint the overlay together, at the pace
   // overlayTickMs (map/layers/drawAreas.ts) picks from the budget and the repaint's cost.
   useEffect(() => {
@@ -2771,6 +2782,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           areas: mapAreas.areas, frame: areaFrame, showGmOnly: renderIsGM, visible,
           now: areasMoving ? performance.now() : null,
           selectedId: selectedAreaId, highlighted: areaHighlightRef.current, cache: areaFxCache,
+          show: areaShowRef.current, dotTokens: areaDotTokensRef.current,
         }, viewport);
       }
       drawMarkupLayer(ctx, { drawings: mapDrawings.drawings, showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
@@ -2934,12 +2946,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2 + 3,
     }))
     : [];
-  useEffect(() => markDirty('overlay'), [areaCovers, markDirty]);
+  useEffect(() => markDirty('overlay'), [areaCovers, areaShow, markDirty]);
+  // The tokens drawn, each dotted for the areas it stands in (drawAreas.ts).
+  const areaDotTokensRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
+  areaDotTokensRef.current = currentMap && mapAreas.areas.length > 0
+    ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2 }))
+    : [];
+  const areaShowRef = useRef(areaShow);
+  areaShowRef.current = areaShow;
 
   /** The topmost placed area this viewer is shown under a map point, if any. */
   const areaAt = (point: { x: number; y: number }) => {
     if (!areaFrame) return null;
-    const shown = mapAreas.areas.filter((a) => (isGM && !previewing) || a.audience === 'ALL');
+    const shown = mapAreas.areas.filter((a) => ((isGM && !previewing) || a.audience === 'ALL') && areaDrawn(a, areaShow));
     for (let i = shown.length - 1; i >= 0; i--) if (pointInArea(areaPath(shown[i], areaFrame).outline, point)) return shown[i];
     return null;
   };
@@ -2947,6 +2966,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Place for everyone: the template as the preview shows it, stored with the panel's element and label.
   placeAreaRef.current = (anchor, aim) => {
     if (!currentMap) return;
+    const zone = areaChoices.zone(aoeConfig.shape, isGM);
+    if (typeof zone === 'string') { showToast(zone, 'error'); return; }
     const frame = gridFrame(currentMap);
     const exact = anchor.exact || isHexGrid(frame);
     const shape = aoeConfig.shape;
@@ -2963,6 +2984,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       label: areaChoices.label.trim() || null,
       spellId: areaChoices.spellId,
       audience: isGM && areaChoices.gmOnly ? 'GM' : 'ALL',
+      ...zone,
     });
   };
 
@@ -5481,7 +5503,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return (
           <RailCard title="Spell area" onClose={handleToggleAoE} strip={strip}>
             <SpellAreaCard
-              campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id}
+              campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
               snap={aoeSnap} setSnap={setAoESnap} persist={aoePersist} setPersist={setAoEPersist}
               choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)}
