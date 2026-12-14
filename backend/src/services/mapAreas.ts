@@ -220,7 +220,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader) =>
     drawingSentTo(reader, row) ? { event: 'area:added', data: { mapId, area: sent, ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
-  await afterAreasChanged(actor.campaignId, mapId, row.blocksSight);
+  await afterAreasChanged(actor.campaignId, mapId, changesSight(row));
   return { ok: true, id: row.id };
 }
 
@@ -244,7 +244,7 @@ export async function removeArea(actor: AreaActor, mapId: string, areaId: string
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:removed', (reader) =>
     drawingSentTo(reader, removed) ? { event: 'area:removed', data: { mapId, areaId, ...labels(actor) } satisfies AreaRemovedBroadcast } : null
   );
-  await afterAreasChanged(actor.campaignId, mapId, removed.blocksSight);
+  await afterAreasChanged(actor.campaignId, mapId, changesSight(removed));
   return { ok: true };
 }
 
@@ -262,7 +262,7 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL' } });
-    const walls = (await tx.mapArea.count({ where: { ...where, blocksSight: true } })) > 0;
+    const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: 'magicalDarkness' }] } })) > 0;
     const { count } = await tx.mapArea.deleteMany({ where });
     return { done: { all: count, forEveryone, walls } };
   });
@@ -277,7 +277,10 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   return { ok: true };
 }
 
-/** After areas were placed or ended: the zones are worked out again, and players' sight where a wall came or went. Never fails the change. */
+/** Whether placing or ending this area changes what players see: a wall, or magical darkness (utils/visibilityRule.ts). */
+const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect'>): boolean => row.blocksSight || row.effect === 'magicalDarkness';
+
+/** After areas were placed or ended: the zones are worked out again, and players' sight where a wall or darkness came or went. Never fails the change. */
 async function afterAreasChanged(campaignId: string, mapId: string, wall: boolean): Promise<void> {
   try {
     await syncZones(getSocketInstance(), campaignId, mapId);
@@ -292,7 +295,7 @@ async function afterAreasChanged(campaignId: string, mapId: string, wall: boolea
  * services/areaZones.ts): deleted, and `area:removed` to each reader who had
  * one. The caller works the zones out again.
  */
-export async function dropAreas(campaignId: string, mapId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight'>>): Promise<void> {
+export async function dropAreas(campaignId: string, mapId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight' | 'effect'>>): Promise<void> {
   if (rows.length === 0) return;
   await withMapsLocked([mapId], (tx) => tx.mapArea.deleteMany({ where: { mapId, id: { in: rows.map((r) => r.id) } } }));
   const io = getSocketInstance();
@@ -301,7 +304,7 @@ export async function dropAreas(campaignId: string, mapId: string, rows: Readonl
       drawingSentTo(reader, row) ? { event: 'area:removed', data: { mapId, areaId: row.id } satisfies AreaRemovedBroadcast } : null
     );
   }
-  if (rows.some((r) => r.blocksSight)) resendSightAfterChange(io, campaignId, mapId);
+  if (rows.some(changesSight)) resendSightAfterChange(io, campaignId, mapId);
 }
 
 /**

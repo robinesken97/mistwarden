@@ -20,6 +20,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
+import { withMagicalDarkness } from '../../services/areaZones';
 import { cellOnMap } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
@@ -114,6 +115,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     // was in then; one that waited while the socket joined another is sent
     // to nobody there.
     if (!map || map.campaignId !== campaignId) return audience;
+    const sightMap = await withMagicalDarkness(map);
     const tokens = (Array.isArray(map.tokens) ? map.tokens : []) as unknown as Token[];
     const token = tokens.find((t) => t.id === tokenId);
     if (!token) return audience;
@@ -125,7 +127,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
     for (const s of stillInCampaign(members, campaignId)) {
       if (s.id === socket.id) continue;
-      const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokens, tokenId, spiritVisibility);
+      const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility);
       if (!recipient) continue;
       audience.recipients.set(s.id, recipient);
       if (recipient.sees(token)) audience.holding.add(s.id);
@@ -286,6 +288,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           include: { campaign: { select: { currentMapId: true } } },
         });
         if (!map || map.campaignId !== campaignId) return;
+        const sightMap = await withMagicalDarkness(map);
         const tokens = readTokens(map.tokens);
         const token = tokens.find((t) => t.id === tokenId);
         if (!token) return;
@@ -303,7 +306,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           // A map the table has left since is the GM's again: nothing of it,
           // the token going included, goes to anyone else.
           if (!canReadMap((s as unknown as AuthenticatedSocket).role, map.id, map.campaign.currentMapId)) continue;
-          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokens, tokenId, spiritVisibility);
+          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility);
           const holds = audience.holding.has(s.id);
           if (recipient?.sees(token)) {
             if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId: drag.mapId });
@@ -587,9 +590,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+        const sightMap = await withMagicalDarkness(map);
         const back = { tokenId, mapId, x: token.position.x, y: token.position.y, movedBy: null };
         for (const s of told) {
-          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, map, tokensArray, tokenId, spiritVisibility);
+          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokensArray, tokenId, spiritVisibility);
           const holds = s.id === socket.id || audience === null || audience.holding.has(s.id);
           if (recipient && recipient.sees(token)) {
             if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId });
@@ -638,7 +642,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         const fresh = await tx.map.findUniqueOrThrow({
           where: { id: mapId },
           select: {
-            tokens: true, ...GRID_FRAME_SELECT, snapTokens: true,
+            tokens: true, ...GRID_FRAME_SELECT, feetPerSquare: true, snapTokens: true,
             lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
             campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
           },
@@ -682,6 +686,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(socket.campaignId, playerIds);
+        const sightMap = await withMagicalDarkness({ ...stored, id: mapId });
         for (const s of stillInCampaign(members, socket.campaignId)) {
           const authedSocket = s as unknown as AuthenticatedSocket;
           if (authedSocket.role === 'GM') {
@@ -702,7 +707,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             forRole,
             viewer,
             stored.wallSegments as unknown as WallSegment[],
-            stored,
+            sightMap,
             true,
             stored.lights,
             effectiveGlobalIllumination(stored.globalIllumination, stored.campaign)
