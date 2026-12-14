@@ -26,8 +26,9 @@ describe("an attack's damage on the sheet", () => {
         onRollDamage={onRollDamage}
       />
     );
-    fireEvent.click(screen.getByText('1d8+3'));
-    expect(onRollDamage).toHaveBeenCalledWith('1d8+3', 'Longsword Damage');
+    fireEvent.click(screen.getByRole('button', { name: 'Damage 1d8+3' }));
+    // The type rides in the purpose's line, for the log's header (rollKinds.ts rollParts).
+    expect(onRollDamage).toHaveBeenCalledWith('1d8+3', 'Longsword Damage (slashing)');
   });
 
   it('shows damage the dice cannot roll as no roll, and hands a click on it to the table to say why', () => {
@@ -94,7 +95,7 @@ describe("an attack's damage on the sheet", () => {
         onRollDamage={onRollDamage}
       />
     );
-    fireEvent.click(screen.getByText('1d10+3'));
+    fireEvent.click(screen.getByRole('button', { name: 'Two-handed 1d10+3' }));
     expect(onRollDamage).toHaveBeenCalledTimes(1);
     expect(onRollDamage).toHaveBeenCalledWith('1d10+3', 'Longsword Damage (Two-handed)');
 
@@ -117,9 +118,9 @@ describe('a damage roll\'s name', () => {
     const onRollAttack = vi.fn();
     const onRollDamage = vi.fn();
     render(<AttacksList attacks={[attack]} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />);
-    fireEvent.click(screen.getByText('1d8+3'));
-    fireEvent.click(screen.getByText('1d10+3'));
-    fireEvent.click(screen.getByText('+5'));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage 1d8+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Two-handed 1d10+3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'To hit +5' }));
     const sheet = fifthEditionCharacter({ attacks: [attack] });
     const picker = getCharacterRolls(sheet.gameSystem, sheet.data).combat;
     const named = (expression: string) => picker.find((roll) => roll.expression === expression)?.purpose;

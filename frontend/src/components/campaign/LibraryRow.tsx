@@ -120,11 +120,12 @@ export interface RowSlot {
 
 export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
   symbol: ReactNode;
-  name: string;
+  /** Text, or a node: a rider's die beside its name. */
+  name: ReactNode;
   /** Line 2, grey; one short cell. */
   line?: string;
-  /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. */
-  parts?: string[];
+  /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (a damage type's symbol and name). */
+  parts?: ReactNode[];
   /** The role slot: a RowPill or a Select (class `library-row-pill`). */
   pill?: ReactNode;
   /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
@@ -155,7 +156,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
-          ? parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>
+          ? parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
           : <span className={LINE_2}><span>{line}</span></span>}
         {slots && extra && <span className="library-row-extra">{extra}</span>}
         {slots

@@ -5,7 +5,7 @@ import type { CharacterData } from '@/types';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
-import { listedAttacks } from './sheetAttacks';
+import { attackDamageRoll, listedAttacks } from './sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
 
@@ -273,11 +273,14 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         kind:              'attack',
       });
       // Damage roll — only if the field is a valid dice expression
+      // Named with its damage type and the riders that are on, as the sheet names it (attackDamageRoll).
+      const riders = 'riders' in atk ? (atk as DerivedAttack).riders : [];
       if (atk.damageRoll && isValidDiceExpression(atk.damageRoll)) {
+        const damage = attackDamageRoll({ name: atk.name, damageRoll: atk.damageRoll, damageType: atk.damageType ?? '', riders });
         combat.push({
-          label:             `${atk.name} (Damage ${atk.damageRoll})`,
-          expression:        atk.damageRoll,
-          purpose:           damagePurpose(atk.name),
+          label:             `${atk.name} (Damage ${damage.expression})`,
+          expression:        damage.expression,
+          purpose:           damage.purpose,
           supportsAdvantage: false,
         });
       }
@@ -289,10 +292,11 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         const roll = extra.damageRoll?.trim();
         if (!roll || !isValidDiceExpression(roll)) continue;
         const label = extra.label?.trim() || 'Alternate';
+        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || atk.damageType || '', riders }, { label });
         combat.push({
-          label:             `${atk.name} — ${label} (${roll})`,
-          expression:        roll,
-          purpose:           damagePurpose(atk.name, label),
+          label:             `${atk.name} — ${label} (${damage.expression})`,
+          expression:        damage.expression,
+          purpose:           damage.purpose,
           supportsAdvantage: false,
         });
       }
