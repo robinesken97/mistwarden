@@ -31,6 +31,19 @@ const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/__tests__/**', '!.
   eager: true,
 }) as Record<string, string>;
 
+/**
+ * A pixel size in a Tailwind class: a box size, text size, line height, radius,
+ * padding, margin, gap or offset. Borders, rings, outline widths and offsets
+ * stay out (a hairline is 1 px at every size), as do inset-* (one touch hit
+ * area on a ::after, which a class on the element cannot reach) and the
+ * min-[820px] breakpoints. A class made important (text-[13px]!) needs its own
+ * important rule, the plain one does not name it.
+ */
+const PX_CLASS = new RegExp(
+  '(?<![\\w-])(-?(?:size|h|w|min-h|min-w|max-h|max-w|text|leading|rounded|p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|top|right|bottom|left|align)-\\[-?[\\d.]+px\\]!?)',
+  'g',
+);
+
 describe('the wide-screen scale', () => {
   it('leaves every window under 1920 px at the browser size', () => {
     for (const width of [390, 1024, 1440, 1512, 1919]) expect(rootPx(width)).toBe(16);
@@ -55,7 +68,7 @@ describe('the wide-screen scale', () => {
   it('has a rem rule for every size the components write in pixels', () => {
     const missing = new Set<string>();
     for (const text of Object.values(sources)) {
-      for (const [, cls] of text.matchAll(/(?<![\w-])((?:size|h|w|min-h|min-w|max-h|max-w|text)-\[[\d.]+px\])/g)) {
+      for (const [, cls] of text.matchAll(PX_CLASS)) {
         if (!indexCss.includes(`[class~='${cls}']`)) missing.add(cls);
       }
     }
