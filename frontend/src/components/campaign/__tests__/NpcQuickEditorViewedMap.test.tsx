@@ -56,5 +56,5 @@ beforeEach(() => {
 
 it("gives a token's vision in feet as the map on screen measures them", () => {
   render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={onClose} onTokenUpdate={() => {}} />);
-  expect(screen.getByText(/12 = 120 ft on this map/)).toBeInTheDocument();
+  expect(screen.getByText(/12 is 120 ft on this map/)).toBeInTheDocument();
 });

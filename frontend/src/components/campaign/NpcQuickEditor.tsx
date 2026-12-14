@@ -43,7 +43,9 @@ import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
-import TokenVisionField, { useSheetDarkvisionFeet } from './TokenVisionField';
+import TokenVisionField, { useLinkedSheet } from './TokenVisionField';
+import { sheetSenseFeet, type TokenSense } from '@/utils/senses';
+import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import TokenLightField from './TokenLightField';
 import TokenRotationField from './TokenRotationField';
 import RemoveTokenDialog from './RemoveTokenDialog';
@@ -58,6 +60,13 @@ import { Select } from '@/components/ui/Input';
 
 /** A symbol's name as the editor lists it. */
 const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
+
+/** The senses the editor sets, each with its token field (squares, 0 = none). */
+const SENSES: ReadonlyArray<{ sense: TokenSense; field: 'sightRadius' | 'blindsightRadius' | 'truesightRadius' }> = [
+  { sense: 'darkvision', field: 'sightRadius' },
+  { sense: 'blindsight', field: 'blindsightRadius' },
+  { sense: 'truesight', field: 'truesightRadius' },
+];
 
 /** How long typing in the stat block pauses before it is saved. */
 const STAT_BLOCK_SAVE_DELAY_MS = 750;
@@ -163,8 +172,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   // for the moment it is not in the store.
   const liveToken = useGameStore((s) => s.tokens[token.id]);
   const current = liveToken ?? token;
-  // A linked character's sheet, for its darkvision beside the token's.
-  const linkedDarkvision = useSheetDarkvisionFeet(current.characterId);
+  // A linked character's sheet, for its senses beside the token's.
+  const linkedSheet = useLinkedSheet(current.characterId);
 
   // Each quick control shows the GM's change at once, in place of the
   // table's value, until its save is answered: then the table's value again,
@@ -723,9 +732,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {showImagePicker && (
           <section className="glass-panel p-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                Token Image
-              </h3>
+              <BlockHeader>Token image</BlockHeader>
               <div className="flex gap-1">
                 <button
                   onClick={() => imageFileRef.current?.click()}
@@ -865,9 +872,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── HP Section (NPC only) ── */}
         {isNpc && (
           <section>
-            <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-              Hit Points
-            </h3>
+            <BlockHeader className="mb-3">Hit points</BlockHeader>
             {hp && hp.max > 0 ? (
               <>
                 <HpBar hp={hp} fill={hpColor} className="mb-2 h-3" />
@@ -945,9 +950,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {isNpc && (
           <section>
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                Stat Block
-              </h3>
+              <BlockHeader>Stat block</BlockHeader>
               {statBlock && (
                 <div className="flex gap-1">
                   <button
@@ -1030,9 +1033,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Disposition (NPC only) ── */}
         {isNpc && (
           <section>
-            <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-              Disposition
-            </h3>
+            <BlockHeader className="mb-3">Disposition</BlockHeader>
             <div className={CHOICE_ROW}>
               {([
                 { d: TokenDisposition.FRIENDLY, label: 'Friendly', activeClass: DISPOSITION_PICKED.friendly },
@@ -1058,9 +1059,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Initiative ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Initiative <span className="font-normal normal-case">(optional)</span>
-          </h3>
+          <BlockHeader className="mb-3" count="(optional)">Initiative</BlockHeader>
           <input
             type="number"
             value={initiative}
@@ -1071,32 +1070,46 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           />
         </section>
 
-        {/* ── Darkvision (objects do not see) ── */}
+        {/* ── Sight and senses (objects do not see) ── */}
         {tokenType !== TokenType.OBJECT && (
           <section>
-            <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Sight</h3>
-            <TokenVisionField
-              value={current.sightRadius ?? 0}
-              onCommit={(squares) => { void saveUpdate({ sightRadius: squares }); }}
-              feetPerSquare={viewedMap?.feetPerSquare ?? 5}
-              sheetFeet={linkedDarkvision}
-            />
-            <SettingsRow bare className="mt-3" label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
-              <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
-            </SettingsRow>
+            <BlockStack>
+              <BlockHeader>Sight and senses</BlockHeader>
+              {SENSES.map(({ sense, field }) => (
+                <TokenVisionField
+                  key={sense}
+                  sense={sense}
+                  value={current[field] ?? 0}
+                  onCommit={(squares) => { void saveUpdate({ [field]: squares }); }}
+                  feetPerSquare={viewedMap?.feetPerSquare ?? 5}
+                  sheetFeet={linkedSheet === undefined ? undefined : sheetSenseFeet(linkedSheet, sense)}
+                />
+              ))}
+              <div>
+                <SettingsRow className="py-1!" label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
+                  <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
+                </SettingsRow>
+                <SettingsRow className="py-1!" label="Sees invisible" hint="Invisible creatures and objects show up" hintId={`${token.id}-invisible-help`}>
+                  <OnOff label="Sees invisible" checked={current.seesInvisible === true} onChange={(v) => { if (v !== (current.seesInvisible === true)) void saveUpdate({ seesInvisible: v }); }} describedBy={`${token.id}-invisible-help`} />
+                </SettingsRow>
+                <SettingsRow className="py-1!" label="Ignores magical darkness" hint="Darkvision works in Darkness spells" hintId={`${token.id}-darkness-help`}>
+                  <OnOff label="Ignores magical darkness" checked={current.ignoresMagicalDarkness === true} onChange={(v) => { if (v !== (current.ignoresMagicalDarkness === true)) void saveUpdate({ ignoresMagicalDarkness: v }); }} describedBy={`${token.id}-darkness-help`} />
+                </SettingsRow>
+              </div>
+            </BlockStack>
           </section>
         )}
 
         {/* ── Carried light (a torch or lantern; objects too) ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Light</h3>
+          <BlockHeader className="mb-3">Light</BlockHeader>
           <TokenLightField value={current.light} onChange={(light) => { void saveUpdate({ light }); }} />
         </section>
 
         {/* ── Flying: how high, in feet; shown in the name plate with wings ── */}
         <section>
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor={`elevation-${current.id}`} className="text-xs font-semibold text-stone-gray uppercase tracking-wide">Flying height (ft)</label>
+            <BlockHeader as="label" htmlFor={`elevation-${current.id}`}>Flying height (ft)</BlockHeader>
             <input
               id={`elevation-${current.id}`}
               key={`elevation-${current.elevation ?? 0}`}
@@ -1116,7 +1129,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Facing ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Facing</h3>
+          <BlockHeader className="mb-3">Facing</BlockHeader>
           <TokenRotationField
             value={current.rotation}
             onCommit={(degrees) => { void saveUpdate({ rotation: degrees }); }}
@@ -1125,9 +1138,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Conditions ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Conditions
-          </h3>
+          <BlockHeader className="mb-3">Conditions</BlockHeader>
 
           {/* Active conditions */}
           {conditions.length > 0 && (
@@ -1213,9 +1224,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── GM Notes ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            DM Notes <span className="font-normal normal-case">(not shown to players)</span>
-          </h3>
+          <BlockHeader className="mb-3" count="(not shown to players)">DM notes</BlockHeader>
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}
@@ -1228,9 +1237,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Symbol and name (Mistwarden, 2026-11-27) ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Symbol and name
-          </h3>
+          <BlockHeader className="mb-3">Symbol and name</BlockHeader>
           <label htmlFor={`${token.id}-symbol`} className="block text-xs text-stone-gray mb-1">
             Symbol, drawn while the token has no picture
           </label>
@@ -1250,9 +1257,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Controlled By ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Controlled By
-          </h3>
+          <BlockHeader className="mb-3">Controlled by</BlockHeader>
           <Select
             aria-label="Controlled By"
             value={controlledBy ?? 'none'}
@@ -1289,9 +1294,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Quick Actions ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Quick Actions
-          </h3>
+          <BlockHeader className="mb-3">Quick actions</BlockHeader>
 
           <div className="flex gap-2">
             <button
