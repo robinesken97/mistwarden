@@ -79,7 +79,7 @@ export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointe
   return readable
     ? (
       <button type="button" className={CHIP_LINK} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
-        <StatusPill size="md" tone="soft" icon={ScrollText}>{kind}</StatusPill>
+        <StatusPill size="md" tone="soft" icon={ScrollText} className="pointer-coarse:text-base">{kind}</StatusPill>
       </button>
     )
     : <span className={GROUP_NOTE}>{kind}</span>;

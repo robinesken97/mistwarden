@@ -47,7 +47,9 @@ const CHEVRON_SLOT = 32;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 16 px apart, as the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
-const BODY = 'mb-2.5 ml-13 text-sm leading-5 text-ink [&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
+/** Library and Markdown text (.prose-notes, brand-coloured 1.55 elsewhere) as 14/20 ink. */
+const PROSE_INK = '[&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
+const BODY = `mb-2.5 ml-13 text-sm leading-5 text-ink ${PROSE_INK}`;
 
 /** The ring of a group's rows: a class's own symbol (a subclass shows its class's), else the origin's line icon. */
 function FeatureSymbol({ group }: { group: FeatureGroup }) {
@@ -62,7 +64,8 @@ function FeatureSymbol({ group }: { group: FeatureGroup }) {
   return <OptionIcon kind="feat" name={group.name} ring={ring} icon={Feather} />;
 }
 
-const PILL = 'relative inline-grid h-7 w-14 place-items-center rounded-full border text-[13px] font-semibold lining-nums tabular-nums';
+/** 13 px, 16 px on a touch screen (control text); "99/99" still fits the 56 px slot. */
+const PILL = 'relative inline-grid h-7 w-14 place-items-center rounded-full border text-[13px] pointer-coarse:text-base font-semibold lining-nums tabular-nums';
 const PILL_LEFT = 'border-transparent bg-fill text-ink';
 const PILL_SPENT = 'border-ink/12 text-ink-muted';
 
@@ -168,12 +171,12 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   return (
     <>
       <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
-        <BlockHeader as="h4" className="h-auto min-h-3 min-w-0">{label}</BlockHeader>
+        <BlockHeader as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}
       </div>
-      {open && chip && <div id={panelId} className="mt-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
+      {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
     </>
   );
 }
@@ -208,10 +211,11 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
 export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof FeatureGroups>[0] & { onEdit?: () => void }) {
   return (
     <section>
-      <h3 className="flex min-h-11 items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">
-        <span>Features &amp; Traits</span>
+      <h3 className="flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5 font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">
+        {/* 44 px whether or not the pen is there (a reader's sheet), so the title sits on one line in every view. */}
+        <span className="flex min-h-11 items-center">Features &amp; Traits</span>
         {onEdit && (
-          <Button variant="soft" iconOnly onClick={onEdit} aria-label="Edit features and traits" className="shrink-0 font-body text-ink-secondary">
+          <Button variant="soft" iconOnly onClick={onEdit} aria-label="Edit features and traits" className="shrink-0 font-body text-ink-secondary!">
             <Pencil className="size-[18px]" aria-hidden="true" />
           </Button>
         )}
