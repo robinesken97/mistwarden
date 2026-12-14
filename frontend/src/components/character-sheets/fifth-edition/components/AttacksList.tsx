@@ -124,7 +124,7 @@ const AutoSource: React.FC<{ attack: DerivedAttack; open: boolean; onToggle: () 
   <Tooltip content="How it is worked out">
     <button type="button" className={cn(SHEET_CHIP, 'w-8.5 px-0 pointer-coarse:w-11', open && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={open}
       aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={onToggle} data-attack-auto>
-      <Calculator aria-hidden="true" className="size-4" />
+      <Calculator aria-hidden="true" className="size-4.5 shrink-0" />
     </button>
   </Tooltip>
 );
