@@ -18,7 +18,8 @@ import ApplyEffectDialog, { applyRequest, spanOf, spellEffect } from '../ApplyEf
 import TokenDetailsCard from '../TokenDetailsCard';
 import InitiativeTracker from '../InitiativeTracker';
 
-const io = vi.hoisted(() => ({ emitEffectApply: vi.fn(), emitEffectGiveBack: vi.fn() }));
+// The token card's hit points block listens for hits (token.damaged).
+const io = vi.hoisted(() => ({ emitEffectApply: vi.fn(), emitEffectGiveBack: vi.fn(), onTokenDamaged: vi.fn(), off: vi.fn() }));
 vi.mock('@/services/socket', () => ({ default: io }));
 
 const member = (userId: string, displayName: string, role: CampaignRole) => ({ id: `m-${userId}`, userId, campaignId: 'c', role, characterIds: [], joinedAt: '', user: { id: userId, displayName } });
