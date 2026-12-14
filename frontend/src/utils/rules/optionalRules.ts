@@ -174,6 +174,7 @@ export type CoverSource = { token: GridToken } | { point: { x: number; y: number
  * total. A creature between them (any line through another creature's space) gives half cover, as the SRD has
  * it. The attacker takes the corner and the square that give the least.
  * Null on a map the geometry cannot read (a hex grid): no cover is worked out there.
+ * shortcut: a creature gives half cover at most, whatever its size and however many lines it blocks; the roll's choice sets more by hand.
  */
 export function coverFrom(source: CoverSource, target: GridToken, map: GridMap, walls: readonly MapWall[], creatures: readonly GridToken[]): CoverLevel | null {
   if (!squareGrid(map)) return null;

@@ -213,6 +213,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   });
   const library: ClassListRow[] = useMemo(() => listQuery.data?.classes ?? [], [listQuery.data]);
   // The campaign's optional rules (Campaign.optionalRules): without Feats no feat in place of the improvement, without Multiclassing no new class.
+  // shortcut: kept by the wizard and the builder only; the server saves a sheet with a feat or a second class all the same. Refuse it there if a player edits round it.
   const shownCampaign = useOptionalCampaign()?.campaign;
   const optional = optionalRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.optionalRules : character.campaign?.optionalRules);
   const subclassRows: SubclassListRow[] = useMemo(() => listQuery.data?.subclasses ?? [], [listQuery.data]);

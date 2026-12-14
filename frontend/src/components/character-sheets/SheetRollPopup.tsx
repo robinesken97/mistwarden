@@ -208,6 +208,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
   const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects) : null;
   const auto = rules?.automation === 'auto';
   // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.
+  // shortcut: only the roll menu has a target, so a plain click on To hit counts none of them; and a spell attack names no range, so it gets cover alone.
   const optional = table?.optionalRules ?? OPTIONAL_RULE_DEFAULTS;
   const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional) : null;
   // The cover the app read, until a tap on a segment overrules it; the pick holds for this target only.
