@@ -54,7 +54,7 @@ export function nextTo(a: Pick<Token, 'position' | 'size'>, b: Pick<Token, 'posi
   const gap = (p: number, ps: number, q: number, qs: number) => Math.max(0, q - (p + ps), p - (q + qs));
   const dx = gap(a.position.x, a.size?.width ?? 1, b.position.x, b.size?.width ?? 1);
   const dy = gap(a.position.y, a.size?.height ?? 1, b.position.y, b.size?.height ?? 1);
-  return Math.max(dx, dy) <= 1;
+  return Math.max(dx, dy) === 0;
 }
 
 export interface TeleportCardProps {

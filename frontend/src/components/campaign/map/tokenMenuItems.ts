@@ -126,6 +126,12 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     );
   }
 
+  // Teleport by a spell (Misty Step, Dimension Door), for anyone who may move the token.
+  if (ctx.mayTeleport && act.teleport) {
+    const teleport = act.teleport;
+    items.push(command('teleport', 'Teleport', () => teleport(token), { tone: 'accent' }));
+  }
+
   // The GM's Size, after the turns: ½ × ½ (Tiny) to 4 × 4, and a size set
   // elsewhere (a creature's 5 × 5, an old 2 × 1) shown as it is.
   if (ctx.role === CampaignRole.GM) {
@@ -154,12 +160,6 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
       tone: 'accent',
       children: ctx.mounts.map((m) => ({ id: `mount:${m.id}`, label: m.name, run: () => act.mountOn(token, m.id) })),
     });
-  }
-
-  // Teleport by a spell (Misty Step, Dimension Door), for anyone who may move the token.
-  if (ctx.mayTeleport && act.teleport) {
-    const teleport = act.teleport;
-    items.push(command('teleport', 'Teleport', () => teleport(token), { tone: 'accent' }));
   }
 
   if (ctx.role !== CampaignRole.GM) return items;

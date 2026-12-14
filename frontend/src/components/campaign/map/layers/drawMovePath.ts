@@ -7,7 +7,8 @@
 // inside the token's budget for the turn, red beyond it. A tip where the
 // budget runs out ("30 of 30 ft") and one at the end ("45 of 30 ft") count
 // from the feet it has already moved this turn. Outside a fight, or with no
-// known speed, the path is green and the end tip says what the move costs.
+// known speed, the path is green and the end tip says what the move costs,
+// in the ruler's words ("15 ft  (3 sq)").
 //
 // The squares and costs are utils/movementCost.ts, the server's own file, on
 // the straight line the server counts too. Square grids only; a hex map keeps
@@ -53,7 +54,8 @@ export function planMovePath(from: Cell, to: Cell, rules: MoveRules, movedFt: nu
 /** The tips' words: where the budget ends (null where the path never crosses it) and at the end. */
 export function planTips(plan: MovePlan): { reach: { index: number; text: string } | null; end: { text: string; tone: 'ok' | 'danger' | 'neutral' } } {
   const { steps, budgetFt } = plan;
-  if (budgetFt === null) return { reach: null, end: { text: `${plan.costFt} ft`, tone: 'neutral' } };
+  // The ruler's own words, as before ("15 ft  (3 sq)"): squares passed, feet with the terrain counted.
+  if (budgetFt === null) return { reach: null, end: { text: `${plan.costFt} ft  (${steps.length} sq)`, tone: 'neutral' } };
   const over = steps.findIndex((s) => !s.within);
   const reach = over > 0 ? { index: over - 1, text: `${steps[over - 1].totalFt} of ${budgetFt} ft` } : null;
   return { reach, end: { text: `${plan.endFt} of ${budgetFt} ft`, tone: plan.endFt <= budgetFt ? 'ok' : 'danger' } };

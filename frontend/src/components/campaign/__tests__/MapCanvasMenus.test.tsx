@@ -314,8 +314,10 @@ function rows(): string[] {
 }
 
 const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Turn 45 degrees clockwise]'];
-/** The GM's turns, and Size after them. */
-const GM_ROTATE = [...ROTATE, 'Size [1 × 1]'];
+/** Teleport, for anyone who may move the token (p08). */
+const TELEPORT = 'Teleport (accent)';
+/** The GM's turns, Teleport, and Size after them. */
+const GM_ROTATE = [...ROTATE, TELEPORT, 'Size [1 × 1]'];
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
@@ -504,21 +506,21 @@ describe("a player's token menu", () => {
     h.set({ userRole: 'PLAYER', memberships: [MEMBERS.me('PLAYER'), MEMBERS.alice] });
   });
 
-  it('on their own character: the sheet, its Roll... and the turns', () => {
+  it('on their own character: the sheet, its Roll..., the turns and Teleport', () => {
     render(<MapCanvas />);
     show(hero('char-mine', 'me'));
     rightClick(2, 19);
 
     expect(theMenu().className).toBe(TOKEN_MENU);
-    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE]);
+    expect(rows()).toEqual(['View Character Sheet', 'Roll...', ...ROTATE, TELEPORT]);
   });
 
-  it('on a token of their own with no character: the turns', () => {
+  it('on a token of their own with no character: the turns and Teleport', () => {
     render(<MapCanvas />);
     show(goblin({ controlledBy: 'me' }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual(ROTATE);
+    expect(rows()).toEqual([...ROTATE, TELEPORT]);
   });
 
   it("on another player's character: the sheet only", () => {

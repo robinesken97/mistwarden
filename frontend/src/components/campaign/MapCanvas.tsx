@@ -5625,8 +5625,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railTools = [
     ...(mapToolsShown ? [
       <RailCell key="ruler" label="Measure" icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
-        {besideCell('measure')}
-        {besideCell('teleport')}
+        {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
+        {besideCell('measure') || besideCell('teleport')}
       </RailCell>,
       <RailCell key="aoe" label="Spell area" icon={Zap} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
         {besideCell('aoe')}
