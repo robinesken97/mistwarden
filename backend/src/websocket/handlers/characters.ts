@@ -17,7 +17,7 @@ import { toJson } from '../../utils/prisma-json';
 import { sheetAsRead } from '../../legacy/sheetConversion';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { withinCeiling } from '../shared';
-import { campaignSockets, emitCharacterUpdated, stillInCampaign } from '../utils';
+import { campaignSockets, emitCharacterUpdated, notifyCharacterChanged, stillInCampaign } from '../utils';
 import type { AuthenticatedFields } from '../auth';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import {
@@ -400,6 +400,8 @@ async function defendHit(
  * player owner (an NPC or creature) is thus the GM's to read.
  */
 async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, payload: { characterId: string; hp: unknown; [key: string]: unknown }, defense: HitDefense | null | undefined): Promise<void> {
+  // What follows the hit points (a paladin's aura is gone at 0, services/areaZones.ts) runs beside the send.
+  void notifyCharacterChanged(campaignId, payload.characterId);
   if (!defense) {
     io.to(campaignId).emit('character.hp.updated', payload);
     return;
@@ -888,6 +890,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       return;
     }
     const { applied } = outcome;
+    void notifyCharacterChanged(campaignId, character.id);
     io.to(campaignId).emit('character.hp.updated', {
       characterId: character.id,
       hp: applied.hp,
@@ -1046,6 +1049,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       io.to(socket.campaignId).emit('deathSave.result', { characterId, d20, byHand: byHandRoll, mode, ...outcome.deathSave });
+      void notifyCharacterChanged(socket.campaignId, characterId);
       io.to(socket.campaignId).emit('character.hp.updated', {
         characterId,
         hp: outcome.hp,

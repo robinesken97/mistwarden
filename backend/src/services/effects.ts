@@ -47,7 +47,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { followEffects } from './effectFollow';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { clearEffectConditions, ENDED_ROW_SELECT, setEffectConditions, type EndedRow } from './effectConditions';
+import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 
@@ -353,7 +353,7 @@ async function campaignCharacters(campaignId: string, ids: string[]): Promise<Ma
  * must be a token they see whole or a character they own or see a token of.
  * `controlled` is whether the person acting controls it.
  */
-async function resolveTargets(member: EffectMember, targets: EffectApply['targets']): Promise<EffectOutcome<{ targets: Target[] }>> {
+export async function resolveTargets(member: EffectMember, targets: EffectApply['targets']): Promise<EffectOutcome<{ targets: Target[] }>> {
   const gm = member.role === 'GM';
   const characterIds = [...new Set(targets.flatMap((t) => ('characterId' in t ? [t.characterId] : [])))];
   const tokenIds = targets.flatMap((t) => ('tokenId' in t ? [t.tokenId] : []));
@@ -592,7 +592,7 @@ export async function endRows(tx: Prisma.TransactionClient | typeof prisma, wher
   const rows = await tx.activeEffect.findMany({ where, select: ENDED_ROW_SELECT });
   if (rows.length === 0) return 0;
   const { count } = await tx.activeEffect.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
-  ended?.push(...rows.filter((r) => r.setConditions.length > 0 || r.control !== null));
+  ended?.push(...rows.filter(endsWithWork));
   return count;
 }
 

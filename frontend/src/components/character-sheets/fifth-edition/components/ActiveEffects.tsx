@@ -8,7 +8,10 @@
  * Under them, the table's own effects on the character (EffectView: put on it
  * by someone else, counted in rounds, held by a concentration), each with the
  * rounds it has left. A player's proposal waits for the GM and says so; the
- * GM has an Accept in a slot of its own. Whoever may end one has End.
+ * GM has an Accept in a slot of its own. Whoever may end one has End. A
+ * spell's effect has Dispel: Dispel Magic with a 3rd-level slot, cast by the
+ * character selected on the map, else this one (the server rolls the check
+ * a higher spell needs, services/effectDispel.ts).
  */
 
 import { useState } from 'react';
@@ -70,7 +73,7 @@ const marks = (view: EffectView) => view.effect.modifiers.some((m) => m.kind ===
 export function ActiveEffects({ effects, live, applied = [], characterId, schoolOf }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's school by name, for its symbol's colour. */ schoolOf?: (spell: string) => string | undefined }) {
   const [adding, setAdding] = useState(false);
   const socket = useOptionalWebSocket()?.socket;
-  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const [rowProblem, setRowProblem] = useState<string | null>(null);
   const tokens = useGameStore((s) => s.tokens);
   const target = useAttackTarget(characterId);
   const connected = socket !== undefined;
@@ -79,7 +82,8 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   const accept = connected && applied.some((v) => v.canAccept);
   const move = connected && applied.some((v) => marks(v) && v.canEnd && !v.pending);
   const end = !!live || (connected && applied.some((v) => v.canEnd));
-  const widths = [...(accept ? [72] : []), ...(move ? [64] : []), ...(end ? [64] : [])];
+  const dispel = connected && applied.some(dispellable);
+  const widths = [...(accept ? [72] : []), ...(move ? [64] : []), ...(dispel ? [72] : []), ...(end ? [64] : [])];
   const nameOf = (id: string) => {
     const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
     return token ? tokenDisplayName(token) : undefined;
@@ -87,18 +91,33 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   const moveMark = (view: EffectView) => {
     if (!socket || !target) return;
     const to = target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! };
-    setMoveProblem(null);
-    void socket.emitEffectMark(view.id, to).then((answer) => setMoveProblem(answer.ok ? null : `The mark was not moved: ${answer.error}`));
+    setRowProblem(null);
+    void socket.emitEffectMark(view.id, to).then((answer) => setRowProblem(answer.ok ? null : `The mark was not moved: ${answer.error}`));
+  };
+  // The caster: the character selected on the map, else this sheet's own.
+  const caster = target?.characterId ?? characterId ?? undefined;
+  const dispelIt = (view: EffectView) => {
+    if (!socket) return;
+    setRowProblem(null);
+    void socket.emitEffectDispel({ id: view.id, slotLevel: 3, ...(caster && { casterCharacterId: caster }) }).then((answer) => setRowProblem(
+      !answer.ok ? `${view.effect.name} was not dispelled: ${answer.error}`
+        : answer.ended ? null
+          : `${view.effect.name} holds: ${answer.check?.total ?? '?'} against DC ${answer.check?.dc ?? '?'}`,
+    ));
   };
   const handRow = (effect: FifthEditionActiveEffect) => [
     ...(accept ? [null] : []),
     ...(move ? [null] : []),
+    ...(dispel ? [null] : []),
     ...(end ? [live ? { label: 'End', onClick: () => live.endEffect(effect.id) } : null] : []),
   ];
   const tableRow = (view: EffectView): Array<EffectRowAction | null> => [
     ...(accept ? [view.canAccept ? { label: 'Accept', onClick: () => socket?.emitEffectAccept(view.id) } : null] : []),
     ...(move ? [marks(view) && view.canEnd && !view.pending
       ? { label: 'Move', disabled: !target, ariaLabel: target ? `Move ${view.effect.name} to ${target.name}` : `Move ${view.effect.name}: select the new target on the map`, onClick: () => moveMark(view) }
+      : null] : []),
+    ...(dispel ? [dispellable(view)
+      ? { label: 'Dispel', ariaLabel: `Dispel ${view.effect.name}${caster && nameOf(caster) ? ` (cast by ${nameOf(caster)})` : ''}`, onClick: () => dispelIt(view) }
       : null] : []),
     ...(end ? [view.canEnd ? { label: view.pending ? 'Decline' : 'End', onClick: () => socket?.emitEffectEnd(view.id) } : null] : []),
   ];
@@ -125,13 +144,16 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
           })}
         </ul>
       )}
-      {moveProblem && <p role="alert" className="mt-3 text-sm text-danger-ink">{moveProblem}</p>}
+      {rowProblem && <p role="alert" className="mt-3 text-sm text-danger-ink">{rowProblem}</p>}
       {move && <Hint className="mt-3">Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP</Hint>}
       {live && !adding && <Button variant="soft" className="mt-4" onClick={() => setAdding(true)}>Add effect</Button>}
       {live && adding && <AddEffect live={live} onClose={() => setAdding(false)} />}
     </section>
   );
 }
+
+/** Whether Dispel Magic can end it: a spell's effect in force. */
+const dispellable = (view: EffectView): boolean => view.effect.source.kind === 'spell' && !view.pending;
 
 /** The rows' ring: grey, the symbol in its spell school's colour inside it (ride mock, Active Effects `.ring.r-gry` with `.s-div`). */
 const GREY_RING = spellSymbol(null).ring;

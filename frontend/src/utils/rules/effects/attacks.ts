@@ -27,9 +27,9 @@ import {
   type BreakdownTerm,
   type RiderDamage,
 } from '../fifthEdition';
-import { sheetTags, statTerms, type SourcedModifier } from './evaluate';
+import { rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, type AttackOn, type DamageType, type Effect, type Formula } from './model';
+import { DICE_SIDES, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -355,14 +355,8 @@ const abilityTerm = (data: unknown, key: AbilityKey): BreakdownTerm => ({ label:
 const bestAbility = (data: unknown, keys: readonly AbilityKey[]): AbilityKey =>
   keys.reduce((best, key) => (abilityKeyModifier(data, key) > abilityKeyModifier(data, best) ? key : best));
 
-/** The bonus dice effects give the targets (Bless: 1d4), labelled by source. */
-function bonusDice(targets: readonly string[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> {
-  return mods.flatMap(({ source, modifier: m }) => {
-    if (m.kind !== 'bonus' || !targets.includes(m.target) || !m.dice) return [];
-    const count = formulaValue(m.dice.count, data);
-    return count > 0 ? [{ label: source.name, dice: `${count}d${m.dice.sides}` }] : [];
-  });
-}
+/** The dice effects add to or take off the targets (Bless: 1d4, Bane: -1d4), labelled by source (evaluate.ts rollDiceTerms). */
+const bonusDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> => rollDiceTerms(targets, mods, data);
 
 export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
 export const RIDER_OFF_NO_TARGET = 'Off: pick the marked target';

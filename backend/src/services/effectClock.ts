@@ -41,7 +41,7 @@ import { rollDice } from '../utils/dice-parser';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
-import { collectModifiers, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
+import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { rollForMember } from './dice';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -178,7 +178,7 @@ async function saveDc(campaignId: string, row: ActiveEffect, dc: SaveAction['sav
 }
 
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
-interface SaveRoller { bonus: number; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string }
+interface SaveRoller { bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string }
 
 const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
 
@@ -200,7 +200,8 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       extra: sheetRollReasons(sheet, sel, mods),
     });
-    return { bonus: fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total, mode, characterName: character.name };
+    const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
+    return { bonus: fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total, dice, mode, characterName: character.name };
   }
   if (!row.targetTokenId) return null;
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
@@ -211,7 +212,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
     const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: rollReasons(sel, mods, {}) });
-    return { bonus: value.value, mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id };
+    return { bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id };
   }
   return null;
 }
@@ -232,7 +233,7 @@ export async function rollRowSave(io: Server, campaignId: string, row: Pick<Acti
   if (!campaign) return null;
   const d20 = roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
-    expression: `${d20}${formatModifier(roller.bonus + roller.mode.modifier)}`,
+    expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier)}`,
     characterName: roller.characterName,
     purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
     kind: 'save',
@@ -379,7 +380,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     return count;
   });
   await sendEffectsState(io, campaignId);
-  await clearEffectConditions(withConditions);
+  // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
+  await clearEffectConditions(withConditions, { endHooks: false });
   await passAreaTime(io, campaignId, minutes);
   return ended;
 }

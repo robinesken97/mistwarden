@@ -1668,7 +1668,7 @@ model FeatTemplate {
 /// (services/featureMappings.ts).
 model FeatureMapping {
   id        String   @id @default(uuid())
-  /// class | subclass | species | background | feat | item
+  /// class | subclass | species | background | feat | item | spell (owner "*": what the spell puts on its targets)
   kind      String
   /// Lower case: "life domain"; "*" for any owner
   owner     String

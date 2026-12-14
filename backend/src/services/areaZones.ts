@@ -11,8 +11,15 @@
  *   what no longer holds, whenever a token moves or an area is placed, ends
  *   or moves. Leaving ends it at once (p04 Q1 a); nobody ends it by hand.
  * - Who: an area that follows a creature spares it and its side (Spirit
- *   Guardians: the caster designates its allies); Aura of Protection is for
- *   its creature and its side alone. Objects are never in a zone.
+ *   Guardians: the caster designates its allies); Aura of Protection and Aura
+ *   of Courage are for its creature and its side alone. Objects are never in a zone.
+ * - Feature auras: a character whose sheet gives an `aura` modifier (the
+ *   Paladin's Aura of Protection and Aura of Courage, effects/srdFeatures.class.ts)
+ *   carries one as an area that is never stored nor drawn (featureAuraAreas): a
+ *   sphere of its reach on its token, worked out with the map's own areas by
+ *   `syncZones`, its rows' source id `aura:<map>:<token>:<effect>`. None while
+ *   the character is unconscious (at 0 hit points, or the condition ticked):
+ *   a change to the sheet works the zones out again (onCharacterUpdated).
  * - Damage: on entering (the moved token only) and at the start of a turn
  *   inside, following `effects` (p04 Q2 a): `manual` says the dice and the
  *   save to the DM; `suggest` rolls both and proposes the damage, which the
@@ -37,6 +44,8 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { areaPath, areaWalls, darknessOutlines, pointInArea, type AreaFrame, type AreaOutline } from '../utils/areaGeometry';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
+import { collectModifiers, featureAuras } from '../utils/rules/effects/evaluate';
+import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -45,7 +54,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { resendSightAfterChange, type Token } from '../websocket/shared';
 import type { WallSegment } from '../types/walls';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { bestEffort, campaignSockets, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, type EndedRow } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
@@ -56,15 +65,17 @@ import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
-const EFFECT_NAMES: Record<string, string> = { slowed: 'Slowed', damage: 'Damage zone', protection: 'Aura of Protection' };
+const EFFECT_NAMES: Record<string, string> = { slowed: 'Slowed', damage: 'Damage zone', protection: 'Aura of Protection', courage: 'Aura of Courage' };
 
 /** An area's effect on the creatures in it as an effect row carries it, or null for an area that only marks the map. `bonus`: Aura of Protection's. */
 export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'damage'>, bonus: number): Effect | null {
-  const acts = area.effect === 'slowed' || area.effect === 'damage' || area.effect === 'protection' || area.damage !== null;
+  const acts = area.effect === 'slowed' || area.effect === 'damage' || area.effect === 'protection' || area.effect === 'courage' || area.damage !== null;
   if (!acts) return null;
   const name = area.label ?? EFFECT_NAMES[area.effect] ?? 'Area';
   const source = { kind: 'area' as const, name, id: area.id };
   if (area.effect === 'protection') return { name, source, modifiers: [{ kind: 'bonus', target: 'save.all', amount: bonus }], tone: 'beneficial' };
+  // "Can't be frightened": an immunity, so a frightened condition is refused while it lasts (utils/sheetConditions.ts immuneConditions).
+  if (area.effect === 'courage') return { name, source, modifiers: [{ kind: 'conditionImmunity', conditions: ['frightened'] }], tone: 'beneficial' };
   // Slowed has no modifier: no kind halves a speed. Movement reads the area itself (`slowed` and `difficult` cost double).
   return { name, source, modifiers: [], tone: 'harmful' };
 }
@@ -78,7 +89,7 @@ export function sideOf(t: Pick<Token, 'type' | 'disposition' | 'characterId'>): 
 /** Whether the area acts on this token: Aura of Protection on its creature's side, an area that follows a creature on all but that side, any other on everyone. */
 export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'>, token: Token, follow: Token | undefined): boolean {
   if (token.type === 'object') return false;
-  if (area.effect === 'protection') return !!follow && sideOf(token) === sideOf(follow);
+  if (area.effect === 'protection' || area.effect === 'courage') return !!follow && sideOf(token) === sideOf(follow);
   if (area.followTokenId) return !!follow && token.id !== follow.id && sideOf(token) !== sideOf(follow);
   return true;
 }
@@ -140,6 +151,42 @@ async function protectionBonus(campaignId: string, follow: Token | undefined): P
   return typeof score === 'number' ? Math.max(1, Math.floor((score - 10) / 2)) : 1;
 }
 
+// ── Feature auras ──
+
+/** The source id of a feature aura's rows: its map, its creature's token, its effect. */
+export const featureAuraId = (mapId: string, tokenId: string, effect: string): string => `aura:${mapId}:${tokenId}:${effect}`;
+const AURA_PREFIX = 'aura:';
+
+/** Whether a 5E sheet's character is conscious: above 0 hit points (where it keeps them) and not unconscious. */
+export function auraHolderConscious(sheet: unknown): boolean {
+  const s = (sheet ?? {}) as { hp?: { current?: unknown; maximum?: unknown }; conditions?: unknown };
+  if (typeof s.hp?.maximum === 'number' && typeof s.hp.current === 'number' && s.hp.current <= 0) return false;
+  return !sheetConditions('FIFTH_EDITION', s).some((c) => c.toLowerCase() === 'unconscious');
+}
+
+/** The feature auras a sheet gives (featureAuras), none while its character is unconscious. */
+export function sheetAuras(sheet: unknown): ReturnType<typeof featureAuras> {
+  return auraHolderConscious(sheet) ? featureAuras(collectModifiers({ sheet }), sheet) : [];
+}
+
+/**
+ * The feature auras on a map as areas, never stored: a sphere of each aura's
+ * reach on the token of a character that gives one, following it.
+ */
+export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets: ReadonlyMap<string, unknown>, frame: GridFrame): MapArea[] {
+  return tokens.flatMap((token) => {
+    if (!token.characterId || !sheets.has(token.characterId)) return [];
+    const centre = tokenCentre(token, frame);
+    return sheetAuras(sheets.get(token.characterId)).map((aura): MapArea => ({
+      id: featureAuraId(mapId, token.id, aura.effect), mapId, authorId: null, audience: 'ALL', shape: 'sphere',
+      anchorX: centre.x, anchorY: centre.y, angle: 0, sizeFt: aura.feet, widthFt: null, exact: true, element: 'none', animated: false,
+      label: aura.name, spellId: null, followTokenId: token.id, remainingRounds: null, effect: aura.effect,
+      damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, kind: 'area',
+      triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
+    }));
+  });
+}
+
 /** The area rows of a campaign: those whose effect's source is an area. */
 const areaRowsWhere = (campaignId: string): Prisma.ActiveEffectWhereInput => ({ campaignId, effect: { path: ['source', 'kind'], equals: 'area' } });
 const sourceArea = (row: Pick<ActiveEffect, 'effect'>): string | undefined => ((row.effect as { source?: { id?: unknown } } | null)?.source?.id as string | undefined);
@@ -159,11 +206,18 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
     const campaignAreas = new Set((await tx.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
     const here = new Set(areas.map((a) => a.id));
+    // A feature aura's rows belong to the map in their id: another map's are left alone.
+    const otherMapsAura = (id: string) => id.startsWith(AURA_PREFIX) && !id.startsWith(featureAuraId(mapId, '', '').slice(0, -1));
     const rows = (await tx.activeEffect.findMany({ where: areaRowsWhere(campaignId) }))
-      .filter((r) => { const id = sourceArea(r); return !id || here.has(id) || !campaignAreas.has(id); });
+      .filter((r) => { const id = sourceArea(r); return !id || (!otherMapsAura(id) && (here.has(id) || !campaignAreas.has(id))); });
 
     const bound = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
-    const characters = new Set((await tx.character.findMany({ where: { id: { in: bound }, campaignId }, select: { id: true } })).map((c) => c.id));
+    // shortcut: every bound character's sheet per sync, for its feature auras; filter by class once a sheet says which features it has without being read.
+    const boundRows = await tx.character.findMany({ where: { id: { in: bound }, campaignId }, select: { id: true, data: true, gameSystem: true } });
+    const characters = new Set(boundRows.map((c) => c.id));
+    const sheets = new Map(boundRows.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => [c.id, sheetAsRead(c.gameSystem, c.data)]));
+    const frame = frameOf(map, map.campaign.gameSystem);
+    areas.push(...featureAuraAreas(mapId, tokens, sheets, frame));
     const byId = new Map(tokens.map((t) => [t.id, t]));
     const effects = new Map<string, Effect>();
     // shortcut: a row keeps the Aura of Protection bonus it was made with; a changed Charisma counts once the creature leaves and comes back.
@@ -171,7 +225,7 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
       const effect = zoneEffect(area, area.effect === 'protection' ? await protectionBonus(campaignId, byId.get(area.followTokenId ?? '')) : 0);
       if (effect) effects.set(area.id, effect);
     }
-    const wanted = zoneTargets(areas.filter((a) => effects.has(a.id)), tokens, frameOf(map, map.campaign.gameSystem), characters);
+    const wanted = zoneTargets(areas.filter((a) => effects.has(a.id)), tokens, frame, characters);
     const wantedKeys = new Set(wanted.map((w) => `${w.areaId}|${targetKey(w)}`));
     const haveKeys = new Set(rows.map((r) => `${sourceArea(r)}|${targetKey({ characterId: r.targetCharacterId, tokenId: r.targetTokenId })}`));
 
@@ -330,8 +384,8 @@ async function dealAll(io: Server, campaignId: string, mapId: string, token: Tok
 
 /** After a token moved: its areas follow it, the zones are worked out again, and a zone with dice it entered meets it. */
 export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
-  // Most maps hold no area: a move there costs one count, no lock.
-  if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0) return;
+  // Most maps hold no area: a move there costs one count, no lock, unless a feature aura may be on it.
+  if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0 && !(await mayHoldFeatureAura(event.campaignId, event.mapId))) return;
   await followToken(event.campaignId, event.mapId, event.tokenId);
   const entered = await syncZones(io, event.campaignId, event.mapId);
   const mine = entered.filter((e) => e.via === event.tokenId);
@@ -417,10 +471,44 @@ export async function withMagicalDarkness<M extends Parameters<typeof frameOf>[0
   return { ...map, magicalDarkness: darknessOutlines(areas, frameOf(map, gameSystem)) };
 }
 
+/** Whether a feature aura may be on the map: a row of one there, or a bound character whose sheet gives one. */
+async function mayHoldFeatureAura(campaignId: string, mapId: string): Promise<boolean> {
+  const rows = await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId), select: { effect: true } });
+  if (rows.some((r) => sourceArea(r)?.startsWith(featureAuraId(mapId, '', '').slice(0, -1)))) return true;
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+  const bound = [...new Set(readTokens(map?.tokens).flatMap((t) => (t.characterId ? [t.characterId] : [])))];
+  if (bound.length === 0) return false;
+  const characters = await prisma.character.findMany({ where: { id: { in: bound }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true, gameSystem: true } });
+  return characters.some((c) => featureAuras(collectModifiers({ sheet: sheetAsRead(c.gameSystem, c.data) }), sheetAsRead(c.gameSystem, c.data)).length > 0);
+}
+
+/**
+ * A character's sheet changed: where it gives a feature aura, or one of its
+ * tokens holds one, the zones of each map with its token are worked out
+ * again (it fell unconscious, came to, or gained the level that widens it).
+ */
+export async function aurasAfterCharacter(io: Server, campaignId: string, characterId: string, sheet: unknown): Promise<void> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  const holding = maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId));
+  if (holding.length === 0) return;
+  const gives = featureAuras(collectModifiers({ sheet }), sheet).length > 0;
+  if (!gives) {
+    const rows = await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId), select: { effect: true } });
+    const tokenIds = new Set(holding.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === characterId).map((t) => t.id)));
+    if (!rows.some((r) => { const id = sourceArea(r); return !!id && id.startsWith(AURA_PREFIX) && tokenIds.has(id.split(':')[2]); })) return;
+  }
+  for (const map of holding) await syncZones(io, campaignId, map.id);
+}
+
 let unhook: (() => void) | null = null;
 
-/** Hook the areas onto token moves, once per process. */
+/** Hook the areas onto token moves and character changes, once per process. */
 export function registerAreaZoneHooks(): void {
   if (unhook) return;
-  unhook = onTokenMoved((event) => areasAfterMove(getSocketInstance(), event));
+  const moves = onTokenMoved((event) => areasAfterMove(getSocketInstance(), event));
+  const changes = onCharacterUpdated((event) => {
+    if (event.gameSystem !== 'FIFTH_EDITION') return;
+    void bestEffort('areas.auras', () => aurasAfterCharacter(getSocketInstance(), event.campaignId, event.characterId, sheetAsRead(event.gameSystem, event.data)));
+  });
+  unhook = () => { moves(); changes(); };
 }
