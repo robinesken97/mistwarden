@@ -65,7 +65,8 @@ interface WebSocketContextState {
 // Context Creation
 // ============================================
 
-const WebSocketContext = createContext<WebSocketContextState | undefined>(
+// Exported for the dev harnesses (pages/dev), which stand a fake socket in for the campaign screens'.
+export const WebSocketContext = createContext<WebSocketContextState | undefined>(
   undefined
 );
 

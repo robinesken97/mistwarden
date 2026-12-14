@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import { Dices, User, Target } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
+import { DieIcon } from '@/components/ui/DieButton';
+import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
@@ -15,6 +17,9 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
   check: { edge: 'border-l-check-ink', text: 'text-check-ink' },
   heal: { edge: 'border-l-success-ink', text: 'text-success-ink' },
 };
+
+/** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
+const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
 
 interface DiceResultProps {
   roll: DiceRolledEvent;
@@ -194,10 +199,15 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* Line 2: kind word, label and mode, one run of text. */}
           <div data-dice-line="what" className="mt-u4 text-sm leading-5 text-ink [overflow-wrap:anywhere]">
             {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word (one baseline for the line, mock .itx). */}
-            <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', ink ? ink.text : 'text-ink-muted')}>
-              {parts.damageType && <DamageTypeIcon type={parts.damageType} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />}
-              {parts.damageType ? damageTypeName(parts.damageType) : kind ? KIND_WORD[kind] : 'Roll'}
-            </span>
+            {/* A hit with riders names each type ("PIERCING RADIANT"), 8 px apart. */}
+            {parts.damageTypes
+              ? parts.damageTypes.map((type, i) => (
+                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
+                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
+                  {damageTypeName(type)}
+                </span>
+              ))
+              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
             {label && <> <span className="font-bold">{parts.what}</span>{parts.at && <span className="text-ink-muted">{` ${parts.at}`}</span>}{what.reason && <span className="text-ink-muted">{` · ${what.reason}`}</span>}</>}
             {mode && (
@@ -252,7 +262,14 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* The terms the rules added, as chips: a feature's bonus in the brand outline, dice counted at their highest in green. */}
           {parts.terms.length > 0 && (
             <div data-dice-terms className="mt-u8 flex flex-wrap gap-1.5">
-              {parts.terms.map((term) => <StatusPill key={term.text} size="md" tone={term.tone}>{term.text}</StatusPill>)}
+              {parts.terms.map((term) => {
+                // A rider's die ("Hunter's Mark +1d6") as its die beside the name, not as text (ui rules: rolled extras).
+                const rider = term.text.match(RIDER_TERM);
+                const face = rider ? dieForExpression(rider[2]) : null;
+                return rider && face !== null
+                  ? <StatusPill key={term.text} size="md" tone={term.tone} icon={<DieIcon face={face} size={14} label={rider[2]} className="shrink-0" />}>{rider[1]}</StatusPill>
+                  : <StatusPill key={term.text} size="md" tone={term.tone}>{term.text}</StatusPill>;
+              })}
             </div>
           )}
         </div>

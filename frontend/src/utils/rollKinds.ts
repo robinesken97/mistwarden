@@ -120,13 +120,14 @@ export interface RollTerm {
  * the brackets stays in `what` ("Longsword (Two-handed)"). Other kinds, and a
  * label without brackets, come back whole.
  */
-export function rollParts(kind: RollKind | null, label: string): { what: string; at?: string; terms: RollTerm[]; damageType?: DamageType } {
+export function rollParts(kind: RollKind | null, label: string): { what: string; at?: string; terms: RollTerm[]; damageTypes?: DamageType[] } {
   const m = label.match(/^(.*?)\s*\(([^()]*)\)$/);
   if (!m || (kind !== 'damage' && kind !== 'heal')) return { what: label, terms: [] };
   const rest: string[] = [];
   const terms: RollTerm[] = [];
   let at: string | undefined;
-  let damageType: DamageType | undefined;
+  // Every type named, in order: a weapon's and its riders' ("Longbow (piercing, radiant, Divine Favor +1d4)").
+  const damageTypes: DamageType[] = [];
   for (const part of m[2].split(',').map((p) => p.trim()).filter(Boolean)) {
     const lower = part.toLowerCase();
     const highest = part.match(/^(.+):\s*highest$/);
@@ -136,8 +137,8 @@ export function rollParts(kind: RollKind | null, label: string): { what: string;
     else if (/^(STR|DEX|CON|INT|WIS|CHA) [+-]\d+$/.test(part)) terms.push({ text: part, tone: 'muted' });
     // A feature's or rider's term: "Disciple of Life +4", "Hunter's Mark +1d6".
     else if (/\s[+-]\d+(d\d+)?$/.test(part)) terms.push({ text: part, tone: 'brand' });
-    else if (!damageType && (DAMAGE_TYPES as readonly string[]).includes(lower)) damageType = lower as DamageType;
+    else if ((DAMAGE_TYPES as readonly string[]).includes(lower)) { if (!damageTypes.includes(lower as DamageType)) damageTypes.push(lower as DamageType); }
     else rest.push(part);
   }
-  return { what: rest.length ? `${m[1]} (${rest.join(', ')})` : m[1], ...(at ? { at } : {}), terms, ...(damageType ? { damageType } : {}) };
+  return { what: rest.length ? `${m[1]} (${rest.join(', ')})` : m[1], ...(at ? { at } : {}), terms, ...(damageTypes.length ? { damageTypes } : {}) };
 }
