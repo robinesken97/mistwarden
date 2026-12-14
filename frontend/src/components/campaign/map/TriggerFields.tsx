@@ -83,7 +83,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
     </Block>
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
-      <SaveRow choices={choices} dcTyped />
+      <SaveRow choices={choices} />
     </BlockRows>
     <Block>
       <FieldLabel as="div">Stays</FieldLabel>

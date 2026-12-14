@@ -20,8 +20,7 @@
 // from Nothing, Slowed and Damage (Spike Growth is both).
 // ============================================
 
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Droplet, EyeOff, Users } from 'lucide-react';
 import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
 import type { MapArea, NewArea } from '@/types/areas';
@@ -245,6 +244,7 @@ export default function SpellAreaCard({
   // A player may have an area follow only a token they control (the server's rule); an object is never followed.
   const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
   const followed = followable.find((t) => t.id === choices.followTokenId);
+  const casterDc = useCasterDc(followed);
   // The DM's list holds the triggers too, so a kept one can be ended (p10).
   const placed = areas.areas;
   const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
@@ -433,7 +433,7 @@ export default function SpellAreaCard({
           {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
           <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm</Hint>
           <BlockRows ruleFirst>
-            {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} />}
+            {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
             <BlockRow label="Difficult terrain" hint="Moving through it costs double">
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
@@ -497,8 +497,7 @@ export default function SpellAreaCard({
  * it as its placeholder and the second line says whose it is, typing overrides it (Robin 14.12.). Following nobody (a trigger, or an
  * area left alone), there is no DC to fall back to: "Type the DC".
  */
-export function SaveRow({ choices, caster, dcTyped = false }: { choices: AreaChoices; caster?: Token; dcTyped?: boolean }) {
-  const casterDc = useCasterDc(dcTyped ? undefined : caster);
+export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaChoices; caster?: Token; /** The caster's spell save DC (useCasterDc); none for a trigger. */ casterDc?: number | null }) {
   // Short enough for one line at 360 beside the select and the DC.
   const hint = !choices.saveAbility ? 'Full damage'
     : choices.saveDc !== null ? 'Half damage'
@@ -531,19 +530,19 @@ export function SaveRow({ choices, caster, dcTyped = false }: { choices: AreaCho
 }
 
 /** The followed character's spell save DC, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
-function useCasterDc(token: Token | undefined): number | null {
+export function useCasterDc(token: Token | undefined): number | null {
   const id = token?.characterId ?? null;
-  const { data } = useQuery({
-    queryKey: ['character', id, 'spellSaveDc'],
-    enabled: !!id,
-    retry: false,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const { character } = await api.getCharacter(id!);
-      return character.gameSystem === GameSystem.FIFTH_EDITION ? fifthEditionSpellSaveDC(character.data) : null;
-    },
-  });
-  return id ? data ?? null : null;
+  const [found, setFound] = useState<{ id: string; dc: number | null } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    // Read once per character the area follows; a sheet the viewer may not read leaves it null ("Type the DC").
+    api.getCharacter(id)
+      .then(({ character }) => { if (live) setFound({ id, dc: character.gameSystem === GameSystem.FIFTH_EDITION ? fifthEditionSpellSaveDC(character.data) : null }); })
+      .catch(() => { if (live) setFound({ id, dc: null }); });
+    return () => { live = false; };
+  }, [id]);
+  return id && found?.id === id ? found.dc : null;
 }
 
 /** The DM's "Areas on this scene": each area's spell symbol in its school's ring, its label, the meta line and End. */

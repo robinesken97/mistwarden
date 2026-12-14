@@ -36,7 +36,9 @@ describe('the Two-handed switch', () => {
     const after = setItemHands(sheet, 1, 'Sword of Sharpness', 2);
     expect(after.inventory?.[1]).toMatchObject({ hands: 2 });
     render(<InventoryList live={{ equipSlots: 'manual', toggleItemStatus: vi.fn() } as never} inventory={after.inventory} />);
-    expect(screen.getAllByText('Three hands in use')).toHaveLength(2);
+    // Said in each row's warning badge (Robin 14.12.), not as a line under the row.
+    expect(screen.getAllByRole('img', { name: 'Three hands in use' })).toHaveLength(2);
+    expect(screen.queryByText('Three hands in use')).toBeNull();
   });
 });
 

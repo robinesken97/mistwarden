@@ -18,6 +18,8 @@ import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import type { MapArea } from '@/types/areas';
 import { useGameStore } from '@/stores/gameStore';
+import { api } from '@/services/api';
+import { GameSystem } from '@/types/gameSystem';
 import { Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
 import { RailPopover } from '@/components/campaign/map/MapRail';
 import { GRID_SWATCHES, GRID_WIDTHS } from '@/components/campaign/map/mapControlItems';
@@ -41,6 +43,11 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
   id, name, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
   type, disposition, conditions: [], rotation: 0, controlledBy: null, characterId: null,
 }) as unknown as Token;
+
+// Ilse's sheet for the Save row's caster DC (SpellAreaCard useCasterDc): the harness has no server. A 5th-level cleric, Wisdom 18: DC 15.
+const ILSE_SHEET = { level: 5, proficiencyBonus: 3, classes: [{ name: 'Cleric', level: 5 }], stats: { wisdom: { score: 18 } }, spellcasting: { ability: 'wisdom' } };
+const serverCharacter = api.getCharacter.bind(api);
+api.getCharacter = async (id: string) => (id === 'c-ilse' ? { character: { id, gameSystem: GameSystem.FIFTH_EDITION, data: ILSE_SHEET } as never } : serverCharacter(id));
 
 // Positions in squares, the token's top-left corner (the mock's stage: 12 by 9 squares).
 const TOKENS: Token[] = [
@@ -199,8 +206,6 @@ function AreaCards() {
   // Seeded once, before the first render: the cards read the stores and the library list.
   useState(() => {
     queryClient.setQueryData(queryKeys.campaignSpells('dev'), SPELLS);
-    // Ilse's spell save DC, as SpellAreaCard's useCasterDc reads it: the Save row's placeholder.
-    queryClient.setQueryData(['character', 'c-ilse', 'spellSaveDc'], 15);
     useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), effects: EFFECTS });
     useAreasOnScreen.setState({ areas: AREAS });
     return null;

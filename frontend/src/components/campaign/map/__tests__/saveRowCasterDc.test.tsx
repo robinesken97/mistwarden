@@ -1,21 +1,26 @@
 // Added for Mistwarden on 2026-12-14.
 /** The Save row's DC (Robin 14.12.): the followed caster's spell save DC as the box's placeholder, whose it is on the second line. */
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Token } from '@/types';
 import { api } from '@/services/api';
-import { SaveRow, useAreaChoices } from '../SpellAreaCard';
+import { SaveRow, useAreaChoices, useCasterDc } from '../SpellAreaCard';
 
 const ilse = { id: 't1', name: 'Ilse', characterId: 'c1', type: 'pc' } as unknown as Token;
 const sheet = { abilities: { int: 10, wis: 18, cha: 10 }, level: 5, spellcastingAbility: 'wis' };
 
-function setup(caster: Token | undefined, dcTyped = false) {
-  const { result } = renderHook(() => useAreaChoices());
-  act(() => result.current.setSaveAbility('wis'));
-  const client = new QueryClient();
-  const view = render(<QueryClientProvider client={client}><SaveRow choices={result.current} caster={caster} dcTyped={dcTyped} /></QueryClientProvider>);
-  return { result, view, client };
+function Harness({ caster }: { caster?: Token }) {
+  const choices = useAreaChoices();
+  // As the card leaves it after From spell: a Wisdom save.
+  useState(() => { choices.setSaveAbility('wis'); return null; });
+  const dc = useCasterDc(caster);
+  return <SaveRow choices={choices} caster={caster} casterDc={dc} />;
+}
+
+function setup(caster: Token | undefined) {
+  return render(<QueryClientProvider client={new QueryClient()}><Harness caster={caster} /></QueryClientProvider>);
 }
 
 describe('the Save row\'s DC', () => {
@@ -39,8 +44,10 @@ describe('the Save row\'s DC', () => {
     expect(api.getCharacter).not.toHaveBeenCalled();
   });
 
-  it('asks for the DC where a trigger is typed by hand, whatever it follows', () => {
-    setup(ilse, true);
+  it('asks for the DC where a trigger is typed by hand (no caster DC handed in), without a query client', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.setSaveAbility('wis'));
+    render(<SaveRow choices={result.current} caster={ilse} />);
     expect(screen.getByText('Type the DC')).toBeInTheDocument();
     expect(api.getCharacter).not.toHaveBeenCalled();
   });
