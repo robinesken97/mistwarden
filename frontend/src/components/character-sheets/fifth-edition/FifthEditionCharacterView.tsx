@@ -676,7 +676,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            onMakeManual={live?.makeAttackManual} critFor={critFor} />
+            onMakeManual={live?.makeAttackManual} critFor={critFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
             <h3 className={cn(SECTION_HEADING, 'items-center')}>
@@ -717,7 +717,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} />
         </div>
       </div>
     );

@@ -12,7 +12,8 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { collectModifiers, deriveAttacks, manualAttackRow, sheetModifiers, type AttackTarget, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, sheetModifiers, type AttackRider, type AttackTarget, type DerivedAttack } from '@/utils/rules/effects';
+import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
 
 /** An attack as the sheet lists it, stored or worked out: what the print view, the PDF and the roll picker read of both. */
@@ -42,6 +43,24 @@ export function sheetDerivedAttacks(data: FifthEditionCharacterData, linked: Rea
     const effectId = rowOf(r.effectName);
     return effectId ? { ...r, effectId } : r;
   }) }));
+}
+
+/**
+ * An attack's damage roll with the riders that are on (attackDamage; `on` is the player's switches by rider name): the
+ * expression, the purpose with its damage types and rider dice in the bracketed line for the log's header and chips
+ * (rollKinds.ts rollParts: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)"), then `label`
+ * (a further damage line's, "Two-handed") and Critical, and the one-hit riders the hit spends (their effects end).
+ */
+export function attackDamageRoll(
+  attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
+  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; label?: string } = {},
+): { expression: string; purpose: string; spent: AttackRider[] } {
+  const { expression, parts, spent } = attackDamage(attack, options);
+  const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
+  const riders = parts.slice(1).map((p) => `${p.label} +${p.expression}`);
+  const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
+  const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
+  return { expression, purpose: damagePurpose(attack.name, line || undefined), spent };
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */

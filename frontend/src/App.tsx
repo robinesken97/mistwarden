@@ -41,6 +41,7 @@ const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 // The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
+const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -193,6 +194,7 @@ function App() {
           {/* Dev builds only: the shared blocks for ui-check, no sign-in (publicRoutes.ts needs no entry, the 401 redirect never runs there). */}
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
+          {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

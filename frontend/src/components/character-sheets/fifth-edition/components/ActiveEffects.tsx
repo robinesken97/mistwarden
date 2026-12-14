@@ -15,10 +15,18 @@ import { useState } from 'react';
 import type { FifthEditionActiveEffect } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { effectUntil, type HandEffectUntil } from '@/utils/sheetMechanics';
-import { effectMeta } from '@/utils/effectView';
+import { effectLeft } from '@/utils/effectView';
+import { effectState } from '@/utils/tokenStates';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useGameStore } from '@/stores/gameStore';
 import { cn } from '@/utils/cn';
-import { CAP, ROW_META, ROW_NAME, SECTION_HEADING, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON } from '../sheetStyle';
+import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
+import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
+import { STATE_KIND_TONE, StateDisc } from '@/components/campaign/tokenCard/stateTone';
+import { useAttackTarget } from './AttacksList';
+import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TITLE } from '../sheetStyle';
 import type { SheetLive } from '../sheetLive';
 
 const UNTIL: Array<[HandEffectUntil, string]> = [['short', 'Short rest'], ['long', 'Long rest'], ['manual', 'Until ended']];
@@ -52,58 +60,81 @@ function AddEffect({ live, onClose }: { live: SheetLive; onClose: () => void }) 
   );
 }
 
-/** One table effect: the name over its grey line, then its slots, Accept (the GM's, for a proposal) and End. */
-function AppliedRow({ view, accept, end }: { view: EffectView; accept: boolean; end: boolean }) {
-  const socket = useOptionalWebSocket()?.socket;
-  const name = view.effect.name;
-  return (
-    <li data-applied-effect={view.id} className={cn('grid min-h-11 items-center gap-x-3 border-t border-ink/8 py-2 first:border-t-0', gridFor(accept, end))}>
-      <span className="min-w-0">
-        <span className={cn(ROW_NAME, 'block')}>{name}</span>
-        <span className={cn(ROW_META, 'block')}>{effectMeta(view)}</span>
-      </span>
-      {accept && (view.canAccept
-        ? <button type="button" className={cn(SHEET_CHIP, 'w-full px-1')} aria-label={`Accept ${name}`} onClick={() => socket?.emitEffectAccept(view.id)}><span className={CAP}>Accept</span></button>
-        : <span />)}
-      {end && (view.canEnd
-        ? <button type="button" className={cn(SHEET_CHIP, 'w-full px-1')} aria-label={`${view.pending ? 'Decline' : 'End'} ${name}`} onClick={() => socket?.emitEffectEnd(view.id)}><span className={CAP}>End</span></button>
-        : <span />)}
-    </li>
-  );
-}
+/** The time a table effect has left, short enough for a row beside two buttons: "8 rounds"; a clockless one as the sheet says it. */
+const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view));
 
-/** The row's columns: the text, then a 72 px Accept slot where the list has one, then the 64 px End slot. */
-const gridFor = (accept: boolean, end: boolean) => (accept ? 'grid-cols-[minmax(0,1fr)_4.5rem_4rem]' : end ? 'grid-cols-[minmax(0,1fr)_4rem]' : 'grid-cols-1');
+/** Whether an effect marks a creature (Hunter's Mark): Move puts the mark on another. */
+const marks = (view: EffectView) => view.effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked);
 
-export function ActiveEffects({ effects, live, applied = [] }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[] }) {
+export function ActiveEffects({ effects, live, applied = [], characterId }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null }) {
   const [adding, setAdding] = useState(false);
-  const connected = useOptionalWebSocket() !== undefined;
+  const socket = useOptionalWebSocket()?.socket;
+  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const tokens = useGameStore((s) => s.tokens);
+  const target = useAttackTarget(characterId);
+  const connected = socket !== undefined;
   if (effects.length === 0 && applied.length === 0 && !live) return null;
-  // One set of slots for the whole list, so every row's buttons stand in the same columns.
+  // One set of slots for the whole list, so every row's buttons stand in the same columns: Accept (the GM's, for a proposal), Move (a mark), End.
   const accept = connected && applied.some((v) => v.canAccept);
+  const move = connected && applied.some((v) => marks(v) && v.canEnd && !v.pending);
   const end = !!live || (connected && applied.some((v) => v.canEnd));
+  const widths = [...(accept ? [72] : []), ...(move ? [64] : []), ...(end ? [64] : [])];
+  const nameOf = (id: string) => {
+    const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
+    return token ? tokenDisplayName(token) : undefined;
+  };
+  const moveMark = (view: EffectView) => {
+    if (!socket || !target) return;
+    const to = target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! };
+    setMoveProblem(null);
+    void socket.emitEffectMark(view.id, to).then((answer) => setMoveProblem(answer.ok ? null : `The mark was not moved: ${answer.error}`));
+  };
+  const handRow = (effect: FifthEditionActiveEffect) => [
+    ...(accept ? [null] : []),
+    ...(move ? [null] : []),
+    ...(end ? [live ? { label: 'End', onClick: () => live.endEffect(effect.id) } : null] : []),
+  ];
+  const tableRow = (view: EffectView): Array<EffectRowAction | null> => [
+    ...(accept ? [view.canAccept ? { label: 'Accept', onClick: () => socket?.emitEffectAccept(view.id) } : null] : []),
+    ...(move ? [marks(view) && view.canEnd && !view.pending
+      ? { label: 'Move', disabled: !target, ariaLabel: target ? `Move ${view.effect.name} to ${target.name}` : `Move ${view.effect.name}: select the new target on the map`, onClick: () => moveMark(view) }
+      : null] : []),
+    ...(end ? [view.canEnd ? { label: view.pending ? 'Decline' : 'End', onClick: () => socket?.emitEffectEnd(view.id) } : null] : []),
+  ];
   return (
     <section data-active-effects>
-      <h3 className={SECTION_HEADING}>Active Effects</h3>
-      {effects.length === 0 && applied.length === 0 ? <p className="text-ink-muted">None</p> : (
-        <ul>
-          {effects.map((effect) => (
-            // The name over its grey line, the End button in a 64 px slot of its own.
-            <li key={effect.id} className={cn('grid min-h-11 items-center gap-x-3 border-t border-ink/8 py-2 first:border-t-0', gridFor(accept, end))}>
-              <span className="min-w-0">
-                <span className={cn(ROW_NAME, 'block')}>{effect.name}</span>
-                <span className={cn(ROW_META, 'block')}>{[effectUntil(effect), effect.source].filter(Boolean).join(' · ')}</span>
-              </span>
-              {accept && <span />}
-              {live && <button type="button" className={cn(SHEET_CHIP, 'w-full px-1')} aria-label={`End ${effect.name}`} onClick={() => live.endEffect(effect.id)}><span className={CAP}>End</span></button>}
-              {!live && end && <span />}
-            </li>
-          ))}
-          {applied.map((view) => <AppliedRow key={view.id} view={view} accept={accept} end={end} />)}
+      <h3 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Active Effects</span></h3>
+      {effects.length === 0 && applied.length === 0 ? <p className="mt-2.5 text-ink-muted">None</p> : (
+        <ul aria-label="Active effects">
+          {effects.map((effect) => {
+            const state = handState(effect.name);
+            return (
+              <EffectRow key={effect.id} icon={<StateDisc icon={state.icon} kind={state.kind} />} ring={STATE_KIND_TONE[state.kind].ring}
+                name={effect.name} parts={[effectUntil(effect), effect.source].filter((p): p is string => !!p)} actions={handRow(effect)} slotWidth={widths} />
+            );
+          })}
+          {applied.map((view) => {
+            const state = effectState(view);
+            const source = view.effect.source.name;
+            // The marked creature for a mark (Hunter's Mark), else the time left and where it came from.
+            const markedOn = view.effect.markTargetId ? nameOf(view.effect.markTargetId) : undefined;
+            const parts = view.pending ? ['Waiting for the DM'] : markedOn ? [markedOn] : [timeLeft(view), source !== view.effect.name ? source : undefined];
+            return (
+              <EffectRow key={view.id} icon={<StateDisc icon={state.icon} kind={state.kind} />} ring={STATE_KIND_TONE[state.kind].ring}
+                name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
+            );
+          })}
         </ul>
       )}
-      {live && !adding && <button type="button" className={cn(SHEET_CHIP, 'mt-2')} onClick={() => setAdding(true)}><span className={CAP}>Add effect</span></button>}
+      {moveProblem && <p role="alert" className="mt-3 text-sm text-danger-ink">{moveProblem}</p>}
+      {move && <Hint className="mt-3">Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP</Hint>}
+      {live && !adding && <Button variant="soft" className="mt-4" onClick={() => setAdding(true)}>Add effect</Button>}
       {live && adding && <AddEffect live={live} onClose={() => setAdding(false)} />}
     </section>
   );
+}
+
+/** A hand-typed effect's symbol: the table's own where it knows the name (Mage Armor is not, Bless is), else a neutral one. */
+function handState(name: string) {
+  return effectState({ effect: { name, source: { kind: 'feature', name }, modifiers: [] } });
 }

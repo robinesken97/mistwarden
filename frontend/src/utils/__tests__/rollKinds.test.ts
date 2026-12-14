@@ -99,8 +99,8 @@ describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
     expect(rollParts('heal', 'Cure Wounds')).toEqual({ what: 'Cure Wounds', terms: [] });
   });
   it('names a damage type for the header and keeps any other note in the label', () => {
-    expect(rollParts('damage', 'Longbow (piercing)')).toEqual({ what: 'Longbow', terms: [], damageType: 'piercing' });
-    expect(rollParts('damage', 'Longsword (Two-handed, Slashing)')).toEqual({ what: 'Longsword (Two-handed)', terms: [], damageType: 'slashing' });
+    expect(rollParts('damage', 'Longbow (piercing)')).toEqual({ what: 'Longbow', terms: [], damageTypes: ['piercing'] });
+    expect(rollParts('damage', 'Longsword (Two-handed, Slashing)')).toEqual({ what: 'Longsword (Two-handed)', terms: [], damageTypes: ['slashing'] });
     expect(rollParts('damage', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
   });
   it('reads only a cast as heal: an item named Potion of Healing stays a plain roll', () => {
@@ -110,7 +110,12 @@ describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
     expect(rollKindLabel({ purpose: 'Healing Word Healing (1st level)' })).toEqual({ kind: 'heal', label: 'Healing Word (1st level)' });
   });
   it('makes a rider die a chip', () => {
-    expect(rollParts('damage', 'Longbow (piercing, Hunter\'s Mark +1d6)')).toEqual({ what: 'Longbow', terms: [{ text: 'Hunter\'s Mark +1d6', tone: 'brand' }], damageType: 'piercing' });
+    expect(rollParts('damage', 'Longbow (piercing, Hunter\'s Mark +1d6)')).toEqual({ what: 'Longbow', terms: [{ text: 'Hunter\'s Mark +1d6', tone: 'brand' }], damageTypes: ['piercing'] });
+  });
+  it('names every damage type of a hit with riders, each once', () => {
+    expect(rollParts('damage', "Longbow (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4, radiant)")).toEqual({
+      what: 'Longbow', terms: [{ text: "Hunter's Mark +1d6", tone: 'brand' }, { text: 'Divine Favor +1d4', tone: 'brand' }], damageTypes: ['piercing', 'radiant'],
+    });
   });
   it('leaves other kinds whole', () => {
     expect(rollParts('attack', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });

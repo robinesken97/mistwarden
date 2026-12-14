@@ -187,7 +187,9 @@ describe('active effects', () => {
     render(<FifthEditionCharacterView character={wizard({ activeEffects: [effect] })} live={l} />);
     const block = document.querySelector('[data-active-effects]') as HTMLElement;
     expect(block).toHaveTextContent('Mage Armor');
-    expect(block).toHaveTextContent('until a long rest · Self');
+    // The meta line's parts, split by hairlines (effect rows).
+    expect(block).toHaveTextContent('until a long rest');
+    expect(block).toHaveTextContent('Self');
     await userEvent.click(within(block).getByRole('button', { name: 'End Mage Armor' }));
     expect(l.endEffect).toHaveBeenCalledWith('e1');
   });
