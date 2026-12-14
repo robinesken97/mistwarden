@@ -214,9 +214,9 @@ describe('privacy: a hostile invisible creature', () => {
     for (const leak of ['foe-plain', 'foe-dmonly', 'foe-veiled', 'foe-torch', 'Secret Stalker']) expect(payload).not.toContain(leak);
   });
 
-  it('is not seen at any drag frame either (playerSightOnLitMap seesToken)', () => {
+  it('is not seen at any drag frame either (playerSightOnLitMap seesToken), asked of the token or the copy a player holds', () => {
     const sight = playerSightOnLitMap(filterTokensByRole([mine(1), ...foes], 'PLAYER', false, 'p1'), 'p1', [], FRAME, [], true);
-    for (const foe of filterTokensByRole(foes, 'PLAYER', false, 'p1')) expect([foe.id, sight.seesToken(foe)]).toEqual([foe.id, false]);
+    for (const foe of [...foes, ...filterTokensByRole(foes, 'PLAYER', false, 'p1')]) expect([foe.id, sight.seesToken(foe)]).toEqual([foe.id, false]);
   });
 
   it('reaches a player whose token sees invisible, with an ally beside it', () => {

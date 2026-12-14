@@ -289,8 +289,10 @@ export function isInvisibleToken(token: { conditions?: unknown }): boolean {
 
 /**
  * Whether a token is on the players' side: controlled by a player (only a
- * player can be named in `controlledBy`, services/permissions.ts), friendly,
- * or a player character not marked hostile (as reactions.ts sideOf).
+ * player can be named in `controlledBy` when it is set, services/permissions.ts
+ * canHoldTokens), friendly, or a player character not marked hostile (as
+ * reactions.ts sideOf).
+ * shortcut: a member demoted to spectator stays named on their tokens, which then still count as allies; check the controller's role here if that ever matters.
  */
 export function isAllyToken(token: { controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
   return !!token.controlledBy || token.disposition === 'friendly' || (token.type === 'player' && token.disposition !== 'hostile');
