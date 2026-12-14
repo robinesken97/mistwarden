@@ -258,7 +258,8 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
   return (
     <>
       <div aria-hidden="true" className="flex h-8 items-center bg-accent px-3 text-xs font-semibold text-accent-text">
-        <span className="truncate [text-box:trim-both_cap_alphabetic]">{purpose}</span>
+        {/* Cut short with an ellipsis; its 4 px of padding keep the descenders inside the clip of the trimmed line. */}
+        <span className="-my-1 min-w-0 truncate py-1 [text-box:trim-both_cap_alphabetic]">{purpose}</span>
       </div>
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
       <Block className="p-4">
