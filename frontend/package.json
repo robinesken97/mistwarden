@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e && tsc --noEmit -p tsconfig.node.json",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
+    "lint:design-report": "node scripts/design-report.ts",
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
