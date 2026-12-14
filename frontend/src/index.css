@@ -1103,16 +1103,18 @@ select:not([multiple], [size]) {
 /* Three-tier rhythm (Robin 14.12.): a row's title to its grey line is 10 px of ink, baseline to cap top, in every row kind
    (library rows, item rows, static rows with slots, the library field, the picker, spell rows). The title gives back the air under
    its baseline (text-box) and 0.75 px more; the grey line keeps its line box (its hairlines are drawn in it) and its 6 px margin.
-   The text block is 4.7 px shorter: the row keeps its height (min-height) and centres the block, so the symbol and the slots stay
-   centred on it and the hairlines keep equal air above and below. */
+   The text block is 4.7 px shorter, so a two-line row is 60 px like a one-line row: the 40 px symbol with the row's 10 px above
+   and below, the two lines centred on it, every row's hairline with the same air on both sides. */
 :is(.library-row-name, .library-field > .row-start-1.col-start-2, .library-picker-text > :first-child, .spell-row-text > :first-child):has(~ :is(.library-row-l2, .library-row-parts)):not(:has(~ .library-row-l2 > :only-child:empty)) {
   text-box: trim-end cap alphabetic; margin-bottom: -.75px;
 }
-.library-row:has(> :is(.library-row-l2, .library-row-parts)) { min-height: calc(2.75rem + 20px); align-content: center; }
-:is(.library-row-static, .library-row-item):has(> :is(.library-row-l2, .library-row-parts)) { min-height: 4rem; }
 /* What stands beside the two lines (the symbol, a 44 px slot, the pill and price) gives 3 px back above and below: a 44 px control
    would otherwise size the two rows and pull the lines apart again. They stay centred (align-self), the row's padding holds them. */
-.library-row:has(> :is(.library-row-l2, .library-row-parts)) > :not(.library-row-name, .library-row-l2, .library-row-parts, .library-row-extra) { margin-block: -3px; }
+.library-row:has(> :is(.library-row-l2, .library-row-parts)) > :not(.library-row-name, .library-row-l2, .library-row-parts, .library-row-extra, .library-row-symbol) { margin-block: -3px; }
+/* A row with 44 px slots keeps its 64 px: the slots 10 px from its edges as before, the two lines centred between them. */
+.library-row:has(> :is(.library-row-l2, .library-row-parts)):has(> .library-row-cell) { min-height: calc(2.75rem + 20px); align-content: center; }
+/* The rarity over the price follows the two lines it stands beside: the pill's top on the title's, the price's line on the grey line's. */
+.library-row:has(> :is(.library-row-l2, .library-row-parts)) > .library-row-stack { margin-block: 0; align-self: stretch; justify-content: space-between; gap: 0; }
 
 /* Library › Options › Species: a species' subraces under its text (OptionsLibrary.tsx, SubraceList), as the approved mockup draws them.
    One grid for the list: [ability, at least 3rem and as wide as the widest] [the dot, 14 px] [key trait] [the book's pill, in the

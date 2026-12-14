@@ -239,7 +239,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
                   <li key={r.id} className={cn('border-t', chosen || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
-                    <div className={cn('grid min-h-16 items-center gap-x-3 rounded-lg py-2.5', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
+                    <div className={cn('grid items-center gap-x-3 rounded-lg py-2.5', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
                         <span className="block text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{r.name}</span>
