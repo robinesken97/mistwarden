@@ -30,12 +30,14 @@ export interface ChoiceSegmentsProps<T extends string> {
   describedBy?: string;
   /** Names the group for screen readers only, when the segments say it themselves. */
   hideLabel?: boolean;
-  /** A choice the app suggests but does not pick (Automation "Suggest"): a dashed accent line inside its segment; a tap takes it. */
+  /** A choice the app suggests but does not pick (Automation "Suggest"): a dashed accent rim on its segment; a tap takes it. */
   suggested?: T | null;
+  /** Each segment as wide as its words, the free width shared out (mock `.seg.fit`): long words in a narrow track (Disadvantage at 360 px). */
+  fit?: boolean;
   className?: string;
 }
 
-export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, className }: ChoiceSegmentsProps<T>) {
+export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, fit, className }: ChoiceSegmentsProps<T>) {
   const labelId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -59,7 +61,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
         aria-labelledby={labelId}
         aria-describedby={describedBy}
         onKeyDown={onKeyDown}
-        className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}
+        className={cn('grid grid-flow-col', fit ? 'auto-cols-auto' : 'auto-cols-fr', SEGMENT_TRACK)}
       >
         {options.map(([v, text], i) => {
           const on = v === value;
@@ -75,10 +77,11 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               disabled={disabled || disabledValues?.includes(v)}
               onClick={() => onChange(v)}
               className={cn(
-                'flex h-9 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
+                'flex h-9 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
+                fit ? 'px-2' : 'px-3',
                 on ? SEGMENT_ON : SEGMENT_OFF,
-                !on && v === suggested && 'outline-1 outline-dashed -outline-offset-4 outline-brand text-ink',
+                !on && v === suggested && 'border border-dashed border-brand text-ink',
               )}
             >
               <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>

@@ -11,18 +11,17 @@
 // (/dev/roll) and the tests draw them with no table behind them.
 // ============================================
 
-import { useState } from 'react';
-import { Skull, User, UserRound } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import { Select } from '@/components/ui/Select';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
+import GlyphIcon from '@/components/ui/GlyphIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
-import { STATE_ICON_GLYPHS, type StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
+import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { classPicture } from '@/utils/libraryRowContent';
 import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
 
 /** What the popup needs of the table: the roller's token, the map it stands on with its tokens, the table's effects. */
@@ -96,11 +95,15 @@ const DISPOSITION: Record<TargetDisposition, { word: string; tone: 'danger' | 'o
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** A token's symbol in the target menu, in its side's colour: hostile a skull, a player a person, anyone else a head. */
+/** The mock's `skull` and `user` (icons.svg), ink-centred as the approved set is (GlyphIcon). */
+const SKULL: StateIconGlyph = { x: 0, y: -0.5, parts: [{ d: 'M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14Z' }, { d: 'M7.5 11A1.5 1.5 0 1 0 10.5 11A1.5 1.5 0 1 0 7.5 11Z' }, { d: 'M13.5 11A1.5 1.5 0 1 0 16.5 11A1.5 1.5 0 1 0 13.5 11Z' }] };
+const PERSON: StateIconGlyph = { x: 0, y: 0.5, parts: [{ d: 'M8 8A4 4 0 1 0 16 8A4 4 0 1 0 8 8Z' }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }] };
+
+/** A token's symbol in the target menu, in its side's colour (mock ctx 5): hostile a skull in red, anyone else a person, a friend's in blue. */
 function TargetSymbol({ token }: { token: Token }) {
-  const Icon = token.disposition === 'hostile' ? Skull : token.type === 'player' ? User : UserRound;
-  const tone = token.disposition === 'hostile' ? 'text-danger-ink' : token.disposition === 'friendly' || token.type === 'player' ? 'text-info-ink' : 'text-ink-muted';
-  return <Icon aria-hidden="true" className={`size-4 shrink-0 ${tone}`} />;
+  const hostile = token.disposition === 'hostile';
+  const tone = hostile ? 'text-danger-ink' : token.disposition === 'friendly' || token.type === 'player' ? 'text-info-ink' : 'text-ink-muted';
+  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={16} className={tone} />;
 }
 
 const NO_TARGET = '';
@@ -113,7 +116,10 @@ export interface RollTargetBlockProps {
   read?: { disposition: TargetDisposition | null; distanceFt: number; conditions: readonly string[] } | null;
 }
 
-/** Target (mock ctx 3 and 9): the ghost select over the tokens, nearest first, then what the app read from the chosen one. */
+/**
+ * Target (mock ctx 3 and 9): the ghost select over the tokens, nearest first, then what the app read from the chosen one.
+ * Closed, the select is pulled out by its padding so its value starts on the header's text edge (mock r4b); open, it is filled in place.
+ */
 export function RollTargetBlock({ options, targetId, onTarget, read }: RollTargetBlockProps) {
   const chosen = options.find((o) => o.token.id === targetId) ?? null;
   const byId = new Map(options.map((o) => [o.token.id, o.token]));
@@ -126,7 +132,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read }: RollTarge
         value={chosen ? chosen.token.id : NO_TARGET}
         onChange={(e) => onTarget(e.target.value || null)}
         optionIcon={(value) => { const token = byId.get(value); return token ? <TargetSymbol token={token} /> : null; }}
-        className="self-start"
+        className="w-auto self-start aria-[expanded=false]:-ml-3"
       >
         <option value={NO_TARGET}>{chosen ? 'No target' : 'Choose target'}</option>
         {options.map((o) => <option key={o.token.id} value={o.token.id} data-hint={`${o.distanceFt} ft`}>{o.name}</option>)}
@@ -140,23 +146,19 @@ export function RollTargetBlock({ options, targetId, onTarget, read }: RollTarge
               <StatusPill key={c} size="md" tone="warn" icon={c in STATE_ICON_GLYPHS ? <StateIcon name={c as StateIconName} size={14} /> : undefined}>{capital(c)}</StatusPill>
             ))}
           </div>
-          <Hint>Read from the token: disposition, distance and conditions</Hint>
+          <Hint className="mb-0!">Read from the token: disposition, distance and conditions</Hint>
         </>
       ) : (
-        <Hint>Optional. Or select a token on the map before you open this. With a target the app reads its conditions</Hint>
+        <Hint className="mb-0!">Optional. Or select a token on the map before you open this. With a target the app reads its conditions</Hint>
       )}
     </Block>
   );
 }
 
-/** A class's symbol inside a chip, in the chip's ink (the white symbol as a mask). */
-function ClassMark({ name }: { name: string }) {
-  const src = classPicture({ name });
-  if (!src) return null;
-  return <span aria-hidden="true" className="size-3.5 shrink-0 bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]" style={{ maskImage: `url("${src}")`, WebkitMaskImage: `url("${src}")` }} />;
-}
-
-const FEATURE_CLASS: Record<FeatureOnTarget['feature'], string> = { 'Sneak Attack': 'Rogue' };
+/** The class symbol of a feature that hangs on the target, as the mock draws it in its chip (icons.svg `cl-rogue`: a dagger). */
+const FEATURE_GLYPH: Record<FeatureOnTarget['feature'], StateIconGlyph> = {
+  'Sneak Attack': { x: 0, y: 0, parts: [{ d: 'M20 4l-2.2 6.2-7.3 7.3-4-4 7.3-7.3Z' }, { d: 'M5 12.5l6.5 6.5M7.3 16.7 4 20' }] },
+};
 
 /** Applies (mock ctx 11): the class features this target triggers, each with its class symbol, and why. None that apply: nothing. */
 export function RollAppliesBlock({ features }: { features: readonly FeatureOnTarget[] }) {
@@ -167,13 +169,13 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
       <BlockHeader as="div">Applies</BlockHeader>
       <div className="flex flex-wrap gap-1.5">
         {applying.map((f) => (
-          <span key={f.feature} className="contents">
-            <StatusPill size="md" tone="brand" icon={<ClassMark name={FEATURE_CLASS[f.feature]} />}>{f.feature}</StatusPill>
+          <Fragment key={f.feature}>
+            <StatusPill size="md" tone="brand" icon={<GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} />}>{f.feature}</StatusPill>
             <StatusPill size="md" tone="brand">{f.reason}</StatusPill>
-          </span>
+          </Fragment>
         ))}
       </div>
-      <Hint>Class features this target triggers. Add their dice to the damage roll</Hint>
+      <Hint className="mb-0!">Class features this target triggers. Add their dice to the damage roll</Hint>
     </Block>
   );
 }

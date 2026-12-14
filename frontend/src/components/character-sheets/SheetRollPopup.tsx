@@ -105,6 +105,7 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
 
 export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
+  const breakdownId = useId();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
 
   // Measured before it is painted, so it never shows where it would not fit.
@@ -134,10 +135,11 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
         ref={ref}
         role="dialog"
         aria-label={panel.purpose}
+        aria-describedby={panel.breakdown ? breakdownId : undefined}
         className="fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-y-auto overscroll-contain"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
       >
-        <SheetRollTable {...panel} onDone={onClose} />
+        <SheetRollTable {...panel} breakdownId={breakdownId} onDone={onClose} />
       </div>
     </FloatingLayer>
   );
@@ -154,10 +156,12 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
   table?: RollTable | null;
   /** After a roll: the popup closes. */
   onDone: () => void;
+  /** The breakdown's id, for the popup that is described by it. */
+  breakdownId?: string;
 }
 
-/** A section of the popup: 16 px inside, a hairline above every one but the first. */
-const SECTION = 'p-4 border-t border-ink/10 first:border-t-0';
+/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps the air under its baseline (mb-0!), so the hairline has 16 px of air on both sides. */
+const SECTION = 'p-4 border-t border-ink/10';
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
@@ -167,8 +171,9 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone }: RollPanelProps) {
-  const breakdownId = useId();
+export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+  const ownId = useId();
+  const breakdownId = givenId ?? ownId;
   const reasonId = useId();
   const labels = getModeLabels(gameSystem);
   const modes = systemSupportsAdvantage(gameSystem);
@@ -236,7 +241,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
     : auto && ruled?.autoFail ? `Automatic failure: ${fails.join(', ')}.`
     : moded.length === 0 ? null
     : auto ? (picked !== null && picked !== ruled?.mode ? `The rules say ${ruledWord(ruled?.mode)}. Your choice counts.` : `${ruledWord(ruled?.mode)}.`)
-    : rules.automation === 'suggest' ? (suggested ? `Suggested: ${ruledWord(suggested)}.` : `${ruledWord(ruled?.ruledMode)}.`)
+    : rules.automation === 'suggest' ? (suggested ? `The rules suggest ${ruledWord(suggested)}.` : `${ruledWord(ruled?.ruledMode)}.`)
     : `The rules say ${ruledWord(sayMode())}.`;
 
   const frightened = counting && rules.frightened;
@@ -249,9 +254,9 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         <span className="truncate [text-box:trim-both_cap_alphabetic]">{purpose}</span>
       </div>
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
-      <Block className={SECTION}>
+      <Block className="p-4">
         <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-x-3">
-          <DieButton expression={expression} mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined} aria-describedby={breakdown ? breakdownId : undefined} onClick={roll} />
+          <DieButton expression={expression} mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined} onClick={roll} />
           <div>
             <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
               {formula}
@@ -264,6 +269,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
           <ChoiceSegments<RollMode>
             label="Roll mode"
             hideLabel
+            fit
             value={mode}
             options={[['disadvantage', labels.disadvantage], ['normal', labels.normal], ['advantage', labels.advantage]]}
             onChange={(m) => { setPicked(m); setInspired(false); }}
@@ -273,7 +279,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         )}
         {reason ? (
           <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
-        ) : modes && <Hint id={reasonId}>The die rolls with the selected mode</Hint>}
+        ) : modes && <Hint id={reasonId} className="mb-0!">The die rolls with the selected mode</Hint>}
       </Block>
       {attack && table && (
         <div className={SECTION}>
@@ -325,7 +331,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
               </button>
             ))}
           </div>
-          <Hint>Each rolls at once</Hint>
+          <Hint className="mb-0!">Each rolls at once</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

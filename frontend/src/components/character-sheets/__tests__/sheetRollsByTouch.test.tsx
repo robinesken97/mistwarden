@@ -26,7 +26,8 @@ const longsword = { name: 'Longsword', type: 'melee', attackBonus: 7, damageRoll
 
 const at = (clientX: number, clientY: number) => ({ clientX, clientY });
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
-const menu = () => screen.queryByRole('menu');
+// The roll popup (a dialog since the approved mock ctx, 2026-12-14).
+const menu = () => screen.queryByRole('dialog');
 
 function fifthEdition(onRoll = vi.fn(), overrides: Record<string, unknown> = {}) {
   render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} onRoll={onRoll} />);
@@ -46,7 +47,7 @@ describe('press and hold a stat', () => {
     expect(menu()).toBeNull();
     wait(1);
 
-    expect(screen.getByRole('menu', { name: 'Dexterity Save' })).toHaveStyle({ left: '40px', top: '20px' });
+    expect(screen.getByRole('dialog', { name: 'Dexterity Save' })).toHaveStyle({ left: '40px', top: '20px' });
   });
 
   it('never also rolls the stat as the finger lifts, and the menu stays open for a tap', () => {
@@ -62,10 +63,12 @@ describe('press and hold a stat', () => {
     expect(onRoll).not.toHaveBeenCalled();
     expect(menu()).toBeInTheDocument();
 
-    const advantage = screen.getByRole('menuitem', { name: 'Advantage' });
+    const advantage = screen.getByRole('radio', { name: 'Advantage' });
     contact('touch', 2).down(advantage, at(60, 50));
     contact('touch', 2).up(advantage, at(60, 50));
     fireEvent.click(advantage, { detail: 1 });
+    expect(onRoll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }), { detail: 1 });
 
     expect(onRoll).toHaveBeenCalledTimes(1);
     expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)');
@@ -105,7 +108,7 @@ describe('press and hold a stat', () => {
       finger.down(screen.getByText(text), at(40, 20));
       wait(500);
       finger.up(screen.getByText(text), at(40, 20));
-      const name = screen.getByRole('menu').getAttribute('aria-label');
+      const name = screen.getByRole('dialog').getAttribute('aria-label');
       fireEvent.pointerDown(document.body);
       return name;
     };
@@ -125,8 +128,8 @@ describe('press and hold a stat', () => {
     wait(700);
 
     expect(unhandled).toBe(false);
-    expect(screen.getAllByRole('menu')).toHaveLength(1);
-    expect(screen.getByRole('menu')).toHaveStyle({ left: '41px', top: '21px' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog')).toHaveStyle({ left: '41px', top: '21px' });
   });
 
   it('opens Fortune and Misfortune on a Fantasy d20 strike', () => {
@@ -136,8 +139,8 @@ describe('press and hold a stat', () => {
     finger.down(screen.getByText('Longsword'), at(40, 20));
     wait(500);
 
-    expect(screen.getByRole('menu', { name: 'Longsword Strike' })).toBeInTheDocument();
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent).filter(Boolean)).toEqual(['Normal', 'Fortune', 'Misfortune']);
+    expect(screen.getByRole('dialog', { name: 'Longsword Strike' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['Misfortune', 'Normal', 'Fortune']);
   });
 });
 
@@ -185,7 +188,7 @@ describe('with a mouse, as before', () => {
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save');
 
     expect(fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20))).toBe(false);
-    expect(screen.getByRole('menu', { name: 'Dexterity Save' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Dexterity Save' })).toBeInTheDocument();
   });
 });
 
@@ -205,24 +208,30 @@ describe('the rows', () => {
   });
 });
 
-describe('the one-tap situations of the roll menu (5E)', () => {
-  it('a frightened character\'s attack: fear source in sight, prone target near or far, each rolled at once', () => {
+describe('the Situation switches of the roll popup (5E)', () => {
+  it('a frightened character\'s attack: fear source in sight, prone target near or far, each a switch the die rolls with', () => {
     const onRoll = fifthEdition(vi.fn(), { conditions: ['frightened'], attacks: [spear] });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent).filter(Boolean)).toEqual(
-      ['Normal', 'Advantage', 'Disadvantage', 'Fear source in sight', 'Prone target within 5 ft', 'Prone target farther'],
+    expect(screen.getAllByRole('switch').map((item) => item.getAttribute('aria-label'))).toEqual(
+      ['Fear source in sight', 'Prone target within 5 ft', 'Prone target farther'],
     );
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Fear source in sight' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Fear source in sight' }));
+    expect(onRoll).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: 'Disadvantage' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+4', 'Spear Attack (Disadvantage: Frightened)');
     expect(menu()).toBeNull();
   });
 
-  it('a prone target within 5 ft is advantage, and a save offers none', () => {
+  it('a prone target within 5 ft is advantage, the two prone rows are one choice, and a save offers none', () => {
     const onRoll = fifthEdition(vi.fn(), { attacks: [spear] });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Prone target within 5 ft' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Prone target farther' }));
+    fireEvent.click(screen.getByRole('switch', { name: /^Prone target within 5/ }));
+    expect(screen.getByRole('switch', { name: 'Prone target farther' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+4', 'Spear Attack (Advantage: Target prone)');
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
-    expect(screen.queryByRole('menuitem', { name: /Prone|Fear/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /Prone|Fear/ })).toBeNull();
   });
 });

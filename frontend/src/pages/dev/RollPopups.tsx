@@ -13,7 +13,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import { applyRollMode } from '@/utils/rollModes';
 import { RollPanel, type RollRules } from '@/components/character-sheets/SheetRollPopup';
-import type { RollTable } from '@/components/character-sheets/RollTarget';
+import { RollTargetBlock, targetOptions, type RollTable } from '@/components/character-sheets/RollTarget';
 
 const token = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, conditions: string[] = [], characterId: string | null = null): Token => ({
   id, name, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
@@ -58,28 +58,34 @@ export default function RollPopups() {
   // Seeded before the first render: the Cult Fanatic selected on the map is the target the popup starts with.
   useState(() => useGameStore.setState({ selectedTokenId: 'fanatic', selectedTokenIds: ['fanatic'] }));
   const page = useRef<HTMLElement>(null);
-  // ?open: the second popup's target list open, as the mock draws it (ctx 5).
+  // ?open: the target select alone with its list open, as the mock draws it (ctx 5); the open menu would cover the chips under it.
   useEffect(() => {
-    if (open) page.current?.querySelectorAll<HTMLButtonElement>('[role="combobox"]')[1]?.click();
+    if (open) page.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.click();
   }, [open]);
   return (
     <main ref={page} className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Roll popup (dev)</h1>
       <div className="grid items-start gap-6 min-[880px]:grid-cols-[auto_auto] min-[880px]:justify-start">
-        <section className="flex flex-col gap-2">
+        {open && (
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm text-ink-muted">Target list open</h2>
+            <Frame><div className="p-4"><RollTargetBlock options={targetOptions(TABLE)} targetId="fanatic" onTarget={noop} /></div></Frame>
+          </section>
+        )}
+        {!open && <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">No target</h2>
           <Frame>
             <RollPanel expression={EXPRESSION} purpose="Attack, Shortsword +7" breakdown="Dexterity +4 + Proficiency +3 = +7" gameSystem="FIFTH_EDITION"
               onRoll={noop} onDone={noop} rules={rules()} table={{ ...TABLE, map: { ...TABLE.map, tokens: [ODO] } }} onInspiredAdvantage={noop} />
           </Frame>
-        </section>
-        <section className="flex flex-col gap-2">
+        </section>}
+        {!open && <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Target chosen</h2>
           <Frame>
             <RollPanel key="target" expression={EXPRESSION} purpose="Attack, Shortsword +7" breakdown="Dexterity +4 + Proficiency +3 = +7" gameSystem="FIFTH_EDITION"
               onRoll={noop} onDone={noop} rules={rules('odo-character')} table={TABLE} onInspiredAdvantage={noop} />
           </Frame>
-        </section>
+        </section>}
       </div>
     </main>
   );
