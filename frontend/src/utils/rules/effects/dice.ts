@@ -76,7 +76,7 @@ function charge(features: readonly FeatureEntry[], payer: { at: number; name: st
  * that feature's pool, else from its uses. A problem in words where the feature
  * has no cost, the payer is not on the sheet, counts nothing, or has too little left.
  */
-export function featureCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown): { features: FeatureEntry[]; paid: { from: string; amount: number } } | { problem: string } {
+export function featureCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown): { features: FeatureEntry[]; spent: { from: string; amount: number } } | { problem: string } {
   const cost = features[index]?.cost;
   if (!cost) return { problem: `${features[index]?.name ?? 'The feature'} costs nothing` };
   const payer = namedPayer(features, costPayerNames(cost));
@@ -85,7 +85,7 @@ export function featureCostAfter(features: readonly FeatureEntry[], index: numbe
   const charged = charge(features, payer, amount, sheet);
   if (!charged) return { problem: `${payer.name} counts no uses` };
   if ('problem' in charged) return charged;
-  return { features: features.map((f, i) => (i === payer.at ? charged : f)), paid: { from: payer.name, amount } };
+  return { features: features.map((f, i) => (i === payer.at ? charged : f)), spent: { from: payer.name, amount } };
 }
 
 /** What a feature's cost leaves to pay with, as the sheet holds it now: "2 Sorcery Points (5 left)"; undefined for a feature without a cost. */

@@ -3,7 +3,7 @@
  * The readers an instance's feature mappings need: other speeds, carrying
  * capacity, the attunement limit, passive scores, a feature's own temporary
  * hit points, the cantrip-only spell damage filter, a rider die that steps up
- * with the level, the `inSunlight` context, a cost paid from another
+ * with the level, the `inSunlight` context, a cost spent from another
  * feature's pool, and senses from features. Made-up feature names only.
  */
 
@@ -179,7 +179,7 @@ describe('the inSunlight context', () => {
   });
 });
 
-describe('a cost paid from another feature', () => {
+describe('a cost spent from another feature', () => {
   const points = (used: number) => ({ name: 'Font Points', pool: { max: 5, used, recharge: 'long' } });
   const twist = { name: 'Twisted Spell', cost: { from: 'Font Points', amount: 2 } };
 
@@ -193,9 +193,9 @@ describe('a cost paid from another feature', () => {
   it('spends the amount from the named pool, and refuses when too little is left', () => {
     const data = sheet({}, points(0), twist);
     const features = collectSheetFeatures(data);
-    const paid = featureCostAfter(features, 1, data);
-    expect(paid).toMatchObject({ paid: { from: 'Font Points', amount: 2 } });
-    expect('features' in paid && paid.features[0].pool?.used).toBe(2);
+    const spent = featureCostAfter(features, 1, data);
+    expect(spent).toMatchObject({ spent: { from: 'Font Points', amount: 2 } });
+    expect('features' in spent && spent.features[0].pool?.used).toBe(2);
     expect(featureCostText(features, 1, data)).toBe('2 Font Points (5 left)');
     const low = sheet({}, points(4), twist);
     expect(featureCostAfter(collectSheetFeatures(low), 1, low)).toEqual({ problem: 'Font Points has 1 left, and this costs 2' });
@@ -205,8 +205,8 @@ describe('a cost paid from another feature', () => {
 
   it('spends uses where the payer counts uses, one per point', () => {
     const data = sheet({}, { name: 'Luck Points', uses: { max: 3, used: 1, recharge: 'long' } }, { name: 'Bend Fate', cost: { from: 'Luck Points' } });
-    const paid = featureCostAfter(collectSheetFeatures(data), 1, data);
-    expect('features' in paid && paid.features[0].uses?.used).toBe(2);
+    const spent = featureCostAfter(collectSheetFeatures(data), 1, data);
+    expect('features' in spent && spent.features[0].uses?.used).toBe(2);
   });
 
   it('pays a dice action without a from of its own', () => {

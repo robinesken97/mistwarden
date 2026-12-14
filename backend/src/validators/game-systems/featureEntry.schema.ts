@@ -124,7 +124,7 @@ const riderSidesFormula = levelFormulaSchema.refine((f) => !!f.steps && f.steps.
   message: `A rider die that follows the level lists steps, each one of ${RIDER_DIE_SIDES.join(', ')}`,
 });
 
-/** What using a feature costs, paid from another feature's pool or uses (rules/fifthEdition.ts FeatureCost). */
+/** What using a feature costs, spent from another feature's pool or uses (rules/fifthEdition.ts FeatureCost). */
 export const featureCostSchema = z.object({
   from: z.union([z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX), z.array(z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX)).min(1).max(4)]),
   amount: z.union([whole(1, FEATURE_POOL_MAX), levelFormulaSchema]).optional(),

@@ -96,7 +96,7 @@ export interface FeatureEntry {
   rider?: DamageRider;
   /** A die the holder rolls and adds to or takes off a roll, or a d20 that counts as 20 (Dark One's Own Luck, Cutting Words, Stroke of Luck). */
   die?: DieAction;
-  /** What using the feature costs, paid from another feature's pool or uses (sorcery points, luck points): rules/effects/dice.ts featureCostAfter. */
+  /** What using the feature costs, spent from another feature's pool or uses (sorcery points, luck points): rules/effects/dice.ts featureCostAfter. */
   cost?: FeatureCost;
   /** What the feature does to numbers and rolls (rules/effects); a copy that beats the SRD mapping of the same name. */
   effects?: Effect[];

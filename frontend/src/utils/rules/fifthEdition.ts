@@ -2588,13 +2588,13 @@ export function dieActionSides(action: DieAction, sheet: unknown): number | unde
   return GRANT_DIE_SIDES.includes(sides) ? sides : undefined;
 }
 
-// --- A cost paid from another feature (Mistwarden, 2026-12-14) -------------
+// --- A cost spent from another feature (Mistwarden, 2026-12-14) -------------
 
 /**
- * What using a feature costs, paid from another feature on the sheet: `amount`
+ * What using a feature costs, spent from another feature on the sheet: `amount`
  * (1 where absent; a number or a class-level formula) from the pool of the
  * feature `from` names, else from its uses. `from` may list the names it goes
- * by. Metamagic-style options paid in sorcery points:
+ * by. Metamagic-style options costing sorcery points:
  *
  *   { from: 'Sorcery Points', amount: 2 }
  *
