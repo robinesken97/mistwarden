@@ -70,7 +70,7 @@ const NUMBER_TRAIT = /^(ability score increase|age|alignment|size|speed|language
 /** A subrace's ability bonuses as codes: "+1 DEX", "+2 CON, +1 STR", "+1 any" for a +1 the player places. */
 export function subraceAbilities(sub: Subspecies): string {
   const named = (sub.abilityBonuses ?? []).map((b) => `${b.value >= 0 ? '+' : ''}${b.value} ${abilityCode(b.ability)}`);
-  const free = sub.abilityChoices ? [sub.abilityChoices === 1 ? '+1 any' : `+1 any ×${sub.abilityChoices}`] : [];
+  const free = [...(sub.abilityChoices ? [sub.abilityChoices === 1 ? '+1 any' : `+1 any ×${sub.abilityChoices}`] : []), ...(sub.flexibleAbilities ? ['+2 +1 any'] : [])];
   return [...named, ...free].join(', ');
 }
 

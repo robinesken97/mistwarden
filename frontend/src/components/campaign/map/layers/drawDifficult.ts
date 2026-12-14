@@ -5,6 +5,8 @@
 // the grid and under the tokens, for everyone. A move into one costs double
 // (utils/movementCost.ts). Square grids only: the server counts no terrain
 // on a hex map.
+// The same hatch fills an area with difficult terrain (Spike Growth, Web;
+// terrain mock 7), clipped to its outline: hatchArea, from drawAreas.ts.
 // ============================================
 
 import { cellCentre } from '@/utils/tokenCentre';
@@ -14,13 +16,33 @@ import { viewportFrame, type Viewport } from './types';
 const HATCH = 'rgba(214, 176, 106, 0.55)';
 const EDGE = 'rgba(214, 176, 106, 0.35)';
 
+/** A stripe of 2 and a gap of 4 screen pixels, as the mock, but never finer than an eighth of a square. */
+const stripeStep = (gridSize: number, zoom: number) => Math.max(6 / zoom, gridSize / 8);
+
+/** The hatch's stripes over a box, in map pixels, at 45 degrees; the caller clips them. */
+function stripes(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number, step: number): void {
+  ctx.strokeStyle = HATCH;
+  ctx.lineWidth = step / 3;
+  ctx.beginPath();
+  // Each stripe is a line x + y = c, c a whole number of steps: phased to the map, so neighbours' stripes meet.
+  for (let c = Math.floor((left + top) / step) * step; c <= left + width + top + height; c += step) {
+    ctx.moveTo(c - top - height, top + height);
+    ctx.lineTo(c - top, top);
+  }
+  ctx.stroke();
+}
+
+/** The hatch inside an area with difficult terrain: the outline is traced and clipped by the caller (drawAreas.ts). */
+export function hatchArea(ctx: CanvasRenderingContext2D, box: { minX: number; minY: number; maxX: number; maxY: number }, gridSize: number, zoom: number): void {
+  stripes(ctx, box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY, stripeStep(gridSize, zoom));
+}
+
 export function drawDifficult(ctx: CanvasRenderingContext2D, cells: readonly GridCell[] | undefined, viewport: Viewport): void {
   if (!cells?.length || (viewport.gridType ?? 'square') !== 'square') return;
   const frame = viewportFrame(viewport);
   const size = viewport.gridSize;
   const px = 1 / viewport.zoom;
-  // A stripe of 2 and a gap of 4 screen pixels, as the mock, but never finer than a tenth of a square.
-  const step = Math.max(6 * px, size / 8);
+  const step = stripeStep(size, viewport.zoom);
   ctx.save();
   for (const cell of cells) {
     const c = cellCentre(cell, frame);
@@ -30,18 +52,24 @@ export function drawDifficult(ctx: CanvasRenderingContext2D, cells: readonly Gri
     ctx.beginPath();
     ctx.rect(left, top, size, size);
     ctx.clip();
-    ctx.strokeStyle = HATCH;
-    ctx.lineWidth = step / 3;
-    ctx.beginPath();
-    for (let d = -size; d < size * 2; d += step) {
-      ctx.moveTo(left + d, top + size);
-      ctx.lineTo(left + d + size, top);
-    }
-    ctx.stroke();
+    stripes(ctx, left, top, size, size, step);
     ctx.restore();
     ctx.strokeStyle = EDGE;
     ctx.lineWidth = px;
     ctx.strokeRect(left + px / 2, top + px / 2, size - px, size - px);
   }
+  ctx.restore();
+}
+
+/** The square under the DM's terrain brush (terrain mock 1): a 2 px accent outline, no fill. */
+export function drawBrushSquare(ctx: CanvasRenderingContext2D, cell: GridCell, viewport: Viewport): void {
+  if ((viewport.gridType ?? 'square') !== 'square') return;
+  const c = cellCentre(cell, viewportFrame(viewport));
+  const size = viewport.gridSize;
+  const line = 2 / viewport.zoom;
+  ctx.save();
+  ctx.strokeStyle = 'rgb(169, 155, 224)';
+  ctx.lineWidth = line;
+  ctx.strokeRect(c.x - size / 2 + line / 2, c.y - size / 2 + line / 2, size - line, size - line);
   ctx.restore();
 }

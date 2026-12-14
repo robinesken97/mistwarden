@@ -202,6 +202,9 @@ function traitsIn(lines: string[], words: Set<string>): { before: string[]; trai
   return { before, traits: traits.map(([n, t]) => [n, textOf(t, words)]) };
 }
 
+/** "+2 to one score and +1 to another, or +1 to three": all placed by the player. */
+const FLEXIBLE_ABILITIES = /\bby 2\b[^.]*\bor\b[^.]*\bthree\b[^.]*\bby 1\b/i;
+
 /** Open5e's ability bonuses from an "Ability Score Increase" text; "Other" for each the player places. */
 function abilityBonuses(text: string | undefined): Array<{ attributes: string[]; value: number }> {
   if (!text) return [];
@@ -257,9 +260,13 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
   }
   const get = (list: Array<[string, string]>, ...names: string[]) => list.find(([n]) => names.includes(n.toLowerCase()))?.[1];
   const kept = (list: Array<[string, string]>) => list.filter(([n]) => !NUMBER_TRAITS.includes(n.toLowerCase()));
-  const numbers = (list: Array<[string, string]>) => speciesNumbers(abilityBonuses(get(list, 'ability score increase')), kept(list), get(list, 'languages', 'language') ?? '');
+  const flexible = (list: Array<[string, string]>) => FLEXIBLE_ABILITIES.test(get(list, 'ability score increase') ?? '') || undefined;
+  const numbers = (list: Array<[string, string]>) => ({
+    ...speciesNumbers(abilityBonuses(get(list, 'ability score increase')), kept(list), get(list, 'languages', 'language') ?? ''),
+    flexibleAbilities: flexible(list),
+  });
   const feet = (text: string | undefined) => Number(/(\d+)\s*(?:feet|ft)/i.exec(text ?? '')?.[1]) || undefined;
-  if (get(traits, 'ability score increase') && abilityBonuses(get(traits, 'ability score increase')).length === 0) {
+  if (get(traits, 'ability score increase') && abilityBonuses(get(traits, 'ability score increase')).length === 0 && !flexible(traits)) {
     warnings.push('Ability Score Increase not read: the bonuses are left for the sheet');
   }
   const entry = {

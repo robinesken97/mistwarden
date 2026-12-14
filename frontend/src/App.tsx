@@ -51,6 +51,7 @@ const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Mo
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
+const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -213,6 +214,7 @@ function App() {
           {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
           {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
+          {Terrain && <Route path="/dev/terrain" element={<Terrain />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

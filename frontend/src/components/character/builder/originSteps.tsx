@@ -207,6 +207,7 @@ function SpeciesLine({ s }: { s: SpeciesRow }) {
   const all = list.length === 6 && list.every((b) => b.value === list[0].value);
   const pills = all ? [`${list[0].value >= 0 ? '+' : ''}${list[0].value} all`] : list.map((b) => `${SHORT[b.ability]} ${b.value >= 0 ? '+' : ''}${b.value}`);
   if (s.data.abilityChoices) pills.push(`+1 ×${s.data.abilityChoices}`);
+  if (s.data.flexibleAbilities) pills.push('+2 +1 any');
   return (
     <>
       {pills.map((p) => <span key={p} className={PILL}>{p}</span>)}
@@ -257,7 +258,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                 )}
                 <div className={SECTION}>
                   <div className={SECTION_LABEL}>Ability scores</div>
-                  <p className="mt-1.5 text-[0.875rem] text-ink-muted">{[bonuses(numbers.abilityBonuses), numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : ''].filter(Boolean).join(' · ') || 'None'}</p>
+                  <p className="mt-1.5 text-[0.875rem] text-ink-muted">{[bonuses(numbers.abilityBonuses), numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : '', numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : ''].filter(Boolean).join(' · ') || 'None'}</p>
                 </div>
                 {numbers.traits.length > 0 && (
                   <div className={SECTION}>
