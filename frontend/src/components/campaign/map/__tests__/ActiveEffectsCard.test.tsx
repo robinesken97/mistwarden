@@ -46,6 +46,12 @@ describe('Active effects', () => {
     expect(within(screen.getByRole('button')).getByText('2')).toBeTruthy();
   });
 
+  it('shows at most eight symbols and counts the rest, so a row keeps one line', () => {
+    const many = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained'];
+    render(<ActiveEffectsCard onPick={vi.fn()} tokens={[token('tok-g', 'Guard', { conditions: many })]} />);
+    expect(within(screen.getByRole('button')).getByText('+3')).toBeTruthy();
+  });
+
   it('picks a token by a tap or Enter', async () => {
     const onPick = vi.fn();
     const ogre = token('tok-o', 'Ogre', { conditions: ['Stunned'] });

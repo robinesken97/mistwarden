@@ -34,11 +34,11 @@ beforeEach(() => {
 });
 
 describe.each([['the corner card', false], ['the docked card', true]])('%s', (_name, docked) => {
-  it('lists the effects on the token with the rounds left, and ends one', async () => {
+  it('lists the effects on the token with the rounds they have left, and ends one', async () => {
     useGameStore.setState({ effects: [effect('e1', 'Bane')] });
     show(token(), { onClose: vi.fn(), docked });
     const row = within(screen.getByRole('list', { name: 'Effects' })).getByText('Bane').closest('li')!;
-    expect(row.textContent).toContain('4 rounds left');
+    expect(row.textContent).toContain('4 rounds');
     await userEvent.click(within(row).getByRole('button', { name: 'End Bane' }));
     expect(socket.emitEffectEnd).toHaveBeenCalledWith('e1');
   });

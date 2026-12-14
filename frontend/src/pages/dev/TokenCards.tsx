@@ -30,6 +30,7 @@ const TOKENS: Token[] = [
   token('rogue', 'Rogue', TokenType.NPC, TokenDisposition.HOSTILE, ['Invisible'], { visible: false }),
   token('cael', 'Cael', TokenType.PLAYER, TokenDisposition.FRIENDLY, ['Unconscious', 'Prone', 'Poisoned']),
   token('imp', 'Imp', TokenType.NPC, TokenDisposition.NEUTRAL),
+  token('guard', 'Guard', TokenType.NPC, TokenDisposition.HOSTILE, ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned']),
   token('crate', 'Crate', TokenType.OBJECT, TokenDisposition.NEUTRAL),
 ];
 

@@ -59,10 +59,12 @@ interface TokenDetailsCardProps {
   /** Whether this viewer may move the token; if not, the card says so. */
   mayMove: boolean;
   /**
-   * Given, the card has a close button that calls it, and lets every other
-   * press through to the map under it: the selection's card stays over the
-   * map until it is closed, where a player may want to put a token down.
-   * The hover card goes with the pointer and has neither.
+   * Given, the card has a close button that calls it, and lets presses on
+   * its head through to the map under it: the selection's card stays over
+   * the map until it is closed, where a player may want to put a token down.
+   * Its conditions and effects take the presses on them, so they scroll
+   * where the map is short. The hover card goes with the pointer and has
+   * neither.
    */
   onClose?: () => void;
   /**
@@ -120,8 +122,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCardSlotProps; className: string; onEnd?: (id: string) => void; onAccept?: (id: string) => void; onHide?: (id: string, hidden: boolean) => void }) {
   const effects = useEffectsOfToken(slot.token);
   return (
-    // Scrolls inside the card where the map is short; it takes the presses on it (the rest of the card lets them through to the map).
-    <BlockStack className={`mt-4 min-h-0 overflow-y-auto overscroll-contain pointer-events-auto empty:hidden ${className}`}>
+    // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card lets them through to the map).
+    // 4 px of room each side, so the scroller does not clip the discs' rings and the buttons' focus rings.
+    <BlockStack className={`mt-4 -mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 pointer-events-auto empty:hidden ${className}`}>
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
       <HpDamageSlot {...slot} />
@@ -226,7 +229,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             </button>
           )}
         </div>
-        {sections('w-[24rem] max-w-full')}
+        {sections('w-[24rem] max-w-[calc(100%+0.5rem)]')}
       </div>
     );
   }
@@ -293,7 +296,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
 
         </div>
-        {sections('w-full')}
+        {sections('')}
       </div>
     </>
   );

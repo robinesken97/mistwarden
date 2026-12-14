@@ -27,7 +27,7 @@ export default function ConditionsSection({ token }: TokenCardSlotProps) {
   const hidden = new Set((token.hiddenConditions ?? []).map(conditionKey));
   return (
     <Block>
-      <BlockHeader as="div" count={conditions.length}>Conditions</BlockHeader>
+      <BlockHeader as="div" count={conditions.length} className="justify-between">Conditions</BlockHeader>
       <ul aria-label="Conditions">
         {conditions.map((condition) => {
           const state = conditionState(condition, hidden.has(conditionKey(condition)));

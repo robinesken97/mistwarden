@@ -26,6 +26,10 @@ import { cn } from '@/utils/cn';
 
 /** The badge slot's width in px: the 26 px badge and its ring. */
 const BADGE_SLOT = 28;
+/** The most symbols a row shows, so its line fits at 360 px beside the badge; the rest are counted (+3). */
+const ICONS_SHOWN = 8;
+/** Words beside the symbols, centred on their cap height. */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 export default function ActiveEffectsCard({ tokens, onPick }: {
   /** The tokens this view draws on the map. */
@@ -57,14 +61,18 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
             parts={[]}
             extra={(
               <span className="flex flex-nowrap items-center gap-1">
-                {states.map((state) => (
+                {states.slice(0, ICONS_SHOWN).map((state) => (
                   <Tooltip key={`${state.kind}:${state.name}`} content={state.name}>
                     <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[state.kind].badge)}>
                       <StateIcon name={state.icon} size={12} />
                     </span>
                   </Tooltip>
                 ))}
-                {token.visible === false && <span className="ml-1.5 text-xs leading-none font-semibold text-brand-ink">Hidden</span>}
+                {states.length > ICONS_SHOWN && (
+                  // A grey pill as tall as the symbols: the rest, counted.
+                  <span className="grid h-4.5 place-items-center rounded-full bg-ink/10 px-2 text-xs font-semibold text-ink-muted tabular-nums"><span className={CAP}>+{states.length - ICONS_SHOWN}</span></span>
+                )}
+                {token.visible === false && <span className={cn('ml-1.5 text-xs font-semibold text-brand-ink', CAP)}>Hidden</span>}
               </span>
             )}
             slots={[{
