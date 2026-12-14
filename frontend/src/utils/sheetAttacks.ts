@@ -49,6 +49,9 @@ export function sheetRiders(data: FifthEditionCharacterData, options: { applied?
   return rowsOf ? rowsOf(riders) : riders;
 }
 
+/** The sheet's modifiers with the table's effects in force: what the options offered on an attack and the lines said with it read (attacks.ts attackOptions, attackNotes). */
+export const sheetAttackModifiers = (data: FifthEditionCharacterData, applied?: readonly EffectView[]) => sheetEffects(data, applied).mods;
+
 /** The sheet's modifiers with the table's effects in force, and where there are some, a mapping that gives each rider its effect row's id. */
 function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectView[] = []) {
   const inForce = applied.filter((e) => !e.pending && !e.effect.off);

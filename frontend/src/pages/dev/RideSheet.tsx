@@ -5,7 +5,9 @@
 // in a production build). The Actions list with its spell riders, once
 // against the marked creature and once against another, the Active Effects
 // with Move and End, and the dice log's damage cards built from the same
-// purposes the sheet sends. Sample names are SRD 5.1 or invented.
+// purposes the sheet sends. Then a barbarian's attack options (an invented
+// feat's -5 / +10 switch after a critical hit, Reckless Attack on). Sample
+// names are SRD 5.1 or invented.
 // ============================================
 
 import { useState } from 'react';
@@ -14,7 +16,8 @@ import { TokenDisposition, TokenLayer, TokenType, type DiceRolledEvent, type Tok
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { attackDamageRoll, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { attackDamageRoll, sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { recklessEffect } from '@/utils/rules/effects';
 import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { ActiveEffects } from '@/components/character-sheets/fifth-edition/components/ActiveEffects';
@@ -23,7 +26,7 @@ import DiceResult from '@/components/campaign/DiceResult';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 
 /** A socket that answers and sends nothing, so the effect rows show the buttons a connected sheet has. */
-const FAKE_SOCKET = { socket: { emitEffectEnd: () => {}, emitEffectAccept: () => {}, emitEffectMark: async () => ({ ok: true, markTargetId: 'captain' }) } } as unknown as React.ContextType<typeof WebSocketContext>;
+const FAKE_SOCKET = { socket: { emitEffectEnd: () => {}, emitEffectAccept: () => {}, emitEffectApply: async () => ({ ok: true, applied: [], pending: [] }), emitEffectMark: async () => ({ ok: true, markTargetId: 'captain' }) } } as unknown as React.ContextType<typeof WebSocketContext>;
 
 const token = (id: string, name: string, characterId: string | null = null): Token => ({
   id, name, imageUrl: '', position: { x: 3, y: 4 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
@@ -37,6 +40,20 @@ const SHEET = {
   level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 }, strength: { score: 10 } },
   inventory: [{ name: 'Longbow', equipped: true }, { name: 'Shortsword', equipped: true }],
 } as unknown as FifthEditionCharacterData;
+
+/** A barbarian with an invented feat that offers the -5 / +10 switch, as an instance's mapping would give one. */
+const BARBARIAN = {
+  level: 5, proficiencyBonus: 3, stats: { strength: { score: 18 }, dexterity: { score: 12 } }, classes: [{ name: 'Barbarian', level: 5 }],
+  featuresAndTraits: [{ name: 'Heavy Swing', effects: [{ name: 'Heavy Swing', source: { kind: 'feature', name: 'Heavy Swing' }, modifiers: [
+    { kind: 'attackOption', on: 'heavyMelee', toHit: -5, damage: 10, proficient: true },
+    { kind: 'attackNote', on: 'melee', text: 'Bonus action: one melee weapon attack', after: 'critOrKill' },
+  ] }] }],
+  inventory: [{ name: 'Greatsword', equipped: true }],
+} as unknown as FifthEditionCharacterData;
+const RECKLESS: EffectView[] = [{
+  id: 'fx-reckless', remainingRounds: 1, pending: false, concentration: false, canEnd: true, canAccept: false,
+  targetCharacterId: 'char-brann', sourceCharacterId: 'char-brann', effect: recklessEffect('Reckless Attack'),
+}];
 
 const view = (id: string, name: string, remainingRounds: number, extra: Partial<EffectView['effect']> = {}): EffectView => ({
   id, remainingRounds, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-tamsin', sourceCharacterId: 'char-tamsin',
@@ -86,6 +103,10 @@ export default function RideSheet() {
           </div>
           <div className={card} data-ride="other">
             <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
+          </div>
+          <div className={card} data-ride="options">
+            <AttacksList attacks={[]} derived={sheetDerivedAttacks(BARBARIAN, [], { applied: RECKLESS })} applied={RECKLESS} mods={sheetAttackModifiers(BARBARIAN, RECKLESS)}
+              characterId="char-brann" critFor="Greatsword" onRollAttack={noop} onRollDamage={noop} />
           </div>
         </div>
         <div className="flex flex-col gap-6">

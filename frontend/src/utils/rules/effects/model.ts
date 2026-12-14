@@ -21,7 +21,7 @@
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
  * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
- * and `critRange`, `attackCount` and `magicStrikes` (attacks.ts);
+ * and `critRange`, `attackCount`, `magicStrikes`, `attackOption` and `attackNote` (attacks.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -138,8 +138,27 @@ export type Modifier =
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
   | { kind: 'attackCount'; count: Formula }
   /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts). */
-  | { kind: 'magicStrikes' };
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes'];
+  | { kind: 'magicStrikes' }
+  /**
+   * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
+   * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
+   * starts (recklessEffect). `proficient`: only with a weapon the holder is proficient with. Reckless Attack: { on: 'strengthMelee', reckless: true }.
+   */
+  | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true }
+  /**
+   * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
+   * once the attack scored a critical hit (the sheet cannot see a creature drop to 0 hit points, so that case stays in the line).
+   * shortcut: a kill is not seen, so `after` is said on a critical hit only (the kill stays in the attack's line); wire it once a hit's damage reports the target at 0.
+   * shortcut: range and cover are computed nowhere yet, so a passive about them (no disadvantage at long range, cover ignored) is a note; make it a roll reason once they are.
+   */
+  | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' };
+/**
+ * The weapon attacks an `attackOption` or `attackNote` fits: a melee one (reach 10 feet or less) with the heavy property, a ranged
+ * one, a melee one made with Strength, any melee one.
+ */
+export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee'] as const;
+export type AttackOn = (typeof ATTACK_ONS)[number];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote'];
 
 /**
  * A spell modifier, by what it does:

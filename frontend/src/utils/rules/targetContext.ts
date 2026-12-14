@@ -54,6 +54,8 @@ export interface TargetContext {
   suggestedMode: 'advantage' | 'disadvantage' | 'normal';
   /** Every reason counted: the attacker's conditions ("Poisoned") and the target's ("Target prone"). */
   reasons: RollModeReason[];
+  /** What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"). */
+  against: RollModeReason[];
 }
 
 const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
@@ -80,6 +82,15 @@ function effectConditions(token: ContextToken, effects: readonly ContextEffect[]
     for (const mod of view.effect.modifiers ?? []) if (mod.kind === 'condition') out.push(mod.condition);
   }
   return out;
+}
+
+/** The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named "Target <effect>"; pending and DM-only effects left out. */
+function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[]): RollModeReason[] {
+  return effects.flatMap((view) => {
+    if (view.pending || view.hidden) return [];
+    if (view.targetTokenId !== token.id && !(token.characterId && view.targetCharacterId === token.characterId)) return [];
+    return (view.effect.modifiers ?? []).flatMap((m): RollModeReason[] => (m.kind === 'roll' && m.on.kind === 'attackAgainst' ? [{ label: `Target ${view.effect.name.toLowerCase()}`, effect: m.mode }] : []));
+  });
 }
 
 /** The first and last whole cell a token's side covers. */
@@ -181,7 +192,8 @@ export function targetContext(
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
-  const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt }) });
+  const against = effectsAgainst(target, effects);
+  const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
@@ -192,6 +204,7 @@ export function targetContext(
     tags,
     suggestedMode: ruled.mode,
     reasons: ruled.reasons,
+    against,
   };
 }
 
@@ -200,17 +213,21 @@ export interface AttackTarget {
   conditions: readonly string[];
   /** Null where unknown: a prone target's reason is then only conditional. */
   distanceFt: number | null;
+  /** What the table's effects on the target give an attack on it (TargetContext.against). */
+  against?: readonly RollModeReason[];
 }
 
 /**
  * The reasons a target's conditions give an attack on it (rules/fifthEdition.ts
  * CONDITION_ROLL_EFFECTS, `attackAgainst`), named "Target <condition>":
- * a prone target within 5 feet gives advantage, farther disadvantage.
+ * a prone target within 5 feet gives advantage, farther disadvantage. Then
+ * what its table effects give (`against`).
  */
 export function targetReasons(target: AttackTarget): RollModeReason[] {
   const within5ft = target.distanceFt === null ? undefined : target.distanceFt <= 5;
   return rollModeFor({ kind: 'attackAgainst', conditions: target.conditions, within5ft }).reasons
-    .map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` }));
+    .map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` }))
+    .concat(target.against ?? []);
 }
 
 /** A class feature that hangs on the target, and whether it applies to this attack. */
