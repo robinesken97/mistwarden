@@ -103,7 +103,7 @@ describe('Roll mode on a 5E sheet', () => {
     fireEvent.click(screen.getByTitle(/^Spend one hit die/));
 
     // The hit die is rolled by the server, as its pool writes it: no roll mode, and no roll of the sheet's own.
-    expect(rolled()).toEqual([['1d6+2', 'Spear Damage']]);
+    expect(rolled()).toEqual([['1d6+2', 'Spear Damage (piercing)']]);
     expect(emitHitDiceSpend).toHaveBeenLastCalledWith(expect.objectContaining({ index: 0, heal: true }));
   });
 

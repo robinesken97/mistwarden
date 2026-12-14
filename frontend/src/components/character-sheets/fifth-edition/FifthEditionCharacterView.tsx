@@ -17,6 +17,7 @@ import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { SheetAttacksList } from './components/AttacksList';
+import { sheetSpellSchool } from '@/utils/sheetAttacks';
 import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { critText } from '@/utils/rollKinds';
@@ -74,7 +75,7 @@ import {
   ENTRY_NAME,
   LINE_LABEL,
   PIP,
-  SECTION_HEADING,
+  SHEET_TITLE,
   SHEET_CHIP,
   SHEET_PILL,
   SHEET_PILL_OFF,
@@ -89,6 +90,9 @@ import {
   TILE_VALUE,
   sheetAccentVariables,
 } from './sheetStyle';
+
+/** A short hairline between two parts of a prose line ("Armor none | Weapons simple"), instead of a middle dot. */
+const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
 
 interface FifthEditionCharacterViewProps {
   character: Character;
@@ -671,7 +675,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={COLUMN}>
           {skills && (
             <section>
-              <h3 className={SECTION_HEADING}>All Skills</h3>
+              <h3 className={cn(SHEET_TITLE, 'mb-2.5')}><span className="flex min-h-11 items-center">All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
@@ -681,14 +685,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            onMakeManual={live?.makeAttackManual} critFor={critFor} />
+            onMakeManual={live?.makeAttackManual} critFor={critFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
-            <h3 className={cn(SECTION_HEADING, 'items-center')}>
-              <span>Proficiencies &amp; Senses</span>
-              {/* The section's one action sits in its header, at the right, as a small chip. */}
+            <h3 className={cn(SHEET_TITLE, 'mb-2.5')}>
+              <span className="flex min-h-11 items-center">Proficiencies &amp; Senses</span>
+              {/* The section's one action sits in its header, at the right. */}
               {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'min-h-7 shrink-0 text-xs tracking-normal normal-case', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
+                <button type="button" className={cn(SHEET_CHIP, 'shrink-0 font-body', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
                   <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
                 </button>
               )}
@@ -705,14 +709,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             {(proficiencies.armor.trim() || proficiencies.weapons.trim()) && (
               <p className={SHEET_LINE}>
                 <span className={LINE_LABEL}>Armor</span> {proficiencies.armor.trim() || 'none'}
-                {' · '}<span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
+                <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
               </p>
             )}
             {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
             <p className={SHEET_LINE}>
               <span className={LINE_LABEL}>Conditions</span>{' '}
               {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
-              {' · '}<span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
+              <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
             </p>
             {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
             {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
@@ -722,7 +726,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} schoolOf={(name) => sheetSpellSchool(data, name)} />
         </div>
       </div>
     );

@@ -43,7 +43,7 @@ describe('the list', () => {
     useGameStore.setState({ effects: [shield] });
     render(<FifthEditionCharacterView character={character()} />);
     const row = within(list()).getByText('Shield of Faith').closest('li')!;
-    expect(row.textContent).toContain('10 rounds left');
+    expect(row.textContent).toContain('10 rounds');
     await userEvent.click(within(row).getByRole('button', { name: 'End Shield of Faith' }));
     expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-shield');
   });
@@ -54,7 +54,8 @@ describe('the list', () => {
     render(<FifthEditionCharacterView character={hand} live={{ endEffect: vi.fn(), addEffect: vi.fn() } as never} />);
     const rows = [...list().querySelectorAll('li')];
     expect(rows).toHaveLength(2);
-    expect(new Set(rows.map((li) => li.className.match(/grid-cols-\[[^\]]+\]/)?.[0])).size).toBe(1);
+    // Effect rows (ui/EffectRow): one set of slot widths for the whole list.
+    expect(new Set(rows.map((li) => (li.firstElementChild as HTMLElement).style.getPropertyValue('--slots'))).size).toBe(1);
   });
 
   it('says a proposal waits for the DM, lets the DM accept it in a slot of its own, and lists no button where the sheet is read outside a table', async () => {

@@ -103,11 +103,13 @@ describe('press and hold a stat', () => {
   it('opens the menu of a skill, an ability and an attack too', () => {
     fifthEdition(vi.fn(), { attacks: [spear] });
 
+    // The attack's roll is its die button (ride mock: the die left of the bonus), found by its name.
+    const target = (text: string | RegExp) => (text instanceof RegExp ? screen.getByRole('button', { name: text }) : screen.getByText(text));
     const hold = (text: string | RegExp, pointerId: number) => {
       const finger = contact('touch', pointerId);
-      finger.down(screen.getByText(text), at(40, 20));
+      finger.down(target(text), at(40, 20));
       wait(500);
-      finger.up(screen.getByText(text), at(40, 20));
+      finger.up(target(text), at(40, 20));
       const name = screen.getByRole('dialog').getAttribute('aria-label');
       fireEvent.pointerDown(document.body);
       return name;

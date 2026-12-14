@@ -357,7 +357,7 @@ export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
 export const RIDER_OFF_NO_TARGET = 'Off: pick the marked target';
 
 /** The riders the sheet's effects carry, worked out without a slot, against `target` where one is picked. */
-function ridersOf(mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): AttackRider[] {
+export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): AttackRider[] {
   const targetIds = [target?.tokenId, target?.characterId].filter((id): id is string => typeof id === 'string' && id !== '');
   return mods.flatMap(({ source, effectName, modifier: m, markTargetId }) => {
     if (m.kind !== 'rider') return [];
