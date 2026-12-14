@@ -38,7 +38,7 @@ const section = () => screen.getByRole('heading', { name: 'Features & Traits' })
 describe('the groups', () => {
   it('has one header per origin with its kind, the class with its level, and the hand-entered in Other', () => {
     show();
-    expect(within(section()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Species: Elf', 'Class: Wizard', 'Subclass: School of Evocation', 'Feats', 'Other features']);
+    expect(within(section()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Class: Wizard', 'Subclass: School of Evocation', 'Species: Elf', 'Feats', 'Other features']);
     const wizard = within(section()).getByRole('group', { name: 'Class: Wizard' });
     expect(wizard).toHaveTextContent('Wizard 7');
     // The link is a chip naming the kind, once per group.

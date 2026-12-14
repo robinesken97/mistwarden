@@ -45,8 +45,8 @@ const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
-/** The opened row's body: in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding. */
-const BODY = 'mb-2.5 ml-13 text-sm leading-5 text-ink';
+/** The opened row's body: in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere); 16 px between its parts, as the mock's open panel. */
+const BODY = 'mb-2.5 ml-13 text-sm leading-5 text-ink [&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
 
 /** The ring of a group's rows: a class's own symbol (a subclass shows its class's), else the origin's line icon. */
 function FeatureSymbol({ group }: { group: FeatureGroup }) {
@@ -126,8 +126,8 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
       className={cn('grid h-11 w-8 place-items-center rounded-[10px] after:absolute after:inset-0 after:content-[\'\'] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)', open ? 'text-ink' : 'text-ink-muted')}>
       {open ? <ChevronDown className="size-5" aria-hidden="true" /> : <ChevronRight className="size-5" aria-hidden="true" />}
     </button>
-  ) : null;
-  // A row without a pill gives its slot to the text; the chevron slot stays, empty for a row with nothing to open.
+  ) : <span aria-hidden="true" className="h-11 w-8" />;
+  // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
   const slots: RowSlot[] = pill ? [{ width: USES_SLOT, node: pill }, { width: CHEVRON_SLOT, node: chevron }] : [{ width: CHEVRON_SLOT, node: chevron }];
   const level = feature.origin?.level;
   return (
@@ -138,9 +138,9 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
           {feature.description && (pointer
             ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
             : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>)}
-          {recharges && <div className={cn('flex flex-wrap items-center gap-2', feature.description && 'mt-3')}><RechargeTag recharge={feature.uses!.recharge} /></div>}
+          {recharges && <div className={cn('flex flex-wrap items-center gap-2', feature.description && 'mt-4')}><RechargeTag recharge={feature.uses!.recharge} /></div>}
           {feature.foretold && (
-            <div className={feature.description || recharges ? 'mt-3' : undefined}>
+            <div className={feature.description || recharges ? 'mt-4' : undefined}>
               <ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} />
             </div>
           )}
