@@ -20,6 +20,7 @@ import { ChevronDown, ChevronRight, Feather, Pencil } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import Button from '@/components/ui/Button';
+import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -45,7 +46,7 @@ const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
-/** The opened row's body: in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere); 16 px between its parts, as the mock's open panel. */
+/** The opened row's body (a BlockStack: its parts 16 px apart, as the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
 const BODY = 'mb-2.5 ml-13 text-sm leading-5 text-ink [&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
 
 /** The ring of a group's rows: a class's own symbol (a subclass shows its class's), else the origin's line icon. */
@@ -131,20 +132,18 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   const slots: RowSlot[] = pill ? [{ width: USES_SLOT, node: pill }, { width: CHEVRON_SLOT, node: chevron }] : [{ width: CHEVRON_SLOT, node: chevron }];
   const level = feature.origin?.level;
   return (
-    <StaticLibraryRow symbol={<FeatureSymbol group={group} />} name={feature.name} line={level ? `Level ${level}` : ''} slots={slots}
+    <StaticLibraryRow symbol={<FeatureSymbol group={group} />} name={feature.name} parts={level ? [`Level ${level}`] : []} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {open && (
-        <div id={panelId} className={BODY}>
+        <BlockStack id={panelId} className={BODY}>
           {feature.description && (pointer
             ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
             : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>)}
-          {recharges && <div className={cn('flex flex-wrap items-center gap-2', feature.description && 'mt-4')}><RechargeTag recharge={feature.uses!.recharge} /></div>}
+          {recharges && <div className="flex flex-wrap items-center gap-2"><RechargeTag recharge={feature.uses!.recharge} /></div>}
           {feature.foretold && (
-            <div className={feature.description || recharges ? 'mt-4' : undefined}>
-              <ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} />
-            </div>
+            <div><ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} /></div>
           )}
-        </div>
+        </BlockStack>
       )}
     </StaticLibraryRow>
   );
@@ -154,9 +153,10 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
 const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed by hand' };
 
 /**
- * An origin's header: its name (a class with its level) at the left, 16 px semibold, and at the right the chip that opens the
- * origin's description, or a plain note. A hairline under it, 12 px below the chip; a header without a chip has 20 px above it
- * (12 above the chip's 24 px row otherwise), so every header's words keep the same air to the hairline as to the row above.
+ * An origin's header: its name (a class with its level) at the left, the one block header (16/20 semibold), and at the right the
+ * chip that opens the origin's description, or a plain note. A hairline under it, 10 px below the chip, as the row's 10 px under
+ * it; a header without a chip has 20 px above it (12 above the chip's 24 px row otherwise), so every header's words keep the
+ * same air to the row above.
  */
 function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campaignId: string | null; first: boolean }) {
   const [open, setOpen] = useState(false);
@@ -167,8 +167,8 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
-      <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-3', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
-        <span className={cn('min-w-0 text-base leading-5 font-semibold text-ink', CAP)}>{label}</span>
+      <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
+        <BlockHeader as="h4" className="h-auto min-h-3 min-w-0">{label}</BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}
