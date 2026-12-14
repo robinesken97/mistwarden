@@ -211,13 +211,14 @@ export function GroupRowLabel({ label, hint, hintId }: { label: React.ReactNode;
 }
 
 /**
- * A sub-header group of a dialog (Robin 14.12.): a full-width hairline with 12 px of ink on either side (24 between two
- * groups), the sub-header (BlockHeader tone="sub"), then its rows, the first 12 px of ink under it.
+ * A sub-header group of a dialog (Robin 14.12., group gap > row gap): a full-width hairline 12 px of ink under the last
+ * row, 24 px from the line to the sub-header's cap top, then its rows, the first 12 px of ink under it. Two rows inside a
+ * group are 12/line/12 apart; a new group 12/line/24, so the group break reads larger than a row break.
  */
 export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
   const titleId = useId();
   return (
-    <section data-group="" aria-labelledby={titleId} className={cn('mt-3 border-t border-ink/12 pt-3 [[data-group]+&]:mt-0', className)}>
+    <section data-group="" aria-labelledby={titleId} className={cn('mt-3 border-t border-ink/12 pt-6 [[data-group]+&]:mt-0', className)}>
       <BlockHeader as="h3" id={titleId} tone="sub">{title}</BlockHeader>
       <div className="flex flex-col">{children}</div>
     </section>
