@@ -105,6 +105,8 @@ export default function GalleryPanel() {
   const fileInput = useRef<HTMLInputElement>(null);
   /** The folder the next upload goes to: '' asks afterwards (Add), a name files them there (Add pictures here). */
   const uploadTo = useRef('');
+  /** The class lines are read once, on the first player choice. */
+  const classesAsked = useRef(false);
 
   const players = useMemo(
     () => (campaign?.memberships ?? []).filter((m) => m.role !== 'GM'),
@@ -271,8 +273,8 @@ export default function GalleryPanel() {
     const chosen = picture.shownToAll ? players.map((m) => m.userId) : players.filter((m) => (picture.shownTo ?? []).includes(m.userId)).map((m) => m.userId);
     setChoosing({ picture, chosen });
     // Each player's class and level, read once (the GM's character overview).
-    if (campaignId && classLines === null) {
-      setClassLines({});
+    if (campaignId && !classesAsked.current) {
+      classesAsked.current = true;
       api.getCampaignCharacterOverview(campaignId).then(({ characters }) => {
         // A player's first sheet with a class gives "Wizard 9"; a sheet without one its character's name.
         const lines: Record<string, string> = {};
@@ -431,7 +433,7 @@ export default function GalleryPanel() {
                       key={m.userId}
                       symbol={<Avatar name={name} />}
                       name={name}
-                      line={classLines?.[m.userId] || (m.characterIds.length === 0 ? 'No character' : '')}
+                      line={classLines ? classLines[m.userId] ?? 'No character' : ''}
                       slots={[{
                         width: 44,
                         node: <OnOff label={`Show to ${name}`} checked={on} onChange={(next) => setChoosing({ ...choosing, chosen: next ? [...choosing.chosen, m.userId] : choosing.chosen.filter((id) => id !== m.userId) })} />,
