@@ -34,10 +34,11 @@ import { broadcastMapData } from '../websocket/shared';
 import { resendInitiative } from './initiative';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { releaseControl } from './effectControl';
 
-/** What an ended row must still say for its conditions to come off. */
-export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions'>;
-export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true } as const;
+/** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
+export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control'>;
+export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true } as const;
 
 /** The conditions an effect gives, as a 5E sheet ticks them (lower case), once each. */
 export function effectConditions(effect: Effect | undefined): string[] {
@@ -72,7 +73,7 @@ async function afterSheet(campaignId: string, characterId: string): Promise<void
 }
 
 /** After tokens changed on these maps: the map on screen goes out again, and the initiative order. */
-async function afterMaps(campaignId: string, mapIds: readonly string[]): Promise<void> {
+export async function afterMaps(campaignId: string, mapIds: readonly string[]): Promise<void> {
   if (mapIds.length === 0) return;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   if (campaign?.currentMapId && mapIds.includes(campaign.currentMapId)) {
@@ -175,9 +176,11 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
 /**
  * Rows that have just ended, by any path: take off their targets the
  * conditions each set, unless another effect in force there gives the same
- * one, which then holds it (see the head of this file).
+ * one, which then holds it (see the head of this file). The control a row
+ * gave goes back too (services/effectControl.ts), every end path being here.
  */
 export async function clearEffectConditions(rows: readonly EndedRow[]): Promise<void> {
+  await releaseControl(rows);
   const setting = rows.filter((r) => r.setConditions.length > 0);
   if (setting.length === 0) return;
   await bestEffort('effects.conditions.clear', async () => {

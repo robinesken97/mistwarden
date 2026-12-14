@@ -22,6 +22,7 @@ import { itemHit } from '../../utils/rules/effects/attacks';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy } from '../../services/effects';
+import { controlSavesOnDamage } from '../../services/effectControl';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
@@ -118,6 +119,8 @@ export async function damageToken(
     if (map) await broadcastMapData(io, campaignId, map);
   }
   if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
+  // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
+  if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
   return outcome;
 }
 

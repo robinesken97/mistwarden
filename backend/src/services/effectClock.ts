@@ -60,6 +60,7 @@ import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effec
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
 import { revealVanished } from './teleport';
+import { tickControl } from './effectControl';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -68,7 +69,7 @@ export interface TurnChange {
   roundWrapped: boolean;
 }
 
-interface Hooked { row: ActiveEffect; effect: Effect; hook: TurnHook }
+export interface Hooked { row: ActiveEffect; effect: Effect; hook: TurnHook }
 
 /** Whether `of` of this row (its target or its source) is the combatant `tokenId`. */
 function isCreature(row: ActiveEffect, of: TurnHook['of'], tokenId: string, combatants: readonly CombatantEntry[]): boolean {
@@ -135,7 +136,7 @@ export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffe
   await tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, `Temporary hit points: ${text}`);
 }
 
-async function runHook(io: Server, campaignId: string, { row, effect, hook }: Hooked): Promise<void> {
+export async function runHook(io: Server, campaignId: string, { row, effect, hook }: Hooked): Promise<void> {
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true, data: true, gameSystem: true } })
     : null;
@@ -344,6 +345,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
     if (ticked > 0) await sendEffectsState(io, campaignId);
+    await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);

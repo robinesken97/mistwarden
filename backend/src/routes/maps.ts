@@ -60,6 +60,7 @@ import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { withAreaWalls } from '../services/areaZones';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
+import { controlSavesOnDamage } from '../services/effectControl';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -2566,6 +2567,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     } else {
       await resendInitiativeFor(campaignId, tokenId);
     }
+
+    // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
+    const hpNow = (t: Token) => (t.hp && typeof t.hp.current === 'number' ? t.hp.current : null);
+    const [hpBefore, hpAfter] = [hpNow(existingToken), hpNow(updatedToken)];
+    if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
     for (const { token: t, from } of moves) {

@@ -26,6 +26,24 @@ export interface EffectView {
   sourceTokenId?: string;
   concentrationOf?: string;
   clockTokenId?: string;
+  /** The control it hands over (Dominate Person); absent for an effect that hands over none, or one whose control has ended. */
+  control?: EffectControlView;
+  /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
+  canGiveBack?: true;
+}
+
+/**
+ * The control part of an effect as `effects.state` sends it (services/effectControl.ts):
+ * who controls the target's tokens now (a user id, or null for the DM), the rounds the
+ * control has left on the effect's clock (null: as long as the effect), and whether
+ * damage to the target owes the effect's save again. `returnsTo` (who gets them back,
+ * null for the DM) goes to the GM alone.
+ */
+export interface EffectControlView {
+  controlledBy: string | null;
+  remainingRounds: number | null;
+  endsOnDamage: boolean;
+  returnsTo?: string | null;
 }
 
 /** `effects.state`: every effect this member is sent. */
@@ -48,6 +66,50 @@ export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long' };
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };
+
+/**
+ * `effect.apply`: one effect put on up to 20 characters or tokens (validators/effects.ts EffectApplySchema).
+ * A player names a character of their own as the source and may send neither `hidden`, a source token,
+ * a clock nor `control`; on a creature they do not control the campaign's `effects` automation decides
+ * (applied, held for the GM as pending, or refused).
+ */
+export interface EffectApplyRequest {
+  targets: CreatureRef[];
+  effect: Effect;
+  /** The creature an `onlyMarked` rider holds against (Hunter's Mark). */
+  markTarget?: CreatureRef;
+  sourceCharacterId?: string;
+  /** GM only. */
+  sourceTokenId?: string;
+  /** GM only: whose turn start counts the rounds; the caster's where left out. */
+  clockTokenId?: string;
+  /** Held by the source's concentration; needs a source. */
+  concentration?: boolean;
+  /** GM only: DM only, never sent to a player. */
+  hidden?: boolean;
+  /** GM only: hand the targets' tokens over while the effect lasts. */
+  control?: EffectControlRequest;
+}
+
+/**
+ * The Control section of Apply effect. `controlledBy`: a player of the campaign, or null for the DM.
+ * `returnsTo`: who gets the tokens back (a player, or null for the DM); left out, whoever controls them
+ * now. `rounds` (1 to 14400): how long the control lasts on the effect's clock; left out, as long as the
+ * effect. `endsOnDamage`: each hit owes the effect's save again (its own save hook, else Wisdom against
+ * the source's spell save DC), and a success ends the effect, under the campaign's `effects` automation.
+ */
+export interface EffectControlRequest {
+  controlledBy: string | null;
+  returnsTo?: string | null;
+  rounds?: number;
+  endsOnDamage?: boolean;
+}
+
+/** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string };
+
+/** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
+export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };
 
 /** `effect.mark`'s answer: where the mark is now (a character's id, or a token's). */
 export type EffectMarkAck = { ok: true; markTargetId: string } | { ok: false; error: string };
