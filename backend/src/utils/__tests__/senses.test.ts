@@ -21,7 +21,7 @@ type T = {
   id: string; name: string; imageUrl: string; position: { x: number; y: number }; size: { width: number; height: number }; layer: 'token'; visible: boolean;
   controlledBy: string | null; rotation: number; conditions: string[]; metadata: Record<string, unknown>;
   sightRadius?: number; blindsightRadius?: number; truesightRadius?: number; seesInvisible?: boolean; ignoresMagicalDarkness?: boolean;
-  hiddenConditions?: string[]; obscured?: boolean; light?: { enabled: boolean; brightRadius: number; dimRadius: number; color: string };
+  hiddenConditions?: string[]; obscured?: boolean; disposition?: 'friendly' | 'neutral' | 'hostile' | null; type?: string; light?: { enabled: boolean; brightRadius: number; dimRadius: number; color: string };
 };
 const token = (id: string, x: number, y: number, more: Partial<T> = {}): T => ({
   id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', visible: true,
@@ -163,6 +163,65 @@ describe('invisible creatures', () => {
   it('a creature that carries the condition is invisible whatever the case of its name', () => {
     expect(seen([mine(2), ghost(5, { conditions: [' INVISIBLE'] })], { dark: false, gi: true })).not.toContain('ghost');
     expect(seen([mine(2), ghost(5, { conditions: ['Invisible Stalker'] })], { dark: false, gi: true })).toContain('ghost');
+  });
+});
+
+describe('invisible allies (Robin 2026-12-14: allies see each other)', () => {
+  const torch = { enabled: true, brightRadius: 4, dimRadius: 8, color: '#fff' };
+
+  it('are seen when another player controls them, or they are friendly, or a player character', () => {
+    const allies = [ghost(5, { controlledBy: 'p2' }), token('friend', 6, 9, { conditions: ['Invisible'], disposition: 'friendly' }), token('pc', 7, 9, { conditions: ['Invisible'], type: 'player' })];
+    expect(seen([mine(2), ...allies], { dark: false, gi: true })).toEqual(['mine', 'ghost', 'friend', 'pc']);
+  });
+
+  it('a hostile or neutral one, or a player character marked hostile, stays hidden', () => {
+    for (const more of [{ disposition: 'hostile' as const }, { disposition: 'neutral' as const }, { type: 'player', disposition: 'hostile' as const }]) {
+      expect(seen([mine(2), ghost(5, more)], { dark: false, gi: true })).toEqual(['mine']);
+    }
+  });
+
+  it('are still hidden by a wall, by the dark, and by the GM hiding them', () => {
+    expect(seen([mine(2), ghost(8, { controlledBy: 'p2' })], { dark: false, gi: true, walls: WALL })).toEqual(['mine']);
+    expect(seen([mine(2), ghost(5, { controlledBy: 'p2' })], { dark: false })).toEqual(['mine']);
+    expect(seen([mine(2), ghost(3, { controlledBy: 'p2', visible: false })], { dark: false, gi: true })).toEqual(['mine']);
+  });
+
+  it('carry a torch that lights the way for everyone', () => {
+    expect(seen([mine(2), ghost(5, { controlledBy: 'p2', light: torch }), token('bystander', 7, 9)], { dark: false })).toEqual(['mine', 'ghost', 'bystander']);
+    expect(seen([mine(2), ghost(5, { disposition: 'hostile', light: torch }), token('bystander', 7, 9)], { dark: false })).toEqual(['mine']);
+  });
+
+  it('an obscured invisible ally is seen as the masked shape it always was', () => {
+    expect(seen([mine(2), ghost(5, { controlledBy: 'p2', obscured: true })], { dark: false, gi: true })).toEqual(['mine', 'ghost']);
+  });
+});
+
+describe('privacy: a hostile invisible creature', () => {
+  const map = (tokens: T[]) => ({
+    ...FRAME, tokens, lightingEnabled: true, wallSegments: [], lights: [], globalIllumination: true,
+  }) as unknown as Parameters<typeof tokensSentTo>[0];
+  const torch = { enabled: true, brightRadius: 4, dimRadius: 8, color: '#fff' };
+  const foes = [
+    token('foe-plain', 4, 9, { name: 'Secret Stalker', conditions: ['Invisible'], disposition: 'hostile' }),
+    token('foe-dmonly', 5, 9, { name: 'Secret Stalker', conditions: ['Invisible'], hiddenConditions: ['Invisible'] }),
+    token('foe-veiled', 6, 9, { name: 'Secret Stalker', conditions: ['Invisible'], obscured: true, disposition: 'neutral' }),
+    token('foe-torch', 7, 9, { name: 'Secret Stalker', conditions: ['Invisible'], disposition: 'hostile', light: torch }),
+  ];
+
+  it('never reaches a player without a sense: not its id, not its name, not by its torch', () => {
+    const payload = JSON.stringify(tokensSentTo(map([mine(1), ...foes]), 'PLAYER', false, 'p1'));
+    expect(payload).toContain('"mine"');
+    for (const leak of ['foe-plain', 'foe-dmonly', 'foe-veiled', 'foe-torch', 'Secret Stalker']) expect(payload).not.toContain(leak);
+  });
+
+  it('is not seen at any drag frame either (playerSightOnLitMap seesToken), asked of the token or the copy a player holds', () => {
+    const sight = playerSightOnLitMap(filterTokensByRole([mine(1), ...foes], 'PLAYER', false, 'p1'), 'p1', [], FRAME, [], true);
+    for (const foe of [...foes, ...filterTokensByRole(foes, 'PLAYER', false, 'p1')]) expect([foe.id, sight.seesToken(foe)]).toEqual([foe.id, false]);
+  });
+
+  it('reaches a player whose token sees invisible, with an ally beside it', () => {
+    const ids = tokensSentTo(map([mine(1, { seesInvisible: true }), ...foes]), 'PLAYER', false, 'p1').map((t) => t.id);
+    expect(ids).toEqual(['mine', 'foe-plain', 'foe-dmonly', 'foe-veiled', 'foe-torch']);
   });
 });
 
