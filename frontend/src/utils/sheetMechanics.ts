@@ -22,10 +22,10 @@ import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 
-import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
+import { equipConflicts, fifthEditionArmorClass, fifthEditionSpeed, takeOffRows, type EffectiveStat } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
-export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
+export { spellCostKind, type SpellCostKind, equipConflicts, equipSlotsMode, equipSlotWarnings } from '@/utils/rules/fifthEdition';
 
 /** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
 export const ATTUNEMENT_MAX = 3;
@@ -307,6 +307,30 @@ export function toggleItemStatus(sheet: Sheet, index: number, name: string, kind
   if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
   return toggleAttune(sheet, index);
 }
+
+/**
+ * The item equipped, and the rows the Equipment slots rule says no longer fit
+ * taken off (rules/fifthEdition.ts equipConflicts): the Auto rule's tap, and
+ * Suggest's Take off. Taking an item off is toggleEquip's.
+ */
+export function equipTakingOff(sheet: Sheet, index: number, name: string): Sheet {
+  const row = itemNamed(sheet, index, name);
+  const conflict = row.equipped ? null : equipConflicts(sheet.inventory ?? [], index);
+  const equipped = toggleEquip(sheet, index);
+  return conflict ? { ...equipped, inventory: takeOffRows(equipped.inventory ?? [], conflict.takeOff) } : equipped;
+}
+
+type EquipConflict = NonNullable<ReturnType<typeof equipConflicts>>;
+const names = (conflict: EquipConflict) => {
+  const all = conflict.takeOff.map((t) => t.name);
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
+};
+
+/** What the Auto rule says it did: "Shield taken off: Greatsword needs both hands". */
+export const takenOffLine = (conflict: EquipConflict) => `${names(conflict)} taken off: ${conflict.reason}`;
+
+/** What Suggest asks: "Greatsword needs both hands. Take off the Shield?" */
+export const takeOffQuestion = (conflict: EquipConflict) => `${conflict.reason[0].toUpperCase()}${conflict.reason.slice(1)}. Take off the ${names(conflict)}?`;
 
 /**
  * The spell at `index` set prepared or not, checked to be the one the player
