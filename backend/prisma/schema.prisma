@@ -702,6 +702,10 @@ model ActiveEffect {
   effect            Json
   // The conditions this row put on its target (a `condition` modifier, services/effectConditions.ts), cleared when it ends.
   setConditions     String[]   @default([])
+  // The control it hands over (Dominate Person): { controlledBy, returnsTo, endsOnDamage, held } (services/effectControl.ts). Null: none, or given back.
+  control           Json?
+  // Rounds left of that control, counted on the row's clock; null: as long as the effect.
+  controlRounds     Int?
   createdAt         DateTime   @default(now())
 
   @@index([campaignId])

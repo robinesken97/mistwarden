@@ -234,13 +234,26 @@ export const EffectApplySchema = z.object({
   concentration: z.boolean().optional(),
   /** GM only: never sent to a player. */
   hidden: z.boolean().optional(),
+  /**
+   * GM only: the effect hands its targets' tokens to another controller while it lasts (Dominate Person).
+   * `controlledBy` is a player of the campaign, or null for the DM; `returnsTo` who gets them back (a
+   * player, or null for the DM), left out for whoever controls them now; `rounds` how long the control
+   * lasts on the effect's clock, left out for as long as the effect; `endsOnDamage` suggests the effect's
+   * save each time the target takes damage (services/effectControl.ts).
+   */
+  control: z.object({
+    controlledBy: id.nullable(),
+    returnsTo: id.nullable().optional(),
+    rounds: whole(1, 14400).optional(),
+    endsOnDamage: z.boolean().optional(),
+  }).strict().optional(),
 }).strict();
 export type EffectApply = z.infer<typeof EffectApplySchema>;
 
 /** `effect.mark`: the mark of an effect's `onlyMarked` rider moves to another creature (Hunter's Mark's bonus action). */
 export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 
-/** `effect.end` and `effect.accept`. */
+/** `effect.end`, `effect.accept` and `effect.giveBack`. */
 export const EffectIdSchema = z.object({ id }).strict();
 
 /** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */

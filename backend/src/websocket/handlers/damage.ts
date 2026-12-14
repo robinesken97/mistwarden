@@ -22,6 +22,7 @@ import { itemHit } from '../../utils/rules/effects/attacks';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy } from '../../services/effects';
+import { controlSavesOnDamage } from '../../services/effectControl';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
@@ -131,6 +132,8 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
         if (map) await broadcastMapData(io, campaignId, map);
       }
       if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
+      // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
+      if (written.amount > 0) await controlSavesOnDamage(io, campaignId, { tokenId });
     } catch (error) {
       logger.error('token.damage failed', { err: error });
       refuse('Failed to apply the damage');

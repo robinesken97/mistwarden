@@ -361,6 +361,10 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many marks moved at once. Wait a moment, then try again.',
   },
+  'effect.giveBack': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many creatures given back at once. Wait a moment, then try again.',
+  },
   // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],

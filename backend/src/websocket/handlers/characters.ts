@@ -43,6 +43,7 @@ import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest } from '../ack';
 import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
+import { controlSavesOnDamage } from '../../services/effectControl';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
 import { DAMAGE_TYPES, readEffects, type DamageType } from '../../utils/rules/effects/model';
 import { collectModifiers, defendedDamage, hpMaxBonus } from '../../utils/rules/effects/evaluate';
@@ -461,6 +462,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     await sendProposals(io, campaignId, characterId);
   }
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
+  if (outcome.taken > 0) await controlSavesOnDamage(io, campaignId, { characterId });
   return { taken: outcome.taken, defense: outcome.defense, secret: outcome.secret };
 }
 
@@ -659,7 +661,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -682,6 +684,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       // The save owed is on the sheet: sent as a sheet change, which every open sheet and prompt reads.
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
+      // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
+      if (outcome.taken > 0) await controlSavesOnDamage(io, campaignId, { characterId });
 
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });

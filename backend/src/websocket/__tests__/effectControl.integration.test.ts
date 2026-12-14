@@ -1,0 +1,208 @@
+// Added for Mistwarden on 2026-12-14.
+/**
+ * Control an effect hands over (services/effectControl.ts): Dominate Person
+ * on a Bandit Captain, given to Odo.
+ *
+ * - The GM's `effect.apply` with `control` sets the token's controller and
+ *   keeps who had it; ending the effect gives it back, unless the GM has
+ *   handed the token to someone else since.
+ * - `effect.giveBack` from the controller ends the control alone; anyone
+ *   else is refused, and so is a player's `control`.
+ * - The control's own rounds run out on the effect's clock, mid-fight.
+ * - With `endsOnDamage`, a hit owes the effect's save, and a success ends it.
+ * - `effects.state` tells the controller they hold it and may give it back.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { toJson } from '../../utils/prisma-json';
+import { clearState, setState, type CombatantEntry } from '../initiativeState';
+
+jest.setTimeout(15000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let odoId: string;
+let ilseId: string;
+let campaignId: string;
+let mapId: string;
+const open: ClientSocket[] = [];
+let gm: ClientSocket;
+let odo: ClientSocket;
+let ilse: ClientSocket;
+
+type Answer = { ok: boolean; error?: string; applied?: string[] };
+type View = { id: string; control?: { controlledBy: string | null; remainingRounds: number | null; endsOnDamage: boolean; returnsTo?: string | null }; canGiveBack?: true };
+const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const dominate = (extra: Record<string, unknown> = {}) => ({
+  name: 'Dominate Person', source: { kind: 'spell', name: 'Dominate Person' }, duration: { rounds: 10 },
+  modifiers: [{ kind: 'condition', condition: 'charmed' }], ...extra,
+});
+const controller = async (tokenId = 'captain') => {
+  const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; controlledBy: string | null }>;
+  return tokens.find((t) => t.id === tokenId)!.controlledBy;
+};
+const setController = async (controlledBy: string | null, tokenId = 'captain') => {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => (t.id === tokenId ? { ...t, controlledBy } : t))) } });
+};
+const apply = async (control: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+  const answer = await call(gm, 'effect.apply', { targets: [{ tokenId: 'captain' }], effect: dominate(), control, ...extra });
+  expect(answer).toMatchObject({ ok: true });
+  await sleep(200);
+  return answer.applied![0];
+};
+const combatant = (tokenId: string): CombatantEntry => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: null, characterId: null });
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'odo', 'ilse'].map((name) =>
+    prisma.user.create({ data: { email: `control-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Control ${name}` } })));
+  [gmId, odoId, ilseId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Control ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: odoId, campaignId, role: 'PLAYER', characterIds: [] },
+    { userId: ilseId, campaignId, role: 'PLAYER', characterIds: [] },
+  ] });
+  const tok = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+    conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
+  });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    tokens: toJson([
+      tok('captain', { hp: { current: 65, max: 65, temp: 0 }, statBlock: { savingThrows: { wis: 0 }, actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }] } }),
+      tok('caster'),
+    ]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  odo = await server.connectAndAuth(await server.loginAs(odoId), campaignId);
+  ilse = await server.connectAndAuth(await server.loginAs(ilseId), campaignId);
+  open.push(gm, odo, ilse);
+});
+
+beforeEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+  await setController(null);
+  clearState(campaignId);
+});
+
+afterAll(async () => {
+  for (const socket of open) socket.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, odoId, ilseId] } } });
+});
+
+describe('taking and giving back control', () => {
+  it('hands the token to the controller, and back to whoever had it when the effect ends', async () => {
+    await setController(ilseId);
+    const state = waitForEvent<{ effects: View[] }>(odo, 'effects.state');
+    const id = await apply({ controlledBy: odoId, endsOnDamage: true });
+    expect(await controller()).toBe(odoId);
+    const row = await prisma.activeEffect.findUniqueOrThrow({ where: { id } });
+    expect(row.control).toEqual({ controlledBy: odoId, returnsTo: ilseId, endsOnDamage: true, held: true });
+    // Odo is told he holds it and may give it back; never who it returns to.
+    const seen = (await state).effects.find((e) => e.id === id);
+    expect(seen).toMatchObject({ control: { controlledBy: odoId, remainingRounds: null, endsOnDamage: true }, canGiveBack: true });
+    expect(seen?.control).not.toHaveProperty('returnsTo');
+
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(await controller()).toBe(ilseId);
+  });
+
+  it('returns to the one the DM names, and leaves a token the DM has handed to someone else since', async () => {
+    const id = await apply({ controlledBy: odoId, returnsTo: ilseId });
+    expect(await controller()).toBe(odoId);
+    await setController(null); // the DM takes it by hand
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(await controller()).toBeNull();
+  });
+
+  it('effect.giveBack: the controller ends the control alone, the effect stays; anyone else is refused', async () => {
+    const id = await apply({ controlledBy: odoId, returnsTo: null });
+    expect(await call(ilse, 'effect.giveBack', { id })).toMatchObject({ ok: false });
+    expect(await call(odo, 'effect.giveBack', { id })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(await controller()).toBeNull();
+    const row = await prisma.activeEffect.findUniqueOrThrow({ where: { id } });
+    expect(row.control).toBeNull();
+    expect(row.setConditions).toEqual(['charmed']);
+    expect(await call(odo, 'effect.giveBack', { id })).toMatchObject({ ok: false });
+  });
+
+  it('refuses control from a player, to a non-member, and on a creature already controlled', async () => {
+    expect(await call(odo, 'effect.apply', { targets: [{ tokenId: 'captain' }], effect: dominate(), control: { controlledBy: odoId } })).toMatchObject({ ok: false });
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: 'captain' }], effect: dominate(), control: { controlledBy: randomUUID() } })).toMatchObject({ ok: false });
+    await apply({ controlledBy: odoId });
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: 'captain' }], effect: dominate(), control: { controlledBy: ilseId } })).toMatchObject({ ok: false });
+    expect(await controller()).toBe(odoId);
+  });
+});
+
+describe('the control clock', () => {
+  it('counts the control rounds on the effect\'s clock and ends the control at once, leaving the effect', async () => {
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('caster'), combatant('captain')] });
+    const id = await apply({ controlledBy: odoId, rounds: 1 }, { clockTokenId: 'caster' });
+    expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).controlRounds).toBe(1);
+    gm.emit('initiative.start'); // the caster's turn starts: the control's last round is over
+    await sleep(400);
+    expect(await controller()).toBeNull();
+    const row = await prisma.activeEffect.findUniqueOrThrow({ where: { id } });
+    expect(row.control).toBeNull();
+    expect(row.remainingRounds).toBe(9);
+  });
+
+  it('time.pass counts ten control rounds a minute', async () => {
+    const id = await apply({ controlledBy: odoId, rounds: 15 }, { effect: dominate({ duration: { until: 'manual' } }) });
+    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).controlRounds).toBe(5);
+    expect(await controller()).toBe(odoId);
+    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(await controller()).toBeNull();
+  });
+});
+
+describe('ends on damage', () => {
+  // A save that cannot fail: DC -100.
+  const sure = { hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: -100 }, onSuccess: 'end' } }] };
+
+  it('a hit owes the save; in auto a success ends the effect and gives the creature back', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    const answer = await call(gm, 'effect.apply', { targets: [{ tokenId: 'captain' }], effect: dominate(sure), control: { controlledBy: odoId, endsOnDamage: true } });
+    expect(answer.ok).toBe(true);
+    await sleep(200);
+    expect(await controller()).toBe(odoId);
+    const told = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    expect(await call(gm, 'token.damage', { mapId, tokenId: 'captain', parts: [{ amount: 5, type: 'fire' }] })).toMatchObject({ ok: true });
+    expect((await told).text).toMatch(/^Dominate Person: Wisdom saving throw, DC -100: -?\d+, a success\. It ends\.$/);
+    await sleep(300);
+    expect(await prisma.activeEffect.findUnique({ where: { id: answer.applied![0] } })).toBeNull();
+    expect(await controller()).toBeNull();
+  });
+
+  it('owes nothing without endsOnDamage', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    const id = await apply({ controlledBy: odoId }, { effect: dominate(sure) });
+    expect(await call(gm, 'token.damage', { mapId, tokenId: 'captain', parts: [{ amount: 5, type: 'fire' }] })).toMatchObject({ ok: true });
+    await sleep(300);
+    expect(await prisma.activeEffect.findUnique({ where: { id } })).not.toBeNull();
+    expect(await controller()).toBe(odoId);
+  });
+});

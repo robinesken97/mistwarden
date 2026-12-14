@@ -3,7 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { CreatureRef, EffectHookEvent, EffectMarkAck, EffectsStateEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -824,6 +824,16 @@ class SocketClient {
   // ============================================
   // Effects at the table
   // ============================================
+
+  /** Put an effect on characters or tokens (the Apply effect dialog): answered with the rows in force and those held for the GM; the state follows as `effects.state`. */
+  emitEffectApply(request: EffectApplyRequest): Promise<EffectApplyAck> {
+    return this.askFor<EffectApplyAck>('effect.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Hand back a creature an effect gave this member control of (or, for the GM, any); the effect stays. */
+  emitEffectGiveBack(id: string): Promise<EffectGiveBackAck> {
+    return this.askFor<EffectGiveBackAck>('effect.giveBack', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
 
   /** End an effect, or decline a proposal; the answer comes as `effects.state`. */
   emitEffectEnd(id: string) {

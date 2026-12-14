@@ -1,4 +1,4 @@
-import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, maskObscuredToken, tokenSentTo } from '../tokenMask';
+import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, maskObscuredToken, tokenSentTo, type StatAction } from '../tokenMask';
 
 /**
  * What a player who does not control an obscured token is sent of it: a
@@ -87,6 +87,18 @@ describe('tokenSentTo', () => {
       expect(sent).not.toHaveProperty('notes');
       expect(sent).not.toHaveProperty('statBlock');
     }
+  });
+
+  it('carries the stat block\'s actions, bonus actions and reactions to the controller alone, never the stat block', () => {
+    const statBlock: object = { ac: 15, traits: [{ name: 'Keen Sight', description: 'x' }], actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }], reactions: [{ name: 'Parry', description: 'Adds 2 to its AC.' }] };
+    const captain = { ...token, statBlock, statActions: undefined as StatAction[] | undefined };
+    expect(tokenSentTo(captain, true).statActions).toEqual([
+      { kind: 'action', name: 'Scimitar', description: 'Melee Weapon Attack.' },
+      { kind: 'reaction', name: 'Parry', description: 'Adds 2 to its AC.' },
+    ]);
+    expect(tokenSentTo(captain, true)).not.toHaveProperty('statBlock');
+    expect(tokenSentTo(captain, false)).not.toHaveProperty('statActions');
+    expect(tokenSentTo(token, true)).not.toHaveProperty('statActions');
   });
 
   it('carries hit points to the controller, or to anyone once the bar is on', () => {

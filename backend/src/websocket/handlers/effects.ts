@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / accept / hide / mark, effects.request_state, time.pass.
+// effect.apply / end / accept / hide / mark / giveBack, effects.request_state, time.pass.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -14,6 +14,7 @@ import logger from '../../utils/logger';
 import { EffectApplySchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
+import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
@@ -23,7 +24,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.APPLY — put an effect on characters or tokens.
-   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden?, markTarget? }`; `markTarget` (`{ characterId }` or `{ tokenId }`) is the creature a marked rider holds against (Hunter's Mark). Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
+   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden?, markTarget?, control? }`; `markTarget` (`{ characterId }` or `{ tokenId }`) is the creature a marked rider holds against (Hunter's Mark).
+   * `control` (GM only, `{ controlledBy, returnsTo?, rounds?, endsOnDamage? }`) hands the targets' tokens to a player or the DM while it lasts (services/effectControl.ts). Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
    * An effect with a `tempHp` modifier gives its targets temporary hit points as its rows go into force (services/effectTempHp.ts), before the answer; a proposal gives them when the GM accepts it.
    */
   socket.on('effect.apply', async (data: unknown, ackArg?: unknown) => {
@@ -83,6 +85,27 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     } catch (error) {
       logger.error('effect.mark failed', { err: error });
       refuse('Failed to move the mark');
+    }
+  });
+
+  /**
+   * EFFECT.GIVEBACK — the one who controls a creature through an effect (Dominate Person), or the GM, hands it back now.
+   * Takes `{ id }`. The tokens go to the effect's `returnsTo`; the effect itself stays. Answered `{ ok: true }` or `{ ok: false, error }`.
+   */
+  socket.on('effect.giveBack', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.giveBack', ack)) return;
+      const parsed = EffectIdSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) is required');
+      const outcome = await giveBackControl(member(), parsed.data.id);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('effect.giveBack failed', { err: error });
+      refuse('Failed to give the creature back');
     }
   });
 
@@ -159,6 +182,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
       const ended = await passTime(io, socket.campaignId, parsed.data);
+      // The control an effect hands over counts its own rounds (services/effectControl.ts).
+      await passControlTime(socket.campaignId, 'rest' in parsed.data ? (parsed.data.rest === 'short' ? 60 : 480) : parsed.data.minutes);
       ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });
