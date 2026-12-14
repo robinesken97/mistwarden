@@ -82,12 +82,13 @@ export default function HealChipSample() {
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="grid w-full max-w-[85rem] items-start gap-6 md:grid-cols-2">
-        <SettingsCard title="Spells">
+        {/* The tab draws its own "Spells" title. */}
+        <section>
           {/* The sheet's root carries its accent (FifthEditionCharacterView); here the default one. */}
           <div style={sheetAccentVariables(undefined)}>
           {ready && <SpellcastingBlock spellcasting={sheet.spellcasting as never} character={sheet} campaignId={CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
           </div>
-        </SettingsCard>
+        </section>
         <SettingsCard title="Dice">
           <div className="flex flex-col gap-2">
             <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', '2d8+3+4', { sides: 8, results: [5, 6] }, [3, 4], 18)} />

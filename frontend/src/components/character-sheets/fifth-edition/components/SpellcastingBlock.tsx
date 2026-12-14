@@ -7,7 +7,7 @@
  * school's symbol, its range, area and duration and its casting cost from
  * there; one typed by hand shows its name and tags. Each row opens below
  * itself: the text, the library's details, Place area. Where the tab is
- * narrow, the cost and the tags move into the opened part.
+ * narrow, the tags move into the opened part.
  */
 
 import React, { useRef, useState } from 'react';
@@ -32,7 +32,7 @@ import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
-import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, ROW_PILL, SECTION_HEADING, SECTION_NOTE, SHEET_CHIP, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_TITLE, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
 import { sheetRoll } from '../../useSheetRolls';
 import type { CastRequest, SheetLive } from '../sheetLive';
 import type {
@@ -133,11 +133,6 @@ function Tags({ spell }: { spell: Spell }) {
 /** The casting time: the library's, else the one typed on the row. */
 const castingTimeOf = (row: Pick<Row, 'spell' | 'linked'>) => row.linked?.castingTime ?? row.spell.castingTime;
 
-function CostPill({ castingTime }: { castingTime: string | null | undefined }) {
-  const cost = spellCost(castingTime);
-  if (!cost) return null;
-  return <span className={cn(ROW_PILL, 'w-19 bg-transparent px-1 text-(--sheet-accent)', cost.cost === 'reaction' && 'border-success-ink text-success-ink', cost.cost === 'bonus' && 'border-warning-ink text-warning-ink')}><span className={CAP}>{cost.label}</span></span>;
-}
 
 type CastStep = { kind: 'level' } | { kind: 'slot'; level: number } | { kind: 'concentration'; level: number | null; spend: boolean };
 
@@ -214,7 +209,7 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
   const noteId = `cast-note-${spell.name.replace(/\W+/g, '-')}`;
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   return (
-    <div data-cast-picker className="@container mt-4 mb-3 ml-13 pointer-coarse:ml-11.5 text-sm text-ink">
+    <div data-cast-picker className="@container mt-4 mb-2.5 ml-13 pointer-coarse:ml-11.5 text-sm text-ink">
       {step.kind === 'level' && (
         <BlockStack>
           <Block>
@@ -363,8 +358,8 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
   const castingTime = castingTimeOf({ spell, linked });
   const range = linked?.range ?? spell.range;
   const duration = linked?.duration ?? spell.duration;
-  // The key facts, whole parts with short hairlines between them. The casting time has a column of its own from 40 rem; narrower its short word
-  // (Action, Bonus) leads this line. The duration only for a spell typed by hand: a library spell shows it in its details.
+  // The key facts, whole parts with short hairlines between them (heal-chip mock): the casting time as its short word (Action, Bonus) at every
+  // width, range and area; the duration only for a spell typed by hand (a library spell shows it in its details).
   const rest = [
     range ? rangeInBrief(range) : null,
     linked?.area ? areaInWords(linked.area) : null,
@@ -430,24 +425,21 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
   const cantripAsks = !!live && spell.level === 0 && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
   return (
     <li className="group/spell">
-      <div className={cn('grid min-h-16 items-center gap-x-3 border-t border-ink/8 py-2 [--chev:2.75rem] group-first/spell:border-t-0',
-        // The Cast slot: 96 px on a phone, 118 px from 40 rem, a short separator before it.
-        live ? 'grid-cols-[2.5rem_minmax(0,1fr)_1px_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_1px_7.375rem_var(--chev)]'
-          : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_1px_5.25rem_3.25rem_var(--chev)]')}>
+      <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-2.5 [--chev:2.75rem] group-first/spell:border-t-0',
+        // The Cast slot: 96 px on a phone, 118 px from 40 rem. Slots are set apart by space only (heal-chip mock: no dividers).
+        live ? 'grid-cols-[2.5rem_minmax(0,1fr)_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_7.375rem_var(--chev)]'
+          : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_var(--chev)]')}>
         <SymbolDisc {...spellSymbol(linked?.school ?? spell.school)} className="size-10" />
         <span className="spell-row-text min-w-0">
           <span className={cn(ROW_NAME, 'block', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
           {(castingTime || rest.length > 0) && (
             <span className={cn(ROW_META, 'library-row-parts')}>
-              {castingTime && <span className="@min-[40rem]:hidden">{spellCost(castingTime)?.label ?? castingTime}</span>}
+              {castingTime && <span>{spellCost(castingTime)?.label ?? castingTime}</span>}
               {rest.map((part) => <span key={part}>{part}</span>)}
             </span>
           )}
         </span>
-        <span aria-hidden="true" className="hidden h-7 w-px justify-self-center bg-ink/15 @min-[40rem]:block" />
-        <span className="hidden justify-center @min-[40rem]:flex"><CostPill castingTime={castingTime} /></span>
         <span className="hidden justify-center gap-1 @min-[40rem]:flex"><Tags spell={spell} /></span>
-        {live && <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />}
         {live && preparing && spell.level > 0 && index >= 0 ? (
           <button type="button" aria-pressed={isPrepared(spell)} disabled={spell.alwaysPrepared} aria-label={spell.alwaysPrepared ? `${spell.name}: always prepared` : `Prepare ${spell.name}`}
             className={cn(PREPARE_PILL, isPrepared(spell) ? SHEET_PILL_ON : SHEET_PILL_OFF, spell.alwaysPrepared && 'cursor-not-allowed')}
@@ -474,11 +466,9 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setPicking(false)} />}
       {open && (
         // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-        <div className={cn('mt-1 mb-3 ml-13 space-y-3 text-sm text-ink', live && 'pointer-coarse:ml-11.5')}>
+        <div className={cn('mt-1 mb-2.5 ml-13 space-y-3 text-sm text-ink', live && 'pointer-coarse:ml-11.5')}>
           {kind && <p className="text-ink-secondary">{kind}</p>}
-          {(spellCost(castingTime) || hasTags) && (
-            <div className="flex items-center gap-2 @min-[40rem]:hidden"><CostPill castingTime={castingTime} /><Tags spell={spell} /></div>
-          )}
+          {hasTags && <div className="flex items-center gap-2 @min-[40rem]:hidden"><Tags spell={spell} /></div>}
           <SpellChips spell={spell} linked={linked} attackBonus={attackBonus} saveDC={saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
           {live && spell.concentration && (
@@ -526,8 +516,8 @@ function Slots({ slot, pool, live }: { slot: SpellSlot; pool: SlotPool; live?: S
   return (
     <span className={cn('inline-flex flex-wrap items-center justify-end', live ? 'gap-0' : 'gap-1')}>
       {gems(total, left, true, live && ((use) => live.markSlot(pool, use)), pool === 'pact' ? 'Pact' : `Level ${pool}`)}
-      {/* Not x-height trimmed: the gem's mass is in its upper half, and the line box puts the words where the mockup does, on the gem's. */}
-      <span className="ml-1.5 text-[13px] leading-4 font-normal tracking-normal text-ink-secondary normal-case tabular-nums">{left} of {total}{pool === 'pact' ? ' pact' : ''} left</span>
+      {/* The head's quiet count, on its cap band beside the gems (Robin round 7: text beside icons centres its cap band). */}
+      <span className={cn(HEAD_NOTE, CAP, 'ml-1.5 tabular-nums')}>{left} of {total}{pool === 'pact' ? ' pact' : ''} left</span>
     </span>
   );
 }
@@ -644,7 +634,14 @@ export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcast
 
 const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 bg-surface-light text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
-const LEVEL_HEADING = 'mt-3 mb-2 flex font-body flex-wrap items-center justify-between gap-x-3 border-b pb-2 border-(--sheet-accent)/45 text-[13px] leading-[1.2] font-semibold tracking-[.06em] text-(--sheet-accent) uppercase';
+/**
+ * The tab's section heads (Spellcasting, Cantrips, 1st level): the one block header (BlockHeader, 16/20 semibold ink, sentence case;
+ * Robin round 7: no uppercase accent heads), what belongs to it on the same cap line at the right (the ability and the prepared count,
+ * at will, the slot gems and what is left), a hairline 10 px under it. 20 px above a head, more than the rows' own air.
+ */
+const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-2.5';
+/** The right side of a head: BlockHeader's quiet count (16 px regular, muted), its words cap-trimmed, so both share one baseline and cap top. */
+const HEAD_NOTE = 'text-base leading-5 font-normal text-ink-muted';
 
 /** Arcane Recovery's (or Natural Recovery's) picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the class level; Recover gives them back. */
 function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<ReturnType<typeof arcaneRecovery>>; live: SheetLive; onClose: () => void }) {
@@ -738,10 +735,11 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
 
   return (
     <section>
-      <h3 className={SECTION_HEADING}>
-        <span>Spellcasting</span>
-        <span className={cn(SECTION_NOTE, 'flex items-center gap-1.5')}>
-          {spellcasting.ability && <span>{spellcasting.ability}{limit.prepares ? ' · ' : ''}</span>}
+      <h2 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Spells</span></h2>
+      <h3 className={cn(HEAD_ROW, 'mt-2.5 mb-2.5')}>
+        <BlockHeader as="div">Spellcasting</BlockHeader>
+        <span className={cn(HEAD_NOTE, 'flex items-center gap-1.5')}>
+          {spellcasting.ability && <span className={CAP}>{spellcasting.ability}{limit.prepares ? ' · ' : ''}</span>}
           {limit.prepares && (live
             ? (
               <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
@@ -803,9 +801,9 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         if (shown.length === 0 && (filter !== 'all' || !pools)) return null;
         return (
           <div key={level}>
-            <h4 className={LEVEL_HEADING}>
-              <span>{level === 0 ? 'Cantrips' : ordinal(level)}</span>
-              {level === 0 ? <span className="text-[13px] font-normal tracking-normal text-ink-secondary normal-case">at will</span> : pools && (
+            <h4 className={cn(HEAD_ROW, 'mt-5')}>
+              <BlockHeader as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
+              {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools && (
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-3">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
               )}
             </h4>
