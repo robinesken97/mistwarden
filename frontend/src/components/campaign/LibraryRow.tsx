@@ -157,7 +157,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   line?: string;
   /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (an accent word, a damage type's symbol before its dice). */
   parts?: ReactNode[];
-  /** The role slot: a RowPill or a Select (class `library-row-pill`). */
+  /** The role slot: a pill or a picker (class `library-row-pill`, `library-row-role`). */
   pill?: ReactNode;
   /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
   action?: ReactNode;
@@ -208,10 +208,13 @@ export function Avatar({ name }: { name: string }) {
   );
 }
 
-/** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
-export function RowPill({ on, full, role, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; /** A role's short form: drawn in the size of the role picker's words. */ role?: boolean; children: ReactNode }) {
+/**
+ * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): a quiet pill as big as its words, at the slot's left,
+ * its 16 px words 8 px in as the role picker's beside it; the DM's tinted in the accent. Words on their cap height.
+ */
+export function RowPill({ on, full, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; children: ReactNode }) {
   return (
-    <span title={full} className={cn('library-row-source library-row-pill grid h-7 items-center', role ? 'library-row-pill-role text-sm pointer-coarse:text-base' : 'text-xs font-medium', on && 'library-row-pill-on')}>
+    <span title={full} className={cn('mr-auto inline-flex h-7 shrink-0 items-center rounded-full px-2 text-base', on ? 'bg-brand/15 font-semibold text-brand-ink' : 'bg-fill text-ink-secondary')}>
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>
