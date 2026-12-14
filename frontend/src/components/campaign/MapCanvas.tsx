@@ -951,7 +951,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   const darknessFn = useMemo(() => darknessTest(darkness), [darkness]);
-  const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL')) ?? null;
+  const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL' && !a.hiddenFromPlayers)) ?? null;
   // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
   const [areaFxCache] = useState(createAreaFxCache);
   // What one overlay repaint costs here, on average (ms): the areas' faster
@@ -2986,7 +2986,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** The topmost placed area this viewer is shown under a map point, if any. */
   const areaAt = (point: { x: number; y: number }) => {
     if (!areaFrame) return null;
-    const shown = mapAreas.areas.filter((a) => ((isGM && !previewing) || a.audience === 'ALL') && areaDrawn(a, areaShow));
+    const shown = mapAreas.areas.filter((a) => ((isGM && !previewing) || (a.audience === 'ALL' && !a.hiddenFromPlayers)) && areaDrawn(a, areaShow));
     for (let i = shown.length - 1; i >= 0; i--) if (pointInArea(areaPath(shown[i], areaFrame).outline, point)) return shown[i];
     return null;
   };
@@ -2997,15 +2997,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const zone = areaChoices.zone(aoeConfig.shape, isGM);
     if (typeof zone === 'string') { showToast(zone, 'error'); return; }
     const frame = gridFrame(currentMap);
-    const exact = anchor.exact || isHexGrid(frame);
-    const shape = aoeConfig.shape;
+    // A trigger covers the one square clicked, whatever the template held (p10).
+    const trigger = zone.kind === 'trigger';
+    const exact = (!trigger && anchor.exact) || isHexGrid(frame);
+    const shape = trigger ? 'cube' : aoeConfig.shape;
     const aimed = shape === 'cone' || shape === 'line';
     mapAreas.place({
       shape,
       anchorX: anchor.point.x,
       anchorY: anchor.point.y,
       angle: aimed && aim ? aimAngle(anchor.point, exact, aim, frame) : 0,
-      sizeFt: Math.min(AREA_LIMITS.maxSizeFt, aoeConfig.sizeFt),
+      sizeFt: trigger ? currentMap.feetPerSquare ?? 5 : Math.min(AREA_LIMITS.maxSizeFt, aoeConfig.sizeFt),
       widthFt: shape === 'line' ? Math.min(AREA_LIMITS.maxWidthFt, aoeConfig.widthFt ?? 5) : null,
       exact,
       element: areaChoices.element,
@@ -3021,6 +3023,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
   const applySpellAoE = (aoe: SpellAoE) => {
     setAoEConfig(aoe.config);
+    // A sheet's Place area places an area, not a trigger (p10).
+    areaChoices.setKind('area');
     areaChoices.applySpell(aoe);
     setAoEAnchor(null);
     if (mayDraw) setAoEPersist(true);
@@ -5552,7 +5556,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
               snap={aoeSnap} setSnap={setAoESnap} persist={aoePersist} setPersist={setAoEPersist}
-              choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)}
+              choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)} feetPerSquare={currentMap.feetPerSquare ?? 5}
             />
           </RailCard>
         );

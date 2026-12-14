@@ -24,7 +24,7 @@ export interface LibraryFieldProps extends Omit<React.ButtonHTMLAttributes<HTMLB
   /** The picked entry's name; left out while nothing is picked. */
   name?: string;
   /** Its key facts, whole, with short hairlines between them ("Level 3", "15 ft"). */
-  parts?: string[];
+  parts?: ReactNode[];
   /** What the field shows while nothing is picked ("Choose a spell"). */
   placeholder: string;
   /** No fill, the symbol on the text edge (a field under a section header in a map card). */
@@ -53,7 +53,7 @@ const LibraryField = forwardRef<HTMLButtonElement, LibraryFieldProps>(function L
         <>
           <span className="col-start-1 row-span-2 row-start-1 size-10 self-center">{symbol}</span>
           <span className="col-start-2 row-start-1 text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{name}</span>
-          {parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
+          {parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
         </>
       ) : (
         <span className="col-span-2 col-start-1 row-span-2 row-start-1 text-base leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{placeholder}</span>
