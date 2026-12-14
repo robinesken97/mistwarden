@@ -128,7 +128,8 @@ function SpanField({ id, span, onChange, none, label }: { id: string; span: Span
           className={NUMBER_BOX}
         />
       )}
-      <Select aria-label={`${label}, unit`} value={span.unit} onChange={(e) => onChange({ ...span, unit: e.target.value as DurationUnit })} className="-ml-3 w-auto self-start text-base">
+      {/* Alone (no number), the select gives back the air over and under its words, as a ghost select in a block does. */}
+      <Select aria-label={`${label}, unit`} value={span.unit} onChange={(e) => onChange({ ...span, unit: e.target.value as DurationUnit })} className={span.unit === 'none' ? GHOST_IN_BLOCK : '-ml-3 w-auto self-start text-base'}>
         <option value="rounds">Rounds</option>
         <option value="minutes">Minutes</option>
         <option value="hours">Hours</option>
@@ -318,9 +319,12 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
                 </Select>
               </Block>
             </div>
-            <label htmlFor={`${ids.control}-for`} className={LABEL}><span className={CAP}>For</span></label>
-            <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
-            <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>
+            {/* A field group of its own: 16 px from the selects above, as between blocks. */}
+            <Block className="mt-1">
+              <label htmlFor={`${ids.control}-for`} className={LABEL}><span className={CAP}>For</span></label>
+              <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
+              <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>
+            </Block>
           </>)}
         </Block>
 
