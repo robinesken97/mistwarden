@@ -24,9 +24,10 @@ export interface CastRequest {
   /**
    * Healing rolled with the cast (utils/spellHeal.ts): the spell's dice plus the ability modifier plus Disciple of Life, dice at their highest
    * with Supreme Healing (`maximizedBy`). `selfTerms` is what Blessed Healer heals the caster when the target is another creature; the sheet
-   * has no target, so the roll only says it and the UI that knows the target applies it.
+   * has no target, so the player says it in the Cast at block (`healsOther`); then the sheet heals the caster by them and says so in a line of its own.
+   * Sent only where the campaign's Spell slots on cast rule is auto; otherwise the player rolls the heal with its die.
    */
-  heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[] };
+  heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
@@ -108,6 +109,8 @@ export interface SheetLive {
   drinkItem: (index: number, name: string) => void;
   /** Uses one of an item up that is not drunk (a scroll): as drinkItem, said as "uses". Absent, drinkItem does it. */
   useUpItem?: (index: number, name: string) => void;
+  /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
+  setItemQuantity?: (index: number, name: string, quantity: number) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;

@@ -13,8 +13,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ItemLibrary, { unchanged } from '../ItemLibrary';
 import type { ItemInput, ItemSummary } from '@/types/items';
 
+const ctx = vi.hoisted(() => ({ trackEncumbrance: undefined as boolean | undefined }));
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'campaign-1' }, userRole: 'GM' }),
+  useCampaign: () => ({ campaign: { id: 'campaign-1' }, userRole: 'GM', trackEncumbrance: ctx.trackEncumbrance }),
 }));
 
 const api = vi.hoisted(() => ({
@@ -54,6 +55,7 @@ const open = async (name: string) => fireEvent.click(await screen.findByRole('bu
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ctx.trackEncumbrance = undefined;
   api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [{ tag: 'custom:vault', name: 'The Vault Of Odds' }] });
 });
 
@@ -68,13 +70,15 @@ describe('Library › Items', () => {
     const charm = screen.getByRole('button', { name: /^Moon Charm/ });
     expect(within(charm).getByText('Wondrous item')).toBeInTheDocument();
     expect(within(charm).getByText('Uncommon')).toBeInTheDocument();
-    expect(within(charm).getByText('12.5k gp')).toBeInTheDocument();
+    expect(charm.querySelector('.library-row-price')).toHaveTextContent(/^12\.5k gp$/);
     expect(within(charm).queryByText('VAULT')).not.toBeInTheDocument();
     const whistle = screen.getByRole('button', { name: /^Tin Whistle/ });
     expect(within(whistle).queryByText('Server')).not.toBeInTheDocument();
-    expect(within(whistle).getByText('2 sp')).toBeInTheDocument();
+    expect(whistle.querySelector('.library-row-price')).toHaveTextContent(/^2 sp$/);
     await open('Ferry Lantern');
-    expect(await screen.findByText('5 gp · 2 lb')).toBeInTheDocument();
+    // The row already says "5 gp": the open line names only the weight.
+    expect(await screen.findByText('2 lb')).toBeInTheDocument();
+    expect(screen.queryByText('5 gp')).not.toBeInTheDocument();
     expect(screen.getByText('This campaign')).toBeInTheDocument();
     await open('Moon Charm');
     expect(await screen.findByText('The Vault Of Odds')).toBeInTheDocument();
@@ -87,7 +91,19 @@ describe('Library › Items', () => {
     renderLibrary([OVERRIDE]);
     const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
     fireEvent.click(row);
-    expect(await screen.findByText(/^Changed here · /)).toBeInTheDocument();
+    expect(await screen.findByText('Changed here')).toBeInTheDocument();
+  });
+
+  it("names an armor's Strength requirement in the open row, not the AC and subtype the row already shows", async () => {
+    renderLibrary([item({ id: 'a1', name: 'Chain Mail', kind: 'armor', subtype: 'heavy', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500, weightLb: 55 })]);
+    const row = await screen.findByRole('button', { name: /^Chain Mail/ });
+    expect(within(row).getByText('AC 16')).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(await screen.findByText('Requirement: Str 13')).toBeInTheDocument();
+    expect(screen.getByText('Requirement: Str 13').parentElement).toHaveTextContent(/^Requirement: Str 13Disadvantage on Stealth checks55 lb/);
+    // Each fact on its own line, then the actions as soft buttons with their full meaning as the name.
+    expect(screen.getByText('Requirement: Str 13').tagName).toBe('P');
+    expect(await screen.findByRole('button', { name: 'Give to a character' })).toHaveTextContent(/^Give$/);
   });
 
   it("saves a server item's new price as the campaign's own version of it", async () => {
@@ -159,7 +175,7 @@ describe('Library › Items', () => {
     api.deleteCampaignItem.mockResolvedValue(undefined);
     renderLibrary([OVERRIDE]);
     await open('Tin Whistle');
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to server’s' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to the server’s item' }));
     const dialog = await screen.findByRole('dialog', { name: 'Reset item' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(api.deleteCampaignItem).toHaveBeenCalledWith('campaign-1', 'o1'));
@@ -185,15 +201,76 @@ describe('Library › Items', () => {
     api.giveItem.mockResolvedValue(undefined);
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');
-    fireEvent.click(screen.getByRole('button', { name: 'Give to character…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Give Ferry Lantern' });
     const select = await within(dialog).findByLabelText('Character');
-    expect(optionLabels(select)).toEqual(['Wren (Ana)', 'Oswin (Ben)']);
+    expect(optionLabels(select)).toEqual(['Wren', 'Oswin']);
+    expect(within(dialog).getByText('Played by Ana')).toBeInTheDocument();
     chooseOption(select, 'ch3');
     fireEvent.change(within(dialog).getByLabelText('Quantity'), { target: { value: '3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
 
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch3', { itemId: 'c1', quantity: 3 }));
     expect(await screen.findByText('Gave 3 × Ferry Lantern to Oswin.')).toBeInTheDocument();
+  });
+
+  // Mistwarden, 2026-12-14 (p12): magic variants from the open row, and weight only with encumbrance.
+  const CHAIN = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', strengthReq: 13, costCp: 7500, weightLb: 55 });
+  const BREAST = item({ id: 'breast', name: 'Breastplate', kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex modifier (max 2)', costCp: 40000, weightLb: 20 });
+  const ADAMANTINE = item({ id: 'adam', name: 'Adamantine Armor', kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)', rarity: 'uncommon', costCp: null, weightLb: null });
+  const roster = () => api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Ana', characters: [{ id: 'ch1', name: 'Wren', gameSystem: 'FIFTH_EDITION' }] }] });
+
+  it('gives a base armor as +2: Give as, the copy\'s name and AC, and the bonus in the request', async () => {
+    roster();
+    api.giveItem.mockResolvedValue(undefined);
+    renderLibrary([CHAIN]);
+    await open('Chain Mail');
+    const plus2 = await screen.findByRole('radio', { name: '+2' });
+    expect(screen.getByRole('radio', { name: 'Base' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(plus2);
+    expect(screen.getByText('+2 Chain Mail').parentElement).toHaveTextContent('+2 Chain Mail AC 18');
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give +2 Chain Mail' });
+    await within(dialog).findByLabelText('Character');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
+    await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'chain', quantity: 1, bonus: 2 }));
+    expect(await screen.findByText('Gave 1 × +2 Chain Mail to Wren.')).toBeInTheDocument();
+  });
+
+  it('gives a base-dependent entry on a base picked from the items that fit it, with no bonus', async () => {
+    roster();
+    api.giveItem.mockResolvedValue(undefined);
+    renderLibrary([ADAMANTINE, BREAST, CHAIN, item({ id: 'hide', name: 'Hide', kind: 'armor', subtype: 'Medium armor', armorClass: '12 + Dex modifier (max 2)' }), LANTERN]);
+    await open('Adamantine Armor');
+    expect(screen.queryByRole('radio', { name: '+1' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /Choose a base armor/ }));
+    const picker = await screen.findByRole('dialog', { name: 'Choose a base armor' });
+    // Medium or heavy, but not hide; no lantern.
+    expect(within(picker).getByRole('button', { name: 'Use Breastplate' })).toBeInTheDocument();
+    expect(within(picker).getByRole('button', { name: 'Use Chain Mail' })).toBeInTheDocument();
+    expect(within(picker).queryByRole('button', { name: 'Use Hide' })).toBeNull();
+    expect(within(picker).queryByRole('button', { name: 'Use Ferry Lantern' })).toBeNull();
+    fireEvent.click(within(picker).getByRole('button', { name: 'Use Breastplate' }));
+    expect(screen.getByText('Adamantine Armor (Breastplate)').parentElement).toHaveTextContent('AC 14 + Dex');
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give Adamantine Armor (Breastplate)' });
+    await within(dialog).findByLabelText('Character');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
+    await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'adam', quantity: 1, baseItemId: 'breast' }));
+  });
+
+  it('offers no Give as for an item that takes no bonus', async () => {
+    renderLibrary([LANTERN]);
+    await open('Ferry Lantern');
+    await screen.findByText('This campaign');
+    expect(screen.queryByText('Give as')).toBeNull();
+  });
+
+  it('hides the weight in the open row where the campaign does not track encumbrance', async () => {
+    ctx.trackEncumbrance = false;
+    renderLibrary([LANTERN]);
+    await open('Ferry Lantern');
+    await screen.findByText('This campaign');
+    expect(screen.queryByText('2 lb')).toBeNull();
   });
 });

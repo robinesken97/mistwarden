@@ -231,7 +231,8 @@ interface CampaignContextState {
 // Context Creation
 // ============================================
 
-const CampaignContext = createContext<CampaignContextState | undefined>(
+/** Exported for dev harnesses (pages/dev) that render a campaign screen with sample data. */
+export const CampaignContext = createContext<CampaignContextState | undefined>(
   undefined
 );
 

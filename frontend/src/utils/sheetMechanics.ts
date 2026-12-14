@@ -329,6 +329,13 @@ export function consumeNamedItem(sheet: Sheet, index: number, name: string): She
   return consumeItem(sheet, index);
 }
 
+/** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked as `toggleItemStatus` checks it. */
+export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number): Sheet {
+  const row = itemNamed(sheet, index, name);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number of at least one.');
+  return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
+}
+
 /** A coin count changed by `delta`, never below none. */
 export function changeCoins(sheet: Sheet, coin: keyof NonNullable<Sheet['currency']>, delta: number): Sheet {
   if (!Number.isInteger(delta)) throw new Error('Enter a whole number of coins.');

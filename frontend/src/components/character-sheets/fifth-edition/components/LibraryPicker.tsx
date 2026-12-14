@@ -220,9 +220,9 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
         {!query.isLoading && !query.isError && rows.length === 0 && (
           <p className="py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
         )}
-        {grouped(shownRows).map(({ group, rows: list }) => (
-          // The count is every match of the group, also past the 200 drawn.
-          <section key={group ?? ''} aria-label={group} className="border-t border-ink/12 first:border-t-0">
+        {grouped(shownRows).map(({ group, rows: list }, g, groups) => (
+          // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
+          <section key={group ?? ''} aria-label={group} className={cn('border-t first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
               <div className="flex h-8 items-center justify-between gap-3">
                 <BlockHeader as="h3">{group}</BlockHeader>

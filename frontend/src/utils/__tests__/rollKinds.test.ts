@@ -97,6 +97,7 @@ describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
       terms: [{ text: 'Disciple of Life +4', tone: 'brand' }, { text: 'Supreme Healing, maximised', tone: 'ok' }],
     });
     expect(rollParts('heal', 'Cure Wounds')).toEqual({ what: 'Cure Wounds', terms: [] });
+    expect(rollParts('heal', 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4)').terms).toEqual([{ text: 'WIS +3', tone: 'muted' }, { text: 'Disciple of Life +4', tone: 'brand' }]);
   });
   it('names a damage type for the header and keeps any other note in the label', () => {
     expect(rollParts('damage', 'Longbow (piercing)')).toEqual({ what: 'Longbow', terms: [], damageType: 'piercing' });

@@ -286,7 +286,7 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(row.parentElement)).toContain('columns-1');
   });
 
-  it('puts the spell save DC and attack side by side, and a spell row\'s cost and tags in its opened part on a phone', async () => {
+  it('puts the spell save DC and attack side by side, and a spell row\'s tags in its opened part on a phone', async () => {
     await viewOn('Spells');
     const tiles = above(screen.getByText('Spell Save DC'), ['grid']);
     expect(classes(tiles)).toContain('grid-cols-2');
@@ -307,10 +307,10 @@ describe('the 5E sheet on a phone', () => {
   it('lists the coins five to a row, and an item row with its count in a column of its own at every width', async () => {
     await viewOn();
     expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
-    const count = screen.getByText(/^×1/).closest('[data-item-qty]')!;
-    // The same columns on a phone as on a desktop: no width-dependent track list.
-    const row = count.parentElement!;
-    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)]');
+    const count = document.querySelector('[data-item-qty]')!;
+    // The same slots on a phone as on a desktop (StaticLibraryRow slots: the quantity 64 px, the switch 44 px), no width-dependent track list.
+    const row = count.closest('.library-row-slots') as HTMLElement;
+    expect(row.style.getPropertyValue('--slots')).toBe('4rem 2.75rem');
     expect(classes(row).some((c) => c.startsWith('@min-['))).toBe(false);
   });
 });
