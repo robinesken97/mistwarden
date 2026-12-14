@@ -192,7 +192,8 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
 /** Declared now so stored data needs no migration later; not evaluated yet. */
 export interface Trigger { on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea'; reaction?: boolean; action: HookAction | { modifiers: Modifier[] } }
 
-export const EFFECT_SOURCE_KINDS = ['feature', 'spell', 'item', 'condition', 'manual'] as const;
+/** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */
+export const EFFECT_SOURCE_KINDS = ['feature', 'spell', 'item', 'condition', 'manual', 'area'] as const;
 export interface EffectSource { kind: (typeof EFFECT_SOURCE_KINDS)[number]; name: string; id?: string }
 export const EFFECT_UNTIL = ['short', 'long', 'dawn', 'manual', 'concentration'] as const;
 export type EffectDuration = { rounds: number } | { until: (typeof EFFECT_UNTIL)[number] };
