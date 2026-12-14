@@ -87,13 +87,13 @@ describe('PointerText', () => {
 });
 
 describe('OriginLink', () => {
-  const link = (campaignId: string | null) => render(<OriginLink campaignId={campaignId} library="class library" owner="Wizard" label="Wizard 7" open={false} onToggle={vi.fn()} panelId="p" />);
-  it('is a button that says what it opens, and plain text where the library cannot be read', () => {
+  const link = (campaignId: string | null) => render(<OriginLink campaignId={campaignId} library="class library" owner="Wizard" kind="Class" open={false} onToggle={vi.fn()} panelId="p" />);
+  it('is a chip that says what it opens, and the kind in plain words where the library cannot be read', () => {
     const { unmount } = link('c1');
-    expect(screen.getByRole('button', { name: 'Wizard: description in the class library' })).toHaveTextContent('Wizard 7');
+    expect(screen.getByRole('button', { name: 'Wizard: description in the class library' })).toHaveTextContent('Class');
     unmount();
     link(null);
     expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.getByText('Wizard 7')).toBeInTheDocument();
+    expect(screen.getByText('Class')).toBeInTheDocument();
   });
 });
