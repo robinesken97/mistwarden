@@ -20,6 +20,10 @@
 .prose-notes > *:first-child {
   margin-top: 0;
 }
+/* A list first: its first item's own margin too, so the text starts where the block does. */
+.prose-notes > :is(ul, ol):first-child > li:first-child {
+  margin-top: 0;
+}
 
 .prose-notes > *:last-child {
   margin-bottom: 0;

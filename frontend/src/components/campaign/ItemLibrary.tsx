@@ -246,8 +246,8 @@ function ItemLibraryContent() {
                 symbol={<RarityRing kind={i.kind} rarity={i.rarity} />}
               >
                 {open && campaignId && (
-                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
-                  <div className="px-4 pt-0.5 pb-2.5"><BlockStack className="ml-13">
+                  // In the text column, 12 px of ink under the row (index.css .library-row-details). Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
+                  <BlockStack className="library-row-details">
                     <ItemDescription campaignId={campaignId} item={i} inRow showWeight={trackEncumbrance} />
                     <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
                     <Block>
@@ -271,7 +271,7 @@ function ItemLibraryContent() {
                     </Block>
                     {/* The source only here, as the open row's last line (mock itemvar 7). */}
                     <Hint>Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></Hint>
-                  </BlockStack></div>
+                  </BlockStack>
                 )}
               </ItemRow>
             );
@@ -363,13 +363,14 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
     showWeight && item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
+  // Nothing to say (no fact the row lacks, no description): nothing at all, no placeholder.
+  if (extra.length === 0 && !full.isLoading && !full.data?.description) return null;
   return (
     <Block>
       {extra.map((part) => <Hint key={part}>{part}</Hint>)}
       {full.isLoading && <Hint>Loading description</Hint>}
       {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
       {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
-      {full.data && !full.data.description && <Hint>No description.</Hint>}
     </Block>
   );
 }
