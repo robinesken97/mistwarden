@@ -69,12 +69,12 @@ const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-canvas! px-2! text-center text-ba
 const ROLE_SLOT = 64;
 const PILL_SLOT = 44;
 const ACTION_SLOT = 44;
-/** An icon slot's button: 44 px, no outline. */
-const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-transparent!';
+/** An icon slot's button: 44 px, no outline; 8 px of it given back above and below (an unfilled control never sets the row height). */
+const SLOT_BUTTON = '-my-2 size-11! pointer-coarse:size-11! border-transparent!';
 /** The role picker in its slot: a ghost select as wide as the slot, its words 8 px in (as a pill's beside it), 44 px high. */
 const ROLE_PICKER = 'min-h-11! w-16 pl-2! text-base aria-disabled:opacity-60';
-/** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot. */
-const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+/** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot, its overhang given back as SLOT_BUTTON's. */
+const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 /** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {

@@ -1196,16 +1196,9 @@ select:not([multiple], [size]) {
 .library-row-static > .library-row-name,
 .library-row-static > .library-row-l2 { padding-inline: var(--name-pad); }
 .library-row-static > .library-row-name { overflow-wrap: break-word; }
-/* The role slot: a slim pill, the pills' label (DM, Invited: no chevron) centred on the whole pill, the picker's label centred in the room left of its chevron. */
+/* The role slot (StaticLibraryRow pill): whatever carries the class, placed in its column. */
 .library-row-static > .library-row-pill,
 .library-row-static > .library-row-role { grid-column: 3; grid-row: 1 / -1; align-self: center; margin-right: var(--role-gap); }
-/* A pill in the role slot is as big as the picker beside it: 44 px, the same round border, its label at the picker's centre line (the chevron's room reserved, empty). */
-.library-row-static > .library-row-pill { box-sizing: border-box; width: auto; height: 2.75rem; border-radius: 9999px; border-color: color-mix(in oklab, var(--color-ink-muted) 30%, transparent); background-color: transparent; background-clip: padding-box; padding-inline: .375rem; letter-spacing: 0; justify-items: center; text-align: center; }
-/* The role in the DM's own row: the same frame as every pill, the On pills' brand tint inside. */
-.library-row-static > .library-row-pill-on { background-color: rgb(var(--rgb-brand) / .15); color: var(--color-brand-ink); }
-/* The role picker as a pill: 44 px, a 10 px chevron 6 px from the right edge, the short form (DM, PC, SP) centred in the room left of it; its menu reads the full words. */
-.library-row-role > button { height: 2.75rem; padding: 0 .375rem; gap: .375rem; }
-.library-row-role > button > svg { width: .625rem; height: .625rem; }
 .library-row-static > .library-row-slot { grid-column: 4; grid-row: 1 / -1; align-self: center; justify-self: center; }
 /* A static row with trailing slots (StaticLibraryRow slots): ring | name over line 2 | each slot its own fixed width (--slots), 12 px apart, centred on
    the text block, its control at the slot's right; an empty slot keeps its width. The name block needs no padding of its own here. */

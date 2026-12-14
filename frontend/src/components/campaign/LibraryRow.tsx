@@ -157,7 +157,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   line?: string;
   /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (an accent word, a damage type's symbol before its dice). */
   parts?: ReactNode[];
-  /** The role slot: a pill or a picker (class `library-row-pill`, `library-row-role`). */
+  /** The role slot: a node carrying the class `library-row-pill` or `library-row-role` (index.css places it). */
   pill?: ReactNode;
   /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
   action?: ReactNode;
