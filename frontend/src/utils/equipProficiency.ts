@@ -47,7 +47,9 @@ export function equipProficiency(
     if (proficient === null) return null;
     return { what: 'armor', category: kind === 'shield' ? 'shield' : `${kind} armor`, proficient, effect: ARMOR_EFFECT };
   }
-  const subtype = ((linked?.kind === 'weapon' ? linked.subtype : row.kind === 'weapon' ? row.subtype : null) ?? '').toLowerCase();
+  // The one that names a category: a base-dependent weapon links to its entry ("Weapon (any sword)"), its row keeps the base's.
+  const subtype = [linked?.kind === 'weapon' ? linked.subtype : null, row.kind === 'weapon' ? row.subtype : null]
+    .map((s) => (s ?? '').toLowerCase()).find((s) => /\b(simple|martial)\b/.test(s)) ?? '';
   const category = subtype.includes('martial') ? 'martial' : subtype.includes('simple') ? 'simple' : MARTIAL.includes(name) ? 'martial' : SIMPLE.includes(name) ? 'simple' : null;
   if (!category) return null;
   if (!text.weapons.trim()) return null;

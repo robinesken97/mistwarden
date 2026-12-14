@@ -1234,14 +1234,17 @@ interface WornArmor {
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
 function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
-  const armor = recOf(row.armor ?? (typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined));
+  const byName = typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined;
+  const armor = recOf(row.armor ?? byName);
   if (!ARMOR_KINDS.includes(armor.kind as ArmorKind) || typeof armor.base !== 'number' || !Number.isFinite(armor.base)) return null;
   const bonus = typeof armor.bonus === 'number' && Number.isFinite(armor.bonus) ? armor.bonus : 0;
   const strengthReq = typeof armor.strengthReq === 'number' && armor.strengthReq > 0 ? armor.strengthReq : null;
   const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Armor';
   // A bonus the row sets itself wins over its name's, so it is never counted twice.
   const own = bonus !== 0 || (typeof row.acBonus === 'number' && row.acBonus !== 0);
-  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq, stealthDisadvantage: armor.stealthDisadvantage === true };
+  // A row stored before armor kept the flag ("Chain Mail" with its armor data) reads it from the SRD table by name.
+  const stealthDisadvantage = armor.stealthDisadvantage === true || byName?.stealthDisadvantage === true;
+  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq, stealthDisadvantage };
 }
 
 /** The armor rows in use: equipped, and attuned where the item asks for it. */
@@ -1285,7 +1288,8 @@ export function armorProficient(kind: ArmorKind, name: string, text: string): bo
   if (!text.trim()) return null;
   const category = kind === 'shield' ? 'shield' : `${kind} armor`;
   const own = proficiencyItemName(name);
-  return proficiencyWords(text).some((t) => t === category || t === 'all armor' || t === 'armor' || t === own);
+  // "Light and medium armor" splits into "light" and "medium armor": a bare weight class counts as its armor.
+  return proficiencyWords(text).some((t) => t === category || t === kind || t === 'all armor' || t === 'armor' || t === own);
 }
 
 /**
@@ -1314,10 +1318,19 @@ export function armorDrawbacks(data: unknown, raw: unknown): { unproficient: boo
   return { unproficient: armorProficient(armor.kind, armor.name, armorProficiencyText(data)) === false, stealth: armor.stealthDisadvantage };
 }
 
-/** The armor and shields in use that the character is not proficient with, by name: while there is one, no spells can be cast. */
+/**
+ * The armor and shields in use (equipped, attuned where asked, `effectsOff` not set, as effects/evaluate.ts counts
+ * their roll modifiers) that the character is not proficient with, by name: while there is one, no spells can be cast.
+ */
 export function unproficientArmor(data: unknown): string[] {
-  const text = armorProficiencyText(data);
-  return wornArmor(data).filter((a) => armorProficient(a.kind, a.name, text) === false).map((a) => a.name);
+  const inventory = recOf(data).inventory;
+  if (!Array.isArray(inventory)) return [];
+  return inventory.flatMap((raw) => {
+    const row = recOf(raw);
+    const inUse = row.equipped && !(row.requiresAttunement && !row.attuned) && row.effectsOff !== true;
+    const armor = inUse ? armorOfRow(row) : null;
+    return armor && armorDrawbacks(data, row).unproficient ? [armor.name] : [];
+  });
 }
 
 // ---------------------------------------------------------------------------

@@ -32,7 +32,7 @@ describe('every weapon takes hands', () => {
     expect(equipSlotUse({ name: 'Crossbow Bolts' }).hands).toBe(0);
   });
   it('a hand-typed homebrew weapon is known by weapon damage in its notes', () => {
-    expect(equipSlotUse({ name: 'Moonblade', notes: '1d8 slashing; Finesse' }).hands).toBe(1);
+    expect(equipSlotUse({ name: 'Thornspike', notes: '1d8 slashing; Finesse' }).hands).toBe(1);
     expect(equipSlotUse({ name: 'Necklace of Fireballs', notes: '8d6 fire' }).hands).toBe(0);
   });
 });
@@ -75,7 +75,19 @@ describe('worn armor without proficiency', () => {
     expect(unproficientArmor({ proficienciesAndLanguages: ['Shields', 'Common'], inventory: [worn({ name: 'Leather' })] })).toEqual(['Leather']);
     expect(unproficientArmor({ proficienciesAndLanguages: ['Daggers', 'Common'], inventory: [worn({ name: 'Leather' })] })).toEqual([]);
   });
-  it('says nothing while the armor is not worn', () => {
+  it('reads "Light and medium armor" as both, and a row switched off (effectsOff) blocks nothing', () => {
+    const cleric = (armor: string, row: object = {}) => ({ proficiencies: { armor }, inventory: [worn({ name: 'Scale Mail', ...row })] });
+    expect(unproficientArmor(cleric('Light and medium armor, shields'))).toEqual([]);
+    expect(unproficientArmor(cleric('Light armor'))).toEqual(['Scale Mail']);
+    const off = cleric('Light armor', { effectsOff: true });
+    expect(unproficientArmor(off)).toEqual([]);
+    expect(sheetRollReasons(off, { kind: 'save', ability: 'dex' }, sheetModifiers(off))).toEqual([]);
+  });
+  it('hinders every attack roll, which names no ability on the sheet', () => {
+    const none = wizard('Shields');
+    expect(sheetRollReasons(none, { kind: 'attack' }, sheetModifiers(none))).toEqual([{ label: 'Leather (not proficient)', effect: 'dis' }]);
+  });
+    it('says nothing while the armor is not worn', () => {
     expect(unproficientArmor({ proficiencies: { armor: 'Shields' }, inventory: [{ name: 'Leather' }] })).toEqual([]);
   });
 });
@@ -93,6 +105,9 @@ describe('heavy armor and Stealth', () => {
     const leather = { inventory: [worn({ name: 'Leather' })] };
     expect(sheetRollReasons(leather, { kind: 'check', ability: 'dex', skill: 'stealth' }, sheetModifiers(leather))).toEqual([]);
     expect(armorDrawbacks({}, { name: 'Odd mail', armor: { kind: 'medium', base: 14, stealthDisadvantage: true } }).stealth).toBe(true);
+    // A row stored with armor data before the flag existed reads it from the SRD table by name; Mithral is not the table's.
+    expect(armorDrawbacks({}, { name: 'Chain Mail', armor: { kind: 'heavy', base: 16, strengthReq: 13 } }).stealth).toBe(true);
+    expect(armorDrawbacks({}, { name: 'Mithral Armor (Chain Mail)', armor: { kind: 'heavy', base: 16 } }).stealth).toBe(false);
   });
 });
 

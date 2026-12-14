@@ -10,6 +10,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { applyRollMode } from '@/utils/rollModes';
+import { getCharacterRolls, rollConditionsOf } from '@/utils/characterRolls';
+import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { sheetModifiers } from '@/utils/rules/effects';
 import { setItemHands } from '@/utils/sheetMechanics';
 
@@ -52,6 +54,17 @@ describe('armor without proficiency', () => {
     const rolled = applyRollMode('1d20+2', 'Dexterity Save', 'normal', 'FIFTH_EDITION', { kind: 'save', ability: 'dexterity', sheet: wizard, effects: sheetModifiers(wizard), automation: {} });
     expect(rolled.expression).toBe('2d20kl1+2');
     expect(rolled.purpose).toContain('Leather (not proficient)');
+  });
+
+  it('rolls the sheet\'s Stealth and weapon attack at disadvantage through the roll picker\'s options', () => {
+    const chain = { ...wizard, proficiencies: { armor: 'Light armor', weapons: 'Martial weapons' }, skills: { stealth: { proficient: false } }, inventory: [{ name: 'Chain Mail', equipped: true }, { name: 'Longsword', equipped: true }] } as unknown as FifthEditionCharacterData;
+    const rolls = getCharacterRolls('FIFTH_EDITION', chain, sheetDerivedAttacks(chain));
+    const stealth = rolls.skills.find((o) => o.purpose === 'Stealth Check')!;
+    const attack = rolls.combat.find((o) => o.kind === 'attack' && o.purpose.startsWith('Longsword'))!;
+    for (const option of [stealth, attack]) {
+      const rolled = applyRollMode(option.expression, option.purpose, 'normal', 'FIFTH_EDITION', rollConditionsOf(option, chain, { automation: {} }));
+      expect(rolled.expression).toMatch(/^2d20kl1/);
+    }
   });
 
   const spells = (equipSlots: string) => {

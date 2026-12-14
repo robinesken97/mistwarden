@@ -79,8 +79,15 @@ function rowsInUse(data: unknown): Array<Record<string, unknown>> {
 }
 
 const STR_DEX: AbilityKey[] = ['str', 'dex'];
-/** Worn armor without proficiency: disadvantage on Strength and Dexterity checks, saves and attacks. */
-const UNPROFICIENT_ARMOR: Modifier[] = STR_DEX.flatMap((ability) => (['check', 'save', 'attack'] as const).map((kind): Modifier => ({ kind: 'roll', on: { kind, ability }, mode: 'dis' })));
+/**
+ * Worn armor without proficiency: disadvantage on Strength and Dexterity checks, saves and attacks.
+ * shortcut: every attack roll, as the sheet's attack rolls name no ability; a weapon attack is Strength or Dexterity and no spell can be
+ * cast meanwhile, so only a feature attack with another ability is wrongly hindered. Name the ability once attack rolls carry it.
+ */
+const UNPROFICIENT_ARMOR: Modifier[] = [
+  ...STR_DEX.flatMap((ability) => (['check', 'save'] as const).map((kind): Modifier => ({ kind: 'roll', on: { kind, ability }, mode: 'dis' }))),
+  { kind: 'roll', on: { kind: 'attack' }, mode: 'dis' },
+];
 const STEALTH_DISADVANTAGE: Modifier = { kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'dis' };
 
 /**
