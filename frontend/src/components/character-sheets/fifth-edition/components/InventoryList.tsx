@@ -9,7 +9,7 @@
  * itself: value, notes, and what the library says of it.
  */
 
-import React, { useId, useState } from 'react';
+import React, { useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
 import { ATTUNEMENT_MAX, chargesLine, chargeSpendChoice, chargesHint, equipConflicts, equipSlotUse, equipSlotWarnings, rowWeapon, takeOffQuestion } from '@/utils/sheetMechanics';
 import { libraryWeaponStats, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
@@ -31,6 +31,9 @@ import QuantitySelect from '@/components/ui/QuantitySelect';
 import { OnOff, RowLabel } from '@/components/ui/SettingsBlocks';
 import ChargeSpend, { SpendAsk } from './ChargeSpend';
 import AutomationHint from '@/components/ui/AutomationHint';
+import { PlaceItemArea } from './PlaceSpellArea';
+import { makesArea } from '@/utils/itemAreas';
+import { SpellAreaCampaign } from '@/utils/spells';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
@@ -157,6 +160,7 @@ const ItemRow: React.FC<{
   slotWarning?: string;
 }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, conflict, slotWarning }) => {
   const [open, setOpen] = useState(false);
+  const areaCampaign = useContext(SpellAreaCampaign);
   // Suggest asks in the row before equipping what takes something off.
   const [asking, setAsking] = useState(false);
   const [editingCharges, setEditingCharges] = useState(false);
@@ -200,7 +204,8 @@ const ItemRow: React.FC<{
   const weapon = live?.setItemHands ? rowWeapon(item) : null;
   const bothHands = !!weapon && equipSlotUse(item).hands === 2;
   const versatileDice = weapon?.versatile ? ((linked && libraryWeaponStats(linked)) || rowWeaponStats(item) || srdWeaponByName(item.name))?.versatile : undefined;
-  const opens = details.length > 0 || !!linked || actions || attunes || !!weapon || !!unproficient || changed;
+  // An item that makes an area opens for its Place area (utils/itemAreas.ts), shown where the campaign page has a map.
+  const opens = details.length > 0 || !!linked || actions || attunes || !!weapon || !!unproficient || changed || (!!areaCampaign && makesArea(item.name));
 
   const disc = <SymbolDisc {...symbol} className="size-10" />;
   const slots: RowSlot[] = [
@@ -279,6 +284,7 @@ const ItemRow: React.FC<{
             </div>
           )}
           {uses && !scales && <AutomationHint ruleKey="ammoCharges">{chargesHint(live!.ammoCharges ?? 'auto')}</AutomationHint>}
+          <PlaceItemArea name={item.name} symbol={symbol} />
           {live && charges && editingCharges && <ChargesEditor name={item.name} index={index} uses={charges} live={live} onClose={() => setEditingCharges(false)} />}
           {attunes && (
             <div className="flex min-h-11 items-center justify-between gap-3">

@@ -29,7 +29,7 @@ import type { AreaChoices } from './SpellAreaCard';
 import type { SpellAoE } from '@/utils/spells';
 
 /** As the Spell area card's: a number box of three digits, a text box; 44 px on the input fill. */
-const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
+const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent px-3! text-base';
 
 /** As the Spell area card's field labels: muted 14 over the one control (rules 14.12. 09:30), its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */

@@ -178,7 +178,8 @@ function heldWalls(): WallSegment[] {
   if (!last) throw new Error('no walls:replace was sent');
   return (last.payload as { segments: WallSegment[] }).segments;
 }
-const lightsShown = () => screen.getByRole('tab', { name: /^Lights/ }).textContent ?? '';
+// The count is the tab's accessible name (terrain mock 4: no longer written in the tab).
+const lightsShown = () => screen.getByRole('tab', { name: /^Lights/ }).getAttribute('aria-label') ?? '';
 
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });

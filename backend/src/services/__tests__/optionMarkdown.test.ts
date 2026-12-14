@@ -141,6 +141,21 @@ describe('species', () => {
     expect(entry.description).toContain('Ash, Ember.');
     expect(rows.filter((r) => r.status === 'skipped').map((r) => r.status === 'skipped' && r.reason)).toEqual([SKIPPED_NOT_SPECIES, SKIPPED_NOT_SPECIES]);
   });
+
+  it('reads bonuses the player places as +2 and +1 or as three +1s, without a warning', () => {
+    const file = [
+      '## Lamplit',
+      'Folk of the lamps.',
+      '### Lamplit Traits',
+      '**Ability Score Increase.** Raise one score by 2 and another by 1, or raise three scores by 1.',
+      '**Speed.** Your base walking speed is 30 feet.',
+      '**Glow.** You shed dim light.',
+    ].join('\n');
+    const rows = readOptionMarkdown('species', file);
+    const [found] = entries(rows);
+    expect(CreateSpeciesSchema.parse(found.entry).data).toMatchObject({ abilityBonuses: [], flexibleAbilities: true, traits: ['Glow'] });
+    expect(found.warnings).toEqual([]);
+  });
 });
 
 describe('feats', () => {
