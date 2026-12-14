@@ -117,7 +117,7 @@ import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaPath, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -135,6 +135,7 @@ import { isTypingInto } from './map/typingTarget';
 import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
 import { isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
+import { difficultCellSet } from '@/utils/movementCost';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
@@ -154,7 +155,7 @@ import { createTokenTurns } from './map/tokenTurns';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
-import { BesideRail, Binary, CardButton, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
 import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -169,6 +170,7 @@ import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/ut
 import { setTokenFlag } from '@/utils/tokenFlags';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
+import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { fogMistMode, FOG_MIST_EVENT } from '@/components/campaign/DiceOverlay';
 import { heldLightSquares, lightsFollowDrag, LIGHTS_FOLLOW_EVENT } from './map/lightsFollow';
@@ -485,7 +487,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** On the compact layout: Tools is on, and the GM's tool stack shows. */
   const [toolsShown, setToolsShown] = useState(false);
   // GM tools' tab while no tool of theirs is armed (an armed tool shows its own).
-  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights'>('fog');
+  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain'>('fog');
   // Edit scene, opened at the grid from the grid popover's Grid settings….
   const [gridSettingsOpen, setGridSettingsOpen] = useState(false);
   const drawButtonRef = useRef<HTMLButtonElement>(null);
@@ -951,6 +953,26 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   const darknessFn = useMemo(() => darknessTest(darkness), [darkness]);
+  // The squares areas make difficult terrain (Spike Growth, Web): the move ruler counts them as the server does (terrain mock 7).
+  const areaTerrain = useMemo(() => (areaFrame ? areaDifficultCells(mapAreas.areas, areaFrame) : new Set<string>()), [areaFrame, mapAreas.areas]);
+  /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
+  const terrainUnder = (token: Token): string | null => {
+    if (!currentMap || !areaFrame || (currentMap.gridType ?? 'square') !== 'square') return null;
+    const painted = difficultCellSet(currentMap.difficultCells);
+    const x = Math.round(token.position.x);
+    const y = Math.round(token.position.y);
+    let difficult = false;
+    for (let dx = 0; dx < Math.max(1, Math.ceil(token.size?.width ?? 1)); dx++) {
+      for (let dy = 0; dy < Math.max(1, Math.ceil(token.size?.height ?? 1)); dy++) {
+        const key = `${x + dx},${y + dy}`;
+        if (painted.has(key) || areaTerrain.has(key)) difficult = true;
+      }
+    }
+    if (!difficult) return null;
+    const centre = tokenCentre(token, gridFrame(currentMap));
+    const area = mapAreas.areas.find((a) => a.audience === 'ALL' && makesDifficult(a) && pointInArea(areaPath(a, areaFrame).outline, centre));
+    return area?.label ? `In ${area.label}, difficult terrain` : 'Difficult terrain';
+  };
   const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL' && !a.hiddenFromPlayers)) ?? null;
   // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
   const [areaFxCache] = useState(createAreaFxCache);
@@ -1207,7 +1229,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Effective ruler origin: players use their token position, GM uses clicked point
   const effectiveRulerOrigin = isGM ? rulerOrigin : (myToken ? myToken.position : null);
   // p08: a ruler started on a token's square measures that token's move, square by square, against its budget.
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain);
 
 
   /**
@@ -2309,7 +2331,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   });
 
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
-  const difficultTool = useDifficultTool({ isGM, shown: showRuler, campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
+  // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
+  const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
@@ -5298,8 +5321,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
   const zoomCenter = { x: canvasSize.width / 2, y: canvasSize.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
-  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights') => {
+  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain') => {
     if (!currentMap) return null;
+    if (tab === 'terrain') return (
+      <GmTerrainControls painting={difficultTool.painting} onPaintingChange={difficultTool.setPainting} count={difficultTool.count} onClearAll={difficultTool.clearAll} />
+    );
     if (tab === 'fog') return (
       <GmFogControls
         fogMode={fogMode}
@@ -5504,7 +5530,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     effects: isGM && railPopover === 'effects',
     gm: isGM && stackShown && !(compact && paint.on),
   }) : null;
-  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind] : gmTab;
+  // Terrain only where it is offered (a square grid): a hex map shows Fog in its place.
+  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind] : gmTab === 'terrain' && !difficultTool.offered ? 'fog' : gmTab;
   const measureBody = (
     <>
       <ColourGrid
@@ -5524,12 +5551,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             : (coarsePointer ? 'Tap or slide to a square to measure from your token.' : 'Move the pointer to measure from your token.')}
         </Help>
       )}
-      {/* p08: the DM paints difficult terrain while measuring (no mock yet: the smallest version from the card's parts). */}
-      {difficultTool.offered && (<>
-        <Binary label="Paint difficult terrain" value={difficultTool.painting} onChange={difficultTool.setPainting} />
-        <Help>Tap a square to mark it, tap it again to clear it. Moving into one costs double.</Help>
-        {difficultTool.count > 0 && <CardButton onClick={difficultTool.clearAll}>Clear difficult terrain</CardButton>}
-      </>)}
     </>
   );
   const railCardOf = (key: RailCardKey, strip: boolean): ReactNode => {
@@ -5586,8 +5607,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
                   { value: 'fog', label: 'Fog', tour: 'fog' },
-                  { value: 'walls', label: wallPanel.wallCount > 0 ? `Walls (${wallPanel.wallCount})` : 'Walls', tour: 'walls' },
-                  { value: 'lights', label: lightSources.length > 0 ? `Lights (${lightSources.length})` : 'Lights', tour: 'lights' },
+                  { value: 'walls', label: 'Walls', count: wallPanel.wallCount, tour: 'walls' },
+                  { value: 'lights', label: 'Lights', count: lightSources.length, tour: 'lights' },
+                  // Difficult terrain is counted on square grids only (terrain mock 4).
+                  ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', count: difficultTool.count }] : []),
                 ]}
               />
             )}
@@ -5757,6 +5780,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           hp={visibleTokenHp(hoverToken, characterHpCache, isGM && !previewing)}
           imageSrc={cachedTokenImage(hoverToken, tokenImages)?.src}
           mayMove={canMoveToken(hoverToken)}
+          terrain={terrainUnder(hoverToken)}
           gmView={isGM && !previewing}
           docked={docked}
           above={heldDistanceCard}
@@ -5773,6 +5797,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           hp={visibleTokenHp(selectionDetails, characterHpCache, isGM && !previewing)}
           imageSrc={cachedTokenImage(selectionDetails, tokenImages)?.src}
           mayMove={canMoveToken(selectionDetails)}
+          terrain={terrainUnder(selectionDetails)}
           onClose={() => setSelectionDetailsClosedFor(selectionDetails.id)}
           onEndEffect={(id) => socket.emitEffectEnd(id)}
           onAcceptEffect={(id) => socket.emitEffectAccept(id)}

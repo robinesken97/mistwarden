@@ -7,9 +7,9 @@
  * nothing that would change what players see.
  */
 
-import { useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
+import { useAskTwice } from '@/hooks/useAskTwice';
 import { Binary, ButtonRow, CardButton, GroupHeading, Help, Seg, Sep, type SegOption } from './map/cardParts';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
@@ -55,20 +55,6 @@ const MODES: SegOption<'fog-reveal' | 'fog-hide'>[] = [
   { value: 'fog-reveal', label: 'Reveal' },
   { value: 'fog-hide', label: 'Hide' },
 ];
-
-/** A button asked twice: its first press turns it into Confirm?, a press elsewhere puts that back. */
-function useAskTwice(run: () => void) {
-  const [asking, setAsking] = useState(false);
-  return {
-    asking,
-    press: () => {
-      if (!asking) { setAsking(true); return; }
-      setAsking(false);
-      run();
-    },
-    reset: () => setAsking(false),
-  };
-}
 
 /** GM tools' Fog tab (the card's body; MapCanvas puts the armed tool down when the tab or card closes). */
 export default function GmFogControls({
