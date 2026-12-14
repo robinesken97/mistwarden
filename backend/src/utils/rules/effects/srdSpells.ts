@@ -128,6 +128,25 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Branding Smite', source: { kind: 'spell', name: 'Branding Smite' }, duration: { rounds: 10 }, concentration: true,
     modifiers: [{ kind: 'rider', rider: { dice: { count: 2, sides: 6 }, type: 'radiant', oneHit: true } }],
   },
+  // Charmed while it lasts (Apply effect's condition). Dominate's hand-over of the creature is the ActiveEffect row's control (services/effectControl.ts), never here.
+  // "Charmed by you" for 1 hour.
+  'charm person': {
+    name: 'Charm Person', source: { kind: 'spell', name: 'Charm Person' }, duration: { rounds: 600 },
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
+  // Charmed, up to 1 minute (Beast, Person) or 1 hour (Monster), concentration.
+  'dominate beast': {
+    name: 'Dominate Beast', source: { kind: 'spell', name: 'Dominate Beast' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
+  'dominate person': {
+    name: 'Dominate Person', source: { kind: 'spell', name: 'Dominate Person' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
+  'dominate monster': {
+    name: 'Dominate Monster', source: { kind: 'spell', name: 'Dominate Monster' }, duration: { rounds: 600 }, concentration: true,
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+  },
   // "+2 bonus to AC". Up to 10 minutes, concentration.
   'shield of faith': {
     name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, duration: { rounds: 100 }, concentration: true,

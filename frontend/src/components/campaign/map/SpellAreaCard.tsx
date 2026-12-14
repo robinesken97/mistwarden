@@ -56,15 +56,15 @@ const elementIcon = (element: string) => (element === 'water'
   : (DAMAGE_TYPES as readonly string[]).includes(element) ? <DamageTypeIcon type={element as DamageType} /> : null);
 
 /** A field's label under a group header: muted 14, its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
-const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
+export const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 /**
  * A closed ghost select in a block: 44 px, its words on the text edge, and the 16 px of air over and under its
  * capitals given back, so label, value and hint keep the 12 px ink rhythm (mock base.css r7 `.field>.sel`).
  */
-const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base';
+export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base';
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
-const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
+export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent py-0 pr-2 pl-3 text-base';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
 
 /** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
