@@ -462,7 +462,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     await sendProposals(io, campaignId, characterId);
   }
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
-  if (outcome.taken > 0) await controlSavesOnDamage(io, campaignId, { characterId });
+  if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
   return { taken: outcome.taken, defense: outcome.defense, secret: outcome.secret };
 }
 
@@ -685,7 +685,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // The save owed is on the sheet: sent as a sheet change, which every open sheet and prompt reads.
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
-      if (outcome.taken > 0) await controlSavesOnDamage(io, campaignId, { characterId });
+      if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
 
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });

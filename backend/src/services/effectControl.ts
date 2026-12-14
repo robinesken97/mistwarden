@@ -36,7 +36,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { uncouple } from '../utils/mounts';
 import { readEffects, type HookAction } from '../utils/rules/effects/model';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { bestEffort } from '../websocket/utils';
+import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { canHoldTokens } from './permissions';
 import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
@@ -219,8 +219,9 @@ export function damageSave(hooks: ReadonlyArray<{ action: HookAction }> | undefi
  * on damage owes its save (see the head of this file). After the change is
  * made and sent.
  */
-export async function controlSavesOnDamage(io: Server, campaignId: string, target: { characterId: string } | { tokenId: string }): Promise<void> {
+export async function controlSavesOnDamage(campaignId: string, target: { characterId: string } | { tokenId: string }, io?: Server): Promise<void> {
   await bestEffort('effects.control.damage', async () => {
+    const server = io ?? getSocketInstance();
     const rows = await prisma.activeEffect.findMany({
       where: { ...inForce(campaignId), control: { not: Prisma.DbNull }, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
     });
@@ -228,7 +229,7 @@ export async function controlSavesOnDamage(io: Server, campaignId: string, targe
       const control = readControl(row.control);
       const effect = readEffects([row.effect])?.[0];
       if (!control?.held || !control.endsOnDamage || !effect) continue;
-      await runHook(io, campaignId, { row, effect, hook: { at: 'turnEnd', of: 'target', action: damageSave(effect.hooks) } });
+      await runHook(server, campaignId, { row, effect, hook: { at: 'turnEnd', of: 'target', action: damageSave(effect.hooks) } });
     }
   });
 }

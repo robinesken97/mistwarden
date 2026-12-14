@@ -2571,7 +2571,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
     const hpNow = (t: Token) => (t.hp && typeof t.hp.current === 'number' ? t.hp.current : null);
     const [hpBefore, hpAfter] = [hpNow(existingToken), hpNow(updatedToken)];
-    if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(getSocketInstance(), campaignId, { tokenId });
+    if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
     for (const { token: t, from } of moves) {

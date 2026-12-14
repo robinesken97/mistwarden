@@ -120,7 +120,7 @@ export async function damageToken(
   }
   if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
-  if (written.amount > 0) await controlSavesOnDamage(io, campaignId, { tokenId });
+  if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
   return outcome;
 }
 
