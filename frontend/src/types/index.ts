@@ -1566,6 +1566,8 @@ export interface UpdateMapRequest {
   explorationEnabled?: boolean;
   /** The map's difficult squares, the whole list (replaces the stored one). */
   difficultCells?: import('./movement').GridCell[];
+  /** Echoed in `map:difficult:updated`, so the sender can tell its own echo. */
+  opId?: string;
   snapTokens?: boolean;
   gridColor?: string;
   gridOpacity?: number;

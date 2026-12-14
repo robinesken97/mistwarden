@@ -5,11 +5,15 @@
 // it where it was; a drag carries on in the same way over every square it
 // passes. Shown at once, saved as the whole list when the press lifts (PUT
 // /maps/:id), put back with the reason if refused. Everyone hears the new
-// list (`map:difficult:updated`), which this hook writes into the map.
+// list (`map:difficult:updated`), which this hook writes into the map, except
+// the echo of its own save: it carries the save's operation id, and applying
+// it would put an older list over a stroke made since. Saves go one at a
+// time, so the server ends on the last list sent.
 // Square grids only. Escape puts the paint away.
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createOwnEdits } from '../ownEdits';
 import type { CampaignMap } from '@/types';
 import type { DifficultCellsUpdatedEvent, GridCell } from '@/types/movement';
 import mapService from '@/services/map.service';
@@ -46,10 +50,15 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
   const stroke = useRef<{ mapId: string; add: boolean; before: GridCell[]; cells: GridCell[] } | null>(null);
   const square = map ? (map.gridType ?? 'square') === 'square' : false;
   const mapId = map?.id;
+  const ownEdits = useRef(createOwnEdits());
+  const saves = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (!socket) return;
-    const heard = (data: DifficultCellsUpdatedEvent) => updateMap(data.mapId, (latest) => ({ ...latest, difficultCells: data.difficultCells }));
+    const heard = (data: DifficultCellsUpdatedEvent) => {
+      if (ownEdits.current.isOwn(data)) return;
+      updateMap(data.mapId, (latest) => ({ ...latest, difficultCells: data.difficultCells }));
+    };
     socket.onDifficultCellsUpdated(heard);
     return () => socket.off('map:difficult:updated', heard as never);
   }, [socket, updateMap]);
@@ -67,12 +76,16 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
 
   const save = async (id: string, before: GridCell[], after: GridCell[]) => {
     if (!campaignId) return;
-    try {
-      await mapService.updateMap(campaignId, id, { difficultCells: after });
-    } catch (err) {
-      show(id, before);
-      onRefused(apiErrorMessage(err) || 'Could not save the difficult terrain');
-    }
+    const body = ownEdits.current.tag({ difficultCells: after });
+    saves.current = saves.current.then(async () => {
+      try {
+        await mapService.updateMap(campaignId, id, body);
+      } catch (err) {
+        show(id, before);
+        onRefused(apiErrorMessage(err) || 'Could not save the difficult terrain');
+      }
+    });
+    await saves.current;
   };
 
   const on = painting && shown && isGM && square;
