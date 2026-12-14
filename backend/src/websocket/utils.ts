@@ -73,6 +73,31 @@ export function announceRosterChange(userId: string, campaignIds: string[], acti
  * is shown (services/itemLinks.ts). `fields` are the rest of the payload,
  * the same for everyone.
  */
+/** A character's sheet as it was just sent (emitCharacterUpdated), for a listener that follows it (services/areaZones.ts feature auras). */
+export interface CharacterUpdatedEvent { campaignId: string; characterId: string; gameSystem: GameSystem | null; data: Prisma.JsonValue }
+const characterListeners = new Set<(event: CharacterUpdatedEvent) => void>();
+
+/** Listen to every character change sent to a campaign; the returned function stops it. A listener runs after the send and never throws into it. */
+export function onCharacterUpdated(listener: (event: CharacterUpdatedEvent) => void): () => void {
+  characterListeners.add(listener);
+  return () => { characterListeners.delete(listener); };
+}
+
+/**
+ * Run the character listeners for a change sent without the whole sheet (its hit points alone, `character.hp.updated`):
+ * the sheet is read afresh. Never throws.
+ */
+export async function notifyCharacterChanged(campaignId: string, characterId: string): Promise<void> {
+  if (characterListeners.size === 0) return;
+  try {
+    const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
+    if (!character) return;
+    for (const listener of [...characterListeners]) listener({ campaignId, characterId, gameSystem: character.gameSystem, data: character.data });
+  } catch (err) {
+    logger.warn('a character listener failed', { err });
+  }
+}
+
 export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   campaignId: string,
   character: C,
@@ -85,6 +110,11 @@ export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | 
     const isGm = role === 'GM';
     const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
     s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
+  }
+  const characterId = (character as { id?: unknown }).id;
+  if (typeof characterId !== 'string') return;
+  for (const listener of [...characterListeners]) {
+    try { listener({ campaignId, characterId, gameSystem: character.gameSystem, data: character.data }); } catch (err) { logger.warn('a character listener failed', { err }); }
   }
 }
 

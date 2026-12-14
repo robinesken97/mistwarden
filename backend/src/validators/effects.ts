@@ -35,6 +35,8 @@ import {
   ATTACK_ONS,
   SHEET_TAGS,
   SPEED_KINDS,
+  SPEED_FACTORS,
+  AURA_EFFECTS,
   type Effect,
   type Formula,
   type Modifier,
@@ -91,6 +93,11 @@ const damageType = z.enum(DAMAGE_TYPES);
 export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
+  // Dice off a roll (Bane), a floor on the Armor Class (Barkskin), every speed scaled (Haste, Slow), an aura the map works out (Aura of Protection): evaluate.ts.
+  z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula }).strict(),
+  z.object({ kind: z.literal('acFloor'), value: formulaSchema }).strict(),
+  z.object({ kind: z.literal('speedScale'), factor: z.union(SPEED_FACTORS.map((f) => z.literal(f)) as unknown as [z.ZodLiteral<0>, z.ZodLiteral<0.5>, z.ZodLiteral<2>]) }).strict(),
+  z.object({ kind: z.literal('aura'), effect: z.enum(AURA_EFFECTS), feet: formulaSchema }).strict(),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
@@ -181,7 +188,16 @@ const trigger = z.object({
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
 export const EFFECT_JSON_MAX = 8000;
 
-export const effectSchema = z.object({
+/** What a higher slot changes (model.ts SpellUpcast). */
+const spellUpcast = z.object({
+  base: whole(1, 9),
+  every: whole(1, 4).optional(),
+  dice: whole(1, 4).optional(),
+  amount: whole(1, 20).optional(),
+  rounds: z.array(z.object({ from: whole(2, 9), rounds: whole(1, 14400) }).strict()).min(1).max(4).optional(),
+}).strict();
+
+const effectFields = {
   name: shortText.min(1),
   // An area's effect is the server's to put on and take off (services/areaZones.ts): never sent.
   source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS).refine((k) => k !== 'area', { message: 'An area puts its own effects on' }), name: shortText.min(1), id: z.string().max(100).optional() }),
@@ -194,6 +210,15 @@ export const effectSchema = z.object({
   tone: z.enum(EFFECT_TONES).optional(),
   // An instance's mark (Hunter's Mark): the server sets it from `markTarget` (effect.apply) and `effect.mark`, never from what is sent here.
   markTargetId: z.string().min(1).max(100).optional(),
+  // The slot level it was cast with (Dispel Magic reads it), and what a higher slot changes.
+  spellLevel: whole(0, 9).optional(),
+  upcast: spellUpcast.optional(),
+};
+
+export const effectSchema = z.object({
+  ...effectFields,
+  // An end hook (Haste's lethargy): an effect of its own, without an end hook in turn.
+  onEnd: z.object(effectFields).strict().optional(),
 }).refine((e) => JSON.stringify(e).length <= EFFECT_JSON_MAX, { message: 'Effect too large' }) as unknown as z.ZodType<Effect>;
 
 /**
@@ -218,7 +243,7 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
-  origin: z.object({ kind: z.enum(FEATURE_KINDS), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
+  origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
   blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
 };
 
@@ -264,6 +289,20 @@ export const EffectApplySchema = z.object({
 export type EffectApply = z.infer<typeof EffectApplySchema>;
 
 /** `effect.mark`: the mark of an effect's `onlyMarked` rider moves to another creature (Hunter's Mark's bonus action). */
+/**
+ * effect.dispel: Dispel Magic on one effect, cast with `slotLevel` (3rd to 9th), from `casterCharacterId` (a player's own
+ * character; the GM may leave it out and name the check's bonus). `spellLevel`: the level the spell was cast at, where the
+ * effect does not say (services/effectDispel.ts).
+ */
+export const EffectDispelSchema = z.object({
+  id,
+  slotLevel: whole(3, 9),
+  casterCharacterId: id.optional(),
+  spellLevel: whole(0, 9).optional(),
+  checkBonus: whole(-10, 30).optional(),
+}).strict();
+export type EffectDispel = z.infer<typeof EffectDispelSchema>;
+
 export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 
 /** `effect.end`, `effect.accept` and `effect.giveBack`. */
