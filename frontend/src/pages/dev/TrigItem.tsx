@@ -30,6 +30,7 @@ import { sheetAccentVariables } from '@/components/character-sheets/fifth-editio
 import { spellAoE } from '@/utils/spells';
 import DiceResult from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const CAMPAIGN = 'dev';
@@ -104,7 +105,7 @@ function SampleMap() {
       for (const [x, y, ring] of [[2.5, 4.5, 'rgb(59, 130, 246)'], [7.5, 1.5, 'rgb(239, 68, 68)']] as const) {
         ctx.beginPath();
         ctx.arc(x * CELL, y * CELL, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = ring;

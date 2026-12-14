@@ -34,6 +34,7 @@ import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { AoEConfig } from '@/components/campaign/map/layers/drawOverlays';
 import { spellAoE } from '@/utils/spells';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const token = (id: string, name: string, x: number, y: number, type = TokenType.PLAYER, disposition = TokenDisposition.FRIENDLY): Token => ({
@@ -122,7 +123,7 @@ function SampleMap() {
       for (const [i, c] of centres.entries()) {
         ctx.beginPath();
         ctx.arc(c.x, c.y, c.r * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = TOKENS[i].type === TokenType.NPC ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';

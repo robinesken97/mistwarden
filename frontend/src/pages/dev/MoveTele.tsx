@@ -26,6 +26,7 @@ import { drawMapTip } from '@/components/campaign/map/mapTip';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { difficultCellSet } from '@/utils/movementCost';
 import { cellCentre } from '@/utils/tokenCentre';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const W = 12;
@@ -68,7 +69,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, { width: W, height: H, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 });
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
