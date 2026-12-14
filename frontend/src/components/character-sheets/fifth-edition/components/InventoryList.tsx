@@ -288,7 +288,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         <div className="@container">
           {groups.map((group) => (
             <div key={group.label}>
-              <BlockHeader as="h4" className="mt-2.5 -mb-0.5">{group.label}</BlockHeader>
+              <BlockHeader tone="sub" as="h4" className="mt-2.5 -mb-0.5">{group.label}</BlockHeader>
               <ul>
                 {group.entries.map(({ item, index, linked: link }) => (
                   <ItemRow key={index} item={item} index={index} linked={link} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}

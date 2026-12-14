@@ -228,7 +228,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
           <section key={group ?? ''} aria-label={group} className={cn('border-t first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
               <div className="flex h-8 items-center justify-between gap-3">
-                <BlockHeader as="h3">{group}</BlockHeader>
+                <BlockHeader tone="sub" as="h3">{group}</BlockHeader>
                 <span className="text-[13px] text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span>
               </div>
             )}

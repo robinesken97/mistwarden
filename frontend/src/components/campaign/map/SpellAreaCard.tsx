@@ -266,7 +266,7 @@ export default function SpellAreaCard({
         </Block>
         {/* Stays on the map: a group of its own, set apart by a hairline (round 7). */}
         <Block className="border-t border-ink/12 pt-4">
-          <BlockHeader as="h4">Stays on the map</BlockHeader>
+          <BlockHeader tone="sub" as="h4">Stays on the map</BlockHeader>
           <label htmlFor="spell-area-rounds" className={LABEL}><span className={CAP}>Duration</span></label>
           <div className="flex items-center gap-3">
             {choices.unit !== 'none' && (
@@ -298,7 +298,7 @@ export default function SpellAreaCard({
           <Hint>The area moves with this token. Nobody: it stays where it was placed</Hint>
         </Block>
         <Block>
-          <div className={LABEL}><span className={CAP}>Tokens inside</span></div>
+          <BlockHeader as="div" tone="sub">Tokens inside</BlockHeader>
           <Seg
             size="field"
             label="Tokens inside"
@@ -353,7 +353,7 @@ export default function SpellAreaCard({
         </Block>
         {isGM && config.shape === 'line' && (
           <Block>
-            <div className={LABEL}><span className={CAP}>Walls</span></div>
+            <BlockHeader as="div" tone="sub">Walls</BlockHeader>
             <div>
               <SettingsRow label="Blocks sight" hint="Tokens cannot see through it" className="py-1!">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
@@ -408,7 +408,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
   const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
   return (
     <Block className="border-t border-ink/12 pt-4">
-      <BlockHeader as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
+      <BlockHeader tone="sub" as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
       <ul aria-label="Areas on this scene">
         {placed.map((area) => {
           const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);

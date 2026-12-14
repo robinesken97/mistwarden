@@ -32,6 +32,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { SHEET_WIDTH, SheetBackdrop, useSheet, useSheetMotion } from './BottomSheet';
 import SheetMenuRows, { SHEET_ROW, pressRow } from './SheetMenuRows';
+import { BlockHeader } from '@/components/ui/Block';
 
 export interface ActionSheetProps {
   open: boolean;
@@ -150,7 +151,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                     <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">Back to {title}</span>
                   </button>
-                  <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted select-none">{submenu.label}</p>
+                  <BlockHeader as="div" tone="sub" className="px-4 pt-4 pb-3 h-auto! select-none">{submenu.label}</BlockHeader>
                   {submenu.busy?.active ? (
                     <p className="px-4 py-3 text-sm text-ink-muted">{submenu.busy.label}</p>
                   ) : (

@@ -29,11 +29,11 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
 }
 
 /**
- * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The one section header
- * (ui/Block BlockHeader, 16/600 ink, round 7), 12 px from what is above and below it, ink to ink, in the card's 8 px gap.
+ * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The sub-header
+ * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px from what is above and below it, ink to ink, in the card's 8 px gap.
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  return <BlockHeader as="div" className="my-1">{children}</BlockHeader>;
+  return <BlockHeader tone="sub" as="div" className="my-1">{children}</BlockHeader>;
 }
 
 /** Help under the control it explains: 13 px, muted, left. */

@@ -257,7 +257,7 @@ const AttackEntry: React.FC<{
       )}
       {shown.length > 0 && (
         <div className="mt-4">
-          <BlockHeader as="h4">Riders</BlockHeader>
+          <BlockHeader tone="sub" as="h4">Riders</BlockHeader>
           <ul aria-label={`Riders on ${attack.name}`}>
             {shown.map((r) => (
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />

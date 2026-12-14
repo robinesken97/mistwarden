@@ -108,7 +108,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
         <Hint id={hintId}>Opens the spell picker. The destination is the green ghost on the map. Without line of sight the DM can still confirm.</Hint>
       </Block>
       <Block>
-        <BlockHeader as="div">Take along</BlockHeader>
+        <BlockHeader tone="sub" as="div">Take along</BlockHeader>
         {near.length > 0 && (
           <ul aria-label="Take along" className="-mt-1.5">
             {near.map((t) => {

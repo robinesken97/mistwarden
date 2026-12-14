@@ -119,7 +119,7 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
   const name = combatant.name;
   return (
     <div data-turn-actions className="mt-3 border-t border-ink/12 pt-3">
-      <BlockHeader>Standard actions</BlockHeader>
+      <BlockHeader tone="sub">Standard actions</BlockHeader>
       {/* 12 px ink to ink: a 14/20 line brings 4 px of air over its capitals. */}
       <p className="mt-2 text-sm leading-5 text-ink-muted">What {name} still has this turn. Green is ready, yellow is used.</p>
       <div className="mt-3 grid grid-cols-2 gap-2">

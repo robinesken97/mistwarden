@@ -121,7 +121,7 @@ export function DisplaySettings() {
         </SettingsRow>
       </div>
       <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-3">
-        <BlockHeader as="h3" id={showId}>Show on map</BlockHeader>
+        <BlockHeader tone="sub" as="h3" id={showId}>Show on map</BlockHeader>
         <Hint>Only on your screen. Hides the drawing, the effects still apply</Hint>
         <div className="flex flex-col gap-3">
           {AREA_SWITCHES.map(({ key, label, hint }) => (

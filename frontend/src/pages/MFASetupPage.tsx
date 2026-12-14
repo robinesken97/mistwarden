@@ -18,6 +18,7 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
+import { BlockHeader } from '@/components/ui/Block';
 
 type Step = 'password' | 'scan' | 'backup-codes';
 
@@ -351,9 +352,7 @@ export default function MFASetupPage() {
             {/* Backup code grid */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                  Backup Codes (10 single-use)
-                </p>
+                <BlockHeader as="div" tone="sub">Backup codes (10 single-use)</BlockHeader>
                 <button
                   onClick={copyBackupCodes}
                   className="flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"

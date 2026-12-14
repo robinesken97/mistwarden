@@ -13,6 +13,7 @@ import { ChevronRight } from 'lucide-react';
 import { commandLook, type MenuAction, type MenuCommand, type MenuItem, type MenuSubmenu, type SubmenuChoice } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 
 export interface SheetMenuRowsProps {
   items: MenuItem[];
@@ -48,9 +49,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
             return <div key={item.id} role="separator" className="h-2 bg-ink/5" />;
           case 'heading':
             return (
-              <p key={item.id} className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted select-none">
-                {item.label}
-              </p>
+              <BlockHeader key={item.id} as="div" tone="sub" className="px-4 pt-4 pb-3 h-auto! select-none">{item.label}</BlockHeader>
             );
           case 'text':
             return (

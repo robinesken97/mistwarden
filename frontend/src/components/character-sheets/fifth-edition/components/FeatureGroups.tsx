@@ -171,7 +171,7 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   return (
     <>
       <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
-        <BlockHeader as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
+        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}

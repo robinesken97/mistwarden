@@ -80,7 +80,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
   ];
   return (
     <Block>
-      <BlockHeader as="div" count={effects.length} className="justify-between">Effects</BlockHeader>
+      <BlockHeader tone="sub" as="div" count={effects.length} className="justify-between">Effects</BlockHeader>
       <ul aria-label="Effects">
         {shown.map((view) => {
           const state = effectState(view);

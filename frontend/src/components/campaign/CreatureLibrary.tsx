@@ -69,6 +69,7 @@ import { sizeOnMap } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -529,13 +530,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             onClick={() => setShowFavorites(!showFavorites)}
             className="touch-target w-full flex items-center justify-between px-4 py-2 hover:bg-moss-green/5 transition-colors"
           >
-            <div className="flex items-center gap-2">
-              <Star className="w-3.5 h-3.5 text-warning-ink fill-warning" />
-              <span className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                Favorites
-              </span>
-              <span className="text-xs text-stone-gray">({ofType(favoriteCreatures).length})</span>
-            </div>
+            <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length}>Favorites</BlockHeader>
             {showFavorites ? (
               <ChevronDown className="w-3.5 h-3.5 text-stone-gray" />
             ) : (
