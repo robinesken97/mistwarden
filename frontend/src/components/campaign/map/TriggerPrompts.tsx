@@ -16,7 +16,7 @@
 // ============================================
 
 import { useEffect, useState } from 'react';
-import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
@@ -36,7 +36,7 @@ import { triggerParts } from './areaWords';
 /** The Hidden pill's slot, the same in every card. */
 const PILL_SLOT = 72;
 
-interface Card {
+export interface TriggerCardState {
   fired: TriggerFiredEvent;
   /** Resolved here or on another DM page: the outcome is on its way. */
   resolved: boolean;
@@ -66,8 +66,8 @@ function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: Ar
   );
 }
 
-export function TriggerCard({ card, onClose }: { card: Card; onClose: () => void }) {
-  const { socket } = useWebSocket();
+export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose: () => void }) {
+  const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const campaignId = useOptionalCampaign()?.campaign?.id ?? null;
   const { fired, outcome } = card;
@@ -77,6 +77,7 @@ export function TriggerCard({ card, onClose }: { card: Card; onClose: () => void
   const gone = fired.onceOnly ? <><What>{fired.name}</What> is gone, it was once only.</> : undefined;
 
   const answer = async (choice: 'resolve' | 'skip') => {
+    if (!socket) return;
     setBusy(true);
     const done = await socket.resolveTrigger({ id: fired.id, choice });
     setBusy(false);
@@ -88,7 +89,7 @@ export function TriggerCard({ card, onClose }: { card: Card; onClose: () => void
     // Suggest: the damage waits for the DM, dealt with its type as any typed hit is (the target's defenses act on it).
     const toApply = outcome && outcome.mode === 'suggest' && !outcome.applied && (outcome.amount ?? 0) > 0 ? outcome.amount! : null;
     const apply = () => {
-      if (toApply === null || !outcome) return;
+      if (toApply === null || !outcome || !socket) return;
       const type = outcome.damageType ?? undefined;
       if (outcome.characterId) socket.emitCharacterHpUpdate({ characterId: outcome.characterId, delta: -toApply, ...(type && { damageType: type }), magical: true });
       else void socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: [{ amount: toApply, ...(type && { type }) }], magical: true }).then((hit) => { if (!hit.ok) showToast(hit.error, 'error'); });
@@ -139,7 +140,7 @@ export function TriggerCard({ card, onClose }: { card: Card; onClose: () => void
 /** Every open trigger card, each a table notice. Mounted once on the table page, for the DM. */
 export function TableTriggerPrompts() {
   const { socket } = useWebSocket();
-  const [cards, setCards] = useState<Card[]>([]);
+  const [cards, setCards] = useState<TriggerCardState[]>([]);
   useEffect(() => {
     const fired = (event: TriggerFiredEvent) => setCards((list) => (list.some((c) => c.fired.id === event.id) ? list : [...list, { fired: event, resolved: false, outcome: null }]));
     const resolved = ({ id, choice }: { id: string; choice: 'resolve' | 'skip' }) => setCards((list) => list.flatMap((c) => {

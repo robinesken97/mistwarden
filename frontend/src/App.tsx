@@ -47,6 +47,7 @@ const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ri
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
+const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -205,6 +206,7 @@ function App() {
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
+          {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
