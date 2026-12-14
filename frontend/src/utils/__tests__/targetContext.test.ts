@@ -154,7 +154,7 @@ describe('privacy: a DM-only condition', () => {
     const ctx = targetContext(rogue, gmToken, map([rogue, gmToken]));
     expect(ctx.suggestedMode).toBe('normal');
     expect(JSON.stringify(ctx).toLowerCase()).not.toContain('restrained');
-    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', situation: { target: ctx } });
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', target: ctx });
     expect(rolled.purpose.toLowerCase()).not.toContain('restrained');
   });
 
@@ -170,7 +170,7 @@ describe('conditionsOnRolls', () => {
   it('auto sets the mode', () => {
     expect(targetModeFor(prone, { conditionsOnRolls: 'auto' })).toMatchObject({ mode: 'advantage', highlight: null });
     expect(targetModeFor(prone, undefined, 'disadvantage').mode).toBe('normal');
-    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'auto' }, situation: { target: prone } });
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'auto' }, target: prone });
     expect(rolled.expression).toBe('2d20kh1+5');
     expect(rolled.purpose).toBe('Dagger Attack (Advantage: Target prone)');
   });
@@ -178,7 +178,7 @@ describe('conditionsOnRolls', () => {
   it('suggest highlights the mode only', () => {
     expect(targetModeFor(prone, { conditionsOnRolls: 'suggest' })).toMatchObject({ mode: 'normal', highlight: 'advantage' });
     expect(targetModeFor(prone, { conditionsOnRolls: 'suggest' }, 'advantage').highlight).toBeNull();
-    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'suggest' }, situation: { target: prone } });
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'suggest' }, target: prone });
     expect(rolled.expression).toBe('1d20+5');
     expect(rolled.ruledMode).toBe('advantage');
   });
@@ -187,7 +187,7 @@ describe('conditionsOnRolls', () => {
     const m = targetModeFor(prone, { conditionsOnRolls: 'manual' });
     expect(m).toMatchObject({ mode: 'normal', highlight: null });
     expect(m.reasons).toContainEqual({ label: 'Target prone', effect: 'adv' });
-    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'manual' }, situation: { target: prone } });
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'manual' }, target: prone });
     expect(rolled).toEqual({ expression: '1d20+5', purpose: 'Dagger Attack', reasons: [{ label: 'Target prone', effect: 'adv' }] });
   });
 });

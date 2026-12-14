@@ -20,7 +20,7 @@ import type { EffectView } from '@/types/effects';
 import { calcGridDistance } from '../geometry';
 import { hexDistance, isHexGrid } from '../tokenCentre';
 import type { ContextTag } from './effects/model';
-import { rollModeInSituation, sheetHasClass, type RollModeReason } from './fifthEdition';
+import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 
 export type TargetDisposition = 'friendly' | 'neutral' | 'hostile';
 /** SRD 5.1 size categories. */
@@ -181,7 +181,7 @@ export function targetContext(
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
-  const ruled = rollModeInSituation({ kind: 'attack', conditions: own }, { target: { conditions, distanceFt } });
+  const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt }) });
   const stat = statBlockType(target);
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
@@ -193,6 +193,24 @@ export function targetContext(
     suggestedMode: ruled.mode,
     reasons: ruled.reasons,
   };
+}
+
+/** The target as an attack roll reads it: its conditions as the client is sent them, and how far it is. */
+export interface AttackTarget {
+  conditions: readonly string[];
+  /** Null where unknown: a prone target's reason is then only conditional. */
+  distanceFt: number | null;
+}
+
+/**
+ * The reasons a target's conditions give an attack on it (rules/fifthEdition.ts
+ * CONDITION_ROLL_EFFECTS, `attackAgainst`), named "Target <condition>":
+ * a prone target within 5 feet gives advantage, farther disadvantage.
+ */
+export function targetReasons(target: AttackTarget): RollModeReason[] {
+  const within5ft = target.distanceFt === null ? undefined : target.distanceFt <= 5;
+  return rollModeFor({ kind: 'attackAgainst', conditions: target.conditions, within5ft }).reasons
+    .map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` }));
 }
 
 /** A class feature that hangs on the target, and whether it applies to this attack. */

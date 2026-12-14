@@ -12,7 +12,7 @@ import { withAdvantage, withDisadvantage } from './characterRolls';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
 import { sheetRollReasons, type SourcedModifier } from './rules/effects/evaluate';
 import type { RollSelector } from './rules/effects/model';
-import type { TargetContext } from './rules/targetContext';
+import { targetReasons, type AttackTarget, type TargetContext } from './rules/targetContext';
 import {
   conditionsOnRollsMode,
   exhaustionRuleOf,
@@ -68,6 +68,8 @@ export interface RollConditions {
   sheet?: unknown;
   effects?: readonly SourcedModifier[];
   skill?: string;
+  /** For an attack: the target as the map tells it (rules/targetContext.ts); its conditions count as "Target <condition>". */
+  target?: AttackTarget;
 }
 
 export interface RolledInMode {
@@ -110,16 +112,15 @@ export function applyRollMode(
   const automation = conditionsOnRollsMode(conditions.automation);
   if (automation === 'manual') {
     // The map's target is told, never rolled: its reasons come back for the menu, the mode stays the player's.
-    const target = conditions.situation?.target;
-    if (!target) return inMode(expression, purpose, mode, gameSystem);
-    const told = rollModeInSituation({ kind: conditions.kind }, { target });
-    return { ...inMode(expression, purpose, mode, gameSystem), reasons: told.reasons };
+    if (!conditions.target || conditions.kind !== 'attack') return inMode(expression, purpose, mode, gameSystem);
+    return { ...inMode(expression, purpose, mode, gameSystem), reasons: targetReasons(conditions.target) };
   }
   // What features give this roll; a context tag the sheet cannot know makes a reason conditional, told only by the table.
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === conditions.ability)] as AbilityKey | undefined;
   const selector: RollSelector = { kind: conditions.kind, ...(key && { ability: key }), ...(conditions.skill && { skill: conditions.skill }) };
   const told = Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true]));
   const fromEffects = conditions.effects?.length ? sheetRollReasons(conditions.sheet, selector, conditions.effects, told) : [];
+  const fromTarget = conditions.target && conditions.kind === 'attack' ? targetReasons(conditions.target) : [];
   const ruled = rollModeInSituation({
     kind: conditions.kind,
     ability: conditions.ability,
@@ -128,7 +129,7 @@ export function applyRollMode(
     chosenMode: mode,
     exhaustionRule: exhaustionRuleOf(conditions.rules),
     within5ft: conditions.within5ft,
-    extra: fromEffects,
+    extra: [...fromEffects, ...fromTarget],
   }, conditions.situation);
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
   // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)". A floor is no mode and a reason that waits on a context is not counted: both are in the roll's breakdown (rollNotes), not here.
@@ -137,13 +138,12 @@ export function applyRollMode(
   const named = (rolledMode: RollMode, note: string) => (note ? `${purpose} (${note})` : inMode(expression, purpose, rolledMode, gameSystem).purpose);
   if (automation === 'suggest') {
     // What the player told with a tap is their own choice, as a picked mode is: it sets the mode rolled.
-    // The map's target (situation.target) is no tap: in `suggest` it is only highlighted, never rolled.
-    const tapped = conditions.situation && { ...conditions.situation, target: undefined };
-    const taken = tapped ? rollModeInSituation({
+    // The map's target (`target`) is no tap: in `suggest` it is only highlighted, never rolled.
+    const taken = conditions.situation ? rollModeInSituation({
       kind: conditions.kind, ability: conditions.ability, chosenMode: mode,
       conditions: (conditions.conditions ?? []).filter((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
-      extra: tapped.context?.length ? fromEffects : [],
-    }, tapped).mode : mode;
+      extra: conditions.situation.context?.length ? fromEffects : [],
+    }, conditions.situation).mode : mode;
     const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
     const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
     return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra };
