@@ -84,6 +84,8 @@ export const NewAreaSchema = z
         .min(AREA_LIMITS.minSaveDc, { error: AREA_DC_REFUSAL }).max(AREA_LIMITS.maxSaveDc, { error: AREA_DC_REFUSAL }).nullable().default(null),
       blocksSight: z.boolean().default(false),
       blocksMovement: z.boolean().default(false),
+      // Its squares are difficult terrain (services/movement.ts), whatever `effect` says.
+      difficultTerrain: z.boolean().default(false),
       // Triggers (p10, services/areaTriggers.ts): the GM's alone.
       kind: z.enum(AREA_KINDS, { error: AREA_KIND_REFUSAL }).default('area'),
       triggerFiresOn: z.enum(TRIGGER_FIRES_ON, { error: TRIGGER_FIRES_ON_REFUSAL }).nullable().default(null),
@@ -98,7 +100,7 @@ export const NewAreaSchema = z
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
   .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers), { error: TRIGGER_FIELDS_REFUSAL })
   .refine((a) => a.triggerFiresOn !== 'kind' || a.triggerCreatureType !== null, { error: TRIGGER_KIND_NEEDS_TYPE_REFUSAL })
-  .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
+  .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && !a.difficultTerrain && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
 
 export type NewArea = z.infer<typeof NewAreaSchema>;
 
