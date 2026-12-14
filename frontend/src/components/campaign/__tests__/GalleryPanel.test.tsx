@@ -1,12 +1,14 @@
 // Added for Mistwarden on 2026-11-27.
 /**
- * The GM shows a gallery picture to everyone or to chosen players, and a
- * player's pill with Everyone on takes that player out of everyone.
+ * The GM's Gallery as the Scenes panel (2026-12-14): folders in the server's
+ * order that fold per device, Hidden | Everyone | Players on each picture,
+ * Players opening a switch per player, and a folder's ⋯ moving and renaming
+ * it. A player sees only the pictures shown to them.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import GalleryPanel from '../GalleryPanel';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import GalleryPanel, { galleryFoldedKey, galleryFolders, nameList, swapFolder } from '../GalleryPanel';
 import type { GalleryPicture } from '@/types';
 
 let role: 'GM' | 'PLAYER' = 'GM';
@@ -15,9 +17,9 @@ vi.mock('@/contexts/CampaignContext', () => ({
     campaign: {
       id: 'c1',
       memberships: [
-        { userId: 'gm', role: 'GM', user: { id: 'gm', displayName: 'Robin' } },
-        { userId: 'p1', role: 'PLAYER', user: { id: 'p1', displayName: 'Ada' } },
-        { userId: 'p2', role: 'PLAYER', user: { id: 'p2', displayName: 'Bo' } },
+        { userId: 'gm', role: 'GM', characterIds: [], user: { id: 'gm', displayName: 'Robin' } },
+        { userId: 'p1', role: 'PLAYER', characterIds: ['ch1'], user: { id: 'p1', displayName: 'Ada' } },
+        { userId: 'p2', role: 'PLAYER', characterIds: [], user: { id: 'p2', displayName: 'Bo' } },
       ],
     },
     userRole: role,
@@ -31,80 +33,144 @@ vi.mock('@/services/api', () => ({
     addGalleryPicture: vi.fn(),
     removeGalleryPicture: vi.fn(),
     uploadAsset: vi.fn(),
+    orderGalleryFolders: vi.fn(),
+    renameGalleryFolder: vi.fn(),
+    getCampaignCharacterOverview: vi.fn(),
   },
 }));
 
 import api from '@/services/api';
 
 const picture = (over: Partial<GalleryPicture> = {}): GalleryPicture => ({
-  id: 'g1', assetId: 'a1', name: 'The crypt', folder: 'Act 1', shownToAll: false, shownTo: [],
+  id: 'g1', assetId: 'a1', name: 'Crypt', folder: 'Act 1', shownToAll: false, shownTo: [],
   url: '/api/assets/maps/a1', thumbnailUrl: '/api/assets/maps/a1/thumbnail', updatedAt: '2026-11-27T00:00:00Z',
   ...over,
 });
 
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(api.listGallery).mockReset();
   vi.mocked(api.updateGalleryPicture).mockReset().mockImplementation(async (_c, _id, body) => ({ picture: picture(body) }));
+  vi.mocked(api.orderGalleryFolders).mockReset().mockImplementation(async (_c, folders) => ({ folders }));
+  vi.mocked(api.renameGalleryFolder).mockReset().mockResolvedValue({ moved: 1, folders: ['Act 2'] });
+  vi.mocked(api.getCampaignCharacterOverview).mockReset().mockResolvedValue({
+    characters: [{ id: 'ch1', userId: 'p1', name: 'Nesk', data: { class: 'Wizard', level: 9 } } as never],
+  });
   role = 'GM';
 });
 
-/** The picture's one status pill: Hidden, Everyone or "2 players"; it opens the choice of who sees it. */
-const openChoice = (name: string, status: string) => fireEvent.click(screen.getByRole('button', { name: `Who sees ${name}, ${status}` }));
+/** A picture's Hidden | Everyone | Players. */
+const seen = (name: string) => screen.getByRole('radiogroup', { name: `Who sees ${name}` });
 
 describe('GalleryPanel for the DM', () => {
-  it('files pictures under their folder and shows one to a chosen player', async () => {
-    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()] });
+  it('lists the pictures in no folder first, then the folders in the server order', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({
+      pictures: [picture({ id: 'g1', name: 'Portrait', folder: 'Act 1' }), picture({ id: 'g2', name: 'Letter', folder: 'Act 2' }), picture({ id: 'g3', name: 'Loose', folder: '' })],
+      folders: ['Act 2', 'Act 1'],
+    });
     render(<GalleryPanel />);
-    expect(await screen.findByText('Act 1')).toBeInTheDocument();
-    openChoice('The crypt', 'Hidden');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Ada' }));
-    await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: ['p1'] }));
+    await screen.findByText('Portrait');
+    const order = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(order).toEqual(['Loose', 'Letter', 'Portrait']);
+    expect(screen.getByRole('button', { name: 'Act 2, 1 picture' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('3');
   });
 
-  it('says who sees a picture in one pill: Hidden, Everyone or a count of players', async () => {
-    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [
-      picture({ id: 'g1', name: 'Hidden one' }),
-      picture({ id: 'g2', name: 'For all', shownToAll: true }),
-      picture({ id: 'g3', name: 'For one', shownTo: ['p1'] }),
-      picture({ id: 'g4', name: 'For two', shownTo: ['p1', 'p2'] }),
-    ] });
+  it('shows a picture to everyone or hides it with one press', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()], folders: ['Act 1'] });
     render(<GalleryPanel />);
-    expect(await screen.findByRole('button', { name: 'Who sees Hidden one, Hidden' })).toHaveTextContent('Hidden');
-    expect(screen.getByRole('button', { name: 'Who sees For all, Everyone' })).toHaveClass('bg-brand/15');
-    expect(screen.getByRole('button', { name: 'Who sees For one, 1 player' })).toHaveTextContent('1 player');
-    expect(screen.getByRole('button', { name: 'Who sees For two, 2 players' })).toHaveTextContent('2 players');
-    // No second row saying the same thing twice, no row of player pills.
-    expect(screen.queryByText('Show to')).toBeNull();
-    expect(screen.queryByText(/Hidden from players|Shown to/)).toBeNull();
-    expect(screen.getByText('Ada, Bo')).toBeInTheDocument();
-  });
-
-  it('keeps Edit, Move and Remove in one menu', async () => {
-    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()] });
-    render(<GalleryPanel />);
-    await screen.findByText('Act 1');
-    expect(screen.queryByRole('button', { name: 'Rename The crypt' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More for The crypt' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Rename', 'Move to folder', 'Remove']);
-  });
-
-  it('takes a player out of everyone when Everyone is on', async () => {
-    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownToAll: true })] });
-    render(<GalleryPanel />);
-    await screen.findByText('Act 1');
-    openChoice('The crypt', 'Everyone');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Bo' }));
-    await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: ['p1'] }));
-  });
-
-  it('turns Everyone on and clears the chosen players, the menu staying open for the next choice', async () => {
-    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownTo: ['p2'] })] });
-    render(<GalleryPanel />);
-    await screen.findByText('Act 1');
-    openChoice('The crypt', '1 player');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Everyone' }));
+    await screen.findByText('Crypt');
+    expect(within(seen('Crypt')).getByRole('radio', { name: 'Hidden' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(seen('Crypt')).getByRole('radio', { name: 'Everyone' }));
     await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: true, shownTo: [] }));
-    expect(screen.getByRole('menu', { name: /Who sees The crypt/ })).toBeInTheDocument();
+    fireEvent.click(within(seen('Crypt')).getByRole('radio', { name: 'Hidden' }));
+    await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenLastCalledWith('c1', 'g1', { shownToAll: false, shownTo: [] }));
+  });
+
+  it('names the chosen players under the picture, and Players opens a switch per player sent on Done', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownTo: ['p1', 'p2'] })], folders: ['Act 1'] });
+    render(<GalleryPanel />);
+    expect(await screen.findByText('Ada and Bo')).toBeInTheDocument();
+    expect(within(seen('Crypt')).getByRole('radio', { name: 'Players' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(seen('Crypt')).getByRole('radio', { name: 'Players' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Who sees it' });
+    expect(await within(dialog).findByText('Wizard 9')).toBeInTheDocument();
+    expect(within(dialog).getByText('No character')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Show to Bo' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: ['p1'] }));
+  });
+
+  it('sends nothing when the player choice is cancelled, and starts with everyone on for a picture shown to all', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ shownToAll: true })], folders: ['Act 1'] });
+    render(<GalleryPanel />);
+    await screen.findByText('Crypt');
+    fireEvent.click(within(seen('Crypt')).getByRole('radio', { name: 'Players' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Who sees it' });
+    expect(within(dialog).getByRole('switch', { name: 'Show to Ada' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByRole('switch', { name: 'Show to Bo' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(api.updateGalleryPicture).not.toHaveBeenCalled();
+  });
+
+  it('keeps the player choice open with the refusal when the server says no', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()], folders: ['Act 1'] });
+    vi.mocked(api.updateGalleryPicture).mockRejectedValue({ response: { data: { message: 'A picture can only be shown to players of this campaign' } } });
+    render(<GalleryPanel />);
+    await screen.findByText('Crypt');
+    fireEvent.click(within(seen('Crypt')).getByRole('radio', { name: 'Players' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Who sees it' });
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Show to Ada' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(await within(dialog).findByText(/could not be changed|only be shown/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('switch', { name: 'Show to Ada' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('keeps Rename, Move to folder and Remove in the picture menu', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()], folders: ['Act 1'] });
+    render(<GalleryPanel />);
+    await screen.findByText('Crypt');
+    fireEvent.click(screen.getByRole('button', { name: 'More for Crypt' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Rename…', 'Move to folder…', 'Remove…']);
+  });
+
+  it('moves and renames a folder from its menu', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ id: 'g1', folder: 'Act 1' }), picture({ id: 'g2', name: 'Letter', folder: 'Act 2' })], folders: ['Act 1', 'Act 2'] });
+    render(<GalleryPanel />);
+    await screen.findByText('Crypt');
+    fireEvent.click(screen.getByRole('button', { name: 'More for folder Act 1' }));
+    expect(screen.getByRole('menuitem', { name: /Move up/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move down' }));
+    await waitFor(() => expect(api.orderGalleryFolders).toHaveBeenCalledWith('c1', ['Act 2', 'Act 1']));
+
+    fireEvent.click(screen.getByRole('button', { name: 'More for folder Act 2' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename folder' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'Act 3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    await waitFor(() => expect(api.renameGalleryFolder).toHaveBeenCalledWith('c1', 'Act 2', 'Act 3'));
+  });
+
+  it('folds a folder and keeps it folded on this device', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture()], folders: ['Act 1'] });
+    const { unmount } = render(<GalleryPanel />);
+    await screen.findByText('Crypt');
+    fireEvent.click(screen.getByRole('button', { name: 'Act 1, 1 picture' }));
+    expect(screen.queryByText('Crypt')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(galleryFoldedKey('c1')) ?? '[]')).toEqual(['Act 1']);
+    unmount();
+    render(<GalleryPanel />);
+    expect(await screen.findByRole('button', { name: 'Act 1, 1 picture' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('searches every folder and counts the hits', async () => {
+    vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ id: 'g1', name: 'Crypt map' }), picture({ id: 'g2', name: 'Letter', folder: 'Act 2' })], folders: ['Act 1', 'Act 2'] });
+    render(<GalleryPanel />);
+    await screen.findByText('Crypt map');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search pictures' }), { target: { value: 'crypt' } });
+    expect(screen.getByRole('status')).toHaveTextContent('1');
+    expect(screen.queryByText('Letter')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Act 1,/ })).toBeNull();
   });
 });
 
@@ -113,8 +179,26 @@ describe('GalleryPanel for a player', () => {
     role = 'PLAYER';
     vi.mocked(api.listGallery).mockResolvedValue({ pictures: [picture({ folder: undefined, shownTo: undefined, shownToAll: undefined })] });
     render(<GalleryPanel />);
-    expect(await screen.findByText('The crypt')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Who sees/ })).toBeNull();
-    expect(screen.queryByText('Add')).toBeNull();
+    expect(await screen.findByText('Crypt')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add pictures' })).toBeNull();
+  });
+});
+
+describe('gallery folder helpers', () => {
+  it('orders folders as the server does and puts an unknown one last', () => {
+    const pics = [picture({ folder: 'B' }), picture({ folder: 'A' }), picture({ folder: 'C' }), picture({ folder: '' })];
+    expect(galleryFolders(pics, ['C', 'A'])).toEqual(['C', 'A', 'B']);
+    expect(galleryFolders(pics, undefined)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('swaps a folder with its neighbour, a "/" in a name nesting nothing', () => {
+    expect(swapFolder(['A/1', 'B'], 'A/1', 1)).toEqual(['B', 'A/1']);
+    expect(swapFolder(['A', 'B'], 'A', -1)).toBeNull();
+  });
+
+  it('writes names as a list', () => {
+    expect(nameList(['Ada'])).toBe('Ada');
+    expect(nameList(['Ada', 'Bo', 'Cy'])).toBe('Ada, Bo and Cy');
   });
 });

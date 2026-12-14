@@ -8,6 +8,7 @@ export { default as Field, type FieldProps, type FieldControlProps } from './Fie
 export { default as CheckChip, type CheckChipProps, type CheckChipTone } from './CheckChip';
 export { default as Tooltip, type TooltipProps } from './Tooltip';
 export { DieButton, DieIcon, DIE_GLYPHS, type DieIconProps } from './DieButton';
+export { default as RollEntry, type RollEntryProps } from './RollEntry';
 export { default as GlyphIcon, type GlyphIconProps } from './GlyphIcon';
 export { default as DamageTypeIcon, DAMAGE_GLYPHS, DAMAGE_COLOUR, damageTypeName, type DamageTypeIconProps } from './DamageTypeIcon';
 export { default as DamageTypeSelect, type DamageTypeSelectProps } from './DamageTypeSelect';

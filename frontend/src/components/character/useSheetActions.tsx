@@ -321,6 +321,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
         const rolls = [request.damage && rollText(request.damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
         await say(castText(request.name, how, rolls || null), 'The cast was saved but could not be posted to the chat.');
+        // Blessed Healer: the spell healed another creature (the player said so), so the caster regains its terms too, in a line of its own.
+        const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];
+        const selfHeal = self.reduce((sum, term) => sum + term.amount, 0);
+        if (selfHeal > 0 && sheetNow.hp) {
+          const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+          if (await move((sheet) => changeHitPoints(sheet, 'heal', selfHeal, false, inForce), 'The healing could not be saved.')) {
+            await say(lineText('regains', `${Math.min(selfHeal, room)} HP`, self.map((term) => term.label).join(', ')));
+          }
+        }
         await sayTable(request.name);
         await sayDeathSpell(request.name);
       });

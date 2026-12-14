@@ -84,13 +84,13 @@ describe('concentration', () => {
     render(<FifthEditionCharacterView character={holding()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level, 3 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('End concentration on Fly?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: true, concentration: { spell: 'Haste' } }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level, 3 left' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: false }));
   });
@@ -100,7 +100,7 @@ describe('concentration', () => {
       const { unmount } = render(<FifthEditionCharacterView character={sheet} live={l} />);
       await spellsTab();
       await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
-      await userEvent.click(screen.getByRole('button', { name: 'Cast at 3rd level, 3 left' }));
+      await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
       expect(screen.queryByText(/End concentration on/)).toBeNull();
       expect(l.cast).toHaveBeenCalledTimes(1);
       unmount();
@@ -292,17 +292,14 @@ describe('charges by hand', () => {
 });
 
 describe('cast picker with a spent level', () => {
-  it('reads as disabled: the count 0, a dashed edge, a title and the label saying no slot, and cannot be chosen', async () => {
+  it('reads as disabled: the level greyed and not choosable, the note saying none is left, the next level chosen', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 3, expended: 3 }, '4': { total: 2, expended: 0 } }, spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }] } })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fly' }));
-    const spent = screen.getByRole('button', { name: 'Cast at 3rd level, no slot left' });
-    expect(spent).toBeDisabled();
-    expect(spent).toHaveTextContent('0');
-    expect(spent).toHaveAttribute('title', 'No slot left');
-    expect(spent.className).toContain('disabled:border-dashed');
-    expect(spent.className).not.toMatch(/opacity/);
-    expect(screen.getByRole('button', { name: 'Cast at 4th level, 2 left' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: '3rd' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '4th' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/Left: none at 3rd, 2 at 4th\./)).toBeInTheDocument();
   });
 });

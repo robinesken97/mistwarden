@@ -286,7 +286,7 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(row.parentElement)).toContain('columns-1');
   });
 
-  it('puts the spell save DC and attack side by side, and a spell row\'s cost and tags in its opened part on a phone', async () => {
+  it('puts the spell save DC and attack side by side, and a spell row\'s tags in its opened part on a phone', async () => {
     await viewOn('Spells');
     const tiles = above(screen.getByText('Spell Save DC'), ['grid']);
     expect(classes(tiles)).toContain('grid-cols-2');
