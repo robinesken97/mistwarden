@@ -167,7 +167,7 @@ const ItemRow: React.FC<{
   dropKind?: string;
   /** What equipping it would take off (Equipment slots); null when it fits. */
   conflict: ReturnType<typeof equipConflicts>;
-  /** Past the slots ("Two armors equipped"): said on the row, never refused. */
+  /** Past the slots ("Two armors equipped"): said in the warning badge's tooltip, never refused. */
   slotWarning?: string;
 }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, conflict, slotWarning }) => {
   const [open, setOpen] = useState(false);
@@ -219,13 +219,15 @@ const ItemRow: React.FC<{
   const opens = details.length > 0 || !!linked || actions || attunes || !!weapon || !!unproficient || changed || (!!areaCampaign && makesArea(item.name));
 
   const disc = <SymbolDisc {...symbol} className="size-10" />;
-  // Worn without proficiency: a warning badge on the symbol's corner, the same place in every row, its words in a styled tooltip. In the
-  // symbol and not in a trailing slot: the text column is 112 px at 360 px, and a 44 px slot would leave the meta line 56 (Robin 14.12.).
-  const warning = unproficient && (
+  // Every warning the row has (worn without proficiency, past the equipment slots), one line each in the badge's tooltip (Robin 14.12.).
+  const warnings = [unproficient && 'Not proficient', slotWarning && item.equipped && slotWarning].filter((w): w is string => !!w);
+  // A warning badge on the symbol's corner, the same place in every row, its words in a styled tooltip. In the symbol and not in a
+  // trailing slot or a line of its own: the text column is 112 px at 360 px, and a 44 px slot would leave the meta line 56 (Robin 14.12.).
+  const warning = warnings.length > 0 && (
     // Placed on the row (the symbol cell is not positioned: the open button's cover spans the row), 4 px past the ring's lower right.
     <span data-proficiency-badge className="absolute top-[calc(50%+var(--row-ring)/2-.875rem)] left-[calc(var(--row-ring)-.875rem)] z-1">
-      <Tooltip content="Not proficient. Fine if your DM allows it." tap>
-        <span role="img" aria-label="Not proficient" className="grid size-[1.125rem] place-items-center rounded-full bg-surface text-warning-ink">
+      <Tooltip content={warnings.length === 1 && unproficient ? 'Not proficient. Fine if your DM allows it.' : `${warnings.join('\n')}\nFine if your DM allows it.`} tap>
+        <span role="img" aria-label={warnings.join(', ')} className="grid size-[1.125rem] place-items-center rounded-full bg-surface text-warning-ink">
           <AlertTriangle aria-hidden="true" className="size-3" strokeWidth={2.25} />
         </span>
       </Tooltip>
@@ -270,7 +272,6 @@ const ItemRow: React.FC<{
           <Button variant="soft" onClick={() => setAsking(false)}>Cancel</Button>
         </div>
       )}
-      {slotWarning && item.equipped && <Hint className="mt-0 mb-1.5 pl-13 text-warning-ink">{slotWarning}</Hint>}
       {open && (
         // In the text column: the 40 px symbol and its 12 px gap.
         <Block id={panelId} className="pb-2.5 pl-13">
