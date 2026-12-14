@@ -3,11 +3,11 @@ import { createHash } from 'crypto';
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeen, carriedLightCounts, sightSquares, type Viewer, type Lit, type InsideFn } from './visibilityRule';
+import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from './visibilityRule';
 import { darknessTest, type AreaOutline } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
-import { tokenSentTo } from './tokenMask';
+import { tokenSentTo, isInvisibleToken } from './tokenMask';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
 
@@ -481,7 +481,7 @@ export interface PlayerSight {
    * otherwise when the visibility rule says its centre is seen. A drag asks
    * it of the carried token at each frame's position.
    */
-  seesToken(token: Pick<Token, 'position' | 'size' | 'controlledBy' | 'light'>): boolean;
+  seesToken(token: Pick<Token, 'position' | 'size' | 'controlledBy' | 'light'> & { conditions?: string[] }): boolean;
   /**
    * Whether one of the player's tokens makes out a point in map pixels, such
    * as a door's middle. Each viewer tests the point nudged 2 px toward
@@ -556,10 +556,11 @@ export function playerSightOnLitMap(
       cx,
       cy,
       sight: computeVisibility({ x: cx, y: cy }, wallSegs, mapWidthPx, mapHeightPx, 0),
-      // 0 means none: a token with no sight radius makes nothing out in the
-      // dark and relies on light (or global illumination). The farther of its
-      // own and what its effects give (a Darkvision spell).
-      darkvisionPx: sightSquares(t) * gridSize,
+      // Its senses (visibilityRule.ts sensesOf). 0 means none: a token with no
+      // sight radius makes nothing out in the dark and relies on light (or
+      // global illumination). Darkvision is the farther of its own and what
+      // its effects give (a Darkvision spell).
+      ...sensesOf(t, gridSize),
       selfPx: (Math.max(w, h) / 2) * gridSize,
     };
   });
@@ -581,7 +582,7 @@ export function playerSightOnLitMap(
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
-    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside)) continue;
+    if (!carriedLightCounts(myTokens.includes(t), at, viewers, inside, isInvisibleToken(t))) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
@@ -601,15 +602,16 @@ export function playerSightOnLitMap(
     // outright, since a drag asks at each frame's position while `lits`
     // hold the light where the token stood.
     // Not in magical darkness: a torch there is smothered (visibilityRule.ts).
+    // An invisible bearer's torch counts only for the viewers that perceive it.
     seesToken: (t) =>
       t.controlledBy === playerUserId
-      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside))
-      || isSeen(tokenCentre(t, map), viewers, lits, globalIllumination, inside, dark),
+      || (t.light?.enabled === true && !dark?.(tokenCentre(t, map)) && carriedLightCounts(false, tokenCentre(t, map), viewers, inside, isInvisibleToken(t)))
+      || isSeenToken(tokenCentre(t, map), isInvisibleToken(t), viewers, lits, globalIllumination, inside, dark),
     seesPoint: (x, y) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;
       const d = Math.hypot(dx, dy) || 1;
-      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside, dark);
+      return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, false, [v], lits, globalIllumination, inside, dark);
     }),
   };
 }

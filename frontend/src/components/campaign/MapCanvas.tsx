@@ -136,7 +136,8 @@ import { isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
-import { isSeen, carriedLightCounts, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
+import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
+import { isInvisibleToken } from '@/utils/tokenMask';
 import { darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
 
@@ -2219,7 +2220,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // their plane).
     const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
     const bearers = pool.flatMap((t) => (t.light?.enabled === true
-      ? [{ id: t.id, light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
+      ? [{ id: t.id, invisible: isInvisibleToken(t), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
       : []));
     const carried: LightSource[] = bearers.map((b) => b.light);
     const mapLights = lightSources.filter((l) => l.enabled);
@@ -2229,14 +2230,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       cx: all.tokenSight[i].cx,
       cy: all.tokenSight[i].cy,
       sight: all.tokenSight[i].poly,
-      darkvisionPx: (t.sightRadius ?? 0) * viewport.gridSize,
+      ...sensesOf(t, viewport.gridSize),
       selfPx: (Math.max(t.size.width, t.size.height) / 2) * viewport.gridSize,
     }));
     // A carried light shines for this viewer only while its bearer is theirs
     // or in their line of sight (carriedLightCounts): what the server counts.
     const mine = new Set(myTokens.map((t) => t.id));
     const keep = candidates.map((l, i) => seesAll || i < mapLights.length
-      || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside));
+      || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside, bearers[i - mapLights.length].invisible));
     const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
     const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
     const lits: Lit[] = enabledLights.map((l, i) => ({
@@ -2248,11 +2249,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }));
     // Closed doors lie exactly on a sight polygon's boundary, so each viewer
     // tests the point nudged 2px toward itself, as the door filter always has.
-    const canSee = (x: number, y: number) => viewers.some((v) => {
+    // `invisible`: the point is a creature with the Invisible condition, seen only by the viewers that perceive it (isSeenToken).
+    const canSee = (x: number, y: number, invisible = false) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;
       const d = Math.hypot(dx, dy) || 1;
-      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside, darknessFn);
+      return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
     });
     return { vision, enabledLights, globalIllumination, canSee, darkness };
   }, [lightSources, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness]);

@@ -2148,6 +2148,11 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       visionEnabled: shapes.value.visionEnabled ?? true,
       revealedTo: await playersAmong(campaignId, shapes.value.revealedTo ?? []),
       ...(shapes.value.elevation && { elevation: shapes.value.elevation }),
+      // The senses decide what players are sent, so the GM's alone, like the darkvision above; stored only when set.
+      ...(shapes.value.blindsightRadius && { blindsightRadius: shapes.value.blindsightRadius }),
+      ...(shapes.value.truesightRadius && { truesightRadius: shapes.value.truesightRadius }),
+      ...(shapes.value.seesInvisible && { seesInvisible: true }),
+      ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
       ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
     };
 
@@ -2353,7 +2358,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions'];
+      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2447,6 +2452,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.visionEnabled !== undefined && { visionEnabled: shapes.value.visionEnabled }),
       ...(revealedTo !== undefined && { revealedTo }),
       ...(shapes.value.elevation !== undefined && { elevation: shapes.value.elevation }),
+      ...(updates.blindsightRadius !== undefined && { blindsightRadius: shapes.value.blindsightRadius ?? 0 }),
+      ...(updates.truesightRadius !== undefined && { truesightRadius: shapes.value.truesightRadius ?? 0 }),
+      ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
+      ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that

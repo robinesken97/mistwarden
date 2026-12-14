@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MASKED_TOKEN_FIELDS, maskObscuredToken, tokenSentTo, type MaskedField, type StatAction } from '../tokenMask';
+import { MASKED_TOKEN_FIELDS, isInvisibleToken, maskObscuredToken, tokenSentTo, type MaskedField, type StatAction } from '../tokenMask';
 import type { Token } from '@/types';
 
 /**
@@ -116,6 +116,28 @@ describe('tokenSentTo', () => {
   it('carries darkvision to the controller only', () => {
     expect(tokenSentTo(token, true).sightRadius).toBe(12);
     expect(tokenSentTo(token, false)).not.toHaveProperty('sightRadius');
+  });
+
+  it('carries blindsight, truesight and the two sense flags to the controller only', () => {
+    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true };
+    expect(tokenSentTo(keen, true)).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
+    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) {
+      expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
+      expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
+    }
+  });
+
+  it('notes invisibility on the copy a player is sent without sending it, though the condition is DM only or the token obscured', () => {
+    const plain = tokenSentTo(token, false);
+    expect(isInvisibleToken(plain)).toBe(false);
+    const ghost = { ...token, conditions: [' Invisible '], hiddenConditions: ['invisible'], obscured: true };
+    const copy = tokenSentTo(ghost, false);
+    expect(copy.conditions).toEqual([]);
+    expect(isInvisibleToken(copy)).toBe(true);
+    expect(JSON.parse(JSON.stringify(copy))).toEqual(copy);
+    expect(Object.getOwnPropertySymbols(copy)).toEqual([]);
+    expect(isInvisibleToken({ conditions: ['Invisible'] })).toBe(true);
+    expect(isInvisibleToken({ conditions: ['Prone'] })).toBe(false);
   });
 
   it('carries the creature template link to the controller only', () => {

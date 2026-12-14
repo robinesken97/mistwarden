@@ -17,7 +17,7 @@ import { fogOrigin } from '../coords';
 import { GRID_TYPES, tokenCentre, type GridType } from '@/utils/tokenCentre';
 import type { VisionSource } from '../vision';
 import { applyViewport, withinBackingLimit } from '../layerCanvas';
-import { BRIGHT, DIM } from '@/utils/visibilityRule';
+import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 
 /** Mutable holder for a persistent offscreen canvas (a React ref works). */
@@ -101,7 +101,7 @@ export interface LightingComposite {
   polygons: readonly VisionSource['poly'][];
   /** Each enabled light's x, y, bright radius and dim radius. */
   lights: readonly number[];
-  /** Each viewer token's position and size, for the square it always sees. */
+  /** Each viewer token's position, size and senses (darkvision, blindsight, truesight, ignores darkness), for the square it always sees and what its senses reach. */
   viewers: readonly number[];
   globalIllumination: boolean;
   /** The magical darkness, by identity. */
@@ -143,7 +143,11 @@ function compositeOf(state: LightingDrawState, viewport: Viewport, canvases: rea
   const lights: number[] = [];
   for (const light of state.enabledLights) lights.push(light.x, light.y, light.brightRadius, light.dimRadius);
   const viewers: number[] = [];
-  for (const token of state.myTokens) viewers.push(token.position.x, token.position.y, token.size.width, token.size.height);
+  for (const token of state.myTokens) {
+    // Position and size for the square it always sees; its senses beyond the radius the vision cache keys on.
+    const s = sensesOf(token, viewport.gridSize);
+    viewers.push(token.position.x, token.position.y, token.size.width, token.size.height, s.darkvisionPx, s.blindsightPx ?? 0, s.truesightPx ?? 0, s.ignoresDark ? 1 : 0);
+  }
   return {
     canvases,
     polygons,
@@ -540,24 +544,24 @@ function drawComposite(
   covCtx.globalCompositeOperation = 'lighter';
 
   /** Draw `paint` where magical darkness is not, and clear of the shadows given: global light, darkvision and light do not work in it. */
-  const outsideDarkness = (paint: () => void, shadows: readonly (readonly Pt[])[] = []) => {
-    covCtx.save();
+  const outsideDarkness = (paint: () => void, shadows: readonly (readonly Pt[])[] = [], c: CanvasRenderingContext2D = covCtx) => {
+    c.save();
     // The map's rectangle and a path, even-odd: only what lies outside the path stays open.
     const clipOutside = (trace: () => void) => {
       trace();
-      covCtx.rect(0, 0, mapWidthPx, mapHeightPx);
-      covCtx.clip('evenodd');
+      c.rect(0, 0, mapWidthPx, mapHeightPx);
+      c.clip('evenodd');
     };
-    for (const outline of darkness) clipOutside(() => traceArea(covCtx, outline));
+    for (const outline of darkness) clipOutside(() => traceArea(c, outline));
     for (const shadow of shadows) {
       clipOutside(() => {
-        covCtx.beginPath();
-        shadow.forEach((q, i) => (i === 0 ? covCtx.moveTo(q.x, q.y) : covCtx.lineTo(q.x, q.y)));
-        covCtx.closePath();
+        c.beginPath();
+        shadow.forEach((q, i) => (i === 0 ? c.moveTo(q.x, q.y) : c.lineTo(q.x, q.y)));
+        c.closePath();
       });
     }
     paint();
-    covCtx.restore();
+    c.restore();
   };
   // A token always knows where it stands: its own square is dim even with no
   // darkvision and no light, so it can see and drag itself, in darkness too.
@@ -572,6 +576,50 @@ function drawComposite(
     }
   };
 
+  // Viewers with a sense beyond plain darkvision (blindsight, truesight, darkvision that ignores magical
+  // darkness) are drawn as one union of what each of their senses reaches, so overlapping senses of one
+  // creature stay dim and do not add up to bright. The offscreen fog canvas is the scratch: it is cleared
+  // before the fog is built on it below.
+  const senseOf = (i: number) => sensesOf(state.myTokens[i], viewport.gridSize);
+  const special = (i: number) => {
+    const s = senseOf(i);
+    return (s.blindsightPx ?? 0) > 0 || (s.truesightPx ?? 0) > 0 || s.ignoresDark === true;
+  };
+  const drawSpecialSenses = (i: number) => {
+    const s = senseOf(i);
+    const sight = state.tokenSight[i];
+    const eyes = sight && sight.poly.points.length >= 3 ? sight : null;
+    // Line of sight within a radius: what a bounded raycast reaches.
+    const within = (c: CanvasRenderingContext2D, radiusPx: number) => {
+      if (!eyes || radiusPx <= 0) return;
+      c.save();
+      c.beginPath();
+      c.arc(eyes.cx, eyes.cy, radiusPx, 0, Math.PI * 2);
+      c.clip();
+      tracePoly(c, eyes.poly);
+      c.fill();
+      c.restore();
+    };
+    offCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
+    offCtx.fillStyle = 'rgba(255, 255, 255, 1)';
+    const far = Math.hypot(mapWidthPx, mapHeightPx) * 2;
+    // Darkvision: not into or past magical darkness, unless it ignores it.
+    if (s.ignoresDark) within(offCtx, s.darkvisionPx);
+    else if (eyes && s.darkvisionPx > 0) outsideDarkness(() => within(offCtx, s.darkvisionPx), darkness.map((outline) => darknessShadow({ x: eyes.cx, y: eyes.cy }, outline, far)), offCtx);
+    // Truesight: in the dark and in magical darkness, within line of sight.
+    within(offCtx, s.truesightPx ?? 0);
+    // Blindsight: through walls, a plain disc.
+    if (eyes && (s.blindsightPx ?? 0) > 0) {
+      offCtx.beginPath();
+      offCtx.arc(eyes.cx, eyes.cy, s.blindsightPx ?? 0, 0, Math.PI * 2);
+      offCtx.fill();
+    }
+    covCtx.save();
+    covCtx.globalAlpha = DIM;
+    covCtx.drawImage(offscreen, 0, 0, mapWidthPx, mapHeightPx);
+    covCtx.restore();
+  };
+
   if (state.globalIllumination) {
     // Everything in line of sight is as good as lit, magical darkness aside.
     outsideDarkness(() => {
@@ -584,11 +632,16 @@ function drawComposite(
       }
     });
     if (darkness.length > 0) drawOwnSquares();
+    for (let i = 0; i < state.myTokens.length; i++) if (special(i)) drawSpecialSenses(i);
   } else {
     // Darkvision shows the dark as dim, out to its reach, but not into or
     // past magical darkness: each viewer leaves out its shadow of it.
     const far = Math.hypot(mapWidthPx, mapHeightPx) * 2;
-    for (const { poly, cx, cy } of state.tokenVision) {
+    for (const [i, { poly, cx, cy }] of state.tokenVision.entries()) {
+      if (special(i)) {
+        drawSpecialSenses(i);
+        continue;
+      }
       if (poly.points.length < 3) continue;
       outsideDarkness(() => {
         covCtx.fillStyle = `rgba(255, 255, 255, ${DIM})`;

@@ -240,6 +240,12 @@ export const ImportTokenSchema = z.object({
   // left off.
   hiddenConditions: ImportConditionsSchema.optional(),
   elevation: TokenElevationSchema.optional().catch(undefined),
+  // Mistwarden, 2026-12-14. The senses beyond darkvision: a value that is not
+  // one leaves the token without that sense.
+  blindsightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
+  truesightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
+  seesInvisible: z.boolean().optional().catch(undefined),
+  ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────

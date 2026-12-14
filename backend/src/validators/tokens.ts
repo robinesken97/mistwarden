@@ -159,6 +159,11 @@ export type TokenShapes = {
   // Mistwarden, 2026-12-13: conditions only the GM sees, and how high the token flies.
   hiddenConditions?: string[];
   elevation?: number;
+  // Mistwarden, 2026-12-14: the senses beyond darkvision (squares like `sightRadius`, 0 or null for none).
+  blindsightRadius?: number | null;
+  truesightRadius?: number | null;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
 };
 
 export function validateTokenShapes(
@@ -285,6 +290,17 @@ export function validateTokenShapes(
   const elevation = check('elevation', TokenElevationSchema);
   if ('failed' in elevation) return { ok: false, message: elevation.failed };
   if (elevation.parsed !== undefined) value.elevation = elevation.parsed ?? undefined;
+
+  for (const field of ['blindsightRadius', 'truesightRadius'] as const) {
+    const radius = check(field, TokenSightRadiusSchema, true);
+    if ('failed' in radius) return { ok: false, message: radius.failed };
+    if (radius.parsed !== undefined) value[field] = radius.parsed;
+  }
+  for (const field of ['seesInvisible', 'ignoresMagicalDarkness'] as const) {
+    const flag = check(field, z.boolean());
+    if ('failed' in flag) return { ok: false, message: flag.failed };
+    if (flag.parsed !== undefined) value[field] = flag.parsed ?? undefined;
+  }
 
   return { ok: true, value };
 }

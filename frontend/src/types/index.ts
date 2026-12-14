@@ -1079,6 +1079,19 @@ export interface Token {
    * noticed. Decides what the server sends, so only the GM may change it.
    */
   sightRadius?: number;
+  /**
+   * The senses beyond darkvision (Mistwarden, 2026-12-14; utils/visibilityRule.ts).
+   * Blindsight and truesight are radii in grid squares like `sightRadius` (0 or
+   * absent = none): blindsight sees a creature within it through walls,
+   * truesight sees in the dark and in magical darkness and sees invisible
+   * creatures, within it and in line of sight. `seesInvisible` sees invisible
+   * creatures; `ignoresMagicalDarkness` lets darkvision work in magical
+   * darkness. Sent to the controller only, GM only on write.
+   */
+  blindsightRadius?: number;
+  truesightRadius?: number;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   /** Display mode: pog (circular + border), top-down (circular, no border), full-art (rectangular, alpha). Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block — populated when placing from creature library or entered manually. */
@@ -1591,6 +1604,11 @@ export interface CreateTokenRequest {
   initiative?: number | null;
   /** Darkvision in grid squares; 0 = none. GM only on update. */
   sightRadius?: number | null;
+  /** GM only: blindsight and truesight in grid squares (0 or null = none), and the two sense flags; see Token. */
+  blindsightRadius?: number | null;
+  truesightRadius?: number | null;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   /** Display mode: pog, top-down or full-art. Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block, when placing from the creature library or moving a token that has one. */
@@ -1629,6 +1647,11 @@ export interface UpdateTokenRequest {
   initiative?: number | null;
   /** Darkvision in grid squares; 0 = none. GM only on update. */
   sightRadius?: number | null;
+  /** GM only: blindsight and truesight in grid squares (0 or null = none), and the two sense flags; see Token. */
+  blindsightRadius?: number | null;
+  truesightRadius?: number | null;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   displayMode?: TokenDisplayMode;
   statBlock?: NpcStatBlock | null;
   creatureTemplateId?: string | null;
