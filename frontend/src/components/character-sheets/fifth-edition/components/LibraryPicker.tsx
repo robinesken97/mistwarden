@@ -129,7 +129,8 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
 
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
 /** `classLists`: only the spells on one of these classes' lists (spellOnClassList), as a feature's pick from a list (Bonus Cantrip) asks. */
-export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists }: PickerProps<SpellSummary> & { maxLevel?: number; initialLevel?: number; classLists?: readonly string[] }) {
+/** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). */
+export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, title = 'Add spell from library', action, chosenId }: PickerProps<SpellSummary> & { maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; title?: string; action?: string; chosenId?: string }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
@@ -140,7 +141,9 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
   return (
     <PickerDialog
       campaignId={campaignId}
-      title="Add spell from library"
+      title={title}
+      action={action}
+      chosenId={chosenId}
       what="spells"
       search={search}
       onSearch={setSearch}
