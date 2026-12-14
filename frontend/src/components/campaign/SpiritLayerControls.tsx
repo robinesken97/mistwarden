@@ -258,13 +258,12 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
 
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Planes" off="Active" on="Both" choices value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
-      <Binary label="Spirit tokens" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
+      <Binary label="Spirit tokens" hint="Spirit tokens on your screen" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
 
       <Sep />
       <GroupHeading>For everyone in this campaign</GroupHeading>
       {/* The server opens or closes the veil; the control waits for its answer. */}
-      <Binary label="Spirit realm" off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
-      <Help>Open lets players cross into the spirit realm. You always see into it.</Help>
+      <Binary label="Spirit realm" hint="Open, players may cross into it" off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
       <Caption value={isSavingStyle ? 'Saving…' : undefined}>Atmosphere</Caption>
       <div className="relative shrink-0">
         <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full border border-ink/30" style={{ background: swatchOf(selectedStyle) }} />
@@ -298,6 +297,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
             <Binary
               key={token.id}
               label={token.name}
+              hint={token.visible ? 'Players in the realm see it' : 'Only you see it'}
               off="Hidden"
               on="Shown"
               value={token.visible}

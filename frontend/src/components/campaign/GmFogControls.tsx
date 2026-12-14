@@ -99,6 +99,7 @@ export default function GmFogControls({
       {/* Off puts an armed tool down first: a reveal box dragged with fog off would change nothing players can see. */}
       <Binary
         label="Fog"
+        hint="Players see what their tokens reveal"
         value={fogEnabled}
         onChange={(next) => {
           if (!next) onFogModeChange(null);

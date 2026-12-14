@@ -624,7 +624,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   className="input-field input-field-number w-full text-sm"
                 />
                 {hpMax > 0 && (
-                  <SettingsRow bare className="mt-u8" label="Show HP bar to players">
+                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
                   </SettingsRow>
                 )}

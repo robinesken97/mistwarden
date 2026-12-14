@@ -12,7 +12,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { EX, OnOff } from '@/components/ui/SettingsBlocks';
+import { OnOff, RowLabel } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
@@ -34,7 +34,7 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
   // After a Sep the hairline's own 12 px is the space: 12 over the line, 12 under it, 24 between the groups.
-  return <BlockHeader tone="sub" as="div" className="my-1 [[data-sep]+&]:mt-0">{children}</BlockHeader>;
+  return <div data-group-head="" className="my-1 [[data-sep]+&]:mt-0"><BlockHeader tone="sub" as="div">{children}</BlockHeader></div>;
 }
 
 /** Help under the control it explains: 13 px, muted, left. */
@@ -42,9 +42,12 @@ export function Help({ children, className }: { children: ReactNode; className?:
   return <p className={cn('m-0 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</p>;
 }
 
-/** A line between groups: 12 px above and below it in the card's 8 px gap (the next group's header 24 px from the last one's ink). */
+/**
+ * A line between groups: 12 px above and below it in the card's 8 px gap (the next group's header 24 px from the last one's ink).
+ * Under a switch row, whose 52 px keeps about 10 px of air under its grey line, the line comes up by that air less 2: 12 of ink.
+ */
 export function Sep({ wide = false }: { wide?: boolean }) {
-  return <div aria-hidden="true" data-sep className={cn('my-[3.5px] h-px shrink-0 bg-ink/10', wide && '-mx-4')} />;
+  return <div aria-hidden="true" data-sep className={cn('my-[3.5px] h-px shrink-0 bg-ink/10 [[data-binary]+&]:-mt-[1.5px]', wide && '-mx-4')} />;
 }
 
 export interface SegOption<T> {
@@ -140,15 +143,24 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
 }
 
 /**
- * A yes/no setting: its label at the left and the shared switch at the right (style B, Robin 13.12.).
+ * A yes/no setting: a settings row (Robin 14.12., the terrain mock's "Paint difficult terrain"): its title (16 ink) with a one-line grey
+ * description 10 px of ink under it, the shared switch at the right centred on the two lines, 52 px high. A hairline above every row
+ * but the first of a group (under a sub-header, after a Sep, or first in the card); the card's 8 px gap is given back over the line,
+ * so the line has the rows' own air on both sides. Under a sub-header the row comes up 10 px: 12 px of ink from the header.
  * Two named choices that are not on and off (Everyone | Only me) pass choices and stay two segments.
  */
-export function Binary({ label, caption, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
-  label: string; caption?: ReactNode; value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; choices?: boolean; disabled?: boolean; tour?: string;
+export function Binary({ label, caption, hint, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
+  label: string; caption?: ReactNode;
+  /** The grey line under the title: what the switch does, in one short line. Every switch row has one. */
+  hint?: ReactNode;
+  value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; choices?: boolean; disabled?: boolean; tour?: string;
 }) {
   if (!choices) return (
-    <div data-tour={tour} className="flex min-h-11 items-center justify-between gap-3 text-sm leading-5 text-ink">
-      {caption !== null && <span className={cn('min-w-0', EX)}>{caption ?? label}</span>}
+    <div data-binary="" data-tour={tour} className={cn(
+      '-mt-2 flex min-h-13 items-center justify-between gap-3 border-t border-ink/10 py-1 text-base leading-5 text-ink',
+      'first:mt-0 first:border-t-0 [[data-sep]+&]:mt-0 [[data-sep]+&]:border-t-0 [[data-group-head]+&]:-mt-2.5 [[data-group-head]+&]:border-t-0',
+    )}>
+      {caption !== null && <RowLabel label={caption ?? label} hint={hint} />}
       <OnOff label={label} checked={value} disabled={disabled} onChange={onChange} />
     </div>
   );

@@ -27,8 +27,8 @@ import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod } from '@/types';
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
-const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string]> = [
-  ['standard', 'Standard array'], ['pointBuy', 'Point buy'], ['roll', 'Roll'], ['manual', 'Manual'],
+const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
+  ['standard', 'Standard array', '15, 14, 13, 12, 10 and 8'], ['pointBuy', 'Point buy', '27 points to spend'], ['roll', 'Roll', '4d6, the lowest die dropped'], ['manual', 'Manual', 'Any scores, typed in'],
 ];
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
@@ -192,18 +192,18 @@ export default function RulesSettings() {
                 className={SEG}
               />
             </SettingsSegRow>
-            <SettingsRow label="Inspiration as points">
+            <SettingsRow label="Inspiration as points" hint="A count per player, not on or off">
               <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
             </SettingsRow>
           </SettingsCard>
         )}
 
         <SettingsCard title="At the table" note="What players may do and see in this campaign.">
-          <SettingsRow label="Players may draw">
+          <SettingsRow label="Players may draw" hint="On the map, with the Draw tool">
             <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
               v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
           </SettingsRow>
-          <SettingsRow label="Creature size from stat block">
+          <SettingsRow label="Creature size from stat block" hint="Large takes 2 by 2 squares, and so on">
             <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
               v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
           </SettingsRow>
@@ -224,8 +224,8 @@ export default function RulesSettings() {
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
           <div role="group" aria-label="Ability scores">
             <div className={BLOCK_ROW}><RowLabel label="Ability scores" hint="Ways players may choose from" /></div>
-            {ABILITY_METHODS.map(([m, label]) => (
-              <SettingsRow key={m} label={label} className="pl-4">
+            {ABILITY_METHODS.map(([m, label, hint]) => (
+              <SettingsRow key={m} label={label} hint={hint} className="pl-4">
                 <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
               </SettingsRow>
             ))}
@@ -241,7 +241,7 @@ export default function RulesSettings() {
               className={SEG}
             />
           </SettingsSegRow>
-          <SettingsRow label="DM approves level-ups">
+          <SettingsRow label="DM approves level-ups" hint="Players ask you before they level up">
             <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
               v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
           </SettingsRow>

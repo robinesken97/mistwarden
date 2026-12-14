@@ -201,7 +201,7 @@ export default function GmWallControls({
 
       {/* Shift's adding to the selection, for a finger or a pen. */}
       {wallMode === 'wall-select' && onAddToSelectionChange && (
-        <Binary label="Add to selection" value={addToSelection} onChange={onAddToSelectionChange} />
+        <Binary label="Add to selection" hint="A tap adds a wall, as Shift does" value={addToSelection} onChange={onAddToSelectionChange} />
       )}
 
       {/* An endpoint chosen with Select: merge the two walls there into one straight wall. */}
