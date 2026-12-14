@@ -726,7 +726,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       </div>
 
       {/* ── Body ── */}
-      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-5">
+      {/* Sections 24 px apart: the gap before a new group (three-tier rhythm). */}
+      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-6">
 
         {/* ── Token Image Picker ── */}
         {showImagePicker && (
@@ -1074,7 +1075,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {tokenType !== TokenType.OBJECT && (
           <section>
             <BlockStack>
-              <BlockHeader tone="sub">Sight and senses</BlockHeader>
+              {/* 12 px to the first field, as under every header; the fields stay a block apart (24). */}
+              <BlockHeader tone="sub" className="-mb-3">Sight and senses</BlockHeader>
               {SENSES.map(({ sense, field }) => (
                 <TokenVisionField
                   key={sense}

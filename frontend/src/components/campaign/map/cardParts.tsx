@@ -33,7 +33,8 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
  * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px from what is above and below it, ink to ink, in the card's 8 px gap.
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  return <BlockHeader tone="sub" as="div" className="my-1">{children}</BlockHeader>;
+  // After a Sep the hairline's own 12 px is the space: 12 over the line, 12 under it, 24 between the groups.
+  return <BlockHeader tone="sub" as="div" className="my-1 [[data-sep]+&]:mt-0">{children}</BlockHeader>;
 }
 
 /** Help under the control it explains: 13 px, muted, left. */
@@ -41,9 +42,9 @@ export function Help({ children, className }: { children: ReactNode; className?:
   return <p className={cn('m-0 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</p>;
 }
 
-/** A line between groups. */
+/** A line between groups: 12 px above and below it in the card's 8 px gap (the next group's header 24 px from the last one's ink). */
 export function Sep({ wide = false }: { wide?: boolean }) {
-  return <div aria-hidden="true" className={cn('my-[-0.5px] h-px shrink-0 bg-ink/10', wide && '-mx-4')} />;
+  return <div aria-hidden="true" data-sep className={cn('my-[3.5px] h-px shrink-0 bg-ink/10', wide && '-mx-4')} />;
 }
 
 export interface SegOption<T> {

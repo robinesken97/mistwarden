@@ -10,7 +10,7 @@
 //
 // Its choices for a placed area are kept by useAreaChoices in MapCanvas, so
 // a placement started here still has them once the card is put away.
-// Blocks 16 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
+// Blocks 24 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
 // muted 14 under the 16/600 group headers (round 7b).
 // ============================================
 
@@ -237,7 +237,10 @@ export default function SpellAreaCard({
       )}
       {mayDraw && persist && (<>
         <Block>
-          <label htmlFor="spell-area-label" className={LABEL}><span className={CAP}>{isGM ? 'Label and who sees it' : 'Label'}</span></label>
+          {/* The DM's label heads two controls (a sub-header), a player's only the field. */}
+          {isGM
+            ? <BlockHeader as="label" htmlFor="spell-area-label" tone="sub">Label and who sees it</BlockHeader>
+            : <label htmlFor="spell-area-label" className={LABEL}><span className={CAP}>Label</span></label>}
           <input
             id="spell-area-label"
             type="text"
@@ -265,7 +268,7 @@ export default function SpellAreaCard({
           </Select>
         </Block>
         {/* Stays on the map: a group of its own, set apart by a hairline (round 7). */}
-        <Block className="border-t border-ink/12 pt-4">
+        <Block className="-mt-2.5 border-t border-ink/12 pt-3">
           <BlockHeader tone="sub" as="h4">Stays on the map</BlockHeader>
           <label htmlFor="spell-area-rounds" className={LABEL}><span className={CAP}>Duration</span></label>
           <div className="flex items-center gap-3">
@@ -299,6 +302,14 @@ export default function SpellAreaCard({
         </Block>
         <Block>
           <BlockHeader as="div" tone="sub">Tokens inside</BlockHeader>
+          {/* The group's note under its sub-header (three-tier rhythm), not after the last control. */}
+          <Hint>
+            {choices.effect === 'slowed'
+              ? 'Moving costs double. Dice, if any, roll when a token enters and on its turn inside'
+              : choices.effect === 'damage'
+                ? `The dice roll when a token enters and on its turn inside. The DM applies them${choices.saveAbility ? '. A save halves them, an empty DC is the caster\'s spell save DC' : ''}`
+                : 'Slowed: moving costs double. Damage: the dice roll on each token\'s turn inside'}
+          </Hint>
           <Seg
             size="field"
             label="Tokens inside"
@@ -343,17 +354,11 @@ export default function SpellAreaCard({
               )}
             </div>
           )}
-          <Hint>
-            {choices.effect === 'slowed'
-              ? 'Moving costs double. Dice, if any, roll when a token enters and on its turn inside'
-              : choices.effect === 'damage'
-                ? `The dice roll when a token enters and on its turn inside. The DM applies them${choices.saveAbility ? '. A save halves them, an empty DC is the caster\'s spell save DC' : ''}`
-                : 'Slowed: moving costs double. Damage: the dice roll on each token\'s turn inside'}
-          </Hint>
         </Block>
         {isGM && config.shape === 'line' && (
           <Block>
             <BlockHeader as="div" tone="sub">Walls</BlockHeader>
+            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it</Hint>
             <div>
               <SettingsRow label="Blocks sight" hint="Tokens cannot see through it" className="py-1!">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
@@ -362,7 +367,6 @@ export default function SpellAreaCard({
                 <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
               </SettingsRow>
             </div>
-            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it</Hint>
           </Block>
         )}
       </>)}
@@ -407,9 +411,9 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
   // The spells of the placed areas, for their school's symbol; asked only where an area came from one.
   const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
   return (
-    <Block className="border-t border-ink/12 pt-4">
+    <Block className="-mt-2 border-t border-ink/12 pt-3">
       <BlockHeader tone="sub" as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
-      <ul aria-label="Areas on this scene">
+      <ul aria-label="Areas on this scene" className="-mt-2.5">
         {placed.map((area) => {
           const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);
           return (

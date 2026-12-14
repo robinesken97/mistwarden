@@ -120,7 +120,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The sections under the card's head, 16 px apart: in the corner 24rem wide
+ * The sections under the card's head, 24 px apart: in the corner 24rem wide
  * (rows size to the card, not their words, so the corner card takes this
  * width once it has any), docked the dock's width. None at all for a token
  * with nothing to show.

@@ -248,7 +248,7 @@ function ItemLibraryContent() {
                 symbol={<SymbolDisc {...itemSymbol(i.kind, i.rarity)} className="size-10" />}
               >
                 {open && campaignId && (
-                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 16 px apart, the parts of one 12 px (BlockStack, Block, Hint).
+                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
                   <div className="px-4 pt-0.5 pb-2.5"><BlockStack className="ml-13">
                     <ItemDescription campaignId={campaignId} item={i} inRow showWeight={trackEncumbrance} />
                     <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
