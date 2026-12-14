@@ -15,9 +15,12 @@ export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: 
 /** What a preset sets: everything but the time to react, which no preset changes. */
 export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout'>;
 
-/** What a rule the campaign never set does. The first six are the original defaults; do not change them. */
+/**
+ * What a rule the campaign never set does. The first six are the original defaults; do not change them, but for
+ * ammoCharges: `auto` by the owner's decision (14.12.), so Use and the wand die spend a charge as Use always did.
+ */
 export const AUTOMATION_DEFAULTS: AutomationValues = {
-  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
+  attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'auto',
   effectClock: 'auto', damageDefenses: 'suggest', standardActions: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', effects: 'suggest', equipSlots: 'suggest', dice: 'app',
   reactionTimeout: 'none',
 };

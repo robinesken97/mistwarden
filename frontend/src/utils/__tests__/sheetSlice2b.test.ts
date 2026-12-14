@@ -48,8 +48,9 @@ describe('item charges', () => {
     expect(spendNamedItemCharge(fuller, 0, 'Wand of Magic Missiles', 3).inventory![0].charges!.used).toBe(5);
     expect(() => spendNamedItemCharge(wizard(), 0, 'Wand of Magic Missiles', 3)).toThrow(/2 charge/);
   });
-  it('follows the ammunition and charges rule: by hand where the campaign never set it, auto without a campaign', () => {
-    expect(ammoChargesMode({})).toBe('manual');
+  it('follows the ammunition and charges rule: auto where the campaign never set it and without a campaign', () => {
+    expect(ammoChargesMode({})).toBe('auto');
+    expect(ammoChargesMode({ ammoCharges: 'manual' })).toBe('manual');
     expect(ammoChargesMode({ ammoCharges: 'suggest' })).toBe('suggest');
     expect(ammoChargesMode(null)).toBe('auto');
   });

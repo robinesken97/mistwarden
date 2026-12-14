@@ -42,9 +42,9 @@ describe('the automation presets', () => {
 });
 
 describe('the automation defaults', () => {
-  it('keep what the six original rules did before the presets', () => {
+  it('keep what the six original rules did before the presets, charges spent on Use as they always were', () => {
     expect(withAutomationDefaults({})).toMatchObject({
-      attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'manual',
+      attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'auto',
     });
     expect(withAutomationDefaults(undefined)).toEqual(AUTOMATION_DEFAULTS);
     expect(withAutomationDefaults({ deathSaves: 'manual' }).deathSaves).toBe('manual');

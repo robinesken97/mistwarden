@@ -251,11 +251,11 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
 
 /**
- * Campaign.automation.ammoCharges (ammunition and charges): `manual` where the campaign never set it (the Rules tab's
- * default), `auto` for a sheet without a campaign. The page spends as cast does: auto always, suggest when the player
- * said yes, manual never (the player counts by hand).
+ * Campaign.automation.ammoCharges (ammunition and charges): `auto` where the campaign never set it (the Rules tab's
+ * default, the owner's decision of 14.12.) and for a sheet without a campaign. The page spends as cast does: auto always,
+ * suggest when the player said yes, manual never (the player counts by hand).
  */
-export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? (automation ? 'manual' : 'auto');
+export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? 'auto';
 
 /**
  * What using an item with charges does under the ammunition and charges rule, the same for one-tap Use and a wand's
