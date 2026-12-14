@@ -50,6 +50,7 @@ const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Mo
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
+const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/InventorySort')) : null;
 const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -206,6 +207,7 @@ function App() {
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
+          {InventorySort && <Route path="/dev/inventory-sort" element={<InventorySort />} />}
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}

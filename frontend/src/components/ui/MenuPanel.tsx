@@ -61,6 +61,8 @@ export interface MenuPanelProps {
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
+  /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows (the inventory sort's "Equipped always stays first"). One column only. */
+  note?: string;
 }
 
 const GAP = 8;
@@ -71,7 +73,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, ...label },
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -250,6 +252,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             </Fragment>
           );
         })}
+        {note && <div aria-hidden="true" className="col-span-full px-3 pt-4 pb-2.5 text-[13px] leading-[18px] text-ink-muted"><span className={CAP}>{note}</span></div>}
       </div>
     </FloatingLayer>
   );
