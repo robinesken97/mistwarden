@@ -736,10 +736,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   return (
     <section>
       <h2 className={SHEET_TITLE}><span className="flex min-h-11 items-center">Spells</span></h2>
-      <h3 className={cn(HEAD_ROW, 'mt-2.5 mb-2.5')}>
+      {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
+          the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
+      <h3 className={cn(HEAD_ROW, '@container mt-2.5 mb-2.5')}>
         <BlockHeader as="div">Spellcasting</BlockHeader>
-        <span className={cn(HEAD_NOTE, 'flex items-center gap-1.5')}>
-          {spellcasting.ability && <span className={CAP}>{spellcasting.ability}{limit.prepares ? ' · ' : ''}</span>}
+        <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
+          {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
+          {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[22rem]:hidden" />}
           {limit.prepares && (live
             ? (
               <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
