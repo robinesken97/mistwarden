@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (p05b).
 import { describe, it, expect } from 'vitest';
 import { defendedNpcHit } from '@/utils/rules/effects/evaluate';
-import { characterDamageRequest, hitPieces, previewPieces, hitTraits, tokenDamageRequest, type HandWeapon, type Piece } from '../handDamage';
+import { characterDamageRequest, hitPieces, previewPieces, hitTraits, tokenDamageRequest, turnAttacker, type HandWeapon, type Piece } from '../handDamage';
 
 const words = (pieces: Piece[]) => pieces.map((p) => (typeof p === 'string' ? p : 'what' in p ? p.what : p.capital ? p.type.toUpperCase() : p.type)).join('');
 const WIGHT = { damageResistances: 'necrotic; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered' };
@@ -46,5 +46,29 @@ describe('damage typed by hand', () => {
     expect(words(previewPieces('Wight', defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], { magical: true }).parts))).toBe('Full damage, the resistance does not apply, magical weapon');
     expect(words(previewPieces('Ogre', defendedNpcHit({}, [], [{ amount: 10, type: 'fire' }], none).parts))).toBe('Full damage, no resistance');
     expect(words(previewPieces('Wight', resisted.parts, false))).toBe('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing. Not applied, effects are kept by hand');
+  });
+});
+
+describe('the attacker of damage typed by hand (a kill is theirs)', () => {
+  const combatants = [
+    { tokenId: 'ilse-tok', name: 'Ilse', characterId: 'ilse' },
+    { tokenId: 'goblin', name: 'Goblin', characterId: null },
+  ] as never;
+  const fight = (currentTokenId: string | null, active = true) => ({ active, currentTokenId, combatants });
+
+  it("is the character whose turn it is, sent with the hit", () => {
+    const attacker = turnAttacker(fight('ilse-tok'), { id: 'goblin', characterId: null });
+    expect(attacker).toEqual({ characterId: 'ilse', name: 'Ilse' });
+    expect(tokenDamageRequest('m', 'goblin', 5, 'fire', null, none, attacker)).toMatchObject({ attackerCharacterId: 'ilse' });
+    expect(characterDamageRequest('brann', 5, 'fire', null, none, attacker)).toMatchObject({ attackerCharacterId: 'ilse' });
+    expect(tokenDamageRequest('m', 'goblin', 5, 'fire', null, none, null)).not.toHaveProperty('attackerCharacterId');
+  });
+
+  it("is none out of a fight, on a creature's turn, or on the attacker's own token or character", () => {
+    expect(turnAttacker(fight('ilse-tok', false), { id: 'goblin', characterId: null })).toBeNull();
+    expect(turnAttacker(fight(null), { id: 'goblin', characterId: null })).toBeNull();
+    expect(turnAttacker(fight('goblin'), { id: 'ilse-tok', characterId: 'ilse' })).toBeNull();
+    expect(turnAttacker(fight('ilse-tok'), { id: 'ilse-tok', characterId: 'ilse' })).toBeNull();
+    expect(turnAttacker(fight('ilse-tok'), { id: 'other-ilse-tok', characterId: 'ilse' })).toBeNull();
   });
 });

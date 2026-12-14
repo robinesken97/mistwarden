@@ -176,7 +176,7 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
   if (applying.length === 0) return null;
   return (
     <Block>
-      <BlockHeader as="div">Applies</BlockHeader>
+      <BlockHeader tone="sub" as="div">Applies</BlockHeader>
       <div className="flex flex-wrap gap-1.5">
         {applying.map((f) => (
           <Fragment key={f.feature}>

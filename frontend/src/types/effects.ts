@@ -127,6 +127,8 @@ export interface TokenDamageRequest {
   magical?: boolean;
   silvered?: boolean;
   adamantine?: boolean;
+  /** The character whose hit this is: a kill is told as `creature.reducedToZero` and its kill hooks act (backend services/featureKill.ts). */
+  attackerCharacterId?: string;
 }
 
 /** What a hit on a token met: each typed part after the defenses, their result lines ("Resisted: piercing ×½ (10 → 5)"), and (GM only) stat block text the rules could not read. */
@@ -140,4 +142,10 @@ export type TokenDamageAck = { ok: true; hp: { current: number; max: number; tem
  * event only for a token they are sent, and `defense` only where the campaign's `playersSeeDefenses`
  * is on and no DM-only effect is among its sources.
  */
+/**
+ * `creature.reducedToZero`: a character's hit brought a creature to 0 hit points (backend services/featureKill.ts). Sent to the GM
+ * and the attacker's owner; the attacker's sheet says its `after: 'critOrKill'` attack notes.
+ */
+export interface ReducedToZeroEvent { attackerCharacterId: string; targetTokenId?: string; targetCharacterId?: string; targetName: string; hostile: boolean }
+
 export interface TokenDamagedEvent { tokenId: string; mapId: string; amount: number; applied: boolean; defense?: TokenDefense }

@@ -21,7 +21,7 @@
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
  * Only the kinds `bonus`, `set`, `roll`, `minRoll` and `proficiency` are evaluated so far (evaluate.ts), `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
- * and `critRange`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts);
+ * and `critRange`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
  */
 
@@ -129,6 +129,8 @@ export type Modifier =
   | { kind: 'rest'; hook: RestHook }
   /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
   | { kind: 'turn'; hook: FeatureTurnHook }
+  /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
+  | { kind: 'kill'; hook: KillHook }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
@@ -147,8 +149,7 @@ export type Modifier =
   | { kind: 'attackOption'; on: AttackOn; toHit?: number; damage?: number; proficient?: true; reckless?: true }
   /**
    * A line said with each weapon attack `on` fits (attacks.ts attackNotes), named after its source: always, or with `after`,
-   * once the attack scored a critical hit (the sheet cannot see a creature drop to 0 hit points, so that case stays in the line).
-   * shortcut: a kill is not seen, so `after` is said on a critical hit only (the kill stays in the attack's line); wire it once a hit's damage reports the target at 0.
+   * once the attack scored a critical hit or its damage reduced a creature to 0 hit points (the server's `creature.reducedToZero`).
    * A passive about range or cover is an `attackIgnore`, which the roll counts; a note says the rest.
    */
   | { kind: 'attackNote'; on: AttackOn; text: string; after?: 'critOrKill' }
@@ -167,7 +168,7 @@ export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
  */
 export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee'] as const;
 export type AttackOn = (typeof ATTACK_ONS)[number];
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
 
 /**
  * A spell modifier, by what it does:
@@ -208,6 +209,14 @@ export type FeatureTurnHook =
   | { at: 'initiative'; do: 'regain'; pool: string | string[]; amount: Formula }
   | { at: 'turnEnd'; do: 'rage'; persistent?: true }
   | { at: 'combatStart'; do: 'prompt'; text: string };
+
+/**
+ * A feature's kill hook: what it does when its holder reduces a creature to 0 hit points (kill.ts), where the server
+ * can name the holder as the attacker (an attack's or a spell's damage, damage by hand on the holder's turn).
+ * - `tempHp`: temporary hit points, at least `min` (Dark One's Blessing: Charisma modifier + warlock level, minimum of 1);
+ *   `hostile`: only where the creature was hostile (a token marked hostile).
+ */
+export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

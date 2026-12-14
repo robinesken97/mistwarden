@@ -55,7 +55,8 @@ describe('the inventory', () => {
       />
     );
     expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent(/^0 \/ 3 attuned9 lb$/);
-    expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '2', '1']);
+    // By name (all are Other): Bedroll, Rope, Torch.
+    expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '1', '2']);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
     expect(screen.getByText('2 lb')).toBeInTheDocument();
   });
@@ -107,10 +108,11 @@ describe('the inventory', () => {
     expect(screen.getByText(/Ammunition \(range 150\/600\), heavy, two-handed/)).toBeInTheDocument();
   });
 
-  it('groups the equipped items before the backpack, and marks the attuned', () => {
+  it('groups the equipped items before the rest, and marks the attuned', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Ring', attuned: true, equipped: true }, { name: 'Staff', equipped: true }]} />);
     const groups = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    expect(groups).toEqual(['Equipped', 'Backpack']);
+    // Typed by hand: no kind, so the rest is under Other (the sort's default is Type); each header says how many rows it holds.
+    expect(groups).toEqual(['Equipped2', 'Other1']);
     const items = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(items[0]).toContain('Ring');
     expect(items[0]).toContain('Attuned');
@@ -183,5 +185,45 @@ describe('the inventory: spending charges for a bigger roll (p10)', () => {
     const useItem = open('manual');
     fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
     expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+  });
+});
+
+describe('the inventory: one-tap Use follows the ammunition and charges rule as the wand die does', () => {
+  const web = { name: 'Wand of Web', charges: { max: 7, used: 1, recharge: 'dawn' as const } };
+  const open = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+    const useItem = vi.fn();
+    render(<InventoryList live={{ useItem, ammoCharges, toggleItemStatus: vi.fn() } as never} inventory={[web]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Wand of Web' }));
+    return useItem;
+  };
+  const use = () => fireEvent.click(screen.getByRole('button', { name: 'Use Wand of Web, 6 charges left' }));
+
+  it('spends the charge in auto, and says so with the tile', () => {
+    const useItem = open('auto');
+    expect(screen.getByText('The app takes the charges off.')).toBeTruthy();
+    use();
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, true);
+  });
+
+  it('asks first in suggest: Spend takes it off, Just roll does not, Back asks nothing', () => {
+    const useItem = open('suggest');
+    use();
+    expect(useItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Spend 1 charge?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByText('Spend 1 charge?')).toBeNull();
+    use();
+    fireEvent.click(screen.getByRole('button', { name: 'Spend' }));
+    expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, true);
+    use();
+    fireEvent.click(screen.getByRole('button', { name: 'Just roll' }));
+    expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, false);
+  });
+
+  it('never spends in manual', () => {
+    const useItem = open('manual');
+    expect(screen.getByText('You count the charges by hand.')).toBeTruthy();
+    use();
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, false);
   });
 });

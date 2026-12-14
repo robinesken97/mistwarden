@@ -113,7 +113,7 @@ it("toggles a spirit token of the map on screen", async () => {
     layer: TokenLayer.SPIRIT, visible: false, controlledBy: null, rotation: 0, conditions: [], metadata: {},
   } as unknown as Token], 'map-1');
   render(<SpiritLayerControls spiritTokensShown onSpiritTokensShownChange={() => {}} />);
-  expect(screen.getByText('Spirits in the realm (1)')).toBeInTheDocument();
+  expect(screen.getByText('Spirits in the realm').parentElement).toHaveTextContent('Spirits in the realm1');
   expect(switchOf('Shade')).not.toBeChecked();
   await userEvent.click(switchOf('Shade'));
   expect(emitSpiritLayerTokenToggle).toHaveBeenCalledWith('map-1', 'shade', true);

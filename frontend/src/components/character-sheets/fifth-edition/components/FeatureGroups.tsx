@@ -46,7 +46,7 @@ const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
-/** The opened row's body (a BlockStack: its parts 16 px apart, as the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
+/** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
 /** Library and Markdown text (.prose-notes, brand-coloured 1.55 elsewhere) as 14/20 ink. */
 const PROSE_INK = '[&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
 const BODY = `mb-2.5 ml-13 text-sm leading-5 text-ink ${PROSE_INK}`;
@@ -171,7 +171,7 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   return (
     <>
       <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
-        <BlockHeader as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
+        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}

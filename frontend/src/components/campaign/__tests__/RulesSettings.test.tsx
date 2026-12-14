@@ -175,7 +175,7 @@ describe('the automation', () => {
     show([SRD], { automation: { deathSaves: 'manual' } });
     expect(within(group('Attack and damage')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
     expect(within(group('Conditions on rolls')).getByRole('radio', { name: 'Auto' })).toBeChecked();
-    expect(within(group('Ammunition and charges')).getByRole('radio', { name: 'By hand' })).toBeChecked();
+    expect(within(group('Ammunition and charges')).getByRole('radio', { name: 'Auto' })).toBeChecked();
     expect(within(group('Death saves')).getByRole('radio', { name: 'By hand' })).toBeChecked();
 
     fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Auto' }));

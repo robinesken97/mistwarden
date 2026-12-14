@@ -129,7 +129,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
   return (
     // 16 px under the last row, as above the next section's heading: the hairline between them has equal air.
     <div className="pb-4">
-      <div className="px-3 pb-3 pt-4"><BlockHeader as="h4">{title}</BlockHeader></div>
+      <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">{title}</BlockHeader></div>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
         const row = (
@@ -355,7 +355,7 @@ export default function CharacterRollPicker({
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
         {rulesCount && !loading && (frightened || attacks) && (
           <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
-            <BlockHeader as="h4">Situation</BlockHeader>
+            <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
             <div className="mt-0.5">
               <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} />
             </div>
@@ -378,7 +378,7 @@ export default function CharacterRollPicker({
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
           <div className="border-b border-moss-green/10 pb-4">
-            <div className="px-3 pb-3 pt-4"><BlockHeader as="h4">Initiative</BlockHeader></div>
+            <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}
@@ -411,10 +411,10 @@ export default function CharacterRollPicker({
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
             {rolls.savingThrows.length > 0 && (
-              <Section title="Saving Throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
+              <Section title="Saving throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
             <Section title="Combat" rolls={rolls.combat} mode={mode} onRoll={handleRollOption} compact={compact} />
-            <Section title="Hit Dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
+            <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
           </div>
         )}
       </div>

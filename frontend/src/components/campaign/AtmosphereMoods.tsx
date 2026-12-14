@@ -16,6 +16,7 @@ import { cn } from '@/utils/cn';
 import { Button, Field, Input, Modal, Select, DIALOG_ACTIONS } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AtmosphereEffect, AtmosphereMood, AtmospherePlaylist } from '@/types';
+import { BlockHeader } from '@/components/ui/Block';
 
 // ============================================
 // Weather
@@ -119,7 +120,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-u8">
-        <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide">Moods</h3>
+        <BlockHeader tone="sub">Moods</BlockHeader>
         {moods && moods.length > 0 && (
           <button
             type="button"

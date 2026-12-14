@@ -10,7 +10,9 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import socketService from '@/services/socket';
+import type { ReducedToZeroEvent } from '@/types/effects';
 import { Box, Minus, Plus } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
@@ -60,7 +62,8 @@ import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
-import { useEffectsOfCharacter } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
+import { afterAttack, attackDamageMode, attackOutcome } from '@/utils/attackAutomation';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
 import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import type { Advancement } from '@/types/librarySources';
@@ -71,6 +74,7 @@ import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
+import { BlockHeader } from '@/components/ui/Block';
 import {
   ENTRY_NAME,
   LINE_LABEL,
@@ -235,14 +239,41 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ...(data.inventory ?? []).filter((row) => row.equipped).map((row) => row.name),
     ...deriveAttacks(data, sheetModifiers(data)).map((a) => a.name),
   ];
+  // The attack whose damage brought a creature to 0 hit points (the server's `creature.reducedToZero` for this character): its
+  // `after: 'critOrKill'` notes are said as after a critical hit, until the next attack roll. The kill is the last attack rolled's.
+  const [killFor, setKillFor] = useState<string | null>(null);
+  const lastAttack = useRef<string | null>(null);
+  useEffect(() => {
+    const onKill = (e: ReducedToZeroEvent) => { if (e.attackerCharacterId === character.id && lastAttack.current) setKillFor(lastAttack.current); };
+    socketService.onCreatureReducedToZero(onKill);
+    return () => socketService.off('creature.reducedToZero', onKill);
+  }, [character.id]);
+  // The campaign's Attack and damage rule after a weapon attack's roll (utils/attackAutomation.ts): the attack whose damage is rolled at
+  // once (`roll`, auto on a hit) or offered (`offer`), and the roll it follows (`at`), so each attack roll rolls its damage once.
+  const damageRule = attackDamageMode(rollRules?.automation);
+  const [hitFor, setHitFor] = useState<{ name: string; then: 'roll' | 'offer'; at: number } | null>(null);
+  // The Armor Class of the creature selected on the map, where this client holds its stat block (the GM's); null otherwise.
+  const targetAc = useGameStore((s) => {
+    const token = s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined;
+    const ac = token && token.characterId !== character.id ? token.statBlock?.ac : undefined;
+    return typeof ac === 'number' ? ac : null;
+  });
   const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
     if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
+    // Its damage rolled: the offer is taken.
+    if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
     if (!name) return onRoll(expression, purpose);
     setCritFor(null);
+    setKillFor(null);
+    setHitFor(null);
+    lastAttack.current = name;
     if (!onRollForResult) return onRoll(expression, purpose);
     return onRollForResult(expression, purpose).then(({ made, result }) => {
-      if (result && critText('attack', result.breakdown)?.face === 20) setCritFor(name);
+      const face = result ? critText('attack', result.breakdown)?.face ?? null : null;
+      if (face === 20) setCritFor(name);
+      const then = result ? afterAttack(damageRule, attackOutcome(result.result, face, targetAc)) : 'none';
+      if (then !== 'none') setHitFor({ name, then, at: Date.now() });
       return made;
     });
   });
@@ -680,12 +711,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             </section>
           )}
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance} campaignId={character.campaignId ?? null}
-            attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
+            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            onMakeManual={live?.makeAttackManual} critFor={critFor} applied={tableEffects} characterId={character.id} />
+            onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
             <h3 className={cn(SHEET_TITLE, 'mb-2.5')}>
@@ -769,7 +800,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <div className="grid gap-4 @min-[40rem]:grid-cols-2">
             {parts.map(([title, body]) => (
               <div key={title}>
-                <h4 className="mb-1 font-body text-xs font-semibold tracking-[.08em] text-ink-secondary uppercase">{title}</h4>
+                <BlockHeader as="h4" tone="sub" className="mb-3">{title}</BlockHeader>
                 {body}
               </div>
             ))}

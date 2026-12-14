@@ -57,6 +57,17 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     expect(screen.getByText('Wight').closest('li')).toHaveTextContent('Wight takes 5');
   });
 
+  it("in a fight, names the character whose turn it is as the attacker, so a kill is theirs", async () => {
+    useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 'tok-ilse', combatants: [{ tokenId: 'tok-ilse', name: 'Ilse', characterId: 'char-ilse' }] } } as never);
+    render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
+    typeAmount('10');
+    expect(screen.getByText("On Ilse's turn: a kill counts as theirs.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 5 damage to Wight' }));
+    await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'tok-wight', attackerCharacterId: 'char-ilse' })));
+    useGameStore.setState({ combat: { active: false, round: 0, currentTokenId: null, combatants: [] } } as never);
+  });
+
   it('previews the resistance, names the amount on Apply and sends the typed hit', async () => {
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));

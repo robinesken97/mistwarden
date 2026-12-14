@@ -10,7 +10,7 @@ import type { DamageType } from '@/utils/rules/effects/model';
 import { defenseLines, type HitTraits, type PartDefense } from '@/utils/rules/effects/res';
 import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import type { TokenDamageRequest, TokenDefense } from '@/types/effects';
-import type { CharacterHpUpdateEvent } from '@/types';
+import type { CharacterHpUpdateEvent, CombatState, Token } from '@/types';
 
 export type HpMode = 'damage' | 'heal' | 'temp';
 export const TRAITS = ['magical', 'silvered', 'adamantine'] as const;
@@ -32,14 +32,29 @@ export function hitTraits(weapon: HandWeapon | null, byHand: Record<Trait, boole
   };
 }
 
-/** `token.damage` for a token without a sheet: one part of the typed type, the weapon, the switches. */
-export function tokenDamageRequest(mapId: string, tokenId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>): TokenDamageRequest {
-  return { mapId, tokenId, parts: [{ amount, type }], ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand) };
+/** The character whose turn it is, as a hit by hand names its attacker: a kill is theirs (the server's `creature.reducedToZero`). */
+export interface HandAttacker { characterId: string; name: string }
+
+/**
+ * The attacker of damage typed by hand: the character whose turn it is in a fight, unless the hit is on its own token
+ * or character. Null out of a fight, on a creature's turn, or with no turn running.
+ * shortcut: the attacker is the turn's character, not picked; damage by hand off that character's turn names none.
+ */
+export function turnAttacker(combat: Pick<CombatState, 'active' | 'currentTokenId' | 'combatants'>, target: Pick<Token, 'id' | 'characterId'>): HandAttacker | null {
+  if (!combat.active || !combat.currentTokenId || combat.currentTokenId === target.id) return null;
+  const acting = combat.combatants.find((c) => c.tokenId === combat.currentTokenId);
+  if (!acting?.characterId || acting.characterId === target.characterId) return null;
+  return { characterId: acting.characterId, name: acting.name };
+}
+
+/** `token.damage` for a token without a sheet: one part of the typed type, the weapon, the switches, and the attacker where there is one. */
+export function tokenDamageRequest(mapId: string, tokenId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>, attacker?: HandAttacker | null): TokenDamageRequest {
+  return { mapId, tokenId, parts: [{ amount, type }], ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand), ...(attacker && { attackerCharacterId: attacker.characterId }) };
 }
 
 /** `character.hp.update` for a character's token: the damage as a negative delta, with its type, weapon and switches. */
-export function characterDamageRequest(characterId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>): CharacterHpUpdateEvent {
-  return { characterId, delta: -amount, damageType: type, ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand) };
+export function characterDamageRequest(characterId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>, attacker?: HandAttacker | null): CharacterHpUpdateEvent {
+  return { characterId, delta: -amount, damageType: type, ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand), ...(attacker && { attackerCharacterId: attacker.characterId }) };
 }
 
 const LAST_TYPE_KEY = 'mistwarden-hand-damage-type';

@@ -31,6 +31,7 @@ import { AssetScope } from '@/types';
 import type { Asset, AtmospherePlaylist, AtmosphereQueueItem, NowPlaying } from '@/types';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { BlockHeader } from '@/components/ui/Block';
 
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
@@ -302,7 +303,7 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
   return (
     <section aria-label="Queue">
       <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide">Up next</h3>
+        <BlockHeader tone="sub">Up next</BlockHeader>
         {isGM && (
           <span className="flex items-center gap-3 text-sm text-ink-secondary">
             <span aria-hidden="true">Players may add</span>
@@ -760,7 +761,7 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
       </div>
       {own.playlists && own.playlists.length > 0 && (
         <section aria-label="Your own playlists" className="mt-4">
-          <h4 className="mb-2 text-xs text-ink-secondary">Yours, in every campaign</h4>
+          <BlockHeader as="h4" tone="sub" className="mb-3">Yours, in every campaign</BlockHeader>
           <div className={FLAT_LIST}>
             {own.playlists.map((p, i) => row(p, i, 'own'))}
           </div>
@@ -892,7 +893,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
         </Field>
 
         <div>
-          <h3 className="mb-u8 text-sm font-semibold text-ink">In this playlist, in order</h3>
+          <BlockHeader tone="sub" className="mb-3">In this playlist, in order</BlockHeader>
           {tracks.length === 0 && <p className="text-sm text-ink-secondary">Pick tracks from your audio below.</p>}
           <ol className="flex flex-col gap-1">
             {tracks.map((t, i) => (
@@ -913,7 +914,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
         </div>
 
         <div className="min-h-0">
-          <h3 className="mb-u8 text-sm font-semibold text-ink">Your audio</h3>
+          <BlockHeader tone="sub" className="mb-3">Your audio</BlockHeader>
           {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
           {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
           <div className="flex flex-wrap gap-1.5">

@@ -12,7 +12,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { EX, OnOff } from '@/components/ui/SettingsBlocks';
+import { OnOff, RowLabel } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
@@ -29,11 +29,12 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
 }
 
 /**
- * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The one section header
- * (ui/Block BlockHeader, 16/600 ink, round 7), 12 px from what is above and below it, ink to ink, in the card's 8 px gap.
+ * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The sub-header
+ * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px of ink to its first row, 24 from the hairline that starts its group.
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  return <BlockHeader as="div" className="my-1">{children}</BlockHeader>;
+  // After a Sep: 24 px from the line to the capitals, so a new group reads larger than the air between two rows (Robin 14.12.).
+  return <div data-group-head="" className="my-1 [[data-sep]+&]:mt-3"><BlockHeader tone="sub" as="div">{children}</BlockHeader></div>;
 }
 
 /** Help under the control it explains: 13 px, muted, left. */
@@ -41,9 +42,12 @@ export function Help({ children, className }: { children: ReactNode; className?:
   return <p className={cn('m-0 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</p>;
 }
 
-/** A line between groups. */
+/**
+ * A line between groups: 12 px above and below it in the card's 8 px gap (the next group's header 24 px from the last one's ink).
+ * Under a switch row, whose 52 px keeps about 10 px of air under its grey line, the line comes up into that air: 12 of ink.
+ */
 export function Sep({ wide = false }: { wide?: boolean }) {
-  return <div aria-hidden="true" className={cn('my-[-0.5px] h-px shrink-0 bg-ink/10', wide && '-mx-4')} />;
+  return <div aria-hidden="true" data-sep className={cn('my-[3.5px] h-px shrink-0 bg-ink/10 [[data-binary]+&]:-mt-[1.5px]', wide && '-mx-4')} />;
 }
 
 export interface SegOption<T> {
@@ -139,15 +143,24 @@ export function Seg<T extends string | number | boolean>({ label, caption, optio
 }
 
 /**
- * A yes/no setting: its label at the left and the shared switch at the right (style B, Robin 13.12.).
+ * A yes/no setting: a settings row (Robin 14.12., the terrain mock's "Paint difficult terrain"): its title (16 ink) with a one-line grey
+ * description 10 px of ink under it, the shared switch at the right centred on the two lines, 52 px high. A hairline above every row
+ * but the first of a group (under a sub-header, after a Sep, or first in the card); the card's 8 px gap is given back over the line,
+ * so the line has the rows' own air on both sides. Under a sub-header the row comes up 8.5 px: 12 px of ink from the header.
  * Two named choices that are not on and off (Everyone | Only me) pass choices and stay two segments.
  */
-export function Binary({ label, caption, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
-  label: string; caption?: ReactNode; value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; choices?: boolean; disabled?: boolean; tour?: string;
+export function Binary({ label, caption, hint, value, onChange, off = 'Off', on = 'On', choices = false, disabled, tour }: {
+  label: string; caption?: ReactNode;
+  /** The grey line under the title: what the switch does, in one short line. Every switch row has one. */
+  hint?: ReactNode;
+  value: boolean; onChange: (on: boolean) => void; off?: string; on?: string; choices?: boolean; disabled?: boolean; tour?: string;
 }) {
   if (!choices) return (
-    <div data-tour={tour} className="flex min-h-11 items-center justify-between gap-3 text-sm leading-5 text-ink">
-      {caption !== null && <span className={cn('min-w-0', EX)}>{caption ?? label}</span>}
+    <div data-binary="" data-tour={tour} className={cn(
+      '-mt-2 flex min-h-13 items-center justify-between gap-3 border-t border-ink/10 py-1 text-base leading-5 text-ink',
+      'first:mt-0 first:border-t-0 [[data-sep]+&]:mt-0 [[data-sep]+&]:border-t-0 [[data-group-head]+&]:-mt-[8.5px] [[data-group-head]+&]:border-t-0',
+    )}>
+      {caption !== null && <RowLabel label={caption ?? label} hint={hint} />}
       <OnOff label={label} checked={value} disabled={disabled} onChange={onChange} />
     </div>
   );

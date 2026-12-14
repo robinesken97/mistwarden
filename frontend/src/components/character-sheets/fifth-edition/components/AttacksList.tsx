@@ -43,6 +43,7 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { BlockHeader, Hint } from '@/components/ui/Block';
+import AutomationHint from '@/components/ui/AutomationHint';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
@@ -70,6 +71,14 @@ interface AttacksListProps {
   onMakeManual?: (attack: DerivedAttack) => void;
   /** The attack whose last roll was a natural 20, by name: its damage rolls the critical hit. */
   critFor?: string | null;
+  /** The attack whose damage last brought a creature to 0 hit points, by name: its `after: 'critOrKill'` notes are said now. */
+  killFor?: string | null;
+  /**
+   * The attack whose last roll the campaign's Attack and damage rule follows (FifthEditionCharacterView, utils/attackAutomation.ts):
+   * `roll` rolls its first damage line once with the riders that are on (auto, a hit), `offer` says to roll it (suggest, or a hit the
+   * sheet cannot tell). `at` tells one roll from the next.
+   */
+  hitFor?: { name: string; then: 'roll' | 'offer'; at: number } | null;
   /** The table's effects on the character: the time a rider's spell has left, and its symbol. */
   applied?: readonly EffectView[];
   /** The riders on every weapon attack (sheetRiders); the worked-out rows' where left out. */
@@ -187,10 +196,10 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
 };
 
 const AttackEntry: React.FC<{
-  attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; riders: AttackRider[]; riderContext: RiderContext; showRiderHint: boolean;
+  attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext; showRiderHint: boolean;
   onMakeManual?: AttacksListProps['onMakeManual']; onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'];
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
-}> = ({ attack, fromItem, derived, crit = false, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless }) => {
+}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless }) => {
   const [open, setOpen] = React.useState(false);
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
@@ -199,7 +208,7 @@ const AttackEntry: React.FC<{
   const offers = attackOptions(asOption, mods).filter((o) => !o.reckless || reckless);
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
-  const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit);
+  const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
   // Its reach and range and what its features set aside, for the roll menu's range, cover and flanking.
   const ignores = attackIgnores(asOption, mods).map((i) => i.ignore);
   const reachAndRange = { ...attackReach(asOption), ...(ignores.length && { ignore: ignores }) };
@@ -216,6 +225,29 @@ const AttackEntry: React.FC<{
   // Only a running spell's riders are switched here (they carry their effect row); a feature's (Divine Smite, Sneak Attack) is added from the roll menu, which spends its slot or use.
   const shown = riders.filter((r) => r.effectId);
   const isOn = (r: AttackRider) => (switched[r.name]?.against === r.on ? switched[r.name].on : r.on);
+
+  /** A damage line's roll with the riders that are on (the player's switches), after a natural 20 every die twice. */
+  const rolledLine = (roll: string, label: string | undefined, type: string | undefined) => {
+    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: [...shown, ...optionRiders] };
+    const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
+    return attackDamageRoll(withRiders, { on, critical: crit, label });
+  };
+  const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>) => {
+    onRollDamage!(rolled.expression, rolled.purpose);
+    // A one-hit rider (Branding Smite) is spent on the hit this damage is for: its effect ends.
+    for (const r of rolled.spent) if (r.effectId) socket?.emitEffectEnd(r.effectId);
+  };
+  // The first damage line: the one the Attack and damage rule rolls after a hit.
+  const firstLine = attack.damageRoll && diceExpressionProblem(attack.damageRoll) === null
+    ? { roll: attack.damageRoll, label: undefined, type: attack.damageType }
+    : extras.map((e) => ({ roll: e.damageRoll!.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType })).find((e) => diceExpressionProblem(e.roll) === null);
+  // Auto, a hit: the damage is rolled once for each attack roll, with the riders that are on.
+  const rolledAt = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (hit?.then !== 'roll' || rolledAt.current === hit.at || !onRollDamage || !firstLine) return;
+    rolledAt.current = hit.at;
+    rollDamage(rolledLine(firstLine.roll, firstLine.label, firstLine.type));
+  });
 
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
@@ -234,17 +266,11 @@ const AttackEntry: React.FC<{
         </div>
       );
     }
-    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: [...shown, ...optionRiders] };
-    const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
-    const rolled = attackDamageRoll(withRiders, { on, critical: crit, label });
+    const rolled = rolledLine(roll, label, type);
     const active = [...shown.filter(isOn), ...optionRiders];
     const headParts = [crit ? critExpression(roll) : roll, ...active.flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : []))];
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed)].filter((t): t is DamageType => !!t))];
-    const rollIt = () => {
-      onRollDamage!(rolled.expression, rolled.purpose);
-      // A one-hit rider (Branding Smite) is spent on the hit this damage is for: its effect ends.
-      for (const r of rolled.spent) if (r.effectId) socket?.emitEffectEnd(r.effectId);
-    };
+    const rollIt = () => rollDamage(rolled);
     return (
       <RollEntry
         key={key}
@@ -291,6 +317,12 @@ const AttackEntry: React.FC<{
         {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
         {/* In the roll entries' text column: a 44 px die slot, then the 12 px gap. */}
         {critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>)}
+        {hit?.then === 'offer' && firstLine && onRollDamage && (
+          <div data-attack-offer className="grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AutomationHint ruleKey="attackDamage">Roll the damage if it hits.</AutomationHint></div></div>
+        )}
+        {hit?.then === 'roll' && firstLine && onRollDamage && (
+          <div data-attack-rolled className="grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AutomationHint ruleKey="attackDamage">A hit: the app rolled the damage.</AutomationHint></div></div>
+        )}
       </div>
       {derived && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -322,7 +354,7 @@ const AttackEntry: React.FC<{
       )}
       {shown.length > 0 && (
         <div className="mt-4">
-          <BlockHeader as="h4">Riders</BlockHeader>
+          <BlockHeader tone="sub" as="h4">Riders</BlockHeader>
           <ul aria-label={`Riders on ${attack.name}`}>
             {shown.map((r) => (
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
@@ -341,7 +373,7 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId }) => {
   const list = attacks ?? [];
   const tokens = useGameStore((s) => s.tokens);
   const socket = useOptionalWebSocket()?.socket;
@@ -364,6 +396,8 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
   const reactions = [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)];
   const crit = (name: string) => critFor !== null && critFor.trim().toLowerCase() === name.trim().toLowerCase();
+  const kill = (name: string) => killFor !== null && killFor.trim().toLowerCase() === name.trim().toLowerCase();
+  const hitOn = (name: string) => (hitFor !== null && hitFor.name.trim().toLowerCase() === name.trim().toLowerCase() ? hitFor : null);
   // Every weapon attack carries the same riders (they ride on the character): a stored row takes the sheet's.
   const riders = given ?? derived[0]?.riders ?? [];
   const riderContext: RiderContext = {
@@ -385,11 +419,11 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
         <div className="mt-2.5">
           {list.length === 0 && derived.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless}
+            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless}
               fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
           {derived.map((attack, index) => (
-            <AttackEntry key={`auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} attack={attack} derived={attack} crit={crit(attack.name)}
+            <AttackEntry key={`auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} attack={attack} derived={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
               riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders} mods={mods} reckless={reckless}
               fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}

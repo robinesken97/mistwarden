@@ -82,7 +82,7 @@ export function AutomationGroups({ values, onChange }: { values: AutomationValue
       {AUTOMATION_GROUPS.map(({ title, rules }) => (
         <div key={title} role="group" aria-label={title}>
           {/* 24 px over the header, 12 px ink to ink under it: the row's 16 px padding and the 4 px of air over its label's capitals, less 8. */}
-          <BlockHeader className="mt-6 -mb-2">{title}</BlockHeader>
+          <BlockHeader tone="sub" className="mt-6 -mb-2">{title}</BlockHeader>
           <div>
             {rules.map(({ key, label, note }) => (
               <Fragment key={key}>

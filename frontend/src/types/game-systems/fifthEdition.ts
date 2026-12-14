@@ -251,6 +251,8 @@ export interface FifthEditionItemArmor {
   strengthReq?: number;
   /** Disadvantage on Dexterity (Stealth) checks while worn. */
   stealthDisadvantage?: true;
+  /** Adamantine armor (Item Library material): a critical hit against the wearer is a normal hit. */
+  adamantine?: true;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */

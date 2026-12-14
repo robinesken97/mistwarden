@@ -1360,6 +1360,31 @@ model ItemTemplate {
   /// A magic item's bonus, -5 to +5: "+1 Longsword" (the import reads it from the name); null for none
   bonus               Int?
   stealthDisadvantage Boolean        @default(false)
+  // Mistwarden (2026-12-14): the item editor's structured fields
+  // (utils/rules/effects/itemFields.ts). The text fields above stay, written
+  // from these on every save, so older readers keep working.
+  /// none, silvered (a weapon), adamantine or mithral (an armor)
+  material            String         @default("none")
+  /// simple or martial
+  weaponCategory      String?
+  /// melee or ranged
+  weaponRange         String?
+  /// A thrown or ammunition weapon's range in feet: 20 / 60
+  rangeNormal         Int?
+  rangeLong           Int?
+  /// "1d8"; the type apart, one of the 13 damage types
+  damageDice          String?
+  damageType          String?
+  /// one, two or versatile
+  hands               String?
+  /// A versatile weapon's die in two hands: "1d10"
+  versatileDie        String?
+  /// light, medium or heavy
+  armorCategory       String?
+  /// Body armor's AC before Dexterity: 18 for plate
+  baseAc              Int?
+  /// What a shield adds to AC: 2
+  shieldAc            Int?
   description         String         @default("")
   /// A campaign item players are not shown until a character of theirs holds it
   hidden              Boolean        @default(false)

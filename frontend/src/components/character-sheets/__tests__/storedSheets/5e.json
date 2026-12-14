@@ -295,7 +295,8 @@
         "base": 16,
         "bonus": 1,
         "strengthReq": 13,
-        "stealthDisadvantage": true
+        "stealthDisadvantage": true,
+        "adamantine": true
       },
       "acBonus": 3,
       "effectsOff": true,
