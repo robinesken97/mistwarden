@@ -325,8 +325,8 @@ export default function GalleryPanel() {
     return (
       <li key={p.id} className="flex flex-col gap-u8 border-t border-ink/10 py-u8 first:border-t-0">
         <div className="relative flex items-center gap-2.5">
-          {/* As tall as the ⋯ beside it (44 on a touch screen), so the hairline above has the same air as the one below. */}
-          <img src={p.thumbnailUrl} alt="" loading="lazy" className="h-10 pointer-coarse:h-11 w-16 shrink-0 rounded-lg bg-ink/5 object-cover" />
+          {/* As tall as the ⋯ beside it (44 on a touch screen and in the narrow layouts' finger-sized panels), so the hairline above has the same air as the one below. */}
+          <img src={p.thumbnailUrl} alt="" loading="lazy" className="h-10 pointer-coarse:h-11 [.finger-controls_&]:h-11 w-16 shrink-0 rounded-lg bg-ink/5 object-cover" />
           <div className="min-w-0 flex-1">
             <h3 id={headingId} className="font-body text-sm leading-5 font-medium text-ink [overflow-wrap:anywhere]">{p.name}</h3>
             {who.length > 0 && <p className="mt-0.5 text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">{nameList(who)}</p>}
