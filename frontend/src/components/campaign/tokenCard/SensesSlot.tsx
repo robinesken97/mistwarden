@@ -3,7 +3,7 @@
 // The token card's senses (approved sense mock, card 5): one chip per sense
 // the token has, its symbol before "Darkvision 60 ft" (eye), "Blindsight
 // 10 ft" (waves), "Truesight 30 ft" (sun). A sense an effect on it gives
-// farther than its own (a Darkvision spell) is the accent chip, the token's
+// as far as its own or farther (a Darkvision spell) is the accent chip, the token's
 // own grey; under them, when such an effect runs on the round clock, the
 // Automation tile that ends it (mock item 7). Only the GM and the token's
 // controller are sent its senses (utils/tokenMask.ts): for anyone else the
@@ -38,7 +38,8 @@ export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
     const own = typeof squares === 'number' && squares > 0 ? Math.round(squares * feetPerSquare) : 0;
     const fromEffects = strongestSense(applied, sense);
     const feet = Math.max(own, fromEffects);
-    return feet > 0 ? [{ sense, label, icon, feet, byEffect: fromEffects > own }] : [];
+    // A tie counts as the effect's: the controller is sent the effect's sight folded into its own (tokenMask).
+    return feet > 0 ? [{ sense, label, icon, feet, byEffect: fromEffects > 0 && fromEffects >= own }] : [];
   });
   if (chips.length === 0) return null;
   // The round clock ends a timed effect that gives a sense; one with no clock (until ended, a rest) it does not.

@@ -744,9 +744,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   ) : (
                     <Upload className="w-3 h-3" />
                   )}
-                  {isUploadingImage ? 'Uploading...' : 'Upload'}
+                  {isUploadingImage ? 'Uploading' : 'Upload'}
                 </button>
-                <span className="text-ink-muted">·</span>
+                <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
                 {framedAssetId && (<>
                   <button
                     type="button"
@@ -755,7 +755,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   >
                     Adjust framing
                   </button>
-                  <span className="text-ink-muted">·</span>
+                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
                 </>)}
                 <button
                   onClick={() => setShowImagePicker(false)}
@@ -861,7 +861,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                     ) : (
                       <Save className="w-3 h-3" />
                     )}
-                    {isSavingToCreature ? 'Saving...' : 'Save image to creature template'}
+                    {isSavingToCreature ? 'Saving' : 'Save image to creature template'}
                   </button>
                 )}
               </div>
@@ -962,7 +962,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   >
                     {editingStatBlock ? 'View' : 'Edit'}
                   </button>
-                  <span className="text-ink-muted">·</span>
+                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
                   <button
                     onClick={handleRemoveStatBlock}
                     className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink transition-colors"
@@ -1230,7 +1230,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}
             onBlur={handleNotesBlur}
-            placeholder="Guard post, special abilities, loot…"
+            placeholder="Guard post, special abilities, loot"
             rows={3}
             className="input-field w-full text-sm resize-none"
           />
@@ -1330,7 +1330,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              {isRemoving ? 'Removing…' : 'Remove'}
+              {isRemoving ? 'Removing' : 'Remove'}
             </button>
           </div>
 

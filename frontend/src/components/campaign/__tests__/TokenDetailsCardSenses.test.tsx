@@ -42,6 +42,13 @@ describe('the senses on the token card', () => {
     expect(screen.queryByText(/Durations and round clock/)).toBeNull();
   });
 
+  it('marks the effect\'s sight for the controller too, who is sent it folded into the token\'s own', () => {
+    useGameStore.setState({ effects: [darkvisionSpell] });
+    render(<TokenDetailsCard token={token({ sightRadius: 12 })} square={{ x: 4, y: 19 }} hp={null} mayMove />);
+    const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft').closest('span[class*="rounded-full"]')!;
+    expect(chip.className).toContain('text-brand-ink');
+  });
+
   it('names the Automation tile that ends a timed effect giving the sense', () => {
     useGameStore.setState({ effects: [{ ...darkvisionSpell, remainingRounds: 4800 }] });
     render(<TokenDetailsCard token={token({ sightRadius: 0 })} square={{ x: 4, y: 19 }} hp={null} mayMove gmView />);

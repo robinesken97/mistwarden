@@ -123,7 +123,7 @@ it('shows a rename made elsewhere', () => {
 it('keeps what the DM is typing over a change made elsewhere, until it is saved', async () => {
   open();
   await waitForDialogFocus();
-  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot…');
+  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot');
   await userEvent.type(notes, 'Carries the key');
   changedElsewhere({ notes: 'Written in another tab' });
   expect(notes).toHaveValue('Carries the key');
@@ -181,7 +181,7 @@ it('saves what is typed in a field when Escape closes the editor', async () => {
   useGameStore.getState().setTokens([cultist]);
   render(<Page />);
   await waitForDialogFocus();
-  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot…');
+  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot');
   await userEvent.type(notes, 'Carries the key');
 
   fireEvent.keyDown(notes, { key: 'Escape' });
