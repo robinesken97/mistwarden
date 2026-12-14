@@ -335,7 +335,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
             {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
           </Select>
         </div>
-        <p className="-mt-1.5 flex h-[9px] items-center text-[13px] leading-[18px] text-ink-secondary lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+        <p className="-mt-1.5 flex h-[0.5625rem] items-center text-[13px] leading-[18px] text-ink-secondary lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
           <span className={cn(CAP, attuned > MAX_ATTUNEMENT && 'font-semibold text-warning-ink')}>{attuned} / {MAX_ATTUNEMENT} attuned</span>
           {showWeight && <><Hairline /><span className={CAP}>{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</span></>}
         </p>
