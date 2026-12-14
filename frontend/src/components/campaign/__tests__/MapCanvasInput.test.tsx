@@ -76,8 +76,6 @@ vi.mock('@/contexts/CampaignContext', async () => {
         characterHpCache: {},
       };
     },
-    // The token card's movement block (p08) reads the campaign's automation.
-    useOptionalCampaign: () => ({ campaign }),
   };
 });
 
