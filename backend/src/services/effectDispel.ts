@@ -84,17 +84,17 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   }
 
   // The caster's slot goes first, in the one write that ends the row where no check stands in the way; a check that fails still cost it.
-  const paid = await prisma.$transaction(async (tx) => {
+  const taken = await prisma.$transaction(async (tx) => {
     const slot = data.casterCharacterId ? await takeSpellSlot(tx, data.casterCharacterId, data.slotLevel) : undefined;
     if (slot && !slot.ok) return slot;
     const removed = 'ends' in need ? await tx.activeEffect.deleteMany({ where: { id: row.id, campaignId: member.campaignId } }) : undefined;
     return { ok: true as const, character: slot?.character, count: removed?.count };
   });
-  if (!paid.ok) return refuse(paid.error);
-  if (paid.character) await emitCharacterUpdated(member.campaignId, paid.character, { characterId: paid.character.id, userId: member.userId, tokensChanged: false });
+  if (!taken.ok) return refuse(taken.error);
+  if (taken.character) await emitCharacterUpdated(member.campaignId, taken.character, { characterId: taken.character.id, userId: member.userId, tokensChanged: false });
 
   let check: DispelResult['check'];
-  let count = paid.count ?? 0;
+  let count = taken.count ?? 0;
   if ('check' in need) {
     const bonus = own?.bonus ?? data.checkBonus ?? 0;
     const rolled = await rollForMember(io, { campaignId: member.campaignId, userId: member.userId, role: member.role }, {
