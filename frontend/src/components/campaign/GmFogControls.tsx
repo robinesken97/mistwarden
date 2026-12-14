@@ -85,7 +85,7 @@ export default function GmFogControls({
     <>
       <GroupHeading>For everyone on this scene</GroupHeading>
       {/* A settings row as Terrain's (terrain mock 5); off, its line says what players see, and that the reveals are kept. */}
-      <BlockRows underHeader gap={8}>
+      <BlockRows>
         <BlockRow label="Fog" hint={fogEnabled ? 'Players see only what is revealed' : 'Off. Players see the whole map, lighting still applies. What you revealed is kept'}>
           {/* Off puts an armed tool down first: a reveal box dragged with fog off would change nothing players can see. */}
           <OnOff

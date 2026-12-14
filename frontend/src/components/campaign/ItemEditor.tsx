@@ -464,7 +464,8 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
                   <SettingsRow key={m} label={label} hint={hint} hintId={`${id}-material-${m}`} className="relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
                     <input type="radio" name={`${id}-material`} value={m} checked={on} onChange={() => chooseMaterial(m)} aria-label={label} aria-describedby={`${id}-material-${m}`}
                       className="absolute inset-0 m-0 size-full cursor-pointer appearance-none opacity-0" />
-                    {on ? <Check className="size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : <span className="size-5 shrink-0" aria-hidden="true" />}
+                    {/* The check in the trailing button slot's column (ROWS .row-slot). */}
+                    <span className="row-slot" aria-hidden="true">{on && <Check className="size-5 text-brand-ink" />}</span>
                   </SettingsRow>
                 );
               })}

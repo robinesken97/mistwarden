@@ -203,7 +203,7 @@ export default function GmWallControls({
 
       {/* Shift's adding to the selection, for a finger or a pen. */}
       {wallMode === 'wall-select' && onAddToSelectionChange && (
-        <BlockRows ruleFirst gap={8}>
+        <BlockRows ruleFirst>
           <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does">
             <OnOff label="Add to selection" checked={addToSelection} onChange={onAddToSelectionChange} />
           </BlockRow>

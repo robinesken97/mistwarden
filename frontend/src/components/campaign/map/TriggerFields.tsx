@@ -17,10 +17,9 @@ import { useId } from 'react';
 import { AREA_LIMITS } from '@/constants/areaLimits';
 import { ABILITY_KEYS, ABILITY_LABELS, CREATURE_TYPES, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { Select } from '@/components/ui/Input';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockRows, Hint } from '@/components/ui/Block';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { cn } from '@/utils/cn';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { levelInWords } from '@/utils/spells';
 import SpellAreaPicker from './SpellAreaPicker';
 import { Seg } from './cardParts';
@@ -32,9 +31,6 @@ import type { SpellAoE } from '@/utils/spells';
 const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent px-3! text-base';
 
-/** As the Spell area card's field labels: muted 14 over the one control (rules 14.12. 09:30), its capitals one 10 px line, so the block's 12 px gaps run ink to ink. */
-const LABEL = 'flex h-2.5 items-center text-sm text-ink-muted';
-const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -44,7 +40,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
   const level = choices.spell?.about?.level;
   return (<>
     <Block>
-      <div className={LABEL}><span className={CAP}>Fires when</span></div>
+      <FieldLabel as="div">Fires when</FieldLabel>
       <Seg
         size="field"
         label="Fires when"
@@ -71,7 +67,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       />
     )}
     <Block>
-      <div className={LABEL}><span className={CAP}>Damage</span></div>
+      <FieldLabel as="div">Damage</FieldLabel>
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
         <input
           type="text"
@@ -88,7 +84,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       <Hint>The spell fills the dice. Empty dice: the trigger only tells you</Hint>
     </Block>
     <Block>
-      <div className={LABEL}><span className={CAP}>Save</span></div>
+      <FieldLabel as="div">Save</FieldLabel>
       {/* The save and its DC on one 44 px line. Nothing works a trigger's DC out: it is typed (the caster's spell save DC). */}
       <div className="flex items-center gap-3">
         <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 min-h-11! w-auto text-base">
@@ -111,7 +107,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       <Hint>{choices.saveAbility ? 'Type your spell save DC. A save halves the damage' : 'The spell fills the save. It goes with the dice'}</Hint>
     </Block>
     <Block>
-      <div className={LABEL}><span className={CAP}>Stays</span></div>
+      <FieldLabel as="div">Stays</FieldLabel>
       <Seg
         size="field"
         label="Stays"
@@ -137,14 +133,14 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
       )}
       <Hint>Until triggered waits for ever. Rounds counts down on the round clock</Hint>
     </Block>
-    <div>
-      <SettingsRow label="Hidden from players" hint="Only you see the square, until it fires" className={cn('border-t-0! pt-0!')}>
+    <BlockRows>
+      <SettingsRow label="Hidden from players" hint="Only you see the square, until it fires">
         <OnOff label="Hidden from players" checked={choices.hiddenFromPlayers} onChange={choices.setHiddenFromPlayers} />
       </SettingsRow>
-      <SettingsRow label="Once only" hint="The trigger is gone after it fires" className="pb-0!">
+      <SettingsRow label="Once only" hint="The trigger is gone after it fires">
         <OnOff label="Once only" checked={choices.onceOnly} onChange={choices.setOnceOnly} />
       </SettingsRow>
-    </div>
+    </BlockRows>
     <Block>
       <Hint>Click a square to place the trigger. When a creature steps on it, you get a card to resolve or skip it</Hint>
     </Block>

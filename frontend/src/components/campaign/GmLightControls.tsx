@@ -190,7 +190,7 @@ export default function GmLightControls({
       {onGlobalIlluminationChange && (<>
         <GroupHeading>For everyone on this scene</GroupHeading>
         {/* Global light: everything in line of sight counts as lit. Off, lights and darkvision decide, which is when lights matter. */}
-        <BlockRows underHeader gap={8}>
+        <BlockRows>
           <BlockRow label="Global light" hint={!lightingEnabled || lightsDecideBy ? undefined : globalIllumination ? 'Everything in sight counts as lit' : 'Off. Lights and darkvision decide'}>
             <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled || !!lightsDecideBy} onChange={onGlobalIlluminationChange} />
           </BlockRow>
@@ -214,7 +214,7 @@ export default function GmLightControls({
       {/* The light's settings: the chosen one's in Select, the next one's in Place. */}
       {lightMode && (<>
         {isEditing && (
-          <BlockRows ruleFirst gap={8}>
+          <BlockRows ruleFirst>
             <BlockRow label="This light" hint={selectedLight.enabled ? 'Lit' : 'Out. It sheds no light'}>
               <OnOff label="This light" checked={selectedLight.enabled} onChange={(enabled) => updateSelected({ enabled })} />
             </BlockRow>

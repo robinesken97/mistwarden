@@ -26,7 +26,7 @@ import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, Campaig
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import { CAP, EX, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
+import { CAP, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
@@ -507,7 +507,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       />
                     </SettingsRow>
                     <div className={cn(ROW, !chatCooldownEnabled && 'opacity-50')}>
-                      <label htmlFor="cs-cooldown-seconds" className={EX}>Seconds between messages</label>
+                      <RowLabel label={<label htmlFor="cs-cooldown-seconds">Seconds between messages</label>} />
                       <Input
                         id="cs-cooldown-seconds"
                         type="number"
@@ -525,7 +525,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   </SettingsCard>
 
                   {/* ════ PLAYERS ════ */}
-                  <SettingsCard title="Players">
+                  {/* The note explains the whole card: under its title, not as a line after the last row (ROWS: no other hairlines). */}
+                  <SettingsCard title="Players" note="You see every player draft under Drafts in the Notes panel.">
                     <SettingsRow
                       label="Players may use AI writing help"
                       hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider." : 'Not set up on this server.'}
@@ -555,7 +556,6 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         className="min-h-11 w-22! shrink-0 bg-canvas! px-2! text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                     </div>
-                    <p className={cn(SUB_LINE, 'border-t border-ink/10 pt-4')}>You see every player draft under Drafts in the Notes panel.</p>
                   </SettingsCard>
 
                   {/* ════ EXPORT ════ */}
@@ -567,12 +567,11 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     <SettingsRow label="Include audio" hint="The atmosphere music, a larger file">
                       <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
                     </SettingsRow>
-                    <div className={ROW}>
-                      <Button type="button" variant="secondary" onClick={handleExport} loading={exporting} className="h-11 w-full">
-                        {!exporting && <Download className="mr-2 inline-block size-4" aria-hidden="true" />}
-                        <span className={CAP}>{exporting ? 'Exporting' : 'Export campaign'}</span>
-                      </Button>
-                    </div>
+                    {/* The card's action under its rows, the last row's 12 px of air above it and no hairline (ROWS). */}
+                    {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
+                    <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} className="w-full">
+                      {exporting ? 'Exporting' : 'Export campaign'}
+                    </Button>
                   </SettingsCard>
                 </div>
               </>

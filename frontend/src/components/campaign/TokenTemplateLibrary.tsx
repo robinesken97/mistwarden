@@ -301,8 +301,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         </div>
       )}
 
-      {/* Template List */}
-      <div className="border-t border-moss-green/10">
+      {/* Template List (no line over the first row: ROWS) */}
+      <div>
         {isLoading && templates.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />

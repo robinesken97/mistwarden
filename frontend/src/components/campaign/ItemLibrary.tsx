@@ -223,7 +223,7 @@ function ItemLibraryContent() {
           },
         ]} />
 
-      <div ref={rowsRef} className="@container library-rows-item border-t border-moss-green/10">
+      <div ref={rowsRef} className="@container library-rows-item">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
         {itemsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}
         {itemsQuery.isSuccess && shown.length === 0 && (

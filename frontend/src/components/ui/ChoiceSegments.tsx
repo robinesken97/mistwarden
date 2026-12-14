@@ -14,6 +14,19 @@ import { cn } from '@/utils/cn';
 export const SEGMENT_TRACK = 'gap-0.5 rounded-[10px] bg-fill p-0.5';
 export const SEGMENT_ON = 'bg-fill-on font-semibold text-ink';
 export const SEGMENT_OFF = 'font-medium text-ink-secondary hover:text-ink';
+/**
+ * A segment's or a tab's words (index.css .segment-label): centred on their cap height (cap-trimmed, so the chosen
+ * semibold words and the plain medium ones sit on one centre whatever the font's ascent), one line, an ellipsis when
+ * they do not fit. Every segmented control and tab bar uses it: ChoiceSegments, cardParts Seg and CardTabs, the settings tabs.
+ */
+export const SEGMENT_LABEL = 'segment-label';
+/** The segment sizes: `control` 36 px with a mouse, 44 on touch (ChoiceSegments, the rail cards); `field` 44 px and `beside` 40 px, 16 px words (Spell area); `tools` an icon over a 12 px word (Draw). */
+export const SEGMENT_SIZE = {
+  control: 'h-9 pointer-coarse:h-11 gap-2 text-sm pointer-coarse:text-[1rem]',
+  field: 'h-11 gap-2 text-base',
+  beside: 'h-10 gap-2 text-base',
+  tools: 'h-12 pointer-coarse:h-13 flex-col gap-1 text-xs leading-4',
+} as const;
 /** A segment's box: at least 36 px with a mouse, 44 px on a touch screen (16 px text there), its content centred; a long label wraps. */
 export const SEGMENT_BUTTON = 'flex min-h-9 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 py-1 text-center text-sm pointer-coarse:text-[1rem] leading-tight transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
 
@@ -77,14 +90,14 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               disabled={disabled || disabledValues?.includes(v)}
               onClick={() => onChange(v)}
               className={cn(
-                'flex h-9 pointer-coarse:h-11 min-w-0 items-center justify-center rounded-lg text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
+                'flex min-w-0 items-center justify-center rounded-lg whitespace-nowrap transition-[color,background-color,box-shadow]', SEGMENT_SIZE.control,
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
                 fit ? 'px-2' : 'px-3',
                 on ? SEGMENT_ON : SEGMENT_OFF,
                 !on && v === suggested && 'border border-dashed border-brand text-ink',
               )}
             >
-              <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
+              <span className={SEGMENT_LABEL}>{text}</span>
             </button>
           );
         })}

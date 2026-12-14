@@ -1,0 +1,116 @@
+/**
+ * Every row is the one row (Robin 14.12., "alles möglichst einheitlich bei den
+ * Zeilen"): components/ui/Row.tsx and the ROWS block of index.css. A row kind
+ * built by hand drifts from it the next time a token changes, so this fails
+ * when a new local copy appears:
+ *  - a row-like flex or grid with a hairline and its own vertical padding (a
+ *    hand-built settings or list row) outside the primitive;
+ *  - a new segmented control or switch (role="radiogroup" / role="switch")
+ *    outside the shared ones (ChoiceSegments, cardParts Seg, SettingsBlocks OnOff);
+ *  - uppercase on a source label (a book's tag reads as it is written).
+ * Existing exceptions are listed with a reason and their count; an entry that no
+ * longer matches fails too, so the list only shrinks.
+ */
+import { describe, it, expect } from 'vitest';
+
+const SOURCES = import.meta.glob(['/src/**/*.tsx', '/src/**/*.ts', '!/src/**/__tests__/**', '!/src/**/*.test.ts', '!/src/**/*.test.tsx'], {
+  query: '?raw', import: 'default', eager: true,
+}) as Record<string, string>;
+const STYLESHEETS = import.meta.glob('/src/**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+/** The utility without its variants (md:, pointer-coarse:, !). */
+const bare = (cls: string) => cls.split(':').pop()!.replace(/!$/, '').replace(/^!/, '');
+
+/** Class strings in a source: every quoted or templated literal. */
+const literals = (source: string) => [...source.matchAll(/(['"`])((?:(?!\1)[^\n])*?)\1/g)].map((m) => m[2]);
+
+/** A class string that lays out a row by hand: flex or grid, centred, a top hairline and its own vertical padding. */
+function isHandRow(text: string): boolean {
+  const cls = text.split(/\s+/).map(bare);
+  return cls.some((c) => c === 'flex' || c === 'grid' || c === 'inline-flex')
+    && cls.some((c) => c === 'items-center' || c === 'justify-between')
+    && cls.some((c) => /^border-t(-[1-9]\d*|-\[[^\]]+\])?$/.test(c))
+    && cls.some((c) => /^-?p[yt]-/.test(c));
+}
+
+const count = (re: RegExp, source: string) => (source.match(re) ?? []).length;
+const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
+
+/** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
+const HAND_ROWS: Record<string, [number, string]> = {
+  '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 2 (admin dashboard rows onto SettingsRow)'],
+  '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
+  '/src/components/campaign/ConfigureVibeModal.tsx': [1, 'the dialog footer (actions), not a row'],
+  '/src/components/campaign/GmCharacterOverviewModal.tsx': [1, 'the overview card footer (actions), not a row'],
+  '/src/components/campaign/RulesSettings.tsx': [1, 'the book rows (ring | name | switch): Wave 2 (onto StaticLibraryRow, audit item 9)'],
+  '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
+  '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
+  '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
+  '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
+  '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 2'],
+  '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
+  '/src/pages/ProfilePage.tsx': [2, 'profile form footers: Wave 2 (profile and MFA)'],
+  '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
+};
+
+/** Segmented controls and switches outside the shared ones, each with why. */
+const LOCAL_SEGMENTS: Record<string, [number, string]> = {
+  '/src/components/ui/ChoiceSegments.tsx': [1, 'the house segmented control'],
+  '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
+  '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
+  '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
+  '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
+  '/src/components/campaign/InvitePlayerModal.tsx': [1, 'role cards (a radiogroup of cards): Wave 2 (onto ChoiceSegments)'],
+  '/src/components/campaign/ItemEditor.tsx': [2, 'the type tiles and the material rows (a radiogroup of shared rows)'],
+  '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 2 (audit item 8, PaintControls/PaintStrip)'],
+  '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],
+  '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'level-up choice cards: Wave 3 (builder Segmented)'],
+  '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
+  '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
+  '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
+  '/src/components/documents/NewDocumentDialog.tsx': [2, 'document kind and template cards (radiogroups of cards)'],
+};
+
+function audit(match: (file: string, source: string) => number, allowed: Record<string, [number, string]>) {
+  const found = Object.fromEntries(Object.entries(SOURCES).map(([file, source]) => [file, match(file, source)]).filter(([, n]) => (n as number) > 0)) as Record<string, number>;
+  const fresh = Object.entries(found).filter(([file, n]) => n > (allowed[file]?.[0] ?? 0)).map(([file, n]) => `${file}: ${n}`);
+  const stale = Object.entries(allowed).filter(([file, [n]]) => (found[file] ?? 0) < n).map(([file, [n]]) => `${file}: ${found[file] ?? 0} of ${n}`);
+  return { fresh, stale };
+}
+
+describe('the one row (ui/Row, index.css ROWS)', () => {
+  it('recognises a hand-built row and leaves the primitive alone', () => {
+    expect(isHandRow('flex items-center justify-between gap-4 border-t border-ink/10 py-4 first:border-t-0')).toBe(true);
+    expect(isHandRow('grid items-center gap-x-3 border-t md:py-2.5')).toBe(true);
+    expect(isHandRow('row row-split')).toBe(false);
+    expect(isHandRow('flex items-center gap-2 py-4')).toBe(false);
+    expect(isHandRow('flex items-center border-t-0 py-0')).toBe(false);
+  });
+
+  it('has no new hand-built row: build it with Row, SettingsRow, BlockRow or a library row', () => {
+    const { fresh, stale } = audit((_, source) => literals(source).filter(isHandRow).length, HAND_ROWS);
+    expect(fresh, 'a row-like flex/grid with a hairline and its own py: use components/ui/Row').toEqual([]);
+    expect(stale, 'fewer hand-built rows than listed: lower or remove the entry').toEqual([]);
+  });
+
+  it('has no new local segmented control or switch: use ChoiceSegments, Seg or OnOff', () => {
+    const { fresh, stale } = audit((_, source) => count(SEGMENT_OR_SWITCH, source), LOCAL_SEGMENTS);
+    expect(fresh, 'a local radiogroup/switch: use ChoiceSegments (segments) or OnOff (a switch)').toEqual([]);
+    expect(stale, 'fewer local segments than listed: lower or remove the entry').toEqual([]);
+  });
+
+  it('writes no source label in capitals', () => {
+    const tsx = Object.entries(SOURCES).flatMap(([file, source]) => source.split('\n')
+      .filter((line) => /\buppercase\b/.test(line) && /source/i.test(line)).map((line) => `${file}: ${line.trim().slice(0, 80)}`));
+    const css = Object.entries(STYLESHEETS).flatMap(([file, sheet]) => [...sheet.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(([, selector, body]) => /source/i.test(selector) && /text-transform:\s*uppercase/.test(body)).map(([, selector]) => `${file}: ${selector.trim()}`));
+    expect([...tsx, ...css]).toEqual([]);
+  });
+
+  it('keeps every row length a token in index.css', () => {
+    const css = STYLESHEETS['/src/index.css'];
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--row-note', '--row-rule']) {
+      expect(css, token).toMatch(new RegExp(`${token}:`));
+    }
+  });
+});

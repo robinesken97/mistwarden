@@ -2,16 +2,16 @@
 // ============================================
 // FilterBar: a Library tab's filters as one row of ghost selects
 //
-// As the approved mockup draws it (filters, style B): three selects without a
-// frame, equal and filling the width, 8 px apart, their text on the list's
-// text edge. A segment has a small grey label line (the name, a chevron at
-// the right edge) and under it the value, 16 px, over the segment's whole
-// width, so "Very rare" or "Legendary" is never cut or wrapped (14 px when
-// the bar is 320 px or narrower). A choice with a long name (an import's
-// title) shows its short word (the tag) here, the full name in the list and
-// the title; a tag too long for the segment wraps, never cut. A filter that
-// is set shows its value in the accent ink, semibold; the open segment is
-// filled as an open Select is.
+// As the approved mockup draws it (mock-overview library panel, Robin 14.12.):
+// three ghost selects (words and a chevron, no frame) in equal columns over
+// the full width, the first flush left, the middle centred, the last flush
+// right with its chevron on the edge (index.css .library-filters), as
+// FilterSelect. Unset, a segment shows its name ("Kind"); set, its value in
+// the accent ink, semibold, the name for a screen reader. A choice with a long
+// name (an import's title) shows its short word (the tag) here, the full name
+// in the list and the title. Words never wrap or cut: a segment is as wide as its words and may reach into
+// its neighbour's free space (a centred or end-aligned item overflows its track). The open segment
+// is filled as an open Select is.
 //
 // A segment opens the app's one menu (MenuPanel, as a Select's), as wide as the bar: one row per
 // choice, a dot where the choice has a colour, a check at the right on the
@@ -49,9 +49,9 @@ export interface FilterField {
   onChange: (value: string) => void;
 }
 
-// A minimum, so a wrapped tag makes the bar taller; important, as the touch rule for buttons in index.css is unlayered.
+// A ghost select's box (ui/Select): 44 px, words and a 20 px chevron 6 px apart; a minimum, never cut.
 const SEGMENT =
-  'relative -mb-2.5 grid min-h-[3.25rem]! min-w-0 grid-cols-[minmax(0,1fr)_0.875rem] content-center items-center gap-x-1 gap-y-2 rounded-[10px] px-2 pb-0.5 text-left transition-colors ' +
+  'relative grid min-h-11 grid-cols-[auto_1.25rem] items-center gap-x-1.5 rounded-[10px] py-1 pl-3 pr-2 text-left text-base transition-colors ' +
   'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const base = useId();
@@ -107,11 +107,10 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
   const choose = (i: number) => { if (field && rows[i]) { field.onChange(rows[i].value); close(true); } };
 
   return (
-    <div className="px-4 pt-3">
-      {/* The 10 px under the bar is the segments' own air under their values, given back (-mb-2.5), so the row hairline sits right under them, as the mock draws it; the menu still opens under the whole segment. */}
-      <div ref={wrap} className="@container relative pb-2.5">
-        {/* Pulled out by the segments' 8 px inner air, so their words sit on the text edge of the search and the rows. */}
-        <div role="group" aria-label="Filters" className="-mx-2 grid grid-cols-3 gap-2">
+    <div className="px-4 pt-1">
+      <div ref={wrap} className="relative">
+        {/* The Library's filter row (index.css .library-filters): equal columns, first flush left, middle centred, last's chevron on the edge. */}
+        <div role="group" aria-label="Filters" className="library-filters grid grid-cols-3 gap-2">
           {fields.map((f, n) => {
             const on = f.value !== '';
             const chosen = f.choices.find((c) => c.value === f.value);
@@ -129,9 +128,8 @@ export default function FilterBar({ fields }: { fields: FilterField[] }) {
                 onClick={() => openAt(isOpen ? null : n)}
                 className={SEGMENT}
               >
-                <span className={cn('col-start-1 whitespace-nowrap text-[13px] text-ink-muted', CAP)}>{f.label}</span>
-                <ChevronDown aria-hidden="true" className="col-start-2 row-start-1 size-3.5 text-ink-muted" />
-                <span className={cn('col-span-2 row-start-2 -mb-1 min-w-0 pb-1 [overflow-wrap:anywhere] text-base @max-[320px]:text-sm', on ? 'font-semibold text-brand-ink' : 'text-ink', CAP)}>{shown}</span>
+                <span className={cn('whitespace-nowrap', on ? 'font-semibold text-brand-ink' : 'text-ink', CAP)}>{on ? <><span className="sr-only">{f.label}: </span>{shown}</> : f.label}</span>
+                <ChevronDown aria-hidden="true" className="size-5 text-ink-muted" />
               </button>
             );
           })}

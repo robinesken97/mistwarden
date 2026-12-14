@@ -252,7 +252,7 @@ function SpellLibraryContent() {
             </LibraryFilterRow>
 
 
-          <div ref={rowsRef} className="library-rows-typed border-t border-moss-green/10">
+          <div ref={rowsRef} className="library-rows-typed">
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (

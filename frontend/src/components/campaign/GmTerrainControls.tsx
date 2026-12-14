@@ -24,8 +24,8 @@ export interface GmTerrainControlsProps {
 export default function GmTerrainControls({ painting, onPaintingChange, count, onClearAll }: GmTerrainControlsProps) {
   const clear = useAskTwice(onClearAll);
   return (
-    // The tab line to the first row's title: the body's 8 px less 4, and the row's 12 (mock: 16, as the tab word over the line).
-    <BlockRows className="-mt-1">
+    // The tab line to the first row's title: 16 px of ink, as the tab word over the line (terrain mock 4).
+    <BlockRows underTabs>
       <BlockRow label="Paint difficult terrain" hint="Tap or drag. Marked squares clear">
         <OnOff label="Paint difficult terrain" checked={painting} onChange={onPaintingChange} />
       </BlockRow>

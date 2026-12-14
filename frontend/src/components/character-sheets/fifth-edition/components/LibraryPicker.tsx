@@ -248,7 +248,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
                         <span className="block text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{r.name}</span>
-                        {parts.length > 0 && <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
+                        {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
                         <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}

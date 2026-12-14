@@ -65,11 +65,11 @@ describe('LibraryFilterRow and FilterSelect', () => {
     expect(container.firstElementChild).toHaveClass('grid', 'auto-cols-fr', 'grid-flow-col', 'gap-2', 'px-4', 'py-3');
   });
 
-  it('shows the short label centred between the left edge and the chevron, the select keeping its words', () => {
+  it('shows the short label as wide as its words, the select keeping its words', () => {
     render(<FilterSelect short="CR" aria-label="Challenge rating"><option value="">All CRs</option></FilterSelect>);
     const select = screen.getByRole('combobox', { name: 'Challenge rating' });
-    // The button shows the short label, centred; the words stay in the hidden native select.
-    expect(select).toHaveClass('pl-2!', 'text-center!');
+    // The button shows the short label, as wide as its words (the row places it); the words stay in the hidden native select.
+    expect(select).toHaveClass('w-auto');
     expect(select).toHaveTextContent('CR');
     expect(select).toHaveAttribute('aria-label', 'Challenge rating');
     expect(optionLabels(select)).toEqual(['All CRs']);

@@ -27,7 +27,8 @@ import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventory
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
@@ -361,10 +362,9 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
       ) : (
         // The rows' columns follow the section's width, not the screen's.
         <div className="@container">
-          {/* A new group starts larger than a row (Robin 14.12.): a hairline, then 24 px to the sub-header's capitals. */}
+          {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 12 px to the first row. */}
           {groups.map((group, g) => (
-            <div key={group.label} data-inventory-group={group.label} className={cn(g > 0 && 'border-t border-ink/12 pt-6')}>
-              <BlockHeader tone="sub" as="h4" count={group.entries.length} className={cn(g === 0 && 'mt-2.5')}>{group.label}</BlockHeader>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && 'mt-2.5')}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;
@@ -376,7 +376,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
                   );
                 })}
               </ul>
-            </div>
+            </RowGroup>
           ))}
         </div>
       )}
