@@ -25,6 +25,7 @@ import socketClient from '@/services/socket';
 import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
 import { withMemberRole } from '@/utils/campaignRoles';
 import { optionalSessionStorage } from '@/utils/optionalStorage';
+import { showsItemWeight } from '@/utils/encumbrance';
 
 // ============================================
 // Types
@@ -100,6 +101,13 @@ interface CampaignContextState {
   viewedMap: CampaignMap | null;
   /** Whether the GM is preparing a map the table is not on, on this page. */
   isPreparing: boolean;
+
+  /**
+   * The campaign's Track encumbrance setting (utils/encumbrance.ts): off,
+   * item lists and sheets hide what items weigh. Off for a new campaign;
+   * true while no campaign is loaded.
+   */
+  trackEncumbrance: boolean;
 
   // User Role
   userRole: CampaignRole | null;
@@ -1058,8 +1066,10 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // no longer force the whole campaign subtree to reconcile).
   const viewedMap = preparedMap ?? currentMap;
   const isPreparing = preparedMap !== null;
+  const trackEncumbrance = showsItemWeight(campaign);
   const value: CampaignContextState = useMemo(() => ({
     campaign,
+    trackEncumbrance,
     currentMap,
     viewedMap,
     isPreparing,
@@ -1098,6 +1108,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     updateAtmosphereEffect,
   }), [
     campaign,
+    trackEncumbrance,
     currentMap,
     viewedMap,
     isPreparing,

@@ -204,6 +204,12 @@ export interface FifthEditionInventoryItem {
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
   librarySyncedAt?: string;
+  /** A magic variant's bonus on its base item: "+2 Chain Mail", linked to Chain Mail (Mistwarden, 2026-12-14). */
+  libraryBonus?: 1 | 2 | 3;
+  /** The base item a base-dependent entry stands on: Adamantine Armor on Chain Mail. */
+  libraryBaseItemId?: string;
+  /** A magic item's rarity, as the library gave it. */
+  rarity?: 'common' | 'uncommon' | 'rare' | 'very rare' | 'legendary' | 'artifact';
   /** Charges, counted as a feature's uses; absent on an item without them (Mistwarden, 2026-12-11). */
   charges?: FifthEditionItemCharges;
   /** What using it rolls: a potion's "2d4+2". */
