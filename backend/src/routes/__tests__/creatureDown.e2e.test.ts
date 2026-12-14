@@ -251,13 +251,17 @@ describe('a condition only the DM sees', () => {
     try {
       const b = await server.connectAndAuth(bCookie, campaignId);
       clients.push(b);
-      const seen = next<Changed>(b, 'map.changed', (e) => tokenIn(e.mapData.tokens, A_HERO) !== undefined);
+      // The DM's change above is re-sent up to 100 ms later (resendSoonIfCurrent), so a map without Prone may come first.
+      const everySend: Changed[] = [];
+      b.on('map.changed', (e: Changed) => everySend.push(e));
+      const seen = next<Changed>(b, 'map.changed', (e) => (tokenIn(e.mapData.tokens, A_HERO)?.conditions as string[] | undefined)?.includes('Prone') === true);
       const saved = await playerA.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${A_HERO}`).send({ conditions: ['Poisoned', 'Prone'] });
       expect(saved.status).toBe(200);
       expect(JSON.stringify(saved.body)).not.toContain('Baned');
       const live = tokenIn((await seen).mapData.tokens, A_HERO);
       expect(live?.conditions).toEqual(['Poisoned', 'Prone']);
       expect(JSON.stringify(live)).not.toContain('Baned');
+      expect(JSON.stringify(everySend)).not.toContain('Baned');
     } finally {
       for (const c of clients) c.disconnect();
     }
