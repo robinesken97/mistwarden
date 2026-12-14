@@ -64,11 +64,17 @@ export function shortParts(text: string): string[] {
   return [damage ?? ac!, damage && range ? `${range} ft` : null].filter((part): part is string => !!part);
 }
 
-/** An armor row's AC as the sheet reads it (`armor`), its magic bonus added: "AC 17", "AC 15 + Dex (max 2)", a shield's "AC +3". */
+/** An armor row's AC in brief, its magic bonus added (mock itemvar 5, 18): "AC 17", "AC 15 + Dex" (medium armor's cap of 2 is in its details), a shield's "AC +3". */
 export function armorClassPart(armor: NonNullable<FifthEditionInventoryItem['armor']>): string {
   const ac = armor.base + (armor.bonus ?? 0);
   if (armor.kind === 'shield') return `AC +${ac}`;
-  return `AC ${ac}${armor.kind === 'light' ? ' + Dex' : armor.kind === 'medium' ? ' + Dex (max 2)' : ''}`;
+  return `AC ${ac}${armor.kind === 'heavy' ? '' : ' + Dex'}`;
+}
+
+/** The key values of an armor in brief: its weight class and AC ("Medium", "AC 14 + Dex"), a shield its AC; null for no armor. */
+export function armorParts(armor: FifthEditionInventoryItem['armor']): string[] | null {
+  if (!armor) return null;
+  return armor.kind === 'shield' ? [armorClassPart(armor)] : [capitalWord(armor.kind), armorClassPart(armor)];
 }
 
 /**
@@ -78,12 +84,15 @@ export function armorClassPart(armor: NonNullable<FifthEditionInventoryItem['arm
  * typed by hand: what its notes say (shortParts).
  */
 export function inventoryParts(row: FifthEditionInventoryItem, linked: ItemSummary | null): string[] {
-  if (row.armor) return row.armor.kind === 'shield' ? [armorClassPart(row.armor)] : [capitalWord(row.armor.kind), armorClassPart(row.armor)];
+  const armor = armorParts(row.armor);
+  if (armor) return armor;
   const text = (linked && itemSummary(linked)) || row.notes || '';
   const bonus = row.libraryBonus ?? magicNameBonus(row.name);
   if (linked?.kind === 'weapon' || (!linked && DAMAGE.test(text))) {
     const [damage, range] = shortParts(text);
-    return [...(linked ? itemMeta(linked) : []), ...(bonus ? [`+${bonus} to hit`] : [damage, range])].filter((part): part is string => !!part);
+    // "Martial", "Simple": the kind, without melee or ranged (mock itemvar 18).
+    const kind = /^(simple|martial)\b/i.exec(linked?.subtype ?? '')?.[1];
+    return [kind ? capitalWord(kind.toLowerCase()) : null, ...(bonus ? [`+${bonus} to hit`] : [damage, range])].filter((part): part is string => !!part);
   }
   if (!linked) return shortParts(text);
   return [...itemMeta(linked), row.useRoll ?? ''].filter(Boolean);

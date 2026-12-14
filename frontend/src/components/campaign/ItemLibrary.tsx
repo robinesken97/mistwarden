@@ -42,7 +42,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { armorOf } from '@/utils/rules/fifthEdition';
-import { armorClassPart } from '@/utils/libraryRows';
+import { armorClassPart, armorParts } from '@/utils/libraryRows';
 import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, type VariantBonus } from '@/utils/rules/effects/itemVariants';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
@@ -518,6 +518,9 @@ function variantValue(base: ItemSummary, bonus: number): string | null {
   return bonus ? `+${bonus} to hit and damage` : base.damage;
 }
 
+/** A base's key values in brief, as the inventory row of its copy reads them (mock itemvar 10, 12): "Heavy", "AC 16"; else the Library's meta line. */
+const baseParts = (base: ItemSummary): string[] => armorParts(armorOf(base)) ?? itemMeta(base);
+
 /** The name a give writes (services/itemGive.ts): "+1 Breastplate", "Adamantine Armor (Breastplate)", or the item's own. */
 function givenName({ item, variant }: Giving): string {
   if (variant.bonus) return variantName(item.name, variant.bonus);
@@ -552,7 +555,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
         <Block>
           <BlockHeader as="div">Base {noun}</BlockHeader>
           <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
-            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base?.name} parts={base ? itemMeta(base) : []} />
+            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base?.name} parts={base ? baseParts(base) : []} />
           <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC' : 'The base gives the damage'}</Hint>
         </Block>
       )}
@@ -594,7 +597,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       }
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
-      rows={shown.map((i) => ({ id: i.id, name: i.name, parts: [...itemMeta(i).slice(-1), priceInBrief(i.costCp)].filter((p): p is string => !!p), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
+      rows={shown.map((i) => ({ id: i.id, name: i.name, parts: [...baseParts(i).slice(-1), priceInBrief(i.costCp)].filter((p): p is string => !!p), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}
@@ -675,7 +678,7 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
               <Block>
                 <BlockHeader as="label" htmlFor={quantityField}>Quantity</BlockHeader>
                 <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
-                  aria-describedby={`${quantityField}-hint`} className="w-22" />
+                  aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
                 <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped</Hint>
               </Block>
             </>

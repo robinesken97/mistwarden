@@ -251,7 +251,7 @@ describe('Library › Items', () => {
     expect(within(picker).queryByRole('button', { name: 'Use Hide' })).toBeNull();
     expect(within(picker).queryByRole('button', { name: 'Use Ferry Lantern' })).toBeNull();
     fireEvent.click(within(picker).getByRole('button', { name: 'Use Breastplate' }));
-    expect(screen.getByText('Adamantine Armor (Breastplate)').parentElement).toHaveTextContent('AC 14 + Dex (max 2)');
+    expect(screen.getByText('Adamantine Armor (Breastplate)').parentElement).toHaveTextContent('AC 14 + Dex');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
     const dialog = await screen.findByRole('dialog', { name: 'Give Adamantine Armor (Breastplate)' });
     await within(dialog).findByLabelText('Character');

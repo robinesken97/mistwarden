@@ -153,10 +153,10 @@ describe('shortParts: damage and range, or AC, no semicolon', () => {
 // Mistwarden, 2026-12-14 (p12): an inventory row's meta line, its own values and not its link's.
 describe('inventoryParts: the key values of an inventory row', () => {
   const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', damage: null, properties: [] });
-  const sword = item({ id: 'sword', name: 'Longsword', kind: 'weapon', subtype: 'Martial', damage: '1d8 slashing', properties: ['Versatile (1d10)'] });
+  const sword = item({ id: 'sword', name: 'Longsword', kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'] });
   it('reads an armor variant\'s AC with its bonus, and a shield\'s as a bonus', () => {
     expect(inventoryParts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16, bonus: 1 }, libraryBonus: 1 }, chain)).toEqual(['Heavy', 'AC 17']);
-    expect(inventoryParts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14 + Dex (max 2)']);
+    expect(inventoryParts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14 + Dex']);
     expect(inventoryParts({ name: 'Shield', armor: { kind: 'shield', base: 2 } }, null)).toEqual(['AC +2']);
   });
   it('gives a weapon its kind and its to-hit bonus, else its damage', () => {
