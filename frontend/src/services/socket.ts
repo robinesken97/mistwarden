@@ -588,6 +588,18 @@ class SocketClient {
     });
   }
 
+  /**
+   * askFor, for a request that was fire-and-forget: a refusal still reaches the
+   * `error` listeners (TableRefusals' message), as the server's `error` event did
+   * before the request waited for its answer.
+   */
+  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown): Promise<T | { ok: false; error: string }> {
+    return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server').then((answer) => {
+      if (!answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
+      return answer;
+    });
+  }
+
   onDiceHistoryCleared(callback: EventCallback<void>) {
     this.addListener('dice.historyCleared', callback);
   }
@@ -841,14 +853,14 @@ class SocketClient {
     return this.askFor<EffectDispelAck>('effect.dispel', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
-  /** End an effect, or decline a proposal; the answer comes as `effects.state`. */
-  emitEffectEnd(id: string) {
-    this.socket?.emit('effect.end', { id });
+  /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
+  emitEffectEnd(id: string): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id });
   }
 
-  /** The GM puts a player's proposed effect in force. */
-  emitEffectAccept(id: string) {
-    this.socket?.emit('effect.accept', { id });
+  /** The GM puts a player's proposed effect in force. Resolves once the server answered. */
+  emitEffectAccept(id: string): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.accept', { id });
   }
 
   /** The GM marks an effect DM only, or shows it to the table again. */
@@ -877,8 +889,8 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  emitTimePass(request: TimePassRequest) {
-    this.socket?.emit('time.pass', request);
+  emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('time.pass', request);
   }
 
   emitEffectsRequestState() {
@@ -920,8 +932,8 @@ class SocketClient {
    * is only the decrement, which the server applies so the count cannot be
    * kept up by a client that declines to send it.
    */
-  emitHitDiceSpend(data: HitDiceSpendEvent) {
-    this.socket?.emit('character.hitdice.spend', data);
+  emitHitDiceSpend(data: HitDiceSpendEvent): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('character.hitdice.spend', data);
   }
 
   // ============================================

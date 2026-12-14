@@ -7,7 +7,7 @@
 
 import type { Server } from 'socket.io';
 import { contestWinner, modeOf, spendsSlot } from '../turnEconomy';
-import { canReact, clearOffers, offerReaction, reachFt, reachesLeft, reactionTimeoutMs, sideOf, withinReach } from '../reactions';
+import { canReact, clearOffers, offerReaction, reachFt, resolveReaction, reachesLeft, reactionTimeoutMs, sideOf, withinReach } from '../reactions';
 import { clearState, freshEconomy, getState, projectCombatState, setState, startTurn, withoutCombatants, type CombatState, type CombatantEntry } from '../../websocket/initiativeState';
 import { CHECK_EXPRESSION, EconomyUseSchema } from '../../validators/economy';
 import { AutomationSchema } from '../../validators/campaigns';
@@ -139,5 +139,22 @@ describe('the time to react', () => {
     await jest.advanceTimersByTimeAsync(1);
     expect(sent[1]).toEqual(['reaction.resolved', { id: offer!.id, choice: 'skip', by: 'timeout' }]);
     expect(getState(campaignId).combatants[0].economy?.reaction).toBe(false);
+  });
+
+  it('a Skip landing while a Use reads the campaign closes the card: the reaction is not spent after all (logic audit 2026-12-14)', async () => {
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'a', combatants: [{ ...entry('a'), economy: freshEconomy() }] });
+    const sent: Array<[string, unknown]> = [];
+    const gmSocket = { campaignId, role: 'GM', userId: 'gm', emit: (event: string, data: unknown) => { sent.push([event, data]); } };
+    const io = { in: () => ({ fetchSockets: async () => [gmSocket] }) } as unknown as Server;
+    const offer = await offerReaction(io, campaignId, null, {
+      kind: 'opportunityAttack', reactorTokenId: 'a', mapId: 'm', reactorName: 'a', triggerTokenId: 'b', triggerName: 'b', text: 'b leaves your reach.', mode: 'auto',
+    }, null);
+    const gm = { campaignId, userId: 'gm', role: 'GM' } as const;
+    // The DM taps Use and, at once, Skip (or the player skips): the Use waits on the campaign's rules when the Skip lands.
+    const [use, skip] = await Promise.all([resolveReaction(io, gm, offer!.id, 'use'), resolveReaction(io, gm, offer!.id, 'skip')]);
+    expect(skip).toEqual({ ok: true });
+    expect(use).toEqual({ ok: false, error: 'That reaction is over' });
+    expect(getState(campaignId).combatants[0].economy?.reaction).toBe(false);
+    expect(sent.filter(([event]) => event === 'reaction.resolved')).toHaveLength(1);
   });
 });

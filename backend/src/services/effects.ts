@@ -50,11 +50,14 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
+import { holdOwnerCreates } from '../utils/ownerLimit';
 
 export { clearEffectConditions, type EndedRow };
 
 /** The most effects one creature carries, pending ones included. */
 export const EFFECTS_PER_TARGET_MAX = 30;
+/** An effect of the same name, from the same source, by the same person, on the same target, this recent is the same request again (a double tap, a second tab). */
+export const APPLY_REPEAT_MS = 5_000;
 /** The most proposals of one player waiting for the GM. */
 export const PENDING_PER_USER_MAX = 10;
 /** How long a proposal waits for the GM before it expires. */
@@ -398,7 +401,7 @@ export async function campaignEffectsMode(campaignId: string): Promise<'auto' | 
  * those held for the GM. Who may is in the file's head; a refusal changes
  * nothing, and the rows of one call are created together.
  */
-export async function applyEffect(io: Server, member: EffectMember, data: EffectApply): Promise<EffectOutcome<{ applied: string[]; pending: string[] }>> {
+export async function applyEffect(io: Server, member: EffectMember, data: EffectApply): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
@@ -461,23 +464,41 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 
   const applied: string[] = [];
   const pending: string[] = [];
+  // The rows this call put on; `applied` and `pending` also name a repeat's rows already there.
+  const created: string[] = [];
   let dropped = 0;
   const outcome = await prisma.$transaction(async (tx) => {
+    // One apply at a time per campaign, so the repeat check and the per-target count see the rows the one before wrote.
+    await holdOwnerCreates(tx, 'activeEffect', member.campaignId);
     // Expired proposals count toward neither limit.
     dropped = await dropExpired(member.campaignId, tx);
-    for (const t of resolved.targets) {
+    // The same request again: its rows stand, nothing is added (5E: the same effect from the same source does not stack).
+    const repeats = await tx.activeEffect.findMany({
+      where: {
+        campaignId: member.campaignId, sourceCharacterId, sourceTokenId, appliedById: member.userId,
+        createdAt: { gte: new Date(Date.now() - APPLY_REPEAT_MS) }, effect: { path: ['name'], equals: effect.name },
+        OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })),
+      },
+      select: { id: true, pending: true, targetCharacterId: true, targetTokenId: true },
+    });
+    const repeatOf = (t: Target) => repeats.find((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId));
+    for (const r of repeats) (r.pending ? pending : applied).push(r.id);
+    const targets = resolved.targets.filter((t) => !repeatOf(t));
+    if (targets.length === 0) return { ok: true } as const;
+    for (const t of targets) {
       const where = 'characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId };
       if ((await tx.activeEffect.count({ where: { campaignId: member.campaignId, ...where } })) >= EFFECTS_PER_TARGET_MAX) return refuse(`A creature carries at most ${EFFECTS_PER_TARGET_MAX} effects`);
     }
-    const wantsPending = resolved.targets.filter(pendingFor).length;
+    const wantsPending = targets.filter(pendingFor).length;
     if (wantsPending > 0) {
       const waiting = await tx.activeEffect.count({ where: { campaignId: member.campaignId, appliedById: member.userId, pending: true } });
       if (waiting + wantsPending > PENDING_PER_USER_MAX) return refuse('You have too many effects waiting for the DM. Wait for an answer first.');
     }
-    const rows = resolved.targets.map((t): Prisma.ActiveEffectCreateManyInput => {
+    const rows = targets.map((t): Prisma.ActiveEffectCreateManyInput => {
       const isPending = pendingFor(t);
       const id = randomUUID();
       (isPending ? pending : applied).push(id);
+      if (!isPending) created.push(id);
       return {
         id,
         campaignId: member.campaignId,
@@ -503,11 +524,11 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   // A refusal commits the drop too: tell the campaign.
   if (!outcome.ok && dropped === 0) return outcome;
   // The tokens change hands before the state goes out: who controls them decides what each is sent.
-  if (outcome.ok) await takeControl(member.campaignId, applied);
+  if (outcome.ok) await takeControl(member.campaignId, created);
   await resendEffects(member.campaignId, io);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
-  if (outcome.ok) await setEffectConditions(io, member.campaignId, applied);
-  return outcome.ok ? { ok: true, applied, pending } : outcome;
+  if (outcome.ok) await setEffectConditions(io, member.campaignId, created);
+  return outcome.ok ? { ok: true, applied, pending, created } : outcome;
 }
 
 // ── Mark ──

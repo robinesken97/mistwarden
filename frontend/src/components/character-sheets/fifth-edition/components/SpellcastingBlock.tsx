@@ -18,6 +18,7 @@ import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { areaInWords } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { usePending } from '@/hooks/usePending';
 import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concentrationOnCast, levelName, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
@@ -357,6 +358,8 @@ interface RowContext { castBlock: CastBlock | null; /** The character prepares s
 const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
+  // A cantrip casts straight from the row: one cast at a time, so a double click logs and rolls it once.
+  const casting = usePending();
   const [askingCast, setAskingCast] = useState(false);
   // The Cast at block's cast at the level chosen there: the row's Cast button runs it while the block is open.
   const commit = useRef<(() => void) | null>(null);
@@ -430,7 +433,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
     };
   };
   const cantripAsks = !!live && spell.level === 0 && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
-  const castNow = () => (spell.level === 0 && !cantripAsks ? live?.cast(build(null, false, false)) : picking ? commit.current?.() : setPicking(true));
+  const castNow = () => (spell.level === 0 && !cantripAsks ? void casting.run('cast', () => live?.cast(build(null, false, false))) : picking ? commit.current?.() : setPicking(true));
   return (
     <li className="group/spell">
       <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-2.5 [--chev:2.75rem] group-first/spell:border-t-0',
@@ -456,7 +459,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           </button>
         ) : live && (
           <button type="button" aria-expanded={spell.level > 0 || cantripAsks ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking ? 'text-accent-ink' : 'text-ink')}
-            disabled={castBlock?.mode === 'auto'} aria-describedby={castBlock?.id}
+            disabled={castBlock?.mode === 'auto' || casting.pending('cast')} aria-describedby={castBlock?.id}
             onClick={() => (castBlock?.mode === 'suggest' && !picking ? setAskingCast(true) : castNow())}>
             <span className={CAP}>Cast</span>
           </button>

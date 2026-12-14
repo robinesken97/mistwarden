@@ -73,3 +73,19 @@ it('rerolls my newest roll and spends one inspiration', async () => {
   expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', characterName: 'Mira', kind: 'attack', label: 'Longsword (Inspiration)', purpose: 'Longsword Attack (Inspiration)' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Reroll (Inspiration)' })).toBeNull());
 });
+
+it('spends the inspiration before it rolls, and gives it back where the roll is refused (logic audit 2026-12-14)', async () => {
+  vi.mocked(api.updateCharacter).mockClear();
+  rollDice.mockClear();
+  rollDice.mockResolvedValue({ ok: false, error: 'Too many rolls' });
+  render(<DiceRoller />);
+  await waitFor(() => expect(onRolled).not.toBeNull());
+  act(() => onRolled!(rolled('r1', 'me')));
+  fireEvent.click(await screen.findByRole('button', { name: 'Reroll (Inspiration)' }));
+
+  await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(2));
+  // Spent first, then rolled: two tabs on one inspiration roll once (the second PUT answers 409 and finds none left).
+  expect(vi.mocked(api.updateCharacter).mock.invocationCallOrder[0]).toBeLessThan(rollDice.mock.invocationCallOrder[0]);
+  expect(api.updateCharacter).toHaveBeenNthCalledWith(1, 'c1', { data: { inspiration: 0 }, updatedAt: 'v1' });
+  expect(api.updateCharacter).toHaveBeenNthCalledWith(2, 'c1', { data: { inspiration: 1 }, updatedAt: 'v1' });
+});

@@ -5,6 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '../useSheetActions';
+import { dispelCastLeft, forgetCasts } from '@/utils/spellTurn';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
@@ -50,7 +51,7 @@ beforeEach(() => { mocks.getCharacter.mockReset(); mocks.updateCharacter.mockRes
 describe('casting through the sheet actions', () => {
   it('spends the slot, then logs the cast', async () => {
     const { hook, srv, logLine } = setup();
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
     await flush();
     expect(srv.data().spellcasting?.slots?.['3']?.expended).toBe(1);
     expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level)');
@@ -58,7 +59,7 @@ describe('casting through the sheet actions', () => {
 
   it('only logs when the slot is not to be spent (manual, or declined)', async () => {
     const { hook, srv, logLine } = setup();
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: false }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: false }); });
     await flush();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(srv.data().spellcasting?.slots?.['3']?.expended).toBe(0);
@@ -67,7 +68,7 @@ describe('casting through the sheet actions', () => {
 
   it('does not log a cast the sheet refuses: the slot was gone meanwhile', async () => {
     const { hook, logLine } = setup({ data: sheet({ spellcasting: { slots: { '3': { total: 2, expended: 2 } } as never } }) });
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
     await flush();
     expect(logLine).not.toHaveBeenCalled();
     expect(hook.result.current.sheetProblem).toMatch(/No level 3 spell slot/);
@@ -76,11 +77,11 @@ describe('casting through the sheet actions', () => {
   it('Blessed Healer: heals the caster by its terms, in a line of its own, only when the heal is said to go to another creature', async () => {
     const heal = { expression: '2d8+3+4', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 4 }] };
     const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 20, current: 10, temporary: 0 } }), rollTotal: async () => 18 });
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal }); });
     await flush();
     expect(srv.data().hp?.current).toBe(10);
     expect(logLine.mock.calls).toEqual([['casts Cure Wounds (2nd level) · heals 2d8+3+4 = 18']]);
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal: { ...heal, healsOther: true } }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal: { ...heal, healsOther: true } }); });
     await flush();
     expect(srv.data().hp?.current).toBe(14);
     expect(logLine).toHaveBeenLastCalledWith('regains 4 HP (Blessed Healer)');
@@ -88,8 +89,8 @@ describe('casting through the sheet actions', () => {
 
   it('logs a cantrip and a ritual without touching the sheet', async () => {
     const { hook, logLine } = setup();
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }));
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }); });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false }); });
     await flush();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(logLine.mock.calls).toEqual([['casts Fire Bolt'], ['casts Detect Magic (ritual)']]);
@@ -126,7 +127,7 @@ describe('a save that is refused and applied again', () => {
       srv.bump(sheet({ hp: { maximum: 20, current: 12, temporary: 0 } }));
       return read;
     });
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
     await flush();
     expect(mocks.updateCharacter).toHaveBeenCalledTimes(2);
     expect(logLine).toHaveBeenCalledTimes(1);
@@ -135,7 +136,7 @@ describe('a save that is refused and applied again', () => {
   it('says so after the last retry, and logs nothing', async () => {
     const { hook, logLine } = setup();
     mocks.updateCharacter.mockImplementation(async () => { throw Object.assign(new Error('stale'), { response: { status: 409 } }); });
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
     await flush();
     expect(mocks.updateCharacter).toHaveBeenCalledTimes(6);
     expect(hook.result.current.sheetProblem).toMatch(/kept changing meanwhile/);
@@ -145,7 +146,7 @@ describe('a save that is refused and applied again', () => {
   it('says when the chat line could not be posted', async () => {
     const { hook, logLine } = setup();
     logLine.mockResolvedValue(false);
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }); });
     await flush();
     expect(hook.result.current.sheetProblem).toMatch(/could not be posted to the chat/);
   });
@@ -181,12 +182,12 @@ describe('spending a hit die by a saved change (the play page off the table)', (
   it('rolls the die on the page, then takes it and heals its total, and refuses when none is left', async () => {
     const rollTotal = vi.fn().mockResolvedValue(5);
     const { hook, srv } = setup({ data: pools(), hitDiceBySave: true, rollTotal });
-    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
+    act(() => { void hook.result.current.sheetProps.onSpendHitDie!(0, roll); });
     await flush();
     expect(rollTotal).toHaveBeenCalledWith('d6+0', 'Spend a Hit Die (Wizard)');
     expect(srv.data().hitDice?.[0].remaining).toBe(0);
     expect(srv.data().hp?.current).toBe(9);
-    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
+    act(() => { void hook.result.current.sheetProps.onSpendHitDie!(0, roll); });
     await flush();
     expect(srv.data().hitDice?.[0].remaining).toBe(0);
     expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
@@ -194,14 +195,14 @@ describe('spending a hit die by a saved change (the play page off the table)', (
 
   it('heals no further than the maximum', async () => {
     const { hook, srv } = setup({ data: pools(8), hitDiceBySave: true, rollTotal: vi.fn().mockResolvedValue(6) });
-    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
+    act(() => { void hook.result.current.sheetProps.onSpendHitDie!(0, roll); });
     await flush();
     expect(srv.data().hp?.current).toBe(10);
   });
 
   it('keeps the die when the roll is not made', async () => {
     const { hook, srv } = setup({ data: pools(), hitDiceBySave: true, rollTotal: vi.fn().mockResolvedValue(null) });
-    act(() => hook.result.current.sheetProps.onSpendHitDie!(0, roll));
+    act(() => { void hook.result.current.sheetProps.onSpendHitDie!(0, roll); });
     await flush();
     expect(srv.data().hitDice?.[0].remaining).toBe(1);
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
@@ -215,5 +216,37 @@ describe('spending a hit die by a saved change (the play page off the table)', (
     }
     expect(spend).toHaveBeenCalledTimes(2);
     expect(spend).toHaveBeenCalledWith(0, roll);
+  });
+});
+
+describe('logic audit 2026-12-14: one charge per cast, and counts from two devices', () => {
+  it('a Dispel Magic cast from the list with its slot spent is noted for the effect row\'s Dispel; another spell is not', async () => {
+    forgetCasts();
+    const { hook } = setup();
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
+    await flush();
+    expect(dispelCastLeft('c1')).toBeNull();
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Dispel Magic', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
+    await flush();
+    expect(dispelCastLeft('c1')).toBe(3);
+  });
+
+  it('a feature use set on this device counts on top of one another device made meanwhile', async () => {
+    const shown = sheet({ featuresAndTraits: [{ name: 'Second Wind', description: '', uses: { max: 3, used: 0, recharge: 'short' } }] as never });
+    const { hook, srv } = setup({ data: shown });
+    // Another device spent one; this one still shows 0 used and taps to 1.
+    srv.bump(sheet({ featuresAndTraits: [{ name: 'Second Wind', description: '', uses: { max: 3, used: 1, recharge: 'short' } }] as never }));
+    act(() => hook.result.current.sheetProps.onSetFeatureUses!(0, 'Second Wind', 1));
+    await flush();
+    expect((srv.data().featuresAndTraits as Array<{ uses?: { used: number } }>)[0].uses?.used).toBe(2);
+  });
+
+  it('item charges set on this device count on top of a spend made meanwhile on another', async () => {
+    const wand = (used: number) => sheet({ inventory: [{ name: 'Wand of Fire', quantity: 1, charges: { max: 7, used, recharge: 'dawn' } }] as never });
+    const { hook, srv } = setup({ data: wand(0) });
+    srv.bump(wand(2));
+    act(() => hook.result.current.sheetProps.live!.setCharges(0, 'Wand of Fire', 1));
+    await flush();
+    expect(srv.data().inventory?.[0].charges?.used).toBe(3);
   });
 });

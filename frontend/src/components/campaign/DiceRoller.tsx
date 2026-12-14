@@ -22,7 +22,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import DiceMacroManager from './DiceMacroManager';
 import JumpToNewest from './JumpToNewest';
-import { errorSummary } from '@/utils/errors';
+import { apiErrorStatus, errorSummary } from '@/utils/errors';
 import { rollLabels, savedRollDetail } from '@/utils/savedRolls';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import { cn } from '@/utils/cn';
@@ -515,20 +515,39 @@ export default function DiceRoller() {
   }, [rerollCharacterId, socket]);
   const rerollRollId = rerollPick && rerollInspiration?.id === rerollPick.character.id && rerollInspiration.count > 0 ? rerollPick.roll.id : undefined;
 
-  /** Roll my newest roll again as it was, then spend one inspiration through the normal character update. */
+  /**
+   * Spend one inspiration through the normal character update, then roll my newest roll again as it was. Spent first,
+   * so two tabs (or a sheet change in between) never reroll twice on one inspiration; a roll that fails gives it back.
+   */
   const rerolling = useRef(false);
   const rerollWithInspiration = async () => {
     if (!rerollPick || !socket || rerolling.current) return;
     const { roll, character } = rerollPick;
+    const asPoints = campaign?.inspirationAsPoints ?? false;
+    // The change applied to the sheet as stored now, again on a 409 (another write in between); null where none is left.
+    const adjustBy = async (delta: number): Promise<number | null> => {
+      for (let attempt = 0; ; attempt++) {
+        const { character: fresh } = await api.getCharacter(character.id);
+        const sheet = fresh.data as FifthEditionCharacterData;
+        if (delta < 0 && inspirationCount(sheet.inspiration) < -delta) return null;
+        const inspiration = adjustInspiration(sheet.inspiration, delta, asPoints);
+        try {
+          await api.updateCharacter(character.id, { data: { ...sheet, inspiration }, updatedAt: fresh.updatedAt });
+          return inspirationCount(inspiration);
+        } catch (e) {
+          if (apiErrorStatus(e) !== 409 || attempt >= 4) throw e;
+        }
+      }
+    };
     rerolling.current = true;
     setError(null);
     try {
-      const { character: fresh } = await api.getCharacter(character.id);
-      const sheet = fresh.data as FifthEditionCharacterData;
-      if (inspirationCount(sheet.inspiration) < 1) {
+      const left = await adjustBy(-1);
+      if (left === null) {
         setRerollInspiration({ id: character.id, count: 0 });
         return;
       }
+      setRerollInspiration({ id: character.id, count: left });
       setIsRolling(true);
       const answer = await socket.rollDice({
         expression: roll.expression,
@@ -537,10 +556,11 @@ export default function DiceRoller() {
         secret: roll.secret,
       });
       clearPendingRoll();
-      if (!answer.ok) { setError(answer.error); return; }
-      const inspiration = adjustInspiration(sheet.inspiration, -1, campaign?.inspirationAsPoints ?? false);
-      await api.updateCharacter(character.id, { data: { ...sheet, inspiration }, updatedAt: fresh.updatedAt });
-      setRerollInspiration({ id: character.id, count: inspiration });
+      if (!answer.ok) {
+        setError(answer.error);
+        const back = await adjustBy(1);
+        if (back !== null) setRerollInspiration({ id: character.id, count: back });
+      }
     } catch (e) {
       setError(`The inspiration could not be spent: ${errorSummary(e)}`);
     } finally {

@@ -453,6 +453,11 @@ export function setItemCharges(sheet: Sheet, index: number, name: string, used: 
   return withItem(sheet, index, { ...row, charges: { ...row.charges, used: Math.min(uses.max, Math.max(0, used)) } });
 }
 
+/** The charges spent of the item at `index`; 0 where it keeps none (or the row is gone). */
+export function itemChargesUsed(sheet: Sheet, index: number): number {
+  return readFeatureUses(sheet.inventory?.[index]?.charges)?.used ?? 0;
+}
+
 /** `n` charges (default one) of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
 export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1): Sheet {
   itemNamed(sheet, index, name);
