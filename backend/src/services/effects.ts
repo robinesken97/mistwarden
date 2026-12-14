@@ -152,9 +152,11 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       concentration: row.concentrationOf !== null,
       ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId ?? '' }),
     };
+    // A zone's or an aura's row ends when its creature leaves the area, never by hand (services/areaZones.ts).
+    const byArea = effect.source.kind === 'area';
     if (viewer.isGm) {
       out.push({
-        ...base, canEnd: true, canAccept: row.pending, effect,
+        ...base, canEnd: !byArea, canAccept: row.pending, effect,
         ...(row.hidden && { hidden: true as const }),
         ...(row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
         ...(row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
@@ -173,7 +175,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const sourceKnown = (!row.sourceTokenId && !row.sourceCharacterId)
       || (!!row.sourceTokenId && seen.tokenIds.has(row.sourceTokenId))
       || (!!row.sourceCharacterId && (owns(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
-    const canEnd = player && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
     const { hooks: _hooks, trigger: _trigger, markTargetId, ...shown } = effect;
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
@@ -517,6 +519,7 @@ export async function mayEnd(member: EffectMember, row: ActiveEffect): Promise<b
 export async function endEffect(io: Server, member: EffectMember, id: string): Promise<EffectOutcome> {
   const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId } });
   if (!row) return refuse('Effect not found');
+  if (readEffects([row.effect])?.[0]?.source.kind === 'area') return refuse('It ends when the creature leaves the area, or the area ends');
   if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);

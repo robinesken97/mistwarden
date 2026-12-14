@@ -20,6 +20,18 @@ export const AREA_ELEMENTS = [
 ] as const;
 export type AreaElement = (typeof AREA_ELEMENTS)[number];
 
+/**
+ * What an area does to the creatures inside it (services/areaZones.ts):
+ * - `slowed`: half speed, moving costs double (Spirit Guardians); a `Slowed` effect while inside;
+ * - `damage`: only the dice below, on entering and at the start of a turn inside;
+ * - `difficult`: moving costs double, no effect on the creature;
+ * - `heavilyObscured`, `magicalDarkness`: what sight reads off the map, no effect on the creature;
+ * - `protection`: the followed creature's Charisma modifier (at least +1) on its allies' saving throws (Aura of Protection).
+ * Dice set with any of them are dealt as well (Spirit Guardians is `slowed` with 3d8).
+ */
+export const AREA_EFFECTS = ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection'] as const;
+export type AreaEffect = (typeof AREA_EFFECTS)[number];
+
 export const AREA_LIMITS = {
   /**
    * Areas one share of a map holds: the GM's (those for the GM alone, and
@@ -37,4 +49,9 @@ export const AREA_LIMITS = {
   maxLabelLength: 60,
   /** Characters in the reference to the spell it came from. */
   maxSpellIdLength: 64,
+  /** Rounds an area lasts at most: a day, as an effect's (validators/effects.ts). */
+  maxRounds: 14400,
+  /** A save DC. */
+  minSaveDc: 1,
+  maxSaveDc: 30,
 } as const;

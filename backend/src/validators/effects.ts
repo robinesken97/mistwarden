@@ -171,7 +171,8 @@ export const EFFECT_JSON_MAX = 8000;
 
 export const effectSchema = z.object({
   name: shortText.min(1),
-  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS), name: shortText.min(1), id: z.string().max(100).optional() }),
+  // An area's effect is the server's to put on and take off (services/areaZones.ts): never sent.
+  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS).refine((k) => k !== 'area', { message: 'An area puts its own effects on' }), name: shortText.min(1), id: z.string().max(100).optional() }),
   modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX),
   duration: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]).optional(),
   concentration: z.boolean().optional(),

@@ -1505,6 +1505,10 @@ describe('the spell areas', () => {
     expect(read('frontend/src/constants/areaLimits.ts')).toBe(read('backend/src/validators/areaLimits.ts'));
   });
 
+  it('have the same geometry file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/areaGeometry.ts')).toBe(read('backend/src/utils/areaGeometry.ts'));
+  });
+
   it('are sent with the fields area:add takes, and the id, author and time the server sets', () => {
     const sent = fieldsOf(read('backend/src/services/mapAreas.ts'), 'AreaSent');
     expect(sent).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());

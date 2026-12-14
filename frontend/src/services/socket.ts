@@ -74,7 +74,7 @@ import type {
 } from '@/types/drawings';
 import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
-  AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast,
+  AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
 } from '@/types/areas';
 
 // ============================================
@@ -1120,6 +1120,11 @@ class SocketClient {
 
   onAreasState(callback: EventCallback<AreasStateBroadcast>) {
     this.addListener('areas:state', callback);
+  }
+
+  /** GM: a zone's dice met a creature (said, proposed or applied, as `mode` says). */
+  onAreaDamage(callback: EventCallback<AreaDamageEvent>) {
+    this.addListener('area.damage', callback);
   }
 
   // ============================================
