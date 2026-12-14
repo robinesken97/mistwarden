@@ -56,6 +56,11 @@ export interface MaskableToken {
   sightRadius?: unknown;
   /** Sight the effects on the creature give (a Darkvision spell); never sent as itself, only folded into `sightRadius` for the controller. */
   effectSightRadius?: unknown;
+  /** Mistwarden, 2026-12-14: the other senses, like `sightRadius` the controller's alone (see tokenSentTo). */
+  blindsightRadius?: unknown;
+  truesightRadius?: unknown;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   light?: unknown;
   mountedOn?: string | null;
   icon?: string | null;
@@ -176,6 +181,10 @@ export const PLAYER_TOKEN_FIELDS = [
   'showHpBar',
   'initiative',
   'sightRadius',
+  'blindsightRadius',
+  'truesightRadius',
+  'seesInvisible',
+  'ignoresMagicalDarkness',
   'displayMode',
   'creatureTemplateId',
   'obscured',
@@ -220,6 +229,10 @@ export const PLAYER_TOKEN_FIELDS = [
  * every player, the controller too, matched as the badges match a name
  * (trimmed, any case).
  *
+ * Mistwarden, 2026-12-14: `blindsightRadius`, `truesightRadius`, `seesInvisible`
+ * and `ignoresMagicalDarkness` are senses like `sightRadius`: only their
+ * controller is sent them, nobody needs another creature's.
+ *
  * Mistwarden, 2026-12-14: the controller acts with a creature (a summon, one
  * an effect hands them: Dominate Person), so they are sent its stat block's
  * actions, bonus actions and reactions as `statActions`, with its name and
@@ -250,11 +263,27 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   }
   if (!own) {
     delete sent.sightRadius;
+    delete sent.blindsightRadius;
+    delete sent.truesightRadius;
+    delete sent.seesInvisible;
+    delete sent.ignoresMagicalDarkness;
     delete sent.visionEnabled;
     // The link resolves to a library entry, whose stat block and true name
     // the GM may have renamed the token to hide.
     delete sent.creatureTemplateId;
   }
-  if (own || token.obscured !== true) return sent;
-  return revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
+  const out = own || token.obscured !== true ? sent : revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
+  // The copy a player is sent holds no conditions the GM keeps DM only and an obscured one holds none at all, so
+  // whether it is invisible is noted on the copy itself, where only the sight rule reads it: never sent.
+  if (!own && isInvisibleToken(token)) INVISIBLE.add(out);
+  return out;
+}
+
+/** The copies tokenSentTo made of invisible creatures, so the sight rule knows them though the copy shows no condition. Never serialised. */
+const INVISIBLE = new WeakSet<object>();
+
+/** Whether a token is invisible: it carries the Invisible condition (matched trimmed, any case), or is a copy tokenSentTo made of one that does. */
+export function isInvisibleToken(token: { conditions?: unknown }): boolean {
+  if (INVISIBLE.has(token)) return true;
+  return Array.isArray(token.conditions) && token.conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'invisible');
 }

@@ -11134,6 +11134,24 @@ paths:
                   minimum: 0
                   maximum: 200
                   description: Darkvision in grid squares (0 = none). GM only; it decides what the server sends this token's player.
+                blindsightRadius:
+                  type: number
+                  nullable: true
+                  minimum: 0
+                  maximum: 200
+                  description: Blindsight in grid squares (0 or null = none). A creature within it is perceived through walls, in any light and in magical darkness. GM only (403 for a player). Sent only to the controller.
+                truesightRadius:
+                  type: number
+                  nullable: true
+                  minimum: 0
+                  maximum: 200
+                  description: Truesight in grid squares (0 or null = none). Within it, in line of sight, the token sees in the dark and in magical darkness, and sees invisible creatures. GM only (403 for a player). Sent only to the controller.
+                seesInvisible:
+                  type: boolean
+                  description: The token sees invisible creatures (those with the Invisible condition) it could otherwise see. GM only (403 for a player). Sent only to the controller.
+                ignoresMagicalDarkness:
+                  type: boolean
+                  description: The token's darkvision works in magical darkness. GM only (403 for a player). Sent only to the controller.
                 light:
                   allOf:
                     - $ref: '#/components/schemas/CarriedLight'
@@ -19816,7 +19834,8 @@ components:
         not listed here never reaches a player: never `notes` or `statBlock`;
         `hp` only for a token they control or one whose `showHpBar` is on,
         and in its place `down: true` while it is at 0 or fewer;
-        `sightRadius` and `creatureTemplateId` only for a token they control.
+        `sightRadius`, the other senses (`blindsightRadius`, `truesightRadius`, `seesInvisible`,
+        `ignoresMagicalDarkness`) and `creatureTemplateId` only for a token they control.
         `metadata` is sent to every player who may see the token (only the GM
         can write it), so it is no place for secrets. A token whose `obscured` is true reaches anyone but its
         controller as a shape with no identity, built from a fixed list: `id`,
@@ -19914,6 +19933,24 @@ components:
           minimum: 0
           maximum: 200
           description: Darkvision in grid squares (0 = none; 12 = 60 ft at 5 ft a square). How far the token makes things out with no light; never limits how far a lit thing is noticed.
+        blindsightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Blindsight in grid squares (0 or null = none). A creature within it is perceived through walls, in any light and in magical darkness. GM only (403 for a player). Sent only to the controller.
+        truesightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Truesight in grid squares (0 or null = none). Within it, in line of sight, the token sees in the dark and in magical darkness, and sees invisible creatures. GM only (403 for a player). Sent only to the controller.
+        seesInvisible:
+          type: boolean
+          description: The token sees invisible creatures (those with the Invisible condition) it could otherwise see. GM only (403 for a player). Sent only to the controller.
+        ignoresMagicalDarkness:
+          type: boolean
+          description: The token's darkvision works in magical darkness. GM only (403 for a player). Sent only to the controller.
         displayMode:
           type: string
           enum: [pog, top-down, full-art]
@@ -20044,6 +20081,24 @@ components:
           minimum: 0
           maximum: 200
           description: Darkvision in grid squares (0 = none); stored as 0 when omitted
+        blindsightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Blindsight in grid squares (0 or null = none). A creature within it is perceived through walls, in any light and in magical darkness. GM only. Sent only to the controller.
+        truesightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Truesight in grid squares (0 or null = none). Within it, in line of sight, the token sees in the dark and in magical darkness, and sees invisible creatures. GM only. Sent only to the controller.
+        seesInvisible:
+          type: boolean
+          description: The token sees invisible creatures (those with the Invisible condition) it could otherwise see. GM only. Sent only to the controller.
+        ignoresMagicalDarkness:
+          type: boolean
+          description: The token's darkvision works in magical darkness. GM only. Sent only to the controller.
         light:
           allOf:
             - $ref: '#/components/schemas/CarriedLight'

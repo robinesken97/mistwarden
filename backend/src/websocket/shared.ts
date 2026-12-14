@@ -78,6 +78,11 @@ export interface Token {
   hiddenConditions?: string[];
   /** How high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;
+  /** Blindsight and truesight in squares (like `sightRadius`), and two flags; the controller's alone (utils/tokenMask.ts), see utils/visibilityRule.ts sensesOf. GM-only on write. */
+  blindsightRadius?: number;
+  truesightRadius?: number;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
 }

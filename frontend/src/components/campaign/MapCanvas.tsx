@@ -136,7 +136,7 @@ import { isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
-import { isSeen, carriedLightCounts, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
+import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
 import { darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
 
@@ -2229,7 +2229,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       cx: all.tokenSight[i].cx,
       cy: all.tokenSight[i].cy,
       sight: all.tokenSight[i].poly,
-      darkvisionPx: (t.sightRadius ?? 0) * viewport.gridSize,
+      ...sensesOf(t, viewport.gridSize),
       selfPx: (Math.max(t.size.width, t.size.height) / 2) * viewport.gridSize,
     }));
     // A carried light shines for this viewer only while its bearer is theirs
@@ -2248,11 +2248,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }));
     // Closed doors lie exactly on a sight polygon's boundary, so each viewer
     // tests the point nudged 2px toward itself, as the door filter always has.
-    const canSee = (x: number, y: number) => viewers.some((v) => {
+    // `invisible`: the point is a creature with the Invisible condition, seen only by the viewers that perceive it (isSeenToken).
+    const canSee = (x: number, y: number, invisible = false) => viewers.some((v) => {
       const dx = v.cx - x;
       const dy = v.cy - y;
       const d = Math.hypot(dx, dy) || 1;
-      return isSeen({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, [v], lits, globalIllumination, inside, darknessFn);
+      return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
     });
     return { vision, enabledLights, globalIllumination, canSee, darkness };
   }, [lightSources, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness]);

@@ -920,6 +920,431 @@
           "tier": "dark"
         }
       ]
+    },
+    {
+      "name": "no blindsight: a wall hides a creature behind it in the dark",
+      "globalIllumination": false,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "behind",
+          "x": 3,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "blindsight 4 sees a creature through a wall within 4 squares and not beyond",
+      "globalIllumination": false,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "blindsightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "far",
+          "x": 6,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dim"
+        },
+        {
+          "x": 650,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "truesight 4 sees in the dark within its radius and not beyond",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "truesightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "far",
+          "x": 6,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dim"
+        },
+        {
+          "x": 650,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "truesight is sight: a wall hides what is behind it",
+      "globalIllumination": false,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "truesightRadius": 4
+        },
+        {
+          "id": "behind",
+          "x": 3,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "an invisible creature in the light is not seen",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "plain",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "plain"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "the Invisible condition is read in any case and with spaces",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            " invisible "
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": []
+    },
+    {
+      "name": "sees invisible: the invisible creature in the light is seen",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "seesInvisible": true
+        },
+        {
+          "id": "plain",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "plain",
+        "ghost"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "sees invisible does not see in the dark: darkvision does not help it either way",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "seesInvisible": true
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "darkvision alone does not see an invisible creature",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "sightRadius": 12
+        },
+        {
+          "id": "plain",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "plain"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "dim"
+        }
+      ]
+    },
+    {
+      "name": "truesight 4 sees an invisible creature within its radius and not beyond",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "truesightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "far",
+          "x": 8,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": []
+    },
+    {
+      "name": "blindsight 4 perceives an invisible creature through a wall within its radius",
+      "globalIllumination": true,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "blindsightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "far",
+          "x": 8,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": []
     }
   ]
 }
