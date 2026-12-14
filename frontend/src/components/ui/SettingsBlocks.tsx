@@ -196,9 +196,9 @@ export function Tag({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
 }
 
-/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 8 px of ink under it), an optional tag beside the label. */
+/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 8 px of ink under it), an optional tag word starting that line. */
 export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string }) {
-  return <RowText title={label} line={hint} lineId={hintId} tag={tag ? <Tag>{tag}</Tag> : undefined} />;
+  return <RowText title={label} line={hint} lineId={hintId} tag={tag} />;
 }
 
 /**
@@ -215,7 +215,7 @@ interface SettingsRowProps {
   hint?: React.ReactNode;
   /** The grey line's id, for a control it describes. */
   hintId?: string;
-  /** A muted pill beside the label. */
+  /** A status word starting the grey line. */
   tag?: string;
   /** A lone row among a form's fields: no row air and no hairline, the form's own gaps space it. */
   bare?: boolean;
@@ -228,8 +228,8 @@ interface SettingsRowProps {
 /** A label at the left and its control at the right: the app's row (ui/Row), nothing of its own. */
 export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className, children }: SettingsRowProps) {
   return stacked
-    ? <Row title={label} line={hint} lineId={hintId} tag={tag ? <Tag>{tag}</Tag> : undefined} stack="always" flush={bare} className={className}>{children}</Row>
-    : <Row title={label} line={hint} lineId={hintId} tag={tag ? <Tag>{tag}</Tag> : undefined} flush={bare} className={className} trailing={children} />;
+    ? <Row title={label} line={hint} lineId={hintId} tag={tag} stack="always" flush={bare} className={className}>{children}</Row>
+    : <Row title={label} line={hint} lineId={hintId} tag={tag} flush={bare} className={className} trailing={children} />;
 }
 
 /** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone. */
@@ -244,7 +244,7 @@ export function SettingsSplitRow({ children, action, align = 'center' }: { child
 
 /** A label (and an optional grey line) with a segment control at its right, under it on a phone. */
 export function SettingsSegRow({ label, hint, tag, children }: { label: React.ReactNode; hint?: string; tag?: string; children: React.ReactNode }) {
-  return <Row title={label} line={hint} tag={tag ? <Tag>{tag}</Tag> : undefined} stack="phone">{children}</Row>;
+  return <Row title={label} line={hint} tag={tag} stack="phone">{children}</Row>;
 }
 
 /**

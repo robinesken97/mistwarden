@@ -29,7 +29,7 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   line?: ReactNode;
   /** The second line's id, for a control it describes. */
   lineId?: string;
-  /** Beside the title on its line (a muted Tag). */
+  /** A status word ("Coming") at the start of the second line, a short hairline before the rest: no box over the capitals. */
   tag?: ReactNode;
   /** The trailing slots: controls, a value, a status icon. */
   trailing?: ReactNode;
@@ -43,16 +43,16 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   htmlFor?: string;
 }
 
-/** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, tag and second line. */
 /** The title's and the second line's sizes, as classes (the touch rules read classes, never a stylesheet's sizes). */
 export const ROW_TITLE = 'row-title text-base';
 export const ROW_LINE = 'row-line text-sm';
 
+/** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, then the second line (a tag first). */
 export function RowText({ title, line, lineId, tag }: { title: ReactNode; line?: ReactNode; lineId?: string; tag?: ReactNode }) {
   return (
     <span className="row-text">
-      {tag ? <span className={`${ROW_TITLE} row-title-tag`}><span className="row-cap">{title}</span>{tag}</span> : <span className={ROW_TITLE}>{title}</span>}
-      {line && <span id={lineId} className={ROW_LINE}>{line}</span>}
+      <span className={ROW_TITLE}>{title}</span>
+      {(line || tag) && <span id={lineId} className={ROW_LINE}>{tag && <span className={line ? 'row-line-tag row-line-tag-sep' : 'row-line-tag'}>{tag}</span>}{line}</span>}
     </span>
   );
 }

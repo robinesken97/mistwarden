@@ -959,12 +959,12 @@ select:not([multiple], [size]) {
 .row > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
 .row-lead .row-title { font-weight: 700; }
-/* A title with a tag beside it: one capital-high line, the tag centred on it and overhanging. */
-.row-title.row-title-tag { display: flex; align-items: center; gap: .5rem; height: var(--row-sub); text-box: none; }
-/* The 20 px tag's words share the title's baseline (two text parts on one line): its words sit centred in it, so its bottom
-   hangs (20 px - its capitals) / 2 under the baseline. The row's air stays measured from the words (a tag is not a filled box). */
-.row-title.row-title-tag > :last-child { align-self: flex-end; margin-bottom: calc((1cap - 1.25rem) / 2); }
-.row-cap { text-box: trim-both cap alphabetic; min-width: 0; }
+/* A status word (Coming) at the start of the second line: plain words, no pill, so nothing reaches over the capitals; a short
+   hairline from the baseline to the capitals after it, then the rest of the line. */
+.row-line-tag { font-weight: 600; color: var(--color-ink-secondary); }
+.row-line-tag-sep::after {
+  content: ''; display: inline-block; width: 1px; height: .7em; height: 1cap; margin-inline: .5rem; background: rgb(var(--rgb-ink) / 0.18);
+}
 .row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
