@@ -63,6 +63,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 15,
     effects: [{ name: 'Persistent Rage', source: { kind: 'feature', name: 'Persistent Rage' }, modifiers: [{ kind: 'turn', hook: { at: 'turnEnd', do: 'rage', persistent: true } }] }],
   },
+  // Reckless Attack, from 2nd level: offered as a switch on a melee attack with Strength (attacks.ts attackOptions); on, it puts Reckless on the barbarian.
+  'class:barbarian:reckless attack': {
+    level: 2,
+    effects: [{ name: 'Reckless Attack', source: { kind: 'feature', name: 'Reckless Attack' }, modifiers: [{ kind: 'attackOption', on: 'strengthMelee', reckless: true }] }],
+  },
   // Unarmored Defense: 10 + DEX + CON "while you are not wearing any armor"; a shield still adds.
   'class:barbarian:unarmored defense': {
     effects: [{ name: 'Unarmored Defense', source: { kind: 'feature', name: 'Unarmored Defense' }, modifiers: [{ kind: 'set', target: 'ac', value: { sum: [10, { ability: 'con' }] }, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }] }],

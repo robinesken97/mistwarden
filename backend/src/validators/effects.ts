@@ -32,6 +32,7 @@ import {
   PROFICIENCY_WHATS,
   ROLL_SELECTOR_KINDS,
   SENSES,
+  ATTACK_ONS,
   SHEET_TAGS,
   SPEED_KINDS,
   type Effect,
@@ -141,6 +142,12 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema }).strict(),
   z.object({ kind: z.literal('magicStrikes') }).strict(),
+  // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.
+  z.object({
+    kind: z.literal('attackOption'), on: z.enum(ATTACK_ONS), toHit: whole(-10, 10).optional(), damage: whole(1, 20).optional(),
+    proficient: z.literal(true).optional(), reckless: z.literal(true).optional(),
+  }).strict(),
+  z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({
     kind: z.literal('spellMod'),

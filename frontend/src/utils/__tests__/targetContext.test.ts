@@ -4,6 +4,7 @@ import { appliesOnTarget, targetContext, tokenDistanceFt, type ContextMap, type 
 import { applyRollMode, targetModeFor } from '../rollModes';
 import { tokenSentTo, type MaskableToken } from '../tokenMask';
 import type { EffectView } from '@/types/effects';
+import { collectModifiers, recklessEffect } from '../rules/effects';
 import { TokenLayer } from '@/types';
 
 const tok = (id: string, x: number, y: number, extra: Partial<ContextToken> = {}): ContextToken => ({
@@ -80,6 +81,22 @@ describe('target conditions', () => {
     expect(ctx.conditions).toEqual(['paralyzed']);
     expect(ctx.suggestedMode).toBe('advantage');
     expect(targetContext(rogue, tok('t', 3, 0), map([]), [{ ...held, hidden: true }]).suggestedMode).toBe('normal');
+  });
+
+  it('counts what the table\'s effects give attacks on the target: Reckless advantage, Dodging disadvantage', () => {
+    const reckless: Pick<EffectView, 'effect' | 'targetCharacterId'> = { targetCharacterId: 'char-barb', effect: recklessEffect('Reckless Attack') };
+    const barbarian = tok('t', 1, 0, { characterId: 'char-barb' });
+    const ctx = targetContext(rogue, barbarian, map([]), [reckless]);
+    expect(ctx.against).toEqual([{ label: 'Target reckless', effect: 'adv' }]);
+    expect(ctx.suggestedMode).toBe('advantage');
+    const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'auto' }, target: { conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against } });
+    expect(rolled.expression).toBe('2d20kh1+5');
+    expect(rolled.purpose).toContain('Target reckless');
+    // A pending proposal is not in force yet; a DM-only one is never counted.
+    expect(targetContext(rogue, barbarian, map([]), [{ ...reckless, pending: true }]).suggestedMode).toBe('normal');
+    expect(targetContext(rogue, barbarian, map([]), [{ ...reckless, hidden: true }]).suggestedMode).toBe('normal');
+    const dodging = { targetTokenId: 't', effect: { name: 'Dodging', source: { kind: 'feature' as const, name: 'Dodge' }, modifiers: [{ kind: 'roll' as const, on: { kind: 'attackAgainst' as const }, mode: 'dis' as const }] } };
+    expect(targetContext(rogue, tok('t', 1, 0), map([]), [dodging]).suggestedMode).toBe('disadvantage');
   });
 
   it('the attacker\'s own conditions count as today, and cancel with the target\'s', () => {
@@ -189,5 +206,22 @@ describe('conditionsOnRolls', () => {
     expect(m.reasons).toContainEqual({ label: 'Target prone', effect: 'adv' });
     const rolled = applyRollMode('1d20+5', 'Dagger Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls: 'manual' }, target: prone });
     expect(rolled).toEqual({ expression: '1d20+5', purpose: 'Dagger Attack', reasons: [{ label: 'Target prone', effect: 'adv' }] });
+  });
+});
+
+describe("the holder's own attacks while Reckless", () => {
+  const sheet = { classes: [{ name: 'Barbarian', level: 2 }] };
+  const effects = collectModifiers({ sheet, applied: [recklessEffect('Reckless Attack')] });
+  const roll = (conditionsOnRolls: string) => applyRollMode('1d20+5', 'Greatsword Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', automation: { conditionsOnRolls }, sheet, effects });
+
+  it('roll with advantage where the campaign counts conditions on rolls (Auto), named in the log', () => {
+    const rolled = roll('auto');
+    expect(rolled.expression).toBe('2d20kh1+5');
+    expect(rolled.purpose).toContain('Reckless Attack');
+  });
+
+  it('are only suggested in Suggest, and left to the player By hand', () => {
+    expect(roll('suggest')).toMatchObject({ expression: '1d20+5', ruledMode: 'advantage' });
+    expect(roll('manual').expression).toBe('1d20+5');
   });
 });
