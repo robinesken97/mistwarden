@@ -127,6 +127,8 @@ describe('effect.dispel (finding: the slot is spent before the row is known to b
       expect(answers.filter((a) => a.ok && a.ended)).toHaveLength(1);
       expect(await slot3()).toBe(1);
     }
+    // Ten dispels in this second reach the player's dispel ceiling (10 a second): let it pass before the next test.
+    await sleep(1100);
   });
 
   it('a Dispel of an effect ended a moment ago spends nothing', async () => {
@@ -202,5 +204,41 @@ describe('deathSave.roll (finding: off its turn in a fight it is applied, not re
     const sheet = await sheetOf<{ hp: { current: number }; deathSaves: { successes: number } }>(fighterChar);
     expect(sheet.hp.current).toBe(0);
     expect(sheet.deathSaves.successes).toBe(0);
+  });
+});
+
+describe('logic-fixes: what the fixes keep open', () => {
+  it('the GM may roll a death save off the turn, and it counts', async () => {
+    await prisma.character.update({ where: { id: fighterChar }, data: { data: toJson(fighterSheet({ hp: { current: 0, maximum: 30, temporary: 0 } })) } });
+    setState(campaignId, { active: true, round: 2, currentTokenId: goblin, combatants: [entry(goblin, null), entry(fighterToken, fighterChar)] });
+    gm.emit('deathSave.roll', { characterId: fighterChar, result: 20 });
+    await sleep(600);
+    expect((await sheetOf<{ hp: { current: number } }>(fighterChar)).hp.current).toBe(1);
+  });
+
+  it('a player\'s death save outside a fight counts', async () => {
+    await prisma.character.update({ where: { id: fighterChar }, data: { data: toJson(fighterSheet({ hp: { current: 0, maximum: 30, temporary: 0 } })) } });
+    tabA.emit('deathSave.roll', { characterId: fighterChar, result: 20 });
+    await sleep(600);
+    expect((await sheetOf<{ hp: { current: number } }>(fighterChar)).hp.current).toBe(1);
+  });
+
+  it('the same effect from two different sources stays two rows (5E decides which applies, not the dedupe)', async () => {
+    const bless = { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [], duration: { rounds: 10 } };
+    await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], sourceTokenId: goblin, effect: bless });
+    await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], sourceCharacterId: wizardChar, effect: bless });
+    expect(await prisma.activeEffect.count({ where: { campaignId, targetTokenId: goblin } })).toBe(2);
+  });
+
+  it('a Dispel that is the sheet\'s own Dispel Magic cast (slotSpent) spends no second slot', async () => {
+    const id = await putOnGoblin(castSpellEffect(srdSpellEffect('Haste')!, 3));
+    expect(await call(tabA, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar, slotSpent: true })).toMatchObject({ ok: true, ended: true });
+    expect(await slot3()).toBe(0);
+  });
+
+  it('a Hit Die spend that answers through its acknowledgement says ok once the sheet is out', async () => {
+    expect(await call(tabA, 'character.hitdice.spend', { characterId: fighterChar, index: 0, heal: true })).toEqual({ ok: true });
+    expect(await call(tabA, 'character.hitdice.spend', { characterId: fighterChar, index: 0, heal: true })).toMatchObject({ ok: false, error: 'No hit dice remaining to spend' });
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(1);
   });
 });

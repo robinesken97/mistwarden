@@ -26,6 +26,7 @@ import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import { zoneRowParts } from '@/components/campaign/map/areaWords';
 import { STATE_KIND_TONE, StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
+import { usePending } from '@/hooks/usePending';
 
 /** The most effects the card lists; the rest are counted in a line under them. */
 export const EFFECTS_SHOWN = 6;
@@ -53,12 +54,14 @@ function controlParts(view: EffectView, controller: string): ReactNode[] {
 
 export interface EffectsSectionProps extends TokenCardSlotProps {
   effects: EffectView[];
-  onEnd?: (id: string) => void;
-  onAccept?: (id: string) => void;
+  onEnd?: (id: string) => void | Promise<unknown>;
+  onAccept?: (id: string) => void | Promise<unknown>;
   onHide?: (id: string, hidden: boolean) => void;
 }
 
 export default function EffectsSection({ effects, interactive, onEnd, onAccept, onHide }: EffectsSectionProps) {
+  // End, Decline and Accept wait for their answer, so a double click sends once.
+  const inFlight = usePending();
   const tokens = useGameStore((s) => s.tokens);
   const areas = useAreasOnScreen((s) => s.areas);
   const memberships = useOptionalCampaign()?.campaign?.memberships;
@@ -73,10 +76,10 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
   const actionsOf = (view: EffectView): Array<EffectRowAction | null> => [
     ...(first ? [
       view.pending
-        ? (view.canAccept && onAccept ? { label: 'Accept', onClick: () => onAccept(view.id) } : null)
+        ? (view.canAccept && onAccept ? { label: 'Accept', disabled: inFlight.pending(`accept:${view.id}`), onClick: () => void inFlight.run(`accept:${view.id}`, () => onAccept(view.id)) } : null)
         : (onHide ? { label: 'Hide', pressed: view.hidden === true, onClick: () => onHide(view.id, !view.hidden) } : null),
     ] : []),
-    ...(end ? [view.canEnd && onEnd ? { label: view.pending ? 'Decline' : 'End', onClick: () => onEnd(view.id) } : null] : []),
+    ...(end ? [view.canEnd && onEnd ? { label: view.pending ? 'Decline' : 'End', disabled: inFlight.pending(`end:${view.id}`), onClick: () => void inFlight.run(`end:${view.id}`, () => onEnd(view.id)) } : null] : []),
   ];
   return (
     <Block>

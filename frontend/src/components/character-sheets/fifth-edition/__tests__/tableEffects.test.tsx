@@ -13,6 +13,8 @@ import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
+import type { Token } from '@/types';
+import { forgetCasts, noteDispelCast } from '@/utils/spellTurn';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn() };
 let connected = true;
@@ -37,6 +39,7 @@ beforeEach(() => {
   socket.emitEffectAccept.mockClear();
   socket.emitEffectDispel.mockReset();
   useGameStore.getState().clearGameState();
+  forgetCasts();
 });
 
 describe('the list', () => {
@@ -99,6 +102,41 @@ describe('the list', () => {
     render(<FifthEditionCharacterView character={character()} />);
     await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Shield of Faith was not dispelled: Name the level the spell was cast at');
+  });
+
+  it('casts Dispel Magic as this sheet\'s character, never a creature selected on the map (logic audit 2026-12-14)', async () => {
+    useGameStore.setState({ effects: [shield], tokens: { pc: { id: 'pc', characterId: 'pc-2', name: 'Brann' } as unknown as Token }, selectedTokenId: 'pc' });
+    socket.emitEffectDispel.mockResolvedValue({ ok: true, ended: true });
+    render(<FifthEditionCharacterView character={character()} />);
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect(socket.emitEffectDispel).toHaveBeenCalledWith({ id: 'fx-shield', slotLevel: 3, casterCharacterId: 'char-1' });
+  });
+
+  it('asks the slot level where more than one is left, and casts at the one picked', async () => {
+    useGameStore.setState({ effects: [shield] });
+    socket.emitEffectDispel.mockResolvedValue({ ok: true, ended: true });
+    const caster = fifthEditionCharacter({ spellcasting: { ability: 'intelligence', spellSaveDC: 15, spellAttackBonus: 7, slots: { '3': { total: 3, expended: 0 }, '4': { total: 1, expended: 1 }, '5': { total: 1, expended: 0 } }, spells: [] } });
+    render(<FifthEditionCharacterView character={caster} />);
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect(socket.emitEffectDispel).not.toHaveBeenCalled();
+    const picker = document.querySelector('[data-dispel-picker]') as HTMLElement;
+    // The spent 4th-level slot is not offered: the app spends the slot (auto).
+    expect(within(picker).getAllByRole('radio').map((r) => r.textContent)).toEqual(['3rd', '5th']);
+    await userEvent.click(within(picker).getByRole('radio', { name: '5th' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Dispel' }));
+    expect(socket.emitEffectDispel).toHaveBeenCalledWith({ id: 'fx-shield', slotLevel: 5, casterCharacterId: 'char-1' });
+  });
+
+  it('right after Dispel Magic was cast from the spell list, is that cast: its level, and no second slot', async () => {
+    useGameStore.setState({ effects: [shield] });
+    socket.emitEffectDispel.mockResolvedValue({ ok: true, ended: true });
+    noteDispelCast('char-1', 4);
+    render(<FifthEditionCharacterView character={character()} />);
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect(socket.emitEffectDispel).toHaveBeenCalledWith({ id: 'fx-shield', slotLevel: 4, casterCharacterId: 'char-1', slotSpent: true });
+    // Used once: the next Dispel is a cast of its own.
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect(socket.emitEffectDispel).toHaveBeenLastCalledWith({ id: 'fx-shield', slotLevel: 3, casterCharacterId: 'char-1' });
   });
 
   it('is not shown for another character\'s effects', () => {

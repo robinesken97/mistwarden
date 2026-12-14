@@ -108,9 +108,13 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
 
 /** Close an offer: `use` spends the reaction (and a readied action), then everyone it was offered to is told. */
 async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: ReactionResolved['by']): Promise<Outcome> {
-  if (offers.get(held.offer.id) !== held) return { ok: false, error: 'That reaction is over' };
+  const over = () => offers.get(held.offer.id) !== held;
+  if (over()) return { ok: false, error: 'That reaction is over' };
   if (choice === 'use') {
-    const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), (await campaignSettings(held.campaignId)).rules, 'react');
+    const { rules } = await campaignSettings(held.campaignId);
+    // A skip (or the timeout) may have closed it during the read: from here to the drop nothing waits.
+    if (over()) return { ok: false, error: 'That reaction is over' };
+    const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
     if (surprised) return { ok: false, error: surprised };
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
       if (e.reaction) return 'The reaction is used this round';
@@ -119,6 +123,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
       return next;
     });
     if (!changed.ok) return changed;
+    drop(held);
     await resendInitiativeState(io, held.campaignId);
   }
   drop(held);

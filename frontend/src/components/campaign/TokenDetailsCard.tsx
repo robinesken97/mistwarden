@@ -99,8 +99,8 @@ interface TokenDetailsCardProps {
    * end or decline an effect, and the GM's accept of a proposal. Without them
    * the list has no buttons.
    */
-  onEndEffect?: (id: string) => void;
-  onAcceptEffect?: (id: string) => void;
+  onEndEffect?: (id: string) => void | Promise<unknown>;
+  onAcceptEffect?: (id: string) => void | Promise<unknown>;
   /** The GM's DM-only switch on each effect: a DM-only effect is sent to no player. */
   onHideEffect?: (id: string, hidden: boolean) => void;
   /** The viewer sees the token as the GM (not while looking through a player); for the sections (./tokenCard). */
