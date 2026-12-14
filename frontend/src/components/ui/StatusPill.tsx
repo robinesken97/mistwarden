@@ -7,16 +7,27 @@
 // are outlined on the paper colour: info (Preparing), brand (Template),
 // muted for an "off" state, danger for trouble. It is text, not a control;
 // a pill that toggles is a CheckChip or a button.
+//
+// size="md" (2026-12-14) is the approved chip of the mocks (`.fc`): 24 px,
+// 12 px text, a 14 px symbol, the words on their cap band. One chip for
+// formula terms ("Spell ability +3"), riders, reasons and what a token reads.
+// Its tones: muted grey (a term), brand (accent outline: a feature, a rider),
+// ok green (ready, maximised), warn yellow (used, a warning), danger red. The
+// icon is a lucide icon or any symbol node (DamageTypeIcon, StateIcon, DieIcon).
 // ============================================
 
+import { isValidElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export type StatusPillTone = 'accent' | 'info' | 'brand' | 'muted' | 'danger';
+export type StatusPillTone = 'accent' | 'info' | 'brand' | 'muted' | 'danger' | 'ok' | 'warn';
 
 export interface StatusPillProps {
   tone?: StatusPillTone;
-  icon?: LucideIcon;
+  /** A lucide icon, or a symbol node drawn as given (a DamageTypeIcon, StateIcon or DieIcon at 14 px). */
+  icon?: LucideIcon | ReactNode;
+  /** sm: the scene card's 20 px pill. md: the mocks' 24 px chip. */
+  size?: 'sm' | 'md';
   children: React.ReactNode;
   className?: string;
 }
@@ -28,13 +39,39 @@ const TONE: Record<StatusPillTone, string> = {
   brand: 'bg-paper text-brand-ink ring-1 ring-inset ring-brand-ink',
   muted: 'bg-paper text-ink-muted ring-1 ring-inset ring-ink-muted',
   danger: 'bg-paper text-danger-ink ring-1 ring-inset ring-danger-ink',
+  ok: 'bg-paper text-success-ink ring-1 ring-inset ring-success-ink',
+  warn: 'bg-paper text-warning-ink ring-1 ring-inset ring-warning-ink',
 };
 
-export default function StatusPill({ tone = 'muted', icon: Icon, children, className }: StatusPillProps) {
+// The chip (mock `.fc`): a 1 px line in the tone at half strength, a faint tint of it, the readable ink.
+const CHIP_TONE: Record<StatusPillTone, string> = {
+  accent: 'bg-brand text-brand-text ring-1 ring-inset ring-brand',
+  info: 'bg-info/10 text-info-ink ring-1 ring-inset ring-info/50',
+  brand: 'text-brand-ink ring-1 ring-inset ring-brand/50',
+  muted: 'bg-ink/[.04] text-ink-secondary ring-1 ring-inset ring-ink/20',
+  danger: 'bg-danger/15 text-danger-ink ring-1 ring-inset ring-danger/50',
+  ok: 'bg-success/10 text-success-ink ring-1 ring-inset ring-success/50',
+  warn: 'bg-warning/15 text-warning-ink ring-1 ring-inset ring-warning/60',
+};
+
+/** Words on their cap band, beside a symbol (ui rules: every word beside an icon). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+export default function StatusPill({ tone = 'muted', icon, size = 'sm', children, className }: StatusPillProps) {
+  const md = size === 'md';
+  const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
+  const symbol = Icon ? <Icon className={md ? 'size-3.5 shrink-0' : 'w-3 h-3'} aria-hidden="true" /> : (icon as ReactNode);
   return (
-    <span className={cn('inline-flex h-5 items-center gap-u4 rounded-full px-u8 text-xs font-semibold', TONE[tone], className)}>
-      {Icon && <Icon className="w-3 h-3" aria-hidden="true" />}
-      {children}
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full text-xs',
+        md ? 'h-6 shrink-0 gap-u4 whitespace-nowrap px-u8' : 'h-5 gap-u4 px-u8 font-semibold',
+        (md ? CHIP_TONE : TONE)[tone],
+        className,
+      )}
+    >
+      {symbol}
+      {md ? <span className={CAP}>{children}</span> : children}
     </span>
   );
 }

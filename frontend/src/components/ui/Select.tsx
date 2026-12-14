@@ -37,6 +37,10 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
    * words; a screen reader hears the button's aria-label and this short form.
    */
   display?: React.ReactNode;
+  /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types). */
+  optionIcon?: (value: string) => React.ReactNode;
+  /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
+  menuColumns?: 2;
 }
 
 interface Row {
@@ -70,7 +74,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, style, ...rest },
+  { className, invalid, children, display, optionIcon, menuColumns, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -280,6 +284,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         }}
       >
         {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
+        {optionIcon && chosen.index >= 0 && optionIcon(chosen.value)}
         <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{display ?? chosen.short ?? chosen.label}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
       </button>
@@ -298,7 +303,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value) }))}
+          columns={menuColumns}
           active={active}
           onActive={setActive}
           onChoose={choose}

@@ -41,6 +41,8 @@ import { useServerConfigQuery } from '@/hooks/queries';
 interface CampaignSettingsProps {
   /** Back to the table. */
   onClose: () => void;
+  /** The tab it opens on (an Automation hint opens Rules); Campaign by default. */
+  initialTab?: SettingsTabId;
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -79,7 +81,7 @@ function Avatar({ name }: { name: string }) {
   );
 }
 
-export default function CampaignSettings({ onClose, onDeleted }: CampaignSettingsProps) {
+export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
 
   /**
@@ -101,7 +103,7 @@ export default function CampaignSettings({ onClose, onDeleted }: CampaignSetting
   const mayDelete = isOwner || user?.platformRole === 'ADMIN';
 
   // ── Tab ─────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('campaign');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 
   // ── General: what is typed, saved when the box is left ──
   const [name, setName] = useState('');

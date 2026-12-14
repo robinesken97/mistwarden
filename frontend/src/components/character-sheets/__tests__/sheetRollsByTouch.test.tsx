@@ -137,7 +137,7 @@ describe('press and hold a stat', () => {
     wait(500);
 
     expect(screen.getByRole('menu', { name: 'Longsword Strike' })).toBeInTheDocument();
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Normal', 'Fortune', 'Misfortune']);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent).filter(Boolean)).toEqual(['Normal', 'Fortune', 'Misfortune']);
   });
 });
 
@@ -209,7 +209,7 @@ describe('the one-tap situations of the roll menu (5E)', () => {
   it('a frightened character\'s attack: fear source in sight, prone target near or far, each rolled at once', () => {
     const onRoll = fifthEdition(vi.fn(), { conditions: ['frightened'], attacks: [spear] });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent).filter(Boolean)).toEqual(
       ['Normal', 'Advantage', 'Disadvantage', 'Fear source in sight', 'Prone target within 5 ft', 'Prone target farther'],
     );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Fear source in sight' }));

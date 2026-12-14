@@ -29,7 +29,8 @@ vi.mock('@/services/api', () => ({ api: {} }));
 
 const at = (clientX: number, clientY: number) => ({ clientX, clientY });
 const menu = () => screen.queryByRole('menu');
-const items = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
+// The die button heading the menu has no text, only its name: these are the text items under it.
+const items = () => screen.getAllByRole('menuitem').map((item) => item.textContent).filter(Boolean);
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -53,6 +54,19 @@ describe('on a 5E sheet', () => {
 
     const roll = screen.getByRole('menu', { name: 'Stealth Check' });
     expect(roll).toHaveAccessibleDescription(/^Dexterity [+-]\d+.* = [+-]\d+$/);
+  });
+
+  it('heads the menu with the die of the roll left of its formula, and the die rolls Normal and closes', () => {
+    const onRoll = vi.fn();
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={onRoll} />);
+
+    fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
+    const die = screen.getByRole('menuitem', { name: /^Roll 1d20 [+-]\d+$/ });
+    expect(die.nextElementSibling).toHaveTextContent(/^1d20 [+-]\d+/);
+    fireEvent.click(die);
+
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Stealth Check');
+    expect(menu()).toBeNull();
   });
 
   it('rolls Normal as the stat is, with nothing added to its purpose', () => {
@@ -132,7 +146,7 @@ describe('closing it', () => {
     render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={onClose} />);
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Normal' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^Roll 1d20/ })).toHaveFocus());
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 
     expect(menu()).toBeNull();
@@ -142,24 +156,26 @@ describe('closing it', () => {
 });
 
 describe('from the keyboard', () => {
-  it('takes the focus on its first item, and the arrows, Home and End move through the items', async () => {
+  it('takes the focus on its first item, the die, and the arrows, Home and End move through the items', async () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
-    const [normal, advantage, disadvantage] = screen.getAllByRole('menuitem');
-    await waitFor(() => expect(normal).toHaveFocus());
+    const [die, normal, advantage, disadvantage] = screen.getAllByRole('menuitem');
+    await waitFor(() => expect(die).toHaveFocus());
     const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
 
+    press('ArrowDown');
+    expect(normal).toHaveFocus();
     press('ArrowDown');
     expect(advantage).toHaveFocus();
     press('End');
     expect(disadvantage).toHaveFocus();
     press('ArrowDown');
-    expect(normal).toHaveFocus();
+    expect(die).toHaveFocus();
     press('ArrowUp');
     expect(disadvantage).toHaveFocus();
     press('Home');
-    expect(normal).toHaveFocus();
+    expect(die).toHaveFocus();
   });
 });
 
@@ -197,7 +213,8 @@ describe('where it opens', () => {
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
 
-    for (const item of screen.getAllByRole('menuitem')) expect(item.className.split(/\s+/)).toContain('pointer-coarse:min-h-11');
+    // The die button is 44 px square at every size.
+    for (const item of screen.getAllByRole('menuitem')) expect(item.className.split(/\s+/)).toContain(item.textContent ? 'pointer-coarse:min-h-11' : 'size-11');
   });
 });
 

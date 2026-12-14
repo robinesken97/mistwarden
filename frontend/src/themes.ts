@@ -20,7 +20,7 @@
  */
 
 import { TOKEN_HUES } from './utils/tokenColours';
-import { ensureReadableChannels, ensureReadableOnAll, parseRgb, readableTextOn, relativeLuminance } from './utils/color';
+import { AA_LARGE, ensureReadableChannels, ensureReadableOnAll, parseRgb, readableTextOn, relativeLuminance } from './utils/color';
 
 export interface ThemeColors {
   brand: string;
@@ -583,6 +583,34 @@ export const STATE_HUES = {
 } as const;
 
 /**
+ * The damage types' symbol colours (ui/DamageTypeIcon), the spell-area colours
+ * of the map (areaFx.ts). Bludgeoning, piercing and slashing have none: they
+ * are drawn in ink-secondary. Each is nudged per theme until the symbol stands
+ * out 3:1 from the surfaces (a radiant sun on a light paper turns amber).
+ */
+export const DAMAGE_HUES = {
+  acid: '190 242 100',
+  cold: '125 190 240',
+  fire: '234 100 16',
+  force: '221 214 254',
+  lightning: '234 179 8',
+  necrotic: '167 139 250',
+  poison: '101 163 13',
+  psychic: '236 72 153',
+  radiant: '254 249 195',
+  thunder: '150 143 138',
+} as const;
+
+/** A coin's metal (ui/Price), the same in every theme: gold, silver, copper, electrum, platinum. */
+export const COIN_HUES = {
+  gp: '240 192 44',
+  sp: '143 154 168',
+  cp: '200 100 42',
+  ep: '185 196 106',
+  pp: '219 232 255',
+} as const;
+
+/**
  * Tokens computed from a theme rather than authored in it.
  *
  * Two kinds live here:
@@ -651,6 +679,9 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
       [`--rgb-token-${kind}`, TOKEN_HUES[kind]],
       [`--rgb-token-${kind}-ink`, ensureReadableOnAll(TOKEN_HUES[kind], andItsTint(TOKEN_HUES[kind]))],
     ])),
+    // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
+    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, colors.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
   };
 }
 

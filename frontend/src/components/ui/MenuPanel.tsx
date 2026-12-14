@@ -39,6 +39,8 @@ export interface MenuItem {
   muted?: boolean;
   /** A short muted word at the row's right, before the check (a book's tag). */
   hint?: string;
+  /** A symbol before the words (a damage type's). */
+  icon?: React.ReactNode;
 }
 
 export interface MenuPanelProps {
@@ -54,6 +56,11 @@ export interface MenuPanelProps {
   /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
   focusRows?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+  /**
+   * Two columns (mock ride 10, the damage types): 44 px rows side by side, 4 px inside the panel and 2 px between rows,
+   * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
+   */
+  columns?: 2;
 }
 
 const GAP = 8;
@@ -64,7 +71,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, ...label },
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -125,6 +132,50 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   useLayoutEffect(() => {
     if (active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, id]);
+
+  if (columns === 2) {
+    return (
+      <FloatingLayer>
+        <div
+          ref={panelRef}
+          id={id}
+          role="listbox"
+          data-select-menu=""
+          {...label}
+          onKeyDown={onKeyDown}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed left-0 top-0 z-100 grid grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
+        >
+          {items.map((it, i) => (
+            <div
+              key={i}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={it.selected}
+              aria-disabled={it.disabled || undefined}
+              tabIndex={focusRows ? -1 : undefined}
+              onPointerMove={() => !it.disabled && i !== active && onActive(i)}
+              onClick={() => !it.disabled && onChoose(i)}
+              className={cn(
+                'flex h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
+                (i === active || it.selected) && 'bg-fill',
+                it.disabled && 'cursor-not-allowed opacity-50'
+              )}
+            >
+              {it.icon}
+              <span className={CAP}>{it.label}</span>
+              {it.selected && <Check aria-hidden="true" className="ml-auto size-4 shrink-0 text-brand-ink" />}
+            </div>
+          ))}
+        </div>
+      </FloatingLayer>
+    );
+  }
 
   const dots = items.some((it) => it.color);
   const hints = items.some((it) => it.hint);

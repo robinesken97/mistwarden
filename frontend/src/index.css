@@ -63,6 +63,22 @@
   /* The dice log's damage and check kinds. */
   --color-damage-ink: rgb(var(--rgb-damage-ink));
   --color-check-ink: rgb(var(--rgb-check-ink));
+  /* Damage-type symbols (ui/DamageTypeIcon) and coins (ui/Price), themes.ts DAMAGE_HUES and COIN_HUES. */
+  --color-dt-acid: rgb(var(--rgb-dt-acid));
+  --color-dt-cold: rgb(var(--rgb-dt-cold));
+  --color-dt-fire: rgb(var(--rgb-dt-fire));
+  --color-dt-force: rgb(var(--rgb-dt-force));
+  --color-dt-lightning: rgb(var(--rgb-dt-lightning));
+  --color-dt-necrotic: rgb(var(--rgb-dt-necrotic));
+  --color-dt-poison: rgb(var(--rgb-dt-poison));
+  --color-dt-psychic: rgb(var(--rgb-dt-psychic));
+  --color-dt-radiant: rgb(var(--rgb-dt-radiant));
+  --color-dt-thunder: rgb(var(--rgb-dt-thunder));
+  --color-coin-gp: rgb(var(--rgb-coin-gp));
+  --color-coin-sp: rgb(var(--rgb-coin-sp));
+  --color-coin-cp: rgb(var(--rgb-coin-cp));
+  --color-coin-ep: rgb(var(--rgb-coin-ep));
+  --color-coin-pp: rgb(var(--rgb-coin-pp));
 
   /* ── Colour names the components use (the same channels as the theme tokens above) ── */
   --color-moss-green: rgb(var(--rgb-brand));
@@ -480,6 +496,21 @@
     --rgb-token-neutral-ink: 252 208 96;
     --rgb-token-object: 120 113 108;
     --rgb-token-object-ink: 182 177 174;
+    --rgb-dt-acid: 190 242 100;
+    --rgb-dt-cold: 125 190 240;
+    --rgb-dt-fire: 234 100 16;
+    --rgb-dt-force: 221 214 254;
+    --rgb-dt-lightning: 234 179 8;
+    --rgb-dt-necrotic: 167 139 250;
+    --rgb-dt-poison: 101 163 13;
+    --rgb-dt-psychic: 236 72 153;
+    --rgb-dt-radiant: 254 249 195;
+    --rgb-dt-thunder: 150 143 138;
+    --rgb-coin-gp: 240 192 44;
+    --rgb-coin-sp: 143 154 168;
+    --rgb-coin-cp: 200 100 42;
+    --rgb-coin-ep: 185 196 106;
+    --rgb-coin-pp: 219 232 255;
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
@@ -991,20 +1022,27 @@ select:not([multiple], [size]) {
 .library-row-item > .library-row-symbol { width: 2.5rem; height: 2.5rem; }
 .library-rows-item .library-row-type { height: 1.125rem; padding: 0 .375rem; } /* the probe's copy too, so the column measures what the pill is */
 .library-row-item .library-row-price { grid-column: 4; grid-row: 1 / 3; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
-.library-row-item > .library-row-parts {
+:is(.library-row-item, .library-row-slots) > .library-row-parts {
   grid-column: 2; grid-row: 2; margin-top: .375rem; color: var(--color-ink-muted);
   display: flex; flex-wrap: wrap; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem); clip-path: inset(0 0 0 1rem);
   font-variant-numeric: lining-nums;
 }
-.library-row-item > .library-row-parts > * {
+:is(.library-row-item, .library-row-slots) > .library-row-parts > * {
   position: relative; flex: 0 0 auto; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere;
 }
-.library-row-item > .library-row-parts > *::before {
+:is(.library-row-item, .library-row-slots) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .46875rem; top: .125rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
 }
 @container (max-width: 362px) {
   .library-row-item { --item-price: 3.75rem; column-gap: .5rem; }
 }
+/* p14 Round 4: rarity over price in one right slot (RowStack), 92 px; the rarity pill 76 px, so every pill has one width down the list. */
+.library-row-item-stacked { grid-template-columns: 2.5rem minmax(0, 1fr) var(--item-slot, 5.75rem); }
+.library-row-item-stacked > .library-row-stack { grid-column: 3; }
+.library-row-item-stacked .library-row-type { width: 4.75rem; }
+.library-row-item-stacked .library-row-price { display: flex; justify-content: flex-end; align-self: flex-end; }
+.library-row-stack { grid-row: 1 / 3; align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: .375rem; min-width: 0; }
+.library-row-stack > * { align-self: flex-end; }
 
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,
    name and line 2 as .library-row, but a div with controls in fixed slots instead of one button. After the name: the role
@@ -1044,6 +1082,13 @@ select:not([multiple], [size]) {
 .library-row-role > button { height: 2.75rem; padding: 0 .375rem; gap: .375rem; }
 .library-row-role > button > svg { width: .625rem; height: .625rem; }
 .library-row-static > .library-row-slot { grid-column: 4; grid-row: 1 / 3; align-self: center; justify-self: center; }
+/* A static row with trailing slots (StaticLibraryRow slots): ring | name over line 2 | each slot its own fixed width (--slots), 12 px apart, centred on
+   the text block, its control at the slot's right; an empty slot keeps its width. The name block needs no padding of its own here. */
+.library-row-static.library-row-slots { grid-template-columns: 2.5rem minmax(0, 1fr) var(--slots); column-gap: .75rem; --name-pad: 0px; }
+.library-row-slots > .library-row-cell { grid-row: 1 / 3; align-self: center; display: flex; justify-content: flex-end; min-width: 0; }
+/* In rem as the item row, so on a wide screen the ring and the meta line grow with the name and the 2.75rem controls: text block and controls stay one height. */
+.library-row-slots > .library-row-symbol { width: 2.5rem; height: 2.5rem; }
+.library-row-slots > .library-row-parts { line-height: 1.125rem; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }

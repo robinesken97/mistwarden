@@ -76,8 +76,10 @@ export interface ItemRowProps {
   parts: string[];
   /** Slot 1: the rarity pill. */
   type: RowType;
-  /** Slot 2: the price as plain text; empty leaves the slot empty. */
-  price: string;
+  /** Slot 2: the price as plain text, or a <Price>; empty leaves the slot empty. */
+  price: ReactNode;
+  /** Rarity over price in one right slot (mock filters, p14 Round 4), as wide as the wider of the two. */
+  stacked?: boolean;
   expanded: boolean;
   onToggle: () => void;
   /** Under the row while it is open. */
@@ -90,14 +92,15 @@ export interface ItemRowProps {
  * parts of natural width, the kind first, a hairline between two; a part that does not fit moves with its hairline to a second line (index.css,
  * .library-row-parts). Layout: index.css, .library-row-item.
  */
-export function ItemRow({ symbol, name, parts, type, price, expanded, onToggle, children }: ItemRowProps) {
+export function ItemRow({ symbol, name, parts, type, price, stacked, expanded, onToggle, children }: ItemRowProps) {
+  const pill = <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>;
+  const priced = <span className="library-row-price text-base @max-[362px]:text-sm">{price}</span>;
   return (
     <li className="border-t border-ink/12 first:border-t-0">
-      <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
+      <button type="button" aria-expanded={expanded} onClick={onToggle} className={cn('library-row library-row-item', stacked && 'library-row-item-stacked')}>
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
-        <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>
-        <span className="library-row-price text-base @max-[362px]:text-sm">{price}</span>
+        {stacked ? <RowStack>{pill}{priced}</RowStack> : <>{pill}{priced}</>}
         <span className="library-row-parts text-[13px] leading-[18px]">
           {parts.map((part) => <span key={part}>{part}</span>)}
         </span>
@@ -107,15 +110,26 @@ export function ItemRow({ symbol, name, parts, type, price, expanded, onToggle, 
   );
 }
 
+/** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */
+export interface RowSlot {
+  /** In px. */
+  width: number;
+  node?: ReactNode;
+}
+
 export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
   symbol: ReactNode;
   name: string;
   /** Line 2, grey; one short cell. */
-  line: string;
+  line?: string;
+  /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. */
+  parts?: string[];
   /** The role slot: a RowPill or a Select (class `library-row-pill`). */
-  pill: ReactNode;
+  pill?: ReactNode;
   /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
   action?: ReactNode;
+  /** Trailing slots of fixed width, 12 px apart, centred on the text block, instead of `pill` and `action` (an effect row's Move and End, an inventory row's quantity and switch). */
+  slots?: RowSlot[];
 }
 
 /**
@@ -123,18 +137,30 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
  * the role slot and one action slot at the right (index.css, .library-row-static). For
  * lists whose rows carry actions: the campaign settings' members and invitations.
  */
-export function StaticLibraryRow({ symbol, name, line, pill, action, className, ...li }: StaticLibraryRowProps) {
+export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action, slots, className, ...li }: StaticLibraryRowProps) {
   return (
     <li className={cn('library-row-static-li border-t border-ink/12 first:border-t-0', className)} {...li}>
-      <div className="library-row library-row-static">
+      <div
+        className={cn('library-row library-row-static', slots && 'library-row-slots')}
+        // In rem, so the slots grow with the text on a wide screen.
+        style={slots && ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties)}
+      >
         <span className="library-row-symbol">{symbol}</span>
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
-        <span className={LINE_2}><span>{line}</span></span>
-        {pill}
-        {action && <span className="library-row-slot">{action}</span>}
+        {parts
+          ? <span className="library-row-parts text-[13px] leading-[18px]">{parts.map((part) => <span key={part}>{part}</span>)}</span>
+          : <span className={LINE_2}><span>{line}</span></span>}
+        {slots
+          ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3 }}>{slot.node}</span>)
+          : <>{pill}{action && <span className="library-row-slot">{action}</span>}</>}
       </div>
     </li>
   );
+}
+
+/** Two things stacked in one right slot, right-aligned, 6 px apart: an item's rarity over its price (p14). */
+export function RowStack({ children }: { children: ReactNode }) {
+  return <span className="library-row-stack">{children}</span>;
 }
 
 /** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
