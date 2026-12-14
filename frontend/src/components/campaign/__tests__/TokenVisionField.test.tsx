@@ -6,14 +6,14 @@ describe('TokenVisionField', () => {
   it('shows the value and the units', () => {
     render(<TokenVisionField value={12} onChange={() => {}} feetPerSquare={5} />);
     expect((screen.getByLabelText('Darkvision in grid squares') as HTMLInputElement).value).toBe('12');
-    expect(screen.getByText(/0 = none, 12 = 60 ft/)).toBeTruthy();
+    expect(screen.getByText(/0 is none, 12 is 60 ft/)).toBeTruthy();
   });
 
   it('works the hint out from the map\'s feet per square', () => {
     // 12 squares is 60 ft only at the usual 5 ft a square; a map at 10 ft
     // a square says so
     render(<TokenVisionField value={12} onChange={() => {}} feetPerSquare={10} />);
-    expect(screen.getByText(/12 = 120 ft/)).toBeTruthy();
+    expect(screen.getByText(/12 is 120 ft/)).toBeTruthy();
   });
 
   it('reports a whole number of squares, clamped to the token bounds', () => {
@@ -54,7 +54,7 @@ describe('TokenVisionField', () => {
     expect(input.value).toBe('0');
   });
 
-  // The sheet's darkvision is in feet, the field in squares; the hint shows
+  // The sheet's darkvision is in feet, the field in squares; Apply shows
   // only while they disagree, and applying it reports it as typed or committed.
   it('offers the sheet\'s darkvision in this map\'s squares, until the field holds it', () => {
     const onChange = vi.fn();
@@ -66,8 +66,10 @@ describe('TokenVisionField', () => {
     expect(onCommit).toHaveBeenCalledWith(6);
 
     rerender(<TokenVisionField value={6} onChange={onChange} feetPerSquare={10} sheetFeet={60} />);
-    expect(screen.queryByText('Sheet: 60 ft')).toBeNull();
-    rerender(<TokenVisionField value={6} onChange={onChange} feetPerSquare={10} />);
+    expect(screen.getByText('Sheet: 60 ft')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
+    rerender(<TokenVisionField value={3} onChange={onChange} feetPerSquare={10} />);
+    expect(screen.queryByText(/Sheet:/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
   });
 
@@ -76,6 +78,20 @@ describe('TokenVisionField', () => {
     render(<TokenVisionField value={7.5} onCommit={onCommit} feetPerSquare={8} sheetFeet={60} />);
     fireEvent.blur(screen.getByLabelText('Darkvision in grid squares'));
     expect(onCommit).not.toHaveBeenCalled();
-    expect(screen.queryByText('Sheet: 60 ft')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
+  });
+
+  // p09: one field per sense; a sheet that names no such sense says so, and the Apply slot stays empty.
+  it('holds blindsight and truesight too, and says when the sheet has none', () => {
+    const onCommit = vi.fn();
+    const { rerender } = render(<TokenVisionField sense="blindsight" value={0} onCommit={onCommit} feetPerSquare={5} sheetFeet={10} />);
+    expect(screen.getByText('Blindsight (squares)')).toBeTruthy();
+    expect(screen.getByText(/through walls too\. 0 is none, 2 is 10 ft on this map/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: "Apply the sheet's blindsight, 10 ft" }));
+    expect(onCommit).toHaveBeenCalledWith(2);
+    rerender(<TokenVisionField sense="truesight" value={0} onCommit={onCommit} feetPerSquare={5} sheetFeet={0} />);
+    expect(screen.getByLabelText('Truesight in grid squares')).toBeTruthy();
+    expect(screen.getByText('Sheet: none')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Apply/ })).toBeNull();
   });
 });

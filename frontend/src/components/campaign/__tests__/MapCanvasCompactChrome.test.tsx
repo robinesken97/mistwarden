@@ -54,6 +54,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     memberships: [], characters: [], maps: [{ id: 'map-a', name: 'Map A' }],
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
