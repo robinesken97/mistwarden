@@ -32,7 +32,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import { cn } from '@/utils/cn';
-import { RowPill, StaticLibraryRow } from './LibraryRow';
+import { Avatar, RowPill, StaticLibraryRow } from './LibraryRow';
 import ScenesMenu from './ScenesMenu';
 import RulesSettings from './RulesSettings';
 import { useCampaignSave } from './useCampaignSave';
@@ -71,14 +71,6 @@ function memberLine(membership: CampaignMembership, isSelf: boolean): string {
   if (membership.role === 'GM') return '';
   const count = membership.characterIds?.length ?? 0;
   return count === 0 ? 'No sheet' : count === 1 ? '1 sheet' : `${count} sheets`;
-}
-
-function Avatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-brand/18 font-bold text-brand-ink">
-      <span className={cn(CAP, 'uppercase')}>{name[0] ?? '?'}</span>
-    </span>
-  );
 }
 
 export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
