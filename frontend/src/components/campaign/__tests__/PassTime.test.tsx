@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2026-12-12.
 /** The GM's Pass time control: five buttons in two rows that each fill the width, every one sending its own `time.pass`. */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PassTime from '../PassTime';
 
-const emitTimePass = vi.fn();
+const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean }> => Promise.resolve({ ok: true }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
 
 describe('PassTime', () => {
@@ -20,7 +20,20 @@ describe('PassTime', () => {
     const { container } = render(<PassTime />);
     await userEvent.click(screen.getByRole('button', { name: label }));
     expect(emitTimePass).toHaveBeenCalledWith(request);
-    expect(container.querySelector('[data-pass-time-said]')!.textContent).not.toBe('');
+    await waitFor(() => expect(container.querySelector('[data-pass-time-said]')!.textContent).not.toBe(''));
+  });
+
+  it('a double click lets the time pass once while the first is unanswered (logic audit 2026-12-14)', async () => {
+    emitTimePass.mockClear();
+    let answer: (value: { ok: boolean }) => void = () => undefined;
+    emitTimePass.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    render(<PassTime />);
+    const button = screen.getByRole('button', { name: 'Long rest' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(emitTimePass).toHaveBeenCalledTimes(1);
+    answer({ ok: true });
+    await waitFor(() => expect(button).not.toBeDisabled());
   });
 
   it('fills the width in each row, with 44 px buttons and no wrapping text', () => {

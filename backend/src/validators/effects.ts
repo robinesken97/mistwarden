@@ -309,6 +309,8 @@ export const EffectDispelSchema = z.object({
   casterCharacterId: id.optional(),
   spellLevel: whole(0, 9).optional(),
   checkBonus: whole(-10, 30).optional(),
+  // The caster's sheet spent the slot already (Dispel Magic cast from its spell list): this dispel is that cast, nothing more is spent.
+  slotSpent: z.boolean().optional(),
 }).strict();
 export type EffectDispel = z.infer<typeof EffectDispelSchema>;
 

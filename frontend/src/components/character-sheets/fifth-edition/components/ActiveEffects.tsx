@@ -9,12 +9,19 @@
  * by someone else, counted in rounds, held by a concentration), each with the
  * rounds it has left. A player's proposal waits for the GM and says so; the
  * GM has an Accept in a slot of its own. Whoever may end one has End. A
- * spell's effect has Dispel: Dispel Magic with a 3rd-level slot, cast by the
- * character selected on the map, else this one (the server rolls the check
- * a higher spell needs, services/effectDispel.ts).
+ * spell's effect has Dispel: Dispel Magic cast by this sheet's character, for
+ * the GM too (never a creature selected on the map). With more than one slot
+ * level to cast it with, the Cast at choice of the spell list asks which;
+ * the server spends the slot and rolls the check a higher spell needs
+ * (services/effectDispel.ts). A Dispel Magic just cast from the spell list
+ * (its slot spent there) is that cast: Dispel uses its level and spends
+ * nothing more (utils/spellTurn.ts dispelCastLeft).
+ *
+ * Each button waits for its answer (usePending), so a double click sends once.
  */
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
+import { WandSparkles } from 'lucide-react';
 import type { FifthEditionActiveEffect } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { effectUntil, type HandEffectUntil } from '@/utils/sheetMechanics';
@@ -26,7 +33,13 @@ import { useGameStore } from '@/stores/gameStore';
 import { cn } from '@/utils/cn';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
 import Button from '@/components/ui/Button';
-import { Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { usePending } from '@/hooks/usePending';
+import { castLevels, levelName } from '@/utils/sheetMechanics';
+import { DISPEL_MAGIC_LEVEL } from '@/utils/rules/effects/dispel';
+import { dispelCastLeft, forgetDispelCast } from '@/utils/spellTurn';
+import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems/fifthEdition';
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
@@ -70,8 +83,11 @@ const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? `${view.
 /** Whether an effect marks a creature (Hunter's Mark): Move puts the mark on another. */
 const marks = (view: EffectView) => view.effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked);
 
-export function ActiveEffects({ effects, live, applied = [], characterId, schoolOf }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's school by name, for its symbol's colour. */ schoolOf?: (spell: string) => string | undefined }) {
+export function ActiveEffects({ effects, live, applied = [], characterId, schoolOf, spellcasting }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's school by name, for its symbol's colour. */ schoolOf?: (spell: string) => string | undefined; /** The sheet's slots, for the level Dispel Magic is cast at. */ spellcasting?: Spellcasting }) {
   const [adding, setAdding] = useState(false);
+  const inFlight = usePending();
+  // The effect Dispel Magic is being cast on, while its slot level is chosen.
+  const [dispelling, setDispelling] = useState<{ view: EffectView; level: string } | null>(null);
   const socket = useOptionalWebSocket()?.socket;
   const [rowProblem, setRowProblem] = useState<string | null>(null);
   const tokens = useGameStore((s) => s.tokens);
@@ -92,18 +108,37 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
     if (!socket || !target) return;
     const to = target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! };
     setRowProblem(null);
-    void socket.emitEffectMark(view.id, to).then((answer) => setRowProblem(answer.ok ? null : `The mark was not moved: ${answer.error}`));
+    void inFlight.run(`move:${view.id}`, () => socket.emitEffectMark(view.id, to).then((answer) => setRowProblem(answer.ok ? null : `The mark was not moved: ${answer.error}`)));
   };
-  // The caster: the character selected on the map, else this sheet's own.
-  const caster = target?.characterId ?? characterId ?? undefined;
-  const dispelIt = (view: EffectView) => {
+  // End, Decline and Accept: refusals reach the table's messages (TableRefusals), as before.
+  const endIt = (view: EffectView) => void inFlight.run(`end:${view.id}`, () => socket?.emitEffectEnd(view.id));
+  const acceptIt = (view: EffectView) => void inFlight.run(`accept:${view.id}`, () => socket?.emitEffectAccept(view.id));
+  // The caster: this sheet's character, for the GM as well, never a creature selected on the map.
+  const caster = characterId ?? undefined;
+  // The levels Dispel Magic may be cast with: where the app spends the slot, those with one left.
+  const dispelLevels = castLevels({ spellcasting }, DISPEL_MAGIC_LEVEL).filter(({ left }) => (live?.slotsOnCast ?? 'auto') !== 'auto' || left > 0);
+  const sendDispel = (view: EffectView, slotLevel: number, slotSpent: boolean) => {
     if (!socket) return;
     setRowProblem(null);
-    void socket.emitEffectDispel({ id: view.id, slotLevel: 3, ...(caster && { casterCharacterId: caster }) }).then((answer) => setRowProblem(
-      !answer.ok ? `${view.effect.name} was not dispelled: ${answer.error}`
-        : answer.ended ? null
-          : `${view.effect.name} holds: ${answer.check?.total ?? '?'} against DC ${answer.check?.dc ?? '?'}`,
-    ));
+    void inFlight.run(`dispel:${view.id}`, async () => {
+      const answer = await socket.emitEffectDispel({ id: view.id, slotLevel, ...(caster && { casterCharacterId: caster }), ...(slotSpent && { slotSpent: true }) });
+      if (answer.ok) {
+        setDispelling(null);
+        if (slotSpent && caster) forgetDispelCast(caster);
+      }
+      setRowProblem(
+        !answer.ok ? `${view.effect.name} was not dispelled: ${answer.error}`
+          : answer.ended ? null
+            : `${view.effect.name} holds: ${answer.check?.total ?? '?'} against DC ${answer.check?.dc ?? '?'}`,
+      );
+    });
+  };
+  const dispelIt = (view: EffectView) => {
+    const cast = caster ? dispelCastLeft(caster) : null;
+    if (cast !== null) return sendDispel(view, cast, true);
+    // Only its own 3rd level to cast it with (or none, which the server answers): no question to ask. A single higher slot is asked, never spent unseen.
+    if (dispelLevels.length === 0 || (dispelLevels.length === 1 && dispelLevels[0].level === DISPEL_MAGIC_LEVEL)) return sendDispel(view, DISPEL_MAGIC_LEVEL, false);
+    setDispelling({ view, level: String(dispelLevels[0].level) });
   };
   const handRow = (effect: FifthEditionActiveEffect) => [
     ...(accept ? [null] : []),
@@ -112,14 +147,14 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
     ...(end ? [live ? { label: 'End', onClick: () => live.endEffect(effect.id) } : null] : []),
   ];
   const tableRow = (view: EffectView): Array<EffectRowAction | null> => [
-    ...(accept ? [view.canAccept ? { label: 'Accept', onClick: () => socket?.emitEffectAccept(view.id) } : null] : []),
+    ...(accept ? [view.canAccept ? { label: 'Accept', disabled: inFlight.pending(`accept:${view.id}`), onClick: () => acceptIt(view) } : null] : []),
     ...(move ? [marks(view) && view.canEnd && !view.pending
-      ? { label: 'Move', disabled: !target, ariaLabel: target ? `Move ${view.effect.name} to ${target.name}` : `Move ${view.effect.name}: select the new target on the map`, onClick: () => moveMark(view) }
+      ? { label: 'Move', disabled: !target || inFlight.pending(`move:${view.id}`), ariaLabel: target ? `Move ${view.effect.name} to ${target.name}` : `Move ${view.effect.name}: select the new target on the map`, onClick: () => moveMark(view) }
       : null] : []),
     ...(dispel ? [dispellable(view)
-      ? { label: 'Dispel', ariaLabel: `Dispel ${view.effect.name}${caster && nameOf(caster) ? ` (cast by ${nameOf(caster)})` : ''}`, onClick: () => dispelIt(view) }
+      ? { label: 'Dispel', disabled: inFlight.pending(`dispel:${view.id}`), ariaLabel: `Dispel ${view.effect.name}`, onClick: () => dispelIt(view) }
       : null] : []),
-    ...(end ? [view.canEnd ? { label: view.pending ? 'Decline' : 'End', onClick: () => socket?.emitEffectEnd(view.id) } : null] : []),
+    ...(end ? [view.canEnd ? { label: view.pending ? 'Decline' : 'End', disabled: inFlight.pending(`end:${view.id}`), onClick: () => endIt(view) } : null] : []),
   ];
   return (
     <section data-active-effects>
@@ -138,8 +173,25 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
             const markedOn = view.effect.markTargetId ? nameOf(view.effect.markTargetId) : undefined;
             const parts = view.pending ? ['Waiting for the DM'] : markedOn ? [markedOn] : [timeLeft(view), source !== view.effect.name ? source : undefined];
             return (
-              <EffectRow key={view.id} icon={symbol(effectState(view).icon, spellType(schoolOf?.(source))?.color)} ring={GREY_RING}
-                name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
+              <Fragment key={view.id}>
+                <EffectRow icon={symbol(effectState(view).icon, spellType(schoolOf?.(source))?.color)} ring={GREY_RING}
+                  name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
+                {dispelling?.view.id === view.id && (
+                  // The spell list's Cast at choice (SpellcastingBlock CastPicker), for the slot Dispel Magic is cast with; under its row, in the text column.
+                  <li>
+                    <Block data-dispel-picker className="mt-1 mb-2.5 ml-13 pointer-coarse:ml-11.5 text-sm">
+                      <BlockHeader as="div" icon={WandSparkles}>Dispel Magic on {dispelling.view.effect.name}</BlockHeader>
+                      <ChoiceSegments label="Spell slot for Dispel Magic" hideLabel value={dispelling.level} onChange={(level) => setDispelling({ ...dispelling, level })}
+                        options={dispelLevels.map(({ level }) => [String(level), levelName(level).replace(' level', '')] as const)} />
+                      <Hint>{`Pick the spell slot. Left: ${dispelLevels.map(({ level, left }) => `${left === 0 ? 'none' : left} at ${levelName(level).replace(' level', '')}`).join(', ')}.`}</Hint>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button variant="soft-accent" loading={inFlight.pending(`dispel:${dispelling.view.id}`)} onClick={() => sendDispel(dispelling.view, Number(dispelling.level), false)}>Dispel</Button>
+                        <Button variant="soft" onClick={() => setDispelling(null)}>Cancel</Button>
+                      </div>
+                    </Block>
+                  </li>
+                )}
+              </Fragment>
             );
           })}
         </ul>

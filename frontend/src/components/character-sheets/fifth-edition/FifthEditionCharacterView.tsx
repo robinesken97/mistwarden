@@ -80,6 +80,7 @@ import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
 import { BlockHeader } from '@/components/ui/Block';
+import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
   LINE_LABEL,
@@ -123,7 +124,7 @@ interface FifthEditionCharacterViewProps {
    * the dice still roll but nothing is decremented.
    */
   /** Spends a hit die and rolls it, once: at the table the server rolls and heals (character.hitdice.spend), off it the page rolls `roll` itself. */
-  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
   /** Offers Print (the print view in a new tab): for a stored character, not a template. */
   printable?: boolean;
   /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
@@ -325,8 +326,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   ].filter(Boolean).join('\n');
 
   // The spend makes the roll (at the table the server rolls it and heals), so the die is rolled once.
+  // One spend at a time: the button waits for the server's answer (or the page's own roll and save), so a double click spends once.
+  const spending = usePending();
   const spendHitDie = (expression: string, purpose: string, index: number) => {
-    onSpendHitDie?.(index, { expression, purpose });
+    void spending.run('hd', () => onSpendHitDie?.(index, { expression, purpose }));
   };
 
   // ── Header ──
@@ -555,7 +558,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             }
             if (t.key === 'hd' && singlePool?.spendable) {
               return (
-                <button key={t.key} type="button" className={cn(cls, ROLLABLE)} title={`Spend one hit die: roll ${singlePool.expr}`}
+                <button key={t.key} type="button" className={cn(cls, ROLLABLE)} title={`Spend one hit die: roll ${singlePool.expr}`} disabled={spending.pending('hd')}
                   onClick={() => spendHitDie(singlePool.expr, singlePool.purpose, singlePool.index)} {...sheetRoll}>
                   {t.node}
                 </button>
@@ -574,7 +577,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                         <li key={p.index} className="flex min-h-11 items-center justify-between gap-2 px-2 text-sm text-ink">
                           <span className="min-w-0 wrap-break-word"><span className="capitalize">{p.hd.class || 'Hit dice'}</span> {p.die} <span className="text-ink-secondary tabular-nums">{p.hd.remaining}{p.max === null ? '' : `/${p.max}`}</span></span>
                           {p.spendable && (
-                            <button type="button" className={SHEET_CHIP} title={`Spend one hit die: roll ${p.expr}`} onClick={() => spendHitDie(p.expr, p.purpose, p.index)} {...sheetRoll}><span className={CAP}>Spend</span></button>
+                            <button type="button" className={SHEET_CHIP} title={`Spend one hit die: roll ${p.expr}`} disabled={spending.pending('hd')} onClick={() => spendHitDie(p.expr, p.purpose, p.index)} {...sheetRoll}><span className={CAP}>Spend</span></button>
                           )}
                         </li>
                       ))}
@@ -783,7 +786,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} schoolOf={(name) => sheetSpellSchool(data, name)} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} schoolOf={(name) => sheetSpellSchool(data, name)} />
         </div>
       </div>
     );

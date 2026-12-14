@@ -17,6 +17,8 @@
  *   spell was cast), but not when the effect was already gone: the spend and the delete
  *   are one transaction. In `suggest` and `manual` the player counts by hand: nothing is
  *   spent or refused. The GM may leave the caster out: the DM narrates it, nothing is spent.
+ *   `slotSpent`: the caster cast Dispel Magic from the sheet's spell list, which spent the slot; this
+ *   dispel is that cast, so nothing more is spent (one charge per cast).
  * - The row ends as `effect.end` ends one: its conditions come off, its
  *   control goes back, its end hook runs.
  */
@@ -92,7 +94,7 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
 
   // Only `auto` spends; in suggest and manual the player counts by hand (no prompt UI for dispel).
   const campaign = await prisma.campaign.findUnique({ where: { id: member.campaignId }, select: { automation: true } });
-  const spend = data.casterCharacterId && slotsOnCastMode(campaign?.automation) === 'auto' ? data.casterCharacterId : undefined;
+  const spend = data.casterCharacterId && !data.slotSpent && slotsOnCastMode(campaign?.automation) === 'auto' ? data.casterCharacterId : undefined;
 
   let check: DispelResult['check'];
   let passed = 'ends' in need;
