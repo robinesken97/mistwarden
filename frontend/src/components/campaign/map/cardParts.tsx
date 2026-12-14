@@ -466,7 +466,7 @@ export function CardTabs<T extends string>({ label, tabs, value, onChange }: { l
             t.value === value ? 'font-semibold text-brand-ink shadow-[inset_0_-3px_0_var(--color-brand)]' : 'font-medium text-ink-muted hover:text-ink',
           )}
         >
-          {t.label}
+          <span className="[text-box:trim-both_cap_alphabetic]">{t.label}</span>
         </button>
       ))}
     </div>

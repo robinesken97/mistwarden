@@ -18,7 +18,11 @@ import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import type { MapArea } from '@/types/areas';
 import { useGameStore } from '@/stores/gameStore';
-import { RailCard } from '@/components/campaign/map/cardParts';
+import { Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
+import { RailPopover } from '@/components/campaign/map/MapRail';
+import { GRID_SWATCHES, GRID_WIDTHS } from '@/components/campaign/map/mapControlItems';
+import GmFogControls from '@/components/campaign/GmFogControls';
+import GmLightControls from '@/components/campaign/GmLightControls';
 import SpellAreaCard, { useAreaChoices } from '@/components/campaign/map/SpellAreaCard';
 import type { MapAreas } from '@/components/campaign/map/useMapAreas';
 import { DisplaySettings } from '@/components/campaign/DisplaySettings';
@@ -82,6 +86,7 @@ const SPIRIT_GUARDIANS = spellAoE({
   duration: 'Concentration, up to 10 minutes', damage: '3d8 radiant', saveAbility: 'wisdom',
 })!;
 const line = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('line');
+const rail = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('rail');
 const noop = () => {};
 const STUB_AREAS: MapAreas = { areas: AREAS, place: noop, erase: noop, clear: noop, mayErase: () => true };
 const FRAME: AreaFrame = { width: 12, height: 9, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
@@ -133,7 +138,65 @@ function SampleMap() {
   return <canvas ref={ref} aria-label="Scene map with three zones and a wall" className="block aspect-[4/3] w-full rounded-[10px]" />;
 }
 
+/**
+ * `?rail`: the rail cards whose group headings are GroupHeading (BlockHeader). Fog and Lights are the real
+ * controls in the DM tools card; the Grid popover and the Look menu's Display group are MapCanvas JSX, copied here.
+ */
+function RailCards() {
+  const [tab, setTab] = useState<'fog' | 'lights'>('fog');
+  return (
+    <main className="min-h-page bg-canvas p-4 text-ink">
+      <h1 className="mb-4 text-xl font-semibold">Rail cards (dev)</h1>
+      <div className="flex max-w-[36rem] flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm text-ink-muted">Grid</h2>
+          <RailPopover label="Grid" onClose={noop} className="static w-[18.5rem] max-w-full py-0">
+            <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
+              <GroupHeading>Only on your screen</GroupHeading>
+              <Binary label="Grid" off="Hidden" on="Shown" value onChange={noop} />
+              <Binary label="Markers" off="Hidden" on="Shown" value onChange={noop} />
+              <Help>Walls and lights (W). Doors always show, and a wall or light tool shows its own.</Help>
+              <Sep wide />
+              <GroupHeading>For everyone on this scene</GroupHeading>
+              <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={GRID_SWATCHES[0].value} onChange={noop} hex={false} />
+              <Slider label="Opacity" valueText="40 %" min={10} max={100} step={5} value={40} onChange={noop} />
+              <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={GRID_WIDTHS[0].value} onChange={noop} />
+              <Help>Hidden: the picture has its own grid. Snapping, measuring and fog keep using this one.</Help>
+            </div>
+          </RailPopover>
+        </section>
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm text-ink-muted">DM tools</h2>
+          <RailCard title="DM tools" onClose={noop} tabs={(
+            <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'lights', label: 'Lights (2)' }]} />
+          )}>
+            {tab === 'fog'
+              ? <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled onFogEnabledChange={noop} onResetExploration={noop} />
+              : <GmLightControls lightMode={null} onLightModeChange={noop} lightCount={2} onClearAll={noop} lightingEnabled globalIllumination onGlobalIlluminationChange={noop} />}
+          </RailCard>
+        </section>
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm text-ink-muted">Look menu, Display</h2>
+          <div className="w-72 max-w-full rounded-xl border border-ink/10 bg-paper">
+            <div className="flex flex-col gap-2 px-4 pt-2 pb-3">
+              <GroupHeading>Display</GroupHeading>
+              <Binary label="Fog tint" value onChange={noop} />
+              <Help>Fog as players see it, as a tint over what it hides.</Help>
+              <Binary label="Hidden tokens" off="Hidden" on="Shown" value onChange={noop} />
+              <Help>Tokens hidden from players. Hidden here, they cannot be clicked either.</Help>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
 export default function AuraZone() {
+  return rail ? <RailCards /> : <AreaCards />;
+}
+
+function AreaCards() {
   const queryClient = useQueryClient();
   // Seeded once, before the first render: the cards read the stores and the library list.
   useState(() => {
