@@ -1,0 +1,197 @@
+// Added for Mistwarden on 2026-12-15.
+// ============================================
+// The right rail's Dice panel with sample data, in the rail's real widths, for ui-check and the before/after shots:
+// a dev-only route (/dev/rail-dice, App.tsx, never in a production build). The panel is the real DiceRoller, so its socket,
+// its history and its saved rolls are stood in for here: a fake socket that plays the sample rolls to it, and the api's
+// two reads answered locally. ?s= picks the state (see STATES); ?more opens More options (the compact layout's and the
+// wide one's folded part). From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
+// tall header, whose slot takes Secret and Clear); below that the sheet's full width. Names are SRD 5.1 or invented.
+// ============================================
+
+import { useEffect, useMemo, useState } from 'react';
+import { Dices } from 'lucide-react';
+import { CampaignRole, CampaignStatus, type Campaign, type DiceMacro, type DiceRolledEvent } from '@/types';
+import { AuthContext } from '@/contexts/AuthContext';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
+import { PanelHeader } from '@/components/ui';
+import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
+import DiceRoller from '@/components/campaign/DiceRoller';
+import api from '@/services/api';
+import { rollDice as rollExpression } from '@/utils/dice-parser';
+
+const ME = { id: 'u-me', displayName: 'Robin' };
+const ILSE = { id: 'u-ilse', displayName: 'Ilse' };
+const ODO = { id: 'u-odo', displayName: 'Odo' };
+const DM = { id: 'u-dm', displayName: 'Dungeon Master' };
+
+const member = (u: { id: string; displayName: string }, role: CampaignRole) => ({ id: `m-${u.id}`, userId: u.id, campaignId: 'c', role, characterIds: [], joinedAt: '', user: u });
+const MEMBERS = [member(DM, CampaignRole.GM), member(ME, CampaignRole.PLAYER), member(ILSE, CampaignRole.PLAYER), member(ODO, CampaignRole.PLAYER)];
+
+type Die = { sides: number; results: number[]; kept?: number[]; notation?: string };
+
+/** One sample roll, `ago` minutes back; the breakdown is built as the server's is. */
+function sample(id: string, who: typeof ME, ago: number, expression: string, dice: Die[], mod: number | null, result: number, extra: Partial<DiceRolledEvent> = {}): DiceRolledEvent {
+  return {
+    id, userId: who.id, userName: who.displayName, characterName: null, expression, result, purpose: null,
+    timestamp: new Date(Date.now() - ago * 60_000).toISOString(),
+    breakdown: {
+      expression, total: result, formula: '',
+      rolls: [
+        ...dice.map((d) => ({ type: 'dice' as const, notation: d.notation ?? `${d.results.length}d${d.sides}`, sides: d.sides, count: d.results.length, results: d.results, ...(d.kept ? { kept: d.kept } : {}) })),
+        ...(mod === null ? [] : [{ type: 'modifier' as const, value: mod }]),
+      ],
+    },
+    ...extra,
+  };
+}
+
+const LONG_NAME = 'Lord Alistair Bartholomew Featherstonehaugh-Cholmondeley the Third';
+
+/** Oldest first; the fake socket plays them in this order. */
+const ROLLS: DiceRolledEvent[] = [
+  sample('r1', ODO, 41, '1d20+3', [{ sides: 20, results: [17] }], 3, 20, { characterName: 'Odo', kind: 'check', label: 'Perception', purpose: 'Perception Check' }),
+  sample('r2', ILSE, 33, '2d20kh1+5', [{ sides: 20, results: [14, 9], kept: [14], notation: '2d20kh1' }], 5, 19, { characterName: 'Ilse', kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack (Advantage)' }),
+  sample('r3', ILSE, 33, '1d8+3', [{ sides: 8, results: [5] }], 3, 8, { characterName: 'Ilse', kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }),
+  sample('r4', ODO, 27, '1d20+4', [{ sides: 20, results: [6] }], 4, 10, { characterName: LONG_NAME, kind: 'attack', label: 'Sword of Unreasonably Long Names and Other Dubious Heirlooms', purpose: 'Sword of Unreasonably Long Names and Other Dubious Heirlooms Attack' }),
+  sample('r5', DM, 22, '1d20+6', [{ sides: 20, results: [11] }], 6, 17, { characterName: 'Bandit Captain', kind: 'save', label: 'Wisdom', purpose: 'Wisdom Save', secret: true }),
+  sample('r6', ME, 15, '1d20+7', [{ sides: 20, results: [20] }], 7, 27, { characterName: 'Brann', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }),
+  sample('r7', ME, 15, '2d8+4+1d6', [{ sides: 8, results: [6, 7] }, { sides: 6, results: [3] }], 4, 20, { characterName: 'Brann', kind: 'damage', label: "Longbow (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)", purpose: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)" }),
+  sample('r8', ME, 9, '1d20+2', [{ sides: 20, results: [1] }], 2, 3, { characterName: 'Brann', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save (Disadvantage: Poisoned)' }),
+  sample('r9', ME, 6, '4d6kh3', [{ sides: 6, results: [4, 2, 6, 5], kept: [4, 6, 5], notation: '4d6kh3' }], null, 15),
+  sample('r10', ILSE, 4, '2d8+3+4', [{ sides: 8, results: [5, 6] }], 7, 18, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4)', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)' }),
+  sample('r11', ME, 3, '1d20+3', [{ sides: 20, results: [12] }], 3, 15, { characterName: 'Brann', kind: 'initiative', label: 'Brann', purpose: 'Brann Initiative' }),
+  sample('r12', ME, 1, '1d20+0', [], 0, 0, { characterName: 'Brann', kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }),
+  sample('r13', ME, 0.1, '2d20kl1+5', [{ sides: 20, results: [15, 8], kept: [8], notation: '2d20kl1' }], 5, 13, { characterName: 'Brann', kind: 'check', label: 'Stealth', purpose: 'Stealth Check (Disadvantage: Armor)' }),
+];
+// A free secret roll of my own.
+const MY_SECRET = sample('r14', ME, 0.05, '1d100', [{ sides: 100, results: [64] }], null, 64, { secret: true });
+
+const MACROS: DiceMacro[] = [
+  ['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball (8d6, DC 15)', '8d6'], ['Hit Die', '1d10+2'], ['Stat roll', '4d6kh3'],
+  ['The Sword of Unreasonably Long Names', '1d20+4'],
+].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
+
+interface State { role: 'GM' | 'PLAYER' | 'SPECTATOR'; rolls: DiceRolledEvent[]; macros: DiceMacro[]; paused?: boolean }
+
+const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS[i % ROLLS.length], id: `many-${i}`, timestamp: new Date(Date.now() - (60 - i) * 60_000).toISOString() }));
+
+/** The states ?s= can name. */
+const STATES: Record<string, State> = {
+  busy: { role: 'PLAYER', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
+  empty: { role: 'PLAYER', rolls: [], macros: [] },
+  long: { role: 'PLAYER', rolls: MANY, macros: MACROS },
+  gm: { role: 'GM', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
+  few: { role: 'PLAYER', rolls: ROLLS.slice(5, 8), macros: [] },
+  spectator: { role: 'SPECTATOR', rolls: ROLLS.slice(0, 4), macros: [] },
+  paused: { role: 'PLAYER', rolls: ROLLS.slice(5, 8), macros: MACROS.slice(0, 2), paused: true },
+};
+
+const noop = () => undefined;
+
+/** A socket that plays the sample rolls to the panel and answers its own rolls from the same parser the server uses. */
+function fakeSocket(rolls: DiceRolledEvent[], role: State['role']) {
+  let onRolled: ((roll: DiceRolledEvent) => void) | null = null;
+  let onSecret: ((roll: DiceRolledEvent) => void) | null = null;
+  let onCleared: (() => void) | null = null;
+  return {
+    play() {
+      // The GM's audit copy of someone else's secret roll comes by the secret event; a player never gets it.
+      for (const roll of rolls) {
+        // My own secret rolls are history, not live ones: a live one opens the Secret Roll popup.
+        if (roll.secret && roll.userId === ME.id) continue;
+        if (roll.secret && role === 'GM' && roll.userId !== ME.id) onSecret?.({ ...roll, originalRoller: roll.userName ?? '', isAuditView: true } as never);
+        else if (!(roll.secret && role !== 'GM' && roll.userId !== ME.id)) onRolled?.(roll);
+      }
+    },
+    onDiceRolled: (fn: (roll: DiceRolledEvent) => void) => { onRolled = fn; },
+    onDiceRolledSecret: (fn: (roll: DiceRolledEvent) => void) => { onSecret = fn; },
+    onDiceHistoryCleared: (fn: () => void) => { onCleared = fn; },
+    on: noop,
+    off: noop,
+    isConnected: () => true,
+    clearDiceHistory: async () => { onCleared?.(); return { ok: true }; },
+    rollDice: async (body: { expression: string; characterName?: string; purpose?: string; secret?: boolean }) => {
+      const breakdown = rollExpression(body.expression);
+      onRolled?.({
+        id: `live-${Date.now()}`, userId: ME.id, userName: ME.displayName, characterName: body.characterName ?? null, expression: body.expression, result: breakdown.total, breakdown,
+        purpose: body.purpose ?? null, timestamp: new Date().toISOString(), secret: !!body.secret,
+      });
+      return { ok: true };
+    },
+  };
+}
+
+export default function RailDice() {
+  const params = new URLSearchParams(window.location.search);
+  const name = params.get('s') ?? 'busy';
+  const state = STATES[name] ?? STATES.busy;
+  const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
+
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const socket = useMemo(() => fakeSocket(state.rolls, state.role), [state]);
+  const user = state.role === 'GM' ? DM : ME;
+  const campaign = useMemo(() => ({
+    id: 'c', name: 'Sample', status: state.paused ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE, memberships: MEMBERS, characters: [],
+  }) as unknown as Campaign, [state]);
+
+  // The api's two reads, answered here; the panel's own tests do the same.
+  useMemo(() => {
+    (api as unknown as Record<string, unknown>).getDiceRolls = async () => ({ rolls: state.rolls.filter((r) => r.secret && r.userId === ME.id) });
+    (api as unknown as Record<string, unknown>).listDiceMacros = async () => ({ macros: state.macros });
+  }, [state]);
+
+  // Where the wide layout's header takes the panel's Secret and Clear.
+  useEffect(() => {
+    useTableChrome.setState({ panelHeader: slot && !compact ? { tab: 'dice', el: slot } : null });
+    return () => useTableChrome.setState({ panelHeader: null });
+  }, [slot, compact]);
+
+  useEffect(() => {
+    socket.play();
+    if (params.has('more')) document.querySelector<HTMLButtonElement>('button[aria-controls="dice-more-options"]')?.click();
+    // The rolls arrive once the panel's listeners are bound.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socket]);
+
+  const { icon: _icon, label } = WIDE_TAB_LOOKS.dice;
+  void _icon;
+  const panel = (
+    <div className="relative h-[44rem] min-h-0">
+      <div className={compact ? 'finger-controls absolute inset-0 overflow-hidden px-4 py-2' : 'absolute inset-0 overflow-hidden p-4'}>
+        <DiceRoller />
+      </div>
+    </div>
+  );
+
+  return (
+    <AuthContext.Provider value={{ user } as never}>
+      <CampaignContext.Provider value={{ campaign, userRole: state.role } as never}>
+        <WebSocketContext.Provider value={{ socket, status: 'connected', reconnectCount: 0, joinedEpoch: 1 } as never}>
+          <LayoutProvider compact={compact}>
+            <main className="min-h-page bg-canvas text-ink" data-rail-dice={name}>
+              {compact ? (
+                <section aria-label={label} className="bg-surface">{panel}</section>
+              ) : (
+                <section aria-label={label} className="w-96 border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112">
+                  <PanelHeader
+                    className="border-b border-ink/10"
+                    icon={Dices}
+                    title={label}
+                    subtitle={wideTabSubtitle('dice', state.role === 'GM')}
+                    actions={<div ref={setSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />}
+                  />
+                  {panel}
+                </section>
+              )}
+            </main>
+          </LayoutProvider>
+        </WebSocketContext.Provider>
+      </CampaignContext.Provider>
+    </AuthContext.Provider>
+  );
+}
