@@ -92,6 +92,21 @@ describe('Library › Items', () => {
     expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
   });
 
+  it('opens a row with nothing to read on its actions alone: no placeholder, no empty details block', async () => {
+    const bare = item({ weightLb: null });
+    api.listCampaignItems.mockResolvedValue([bare]);
+    api.getCampaignItem.mockResolvedValue({ ...bare, description: '' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ItemLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
+    await open('Tin Whistle');
+    await waitFor(() => expect(api.getCampaignItem).toHaveBeenCalled());
+    const details = (await screen.findByRole('button', { name: 'Give to a character' })).closest('.library-row-details')!;
+    await waitFor(() => expect(screen.queryByText('Loading description')).not.toBeInTheDocument());
+    expect(screen.queryByText(/No description/)).not.toBeInTheDocument();
+    // No fact the row lacks (its price is the row's) and no description: the actions' block comes first.
+    expect(details.firstElementChild).toContainElement(screen.getByRole('button', { name: 'Give to a character' }));
+  });
+
   it("says in the open row that the campaign changed a server item", async () => {
     renderLibrary([OVERRIDE]);
     const row = await screen.findByRole('button', { name: /^Tin Whistle/ });

@@ -485,7 +485,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setPicking(false)} />}
       {open && (
         // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-        <div className={cn('mt-1 mb-2.5 ml-13 space-y-3 text-sm text-ink', live && 'pointer-coarse:ml-11.5')}>
+        <div className={cn('mt-1 mb-2.5 ml-13 space-y-3 text-sm text-ink empty:hidden', live && 'pointer-coarse:ml-11.5')}>
           {kind && <p className="text-ink-secondary">{kind}</p>}
           {hasTags && <div className="flex items-center gap-2 @min-[40rem]:hidden"><Tags spell={spell} /></div>}
           <SpellChips spell={spell} linked={linked} attackBonus={attackBonus} saveDC={saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
@@ -499,7 +499,6 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
           {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
           {linked && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
           {linked && <div><SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={!!higher} /></div>}
-          {!spell.description && !linked && <p className="text-ink-muted">No description.</p>}
           <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
         </div>
       )}

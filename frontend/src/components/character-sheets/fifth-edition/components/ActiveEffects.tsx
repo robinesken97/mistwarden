@@ -50,7 +50,7 @@ import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-syst
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
-import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
+import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
 import type { SheetLive } from '../sheetLive';
 
 const UNTIL: Array<[HandEffectUntil, string]> = [['short', 'Short rest'], ['long', 'Long rest'], ['manual', 'Until ended']];
@@ -176,7 +176,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
           its capitals and baseline: 12 px of ink under the heading's line, and the first row's own 12 px of air under it. */}
       {move && <Hint className={`my-0 mt-3 ${CAP}`}>Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.</Hint>}
       {effects.length === 0 && applied.length === 0 ? <p className="text-ink-muted">None</p> : (
-        <ul aria-label="Active effects">
+        <ul aria-label="Active effects" className={SHEET_ROWS}>
           {effects.map((effect) => {
             return (
               <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={GREY_RING}

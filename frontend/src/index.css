@@ -1135,13 +1135,15 @@ select:not([multiple], [size]) {
 @layer components {
   .sheet-title + * { margin-top: var(--row-in); text-box: trim-start cap alphabetic; }
   .sheet-title + :is(:has(> :is(.row, [data-row], [data-row-item]):first-child), .row, [data-row], [data-row-item]) { margin-top: 0; text-box: none; }
-  /* A list of rows: a row whose slots hold a 44 px control (End, Move) sets its 40 px ring that much lower in its air (--ring-drop).
-     A note over the list keeps 16 px of ink from its last baseline to the first ring, and a list ending the section gives its last
-     row's air back, so the last ring is 16 px from what follows (a card's bottom edge, P; the next section): equal air, by the rings. */
-  .sheet-title ~ ul { --ring-drop: 0px; }
-  .sheet-title ~ ul:has(> [data-row-item] .library-row-cell :is(button, [role=button])) { --ring-drop: calc((2.75rem - var(--row-ring)) / 2); }
-  .sheet-title ~ p + ul:has(> [data-row-item]:first-child) { margin-top: calc(1rem - var(--row-air) - var(--ring-drop)); }
-  .sheet-title ~ :last-child:has(> [data-row-item]:last-child) { margin-bottom: calc(-1 * (var(--row-air) + var(--ring-drop))); }
+  /* The title's words on whole pixels (their capitals rounded down, the fraction given to the air above), so the head and all under it stay on the pixel grid. A head with
+     a control beside the title is as tall as the control. */
+  .sheet-title > :only-child { margin-top: calc(round(down, 1cap, 1px) - 1cap); }
+  /* A sheet section's list of rows (sheetStyle SHEET_ROWS) owns its air, to its first row's highest ink and its last row's lowest
+     ink: each row keeps 12 px of air to them (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 16 px
+     of ink from the note's baseline. Last in its section: its last row's air given back, so what follows sets the 16 (a card's
+     padding, P; the column's gap to the next section). A last row left open ends with its details, which keep their own air. */
+  p + .sheet-rows { margin-top: calc(1rem - var(--row-air)); }
+  .sheet-rows:last-child:has(> [data-row-item]:last-child > .library-row:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
@@ -1259,24 +1261,40 @@ select:not([multiple], [size]) {
   grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--item-price, 5.75rem);
   column-gap: var(--row-lead-gap); padding: var(--row-air) 1rem;
 }
+/* An opened row's details (ItemLibrary, OptionsLibrary), under the row's box, whose hover fill stays around the row: in the text column
+   (the 16 px inset, the ring and its gap), 12 px of ink under the row's box and 12 above the next row's hairline. Text in flow
+   starts at its capitals and ends at its baseline; Block content (Hint, BlockHeader, a filled button) is already measured by its ink. */
+.library-row-details {
+  padding: var(--row-in) 1rem var(--row-in) calc(1rem + var(--row-ring) + var(--row-lead-gap));
+  text-box: trim-both cap alphabetic;
+}
+/* Rendered text that opens with a list: its first item's own margin too, so the text starts where the box does. */
+.library-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 .library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts {
-  /* The row's second line (ROWS): 14/20 muted, 8 px of ink under the name, cap-trimmed; its parts flow as inline blocks, so a
-     part that does not fit wraps whole onto the next 20 px line. 4 px of padding above and below (given back by the margins)
-     keep accents and descenders inside the clip. */
+  /* The row's second line (ROWS): 14/20 muted, 8 px of ink under the name; its parts are flex items that wrap whole onto the
+     next 20 px line, each cap-trimmed itself, so a part too long for a line wraps inside itself and the row grows downwards (a
+     trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
+     (given back by the margins) keep accents and descenders inside the clip. */
   grid-column: 2; grid-row: 2; margin-block: calc(var(--row-l2) - .25rem) -.25rem; padding-block: .25rem; color: var(--color-ink-muted);
-  display: block; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem);
+  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem);
   /* Only the strip left of the text column is clipped, beside the line's own height (a line-start hairline); a part's tooltip (a damage type's name) shows above it. */
   clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, 1rem 100%, 1rem 0, -100vw 0);
-  line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic;
+  line-height: var(--row-l2-lh);
   font-variant-numeric: lining-nums;
 }
 .library-row > .library-row-parts { grid-row: 3; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > * {
-  display: inline-block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere;
+  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
+/* The hairline, 14 px, centred on the 20 px line; where the parts are cap-trimmed (@supports below), on their capitals. */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
+}
+/* Baseline to baseline 20 px from one line of parts to the next: a part ends at its baseline and starts at its capitals. */
+@supports (text-box: trim-both cap alphabetic) {
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: calc(var(--row-l2-lh) - 1cap); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
 }
 
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,
@@ -1318,6 +1336,28 @@ select:not([multiple], [size]) {
 /* No line 2 and no third line (StaticLibraryRow parts: []): the name alone, centred on the symbol. */
 .library-row-slots:not(:has(> .library-row-parts, > .library-row-extra)) > .library-row-name { grid-row: 1 / -1; align-self: center; }
 .library-row-slots > .library-row-cell { grid-row: 1 / -1; align-self: center; display: flex; justify-content: flex-end; min-width: 0; }
+/* A sheet list (SHEET_ROWS) measures its outer edges by the ring or a wrapped title, whichever reaches further (Robin 14.12., Active
+   Effects): under a note (the note's baseline to the first ring, 16) and where it ends its section (the last ring to the card's
+   edge, 16). There a filled 44 px control in a slot (the soft Button, h-11: End, Move) no longer sizes the row, it reaches past
+   the ring into that air. Everywhere else its frame keeps its 12 px (rules §2): to the hairline inside the list, to the head's
+   line above a list with no note. The li holds the row's air, the ring and the frame's overhang (a strut) on that side, the
+   last li its hairline too, above the extra. shortcut: a text block between 40 and 44 px tall (none today) gets up to 1 px
+   less frame air on that side; measure it if one appears. */
+:is(p + .sheet-rows > [data-row-item]:first-child, .sheet-rows:last-child > [data-row-item]:last-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > .library-row-slots > .library-row-cell {
+  margin-block: calc((var(--row-ring) - 2.75rem) / 2);
+}
+/* The li gives the frame its room on the side away from the edge: a one-cell grid with a strut as tall as the row with a 44 px
+   control in it (its air, the ring, the frame's overhang), the row at the edge's side; a taller row (a wrapped title) needs none. */
+:is(p + .sheet-rows > [data-row-item]:first-child:not(:last-child), p + .sheet-rows:not(:last-child) > [data-row-item]:first-child,
+  .sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) {
+  display: grid;
+  &::before { content: ''; grid-area: 1 / 1; width: 0; height: calc(2 * var(--row-air) + (var(--row-ring) + 2.75rem) / 2); }
+  & > * { grid-area: 1 / 1; align-self: start; }
+}
+/* The edge below the last row is the section's end, the one above is not: the frame's room above the row, under the li's hairline. */
+:is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > * { align-self: end; }
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) { border-top: 1px solid var(--row-rule); }
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > :first-child { border-top: 0; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }
