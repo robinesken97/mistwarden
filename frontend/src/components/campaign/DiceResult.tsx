@@ -22,10 +22,10 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
-// then the label and the pill 1 px up, and the lowercase time .5 px over the name's middle.
+// then the label and the pill 1 px up, and the lowercase time .25 px over the name's middle.
 const MID_12 = '[vertical-align:.119em]';
 const UP = 'relative -top-px';
-const TIME_LINE = '[vertical-align:.087em]';
+const TIME_LINE = '[vertical-align:.069em]';
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
