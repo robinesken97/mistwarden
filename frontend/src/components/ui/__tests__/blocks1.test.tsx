@@ -92,7 +92,7 @@ describe('price', () => {
     render(<Price costCp={500000} named />);
     expect(screen.getByRole('img', { name: 'Gold' })).toHaveClass('bg-coin-gp');
     expect(screen.getByText('gp')).toHaveClass('text-ink-muted');
-    expect(screen.getByText('gp').parentElement).toHaveTextContent('5000 gp');
+    expect(screen.getByText('gp').parentElement).toHaveTextContent('5k gp');
   });
 
   it('shortens list prices, keeps the exact one in full, and draws nothing without a cost', () => {
@@ -113,7 +113,7 @@ describe('price in a row', () => {
     render(<ul><ItemRow symbol={<RarityRing kind="weapon" rarity="rare" />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
     const row = screen.getByRole('button', { name: /Flame Tongue/ });
     expect(row.querySelector('.library-row-type')).toBeNull();
-    expect(row.querySelector('.library-row-price')).toHaveTextContent('5000 gp');
+    expect(row.querySelector('.library-row-price')).toHaveTextContent('5k gp');
     // The ring carries the rarity: in the row's accessible name, and as its tooltip on hover.
     expect(row).toHaveAccessibleName(/Rare/);
     fireEvent.mouseEnter(row.querySelector('.relative')!);

@@ -175,7 +175,7 @@ export function EquipmentSlots({ initial, combat, unproficient = [] }: { initial
   );
 }
 
-/** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters): the 64 px select reaches 12 px past it, so its slot is 52; its 44 px stand 2 px over the ring's 40 above and below, so it never sets the row's height. */
+/** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters): the 64 px select reaches 12 px past it, so its slot is 52, and 40 where the number has one or two figures (its left stays empty: line 2 gets the room at 360 px); 64 while it is typed. Its 44 px stand 2 px over the ring's 40 above and below, so it never sets the row's height. */
 const EDGE_SELECT = '-my-0.5 flex justify-end has-[[role=combobox]]:mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
 
 /** The inventory (InventoryList's groups and meta lines, itemMeta) with one item's value as the last part, the quantity as the one column, and a check on what is in use. */
@@ -191,17 +191,17 @@ export function Inventory({ worn }: { worn: Worn }) {
             <ul>
               {items.map((it) => (
                 <StaticLibraryRow key={it.name} data-item-row=""
-                  className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
+                  className="[&>.library-row:has(input)]:[--slots:4rem]! [&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
                   symbol={(
                     <button type="button" aria-expanded={false} aria-label={`Details of ${it.name}${used.has(it.name) ? ', in use' : ''}`} onClick={() => {}}
                       className="relative block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
                       <SymbolDisc {...symbol(it)} className="size-10" />
-                      {used.has(it.name) && <span className="absolute top-0 right-0 grid size-4 place-items-center rounded-full bg-accent text-canvas ring-2 ring-canvas"><Check className="size-3" strokeWidth={3} aria-hidden="true" /></span>}
+                      {used.has(it.name) && <span className="absolute top-0 right-0 grid size-4 place-items-center rounded-full bg-accent text-accent-text ring-2 ring-canvas"><Check className="size-3" strokeWidth={3} aria-hidden="true" /></span>}
                     </button>
                   )}
                   name={it.name}
                   parts={[...metaNodes(itemMeta(it.facts)), ...(it.cost === null ? [] : [<Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />])]}
-                  slots={[{ width: 52, node: <span className={EDGE_SELECT}><QuantitySelect value={count[it.name] ?? it.quantity ?? 1} onChange={(n) => setCount({ ...count, [it.name]: n })} aria-label={`Quantity of ${it.name}`} /></span> }]} />
+                  slots={[{ width: (count[it.name] ?? it.quantity ?? 1) < 100 ? 40 : 52, node: <span className={EDGE_SELECT}><QuantitySelect value={count[it.name] ?? it.quantity ?? 1} onChange={(n) => setCount({ ...count, [it.name]: n })} aria-label={`Quantity of ${it.name}`} /></span> }]} />
               ))}
             </ul>
           </RowGroup>

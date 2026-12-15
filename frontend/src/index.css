@@ -1232,9 +1232,9 @@ select:not([multiple], [size]) {
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
 }
-/* Baseline to baseline 20 px from one line of parts to the next: a part ends at its baseline and starts at its capitals. */
+/* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: calc(var(--row-l2-lh) - 1cap); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: var(--row-l2); }
   :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
 }
 
