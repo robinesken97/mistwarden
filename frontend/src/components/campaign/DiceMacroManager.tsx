@@ -263,7 +263,7 @@ export default function DiceMacroManager({
                   trailing={(
                     <>
                       <span className="font-mono text-sm text-ink-muted">{macro.expression}</span>
-                      <IconButton ghost size="hit" icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
+                      <IconButton ghost size="hit" className="-my-px" icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
                       <IconButton
                         ghost
                         size="hit"
@@ -272,7 +272,7 @@ export default function DiceMacroManager({
                         label={`Delete ${macro.name}`}
                         onClick={() => setMacroToDelete(macro)}
                         disabled={deletingId === macro.id}
-                        className={cn('text-danger-ink', deletingId === macro.id && '[&>svg]:animate-spin')}
+                        className={cn('-my-px text-danger-ink', deletingId === macro.id && '[&>svg]:animate-spin')}
                       />
                     </>
                   )}
