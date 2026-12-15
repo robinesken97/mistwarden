@@ -11,21 +11,20 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, ShoppingBag, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, Shield, ShoppingBag, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import StateIcon from '@/components/ui/StateIcon';
-import QuantitySelect from '@/components/ui/QuantitySelect';
 import TogglePill from '@/components/ui/TogglePill';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, BlockRows, BlockStack } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SettingsCard, SettingsRow, Tag } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { ItemRow, metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { itemMeta, itemSymbol, itemType, type ItemFacts } from '@/utils/libraryRowContent';
+import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { itemType } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
+import { EquipmentSlots, Inventory, type Worn } from './Equipment';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
 /** Ink from a sub-header to its first row (Robin 15.12.). */
@@ -211,55 +210,14 @@ function FlatSection({ title, icon, children }: { title: string; icon: LucideIco
 
 // ---- U: sub-header to the first row ---------------------------------------------------------------------------
 
-/**
- * The sheet's inventory (InventoryList) with its real meta lines (itemMeta, the group's kind dropped as live) and, new (Robin 15.12.),
- * one item's value as their last part and the quantity as the last column: every row has one, only some have the Equipped switch.
- */
-interface Owned { name: string; facts: ItemFacts; cost: number; quantity?: number; worn?: boolean }
-const GROUPS: { label: string; items: Owned[] }[] = [
-  { label: 'Weapons', items: [
-    { name: 'Longsword', facts: { kind: 'weapon', weaponCategory: 'martial', damageDice: '1d8', damageType: 'slashing' }, cost: 1500, worn: true },
-  ] },
-  { label: 'Armor', items: [{ name: 'Plate Armor', facts: { kind: 'armor', armor: { kind: 'heavy', base: 18 } }, cost: 150_000, worn: true }] },
-  { label: 'Adventuring gear', items: [
-    { name: 'Crowbar', facts: { kind: '' }, cost: 200 },
-    { name: 'Torch', facts: { kind: '' }, cost: 1, quantity: 10 },
-  ] },
-];
-/** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters). */
-const EDGE_SELECT = 'block mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
-
-function InventoryGroups() {
-  const [on, setOn] = useState<Record<string, boolean>>({ Longsword: true });
-  const [count, setCount] = useState<Record<string, number>>({});
-  return (
-    <>
-      {GROUPS.map((g) => (
-        <RowGroup key={g.label} as="div" headAs="h4" title={g.label} count={g.items.length} subSize={16} gap={SUB}>
-          <ul>
-            {g.items.map((it) => (
-              <StaticLibraryRow key={it.name} data-item-row=""
-                className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
-                symbol={<button type="button" aria-expanded={false} aria-label={`Details of ${it.name}`} onClick={() => {}}
-                  className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)"><SymbolDisc {...itemSymbol(it.facts.kind || 'gear', null)} className="size-10" /></button>}
-                name={it.name}
-                parts={[...metaNodes(itemMeta(it.facts)), <Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />]}
-                slots={[
-                  { width: 44, node: it.worn && <OnOff label={`${it.name}: equipped`} checked={!!on[it.name]} onChange={(v) => setOn({ ...on, [it.name]: v })} hit44 /> },
-                  { width: 64, node: <span className={EDGE_SELECT}><QuantitySelect value={count[it.name] ?? it.quantity ?? 1} onChange={(n) => setCount({ ...count, [it.name]: n })} aria-label={`Quantity of ${it.name}`} /></span> },
-                ]} />
-            ))}
-          </ul>
-        </RowGroup>
-      ))}
-    </>
-  );
-}
+/** The equipment mock's two states: sword and shield, and a two-handed weapon with empty places. */
+const KNIGHT: Worn = { armor: 'Plate Armor', main: 'Longsword', off: 'Shield', attuned: ['Ring of Protection'] };
+const TWO_HANDED: Worn = { armor: '', main: 'Greatsword', off: '', attuned: [] };
 
 function SubSample() {
   return (
     <Stage id="sub-16" caption="Unter-Überschrift → erste Zeile 16 (Ring)">
-      <Flat><FlatSection title="Inventory" icon={Backpack}><InventoryGroups /></FlatSection></Flat>
+      <Flat><FlatSection title="Inventory" icon={Backpack}><Inventory worn={KNIGHT} /></FlatSection></Flat>
     </Stage>
   );
 }
@@ -372,6 +330,13 @@ export default function Pilot() {
 
         <Section id="U" title="Unter-Überschrift → erste Zeile (entschieden: 16)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SubSample /></div>
+        </Section>
+
+        <Section id="A" title="Ausrüstungsplätze (neu, Variante B)" question="Jeder Platz ist ein Auswahlfeld. Passt der Aufbau?">
+          <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
+            <Stage id="A1" caption="Schwert und Schild"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} /></FlatSection></Flat></Stage>
+            <Stage id="A2" caption="Zweihänder, sonst leer"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={TWO_HANDED} /></FlatSection></Flat></Stage>
+          </div>
         </Section>
 
         <Section id="c" title="Feldstapel (entschieden: 12)">

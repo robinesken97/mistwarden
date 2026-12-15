@@ -1,0 +1,155 @@
+// Added for Mistwarden on 2026-12-15.
+// ============================================
+// Mock (pilot page only, /dev/pilot): the sheet's equipment slots and the inventory beside them (Robin 15.12., variant B).
+// Each slot is one row and one select: armor, the two hands, up to three attuned items; its menu lists what fits from the
+// inventory. The slots are the one place to equip, so the inventory's rows have no switch: a check on the symbol says an
+// item is in use. Built from the shared Select, the library rows' text and the item symbols; SRD 5.1 names only.
+// shortcut: the sheet stores how many hands a weapon takes (`hands`), not which hand; the real build reads the first held
+// item as the main hand, or needs a field.
+// ============================================
+
+import { useState } from 'react';
+import { Check } from 'lucide-react';
+import Price from '@/components/ui/Price';
+import QuantitySelect from '@/components/ui/QuantitySelect';
+import { Select } from '@/components/ui/Select';
+import { RowGroup } from '@/components/ui/Row';
+import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { itemMeta, itemSymbol, type ItemFacts } from '@/utils/libraryRowContent';
+import { cn } from '@/utils/cn';
+
+interface Owned { name: string; group: string; facts: ItemFacts; cost: number | null; quantity?: number; hands?: 1 | 2; versatile?: string; attune?: boolean; gives?: string }
+const weapon = (damageDice: string, damageType: ItemFacts['damageType'], weaponCategory = 'martial'): ItemFacts => ({ kind: 'weapon', weaponCategory, damageDice, damageType });
+const OWNED: Owned[] = [
+  { name: 'Longsword', group: 'Weapons', facts: weapon('1d8', 'slashing'), cost: 1500, hands: 1, versatile: '1d10' },
+  { name: 'Greatsword', group: 'Weapons', facts: weapon('2d6', 'slashing'), cost: 5000, hands: 2 },
+  { name: 'Dagger', group: 'Weapons', facts: weapon('1d4', 'piercing', 'simple'), cost: 200, quantity: 2, hands: 1 },
+  { name: 'Plate Armor', group: 'Armor', facts: { kind: 'armor', armor: { kind: 'heavy', base: 18 } }, cost: 150_000 },
+  { name: 'Shield', group: 'Armor', facts: { kind: 'shield', armor: { kind: 'shield', base: 2 } }, cost: 1000, hands: 1 },
+  { name: 'Ring of Protection', group: 'Magic items', facts: { kind: 'ring', attunement: 'attuned' }, cost: null, attune: true, gives: 'AC +1' },
+  { name: 'Cloak of Protection', group: 'Magic items', facts: { kind: 'wondrous', attunement: 'needs' }, cost: null, attune: true, gives: 'AC +1' },
+  { name: 'Torch', group: 'Adventuring gear', facts: { kind: '' }, cost: 1, quantity: 10 },
+];
+const byName = new Map(OWNED.map((o) => [o.name, o] as const));
+const symbol = (o: Owned) => itemSymbol(o.facts.kind || 'gear', null);
+
+/** What the slots hold, by item name; `both` is a versatile weapon held in two hands. */
+export interface Worn { armor: string; main: string; both?: boolean; off: string; attuned: string[] }
+const NOTHING = '';
+const BOTH = ':both';
+
+/** One slot: the whole row is its select. Its ring and hairline stand on the card's lines, its hover fill reaches 16 px past them, as a library row's. */
+function Slot({ slot, value, options, onPick, reason, alike }: { slot: string; alike?: boolean; value: string; options: Array<{ value: string; label: string; hint?: string }>; onPick: (value: string) => void; reason?: string }) {
+  const both = value.endsWith(BOTH);
+  const item = byName.get(both ? value.slice(0, -BOTH.length) : value);
+  const facts: ItemFacts | null = item ? (both ? { ...item.facts, damageDice: item.versatile } : item.facts) : null;
+  const parts = [
+    // The attuned places are all alike, named by their group: only an empty one says what it is.
+    ...(!alike || !item ? [<span key="slot" className="text-ink-secondary">{alike ? 'Free place' : slot}</span>] : []),
+    ...(reason ? [reason] : item && facts ? (item.gives ? [item.gives] : metaNodes(itemMeta(facts)).slice(-1)) : []),
+    ...(both ? ['Both hands'] : []),
+  ];
+  return (
+    <li className="[&+&]:border-t border-(--row-rule)">
+      <Select
+        aria-label={slot} value={value} disabled={!!reason} onChange={(e) => onPick(e.target.value)}
+        className="-mx-4 w-[calc(100%+2rem)]! gap-x-3! rounded-none! py-(--row-air)! pl-4! pr-[calc(1rem-var(--chevron-ink-in))]! disabled:opacity-100! disabled:[&>svg]:invisible [&>[data-option-icon]]:hidden"
+        optionIcon={(name) => {
+          const o = byName.get(name.replace(BOTH, ''));
+          return <span data-option-icon="" aria-hidden="true" className="grid size-5 shrink-0 place-items-center">{o && <img src={symbol(o).src} alt="" className="size-5" />}</span>;
+        }}
+        display={(
+          <span className="flex items-center gap-(--row-lead-gap)">
+            {item ? <SymbolDisc {...symbol(item)} className="size-10" />
+              : <span aria-hidden="true" className={cn('size-10 shrink-0 rounded-full border-2 border-dashed border-ink/20', reason && 'opacity-50')} />}
+            <span className="library-picker-text min-w-0 flex-1">
+              <span className={cn('row-title block text-base font-bold', item ? 'text-ink' : 'text-ink-muted')}>{item?.name ?? 'Nothing'}</span>
+              <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+            </span>
+          </span>
+        )}
+      >
+        <option value={NOTHING}>Nothing</option>
+        {options.map((o) => <option key={o.value} value={o.value} data-hint={o.hint}>{o.label}</option>)}
+      </Select>
+    </li>
+  );
+}
+
+const option = (o: Owned) => ({ value: o.name, label: o.name, hint: o.gives ?? itemMeta(o.facts).slice(-1)[0]?.text });
+
+export function EquipmentSlots({ initial }: { initial: Worn }) {
+  const [worn, setWorn] = useState(initial);
+  const main = byName.get(worn.main);
+  const full = !!main && (main.hands === 2 || !!worn.both);
+  const held = OWNED.filter((o) => o.hands);
+  const attunable = OWNED.filter((o) => o.attune);
+  // The main hand takes weapons: a versatile one once per grip. Two hands in use empty the other one.
+  const mainOptions = held.filter((o) => o.facts.kind === 'weapon').flatMap((o) => [option(o), ...(o.versatile ? [{ value: o.name + BOTH, label: `${o.name}, both hands`, hint: o.versatile }] : [])]);
+  const pickMain = (value: string) => {
+    const both = value.endsWith(BOTH);
+    const name = value.replace(BOTH, '');
+    const two = both || byName.get(name)?.hands === 2;
+    setWorn({ ...worn, main: name, both, off: two || (worn.off === name && (byName.get(name)?.quantity ?? 1) < 2) ? NOTHING : worn.off });
+  };
+  // The other hand: one-handed things, the main hand's own only where there are two of it.
+  const offOptions = held.filter((o) => o.hands === 1 && (o.name !== worn.main || (o.quantity ?? 1) > 1)).map(option);
+  const rows = Math.min(3, worn.attuned.length + 1);
+  return (
+    <>
+      <RowGroup as="div" headAs="h4" title="Worn and held" subSize={16} gap={16}>
+        <ul>
+          <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} />
+          <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} />
+          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} reason={full ? `${main.name} takes both` : undefined} />
+        </ul>
+      </RowGroup>
+      <RowGroup as="div" headAs="h4" title="Attuned" count={`${worn.attuned.length} of 3`} subSize={16} gap={16}>
+        <ul>
+          {Array.from({ length: rows }, (_, i) => (
+            <Slot key={i} alike slot={`Attunement ${i + 1}`} value={worn.attuned[i] ?? NOTHING}
+              options={attunable.filter((o) => o.name === worn.attuned[i] || !worn.attuned.includes(o.name)).map(option)}
+              onPick={(name) => setWorn({ ...worn, attuned: [...worn.attuned.slice(0, i), name, ...worn.attuned.slice(i + 1)].filter(Boolean) })} />
+          ))}
+        </ul>
+      </RowGroup>
+    </>
+  );
+}
+
+/** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters): the 64 px select reaches 12 px past it, so its slot is 52. */
+const EDGE_SELECT = 'flex justify-end mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
+
+/** The inventory (InventoryList's groups and meta lines, itemMeta) with one item's value as the last part, the quantity as the one column, and a check on what is in use. */
+export function Inventory({ worn }: { worn: Worn }) {
+  const [count, setCount] = useState<Record<string, number>>({});
+  const used = new Set([worn.armor, worn.main, worn.off, ...worn.attuned]);
+  return (
+    <>
+      {[...new Set(OWNED.map((o) => o.group))].map((group) => {
+        const items = OWNED.filter((o) => o.group === group);
+        return (
+          <RowGroup key={group} as="div" headAs="h4" title={group} count={items.length} subSize={16} gap={16}>
+            <ul>
+              {items.map((it) => (
+                <StaticLibraryRow key={it.name} data-item-row=""
+                  className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
+                  symbol={(
+                    <button type="button" aria-expanded={false} aria-label={`Details of ${it.name}${used.has(it.name) ? ', in use' : ''}`} onClick={() => {}}
+                      className="relative block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">
+                      <SymbolDisc {...symbol(it)} className="size-10" />
+                      {used.has(it.name) && <span className="absolute right-0 bottom-0 grid size-4 place-items-center rounded-full bg-accent text-canvas ring-2 ring-canvas"><Check className="size-3" strokeWidth={3} aria-hidden="true" /></span>}
+                    </button>
+                  )}
+                  name={it.name}
+                  parts={[...metaNodes(itemMeta(it.facts)), ...(it.cost === null ? [] : [<Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />])]}
+                  slots={[{ width: 52, node: <span className={EDGE_SELECT}><QuantitySelect value={count[it.name] ?? it.quantity ?? 1} onChange={(n) => setCount({ ...count, [it.name]: n })} aria-label={`Quantity of ${it.name}`} /></span> }]} />
+              ))}
+            </ul>
+          </RowGroup>
+        );
+      })}
+    </>
+  );
+}
