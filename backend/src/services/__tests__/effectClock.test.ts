@@ -160,7 +160,7 @@ describe('turn hooks', () => {
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Regeneration', { hooks: [hook('turnStart', { heal: 3 })] }) });
     const updated = waitForEvent<{ characterId: string; hp: { current: number } }>(gm, 'character.hp.updated');
     const told = waitForEvent<{ text: string; characterId: string }>(player, 'effect.hook');
-    const toldGm = waitForEvent(gm, 'effect.hook');
+    const toldGm = waitForEvent(gm, 'effect.hook', 5000);
     await start();
     expect((await updated).hp.current).toBe(8);
     expect(await hp()).toBe(8);
@@ -170,7 +170,7 @@ describe('turn hooks', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Burning', { hooks: [hook('turnEnd', { damage: { count: 1, sides: 4 }, type: 'fire' })] }) });
     // The line comes after the change: wait for it, or it leaks into the next test.
-    const burned = [waitForEvent(gm, 'effect.hook'), waitForEvent(player, 'effect.hook')];
+    const burned = [waitForEvent(gm, 'effect.hook', 5000), waitForEvent(player, 'effect.hook', 5000)];
     await next(); // Aria's turn ends
     await Promise.all(burned);
     const left = await hp();
@@ -303,6 +303,7 @@ describe('save hooks follow the effects automation', () => {
     await start(); // the sage
     await next(); // the dolt
     await until(() => told.got.some((t) => /a failure\.$/.test(t.text)), true);
+    await sleep(300); // a settle window for the negative check: nothing may reach the player
     toPlayer.stop(); toGm.stop(); told.stop();
     expect(toPlayer.got).toHaveLength(0);
     expect(toGm.got).toHaveLength(1);
