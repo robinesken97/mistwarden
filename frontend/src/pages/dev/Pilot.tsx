@@ -163,7 +163,7 @@ function BookGroups({ candidate = false }: { candidate?: boolean }) {
     <>
       <RowGroup as="div" title="2014 books" count="2 of 2 allowed" subSize={sub}>
         <ul>
-          <BookRow name="System Reference Document 5.1" line="Built in" kind="builtIn" on hit44={candidate} />
+          <BookRow name="SRD 5.1" line="Built in" kind="builtIn" on hit44={candidate} />
           <BookRow name="Tome of Lanterns" line="TOL" kind="imported" on hit44={candidate} />
         </ul>
       </RowGroup>
@@ -314,9 +314,10 @@ function HeadToday() {
 // ---- U: sub-header to the first row ---------------------------------------------------------------------------
 
 /** The sheet's inventory groups (InventoryList): a clickable row (the symbol's button covers it, a hover fill) under each sub-header. */
+const bare = (item: Item): Item => ({ ...item, parts: item.parts.slice(1) }); // live drops the kind its group names (dropKind)
 const GROUPS: { label: string; items: Item[] }[] = [
-  { label: 'Weapons', items: [ITEMS[0]] },
-  { label: 'Adventuring gear', items: [ITEMS[1], ITEMS[2]] },
+  { label: 'Weapons', items: [bare(ITEMS[0])] },
+  { label: 'Adventuring gear', items: [bare(ITEMS[1]), bare(ITEMS[2])] },
 ];
 function InventoryGroups({ subGap }: { subGap: 12 | 16 }) {
   const [on, setOn] = useState<Record<string, boolean>>({ Longsword: true });
