@@ -82,9 +82,32 @@ export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' 
   return m[1].toLowerCase() === 'h' ? 'advantage' : 'disadvantage';
 }
 
-/** The expression as the log prints it: an advantage roll's 2d20kh1 reads 1d20. */
+/** One signed term of a plain sum: "+1d6", "-2", "4d6kh3". */
+const SIGNED_TERM = /[+-]?[^+-]+/g;
+const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|dl\d+)?$/i;
+
+/**
+ * The expression as the log prints it, in one readable form at every width: dice terms first, each as written (a kept or
+ * dropped suffix stays: 4d6kh3), then the flat parts added into one signed number ("2d8+4+1d6" reads "2d8 + 1d6 + 4",
+ * "1d20+3-1" "1d20 + 2"); a flat part of 0 is no bonus. An advantage roll's 2d20kh1 reads 1d20. An expression that is not
+ * a plain sum of dice and numbers (a product, a bracket, anything the parser takes that is not these) is shown as written.
+ */
 export function displayExpression(expression: string, breakdown?: DiceRollBreakdown): string {
-  return rollMode(breakdown) ? expression.replace(/^2d20k[hl]1/i, '1d20') : expression;
+  const written = rollMode(breakdown) ? expression.replace(/^2d20k[hl]1/i, '1d20') : expression;
+  const tokens = written.replace(/\s+/g, '').match(SIGNED_TERM);
+  if (!tokens || tokens.join('') !== written.replace(/\s+/g, '')) return written;
+  const dice: Array<{ negative: boolean; term: string }> = [];
+  let flat = 0;
+  for (const token of tokens) {
+    const negative = token.startsWith('-');
+    const term = token.replace(/^[+-]/, '');
+    if (/^\d+$/.test(term)) flat += negative ? -Number(term) : Number(term);
+    else if (DICE_TERM.test(term)) dice.push({ negative, term });
+    else return written;
+  }
+  const head = dice.map(({ negative, term }, i) => `${i === 0 ? (negative ? '-' : '') : negative ? ' - ' : ' + '}${term}`).join('');
+  if (dice.length === 0) return String(flat);
+  return flat === 0 ? head : `${head}${flat > 0 ? ' + ' : ' - '}${Math.abs(flat)}`;
 }
 
 /** A roll a condition failed outright (rollModes.ts autoFailRoll): logged with no dice, its purpose naming why. */

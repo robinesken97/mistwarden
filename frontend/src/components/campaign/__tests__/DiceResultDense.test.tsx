@@ -85,7 +85,8 @@ function parts(entry: HTMLElement) {
   const [ring, left, right] = [...entry.children] as HTMLElement[];
   const line = (n: string) => left.querySelector(`[data-dice-line="${n}"]`) as HTMLElement;
   const [name, what, expr] = [line('name'), line('what'), line('expr')];
-  const dice = left.querySelector(':scope > div:not([data-dice-line]):not([data-dice-terms])') as HTMLElement;
+  // The dice row's chips (the row holds the formula as well in layout b).
+  const dice = left.querySelector(':scope > div:not([data-dice-line]):not([data-dice-terms]) > div') as HTMLElement;
   const chips = left.querySelector('[data-dice-terms]') as HTMLElement | null;
   const total = right.firstElementChild as HTMLElement;
   return { ring, name, what, expr, dice, chips, crit: chips?.firstElementChild as HTMLElement | undefined, right, total };
@@ -162,7 +163,7 @@ it("shows the placeholder where the roll has no real name, as a player's copy ne
   expect(name).not.toHaveTextContent('(hidden)');
 });
 
-it('writes the expression on its own line, then each die as a chip, the modifier only on a phone', () => {
+it('writes the formula on its own line, then each die as a chip, the bonus in the formula only', () => {
   const { expr, dice } = parts(renderDense(roll({
     expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',
     breakdown: {
@@ -174,17 +175,32 @@ it('writes the expression on its own line, then each die as a chip, the modifier
       ],
     },
   })));
-  expect(expr).toHaveTextContent('1d8+1d6-2');
+  expect(expr).toHaveTextContent('1d8 + 1d6 - 2');
   expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4']);
 });
 
-it('leaves out the expression on the compact layout and shows the modifier after the dice instead', () => {
-  const entry = renderDense(roll(), true, false, true);
-  expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
-  expect(parts(entry).expr).toBeNull();
-  expect(parts(entry).dice).toHaveTextContent('+ 5');
-  expect(parts(renderDense(roll())).dice).not.toHaveTextContent('+');
-  expect(entry).not.toHaveTextContent('1d20+5');
+it('has the same formula on every layout, a phone included, and no bonus beside the dice', () => {
+  for (const compact of [false, true]) {
+    const entry = renderDense(roll(), true, false, compact);
+    expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
+    expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
+    expect(parts(entry).dice).not.toHaveTextContent('+');
+  }
+});
+
+it('gives every dice term of the formula its die and leaves the rest as written', () => {
+  const { expr } = parts(renderDense(roll({ expression: '2d8+4+1d6', result: 20 })));
+  expect(expr).toHaveTextContent('2d8 + 1d6 + 4');
+  expect(expr.querySelectorAll('svg')).toHaveLength(2);
+  const written = parts(renderDense(roll({ expression: '(1d6+2)*2', result: 12 }))).expr;
+  expect(written).toHaveTextContent('(1d6+2)*2');
+});
+
+it('has no formula for a flat number or a roll that rolled nothing', () => {
+  expect(parts(renderDense(roll({ expression: '16+3+4', result: 23, breakdown: {} as DiceRolledEvent['breakdown'] }))).expr).toBeNull();
+  const failed = renderDense(roll({ expression: '1d20+0', result: 0, kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }));
+  expect(parts(failed).expr).toBeNull();
+  expect(failed).not.toHaveTextContent('+ 0');
 });
 
 it('shows the die the roll is made of in the ring, the plain dice for a roll with none', () => {
@@ -195,5 +211,5 @@ it('shows the die the roll is made of in the ring, the plain dice for a roll wit
 it('still shows the total of a roll stored without its dice', () => {
   const entry = renderDense(roll({ breakdown: {} as DiceRolledEvent['breakdown'] }));
   expect(parts(entry).total).toHaveTextContent('18');
-  expect(parts(entry).expr).toHaveTextContent('1d20+5');
+  expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
 });

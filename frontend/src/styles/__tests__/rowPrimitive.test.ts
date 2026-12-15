@@ -133,7 +133,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
   });
@@ -141,5 +141,12 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
+  });
+
+  it('sets every gap between two lines of a dice entry from --row-l2, with no mt-u8, no px and no mono expression line', () => {
+    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
+    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4/);
+    expect(dice).toMatch(/LINE_GAP = 'mt-\(--row-l2\)'/);
+    expect(dice).toMatch(/gap-y-\(--row-l2\)/);
   });
 });
