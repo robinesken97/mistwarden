@@ -28,11 +28,7 @@ const MID_12 = '[vertical-align:.119em]';
 const TIME_LINE = '[vertical-align:.069em]';
 // The small word is centred on the label's capitals (its 12 px capitals hang .119 em under the label's 16 px ones) and stands --row-lift under that
 // centre: the label and the pill are 1 px over it. The label itself sits where its capitals are --row-l2 under the name.
-const SMALL_DROP = 'mt-[calc(.119em+var(--row-lift))]';
-// A formula with dice symbols: the symbols (13 px of ink) hang 0.1 em over and under the 14 px words' capitals, and this air gives them back.
-const WITH_SYMBOLS = 'py-[.1em]';
-// A symbol as tall as its words' capitals overhangs them evenly, so it never sets the line's height.
-const ON_CAPS = 'flex h-[1cap] items-center';
+const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 // One word of the kind or damage column of an entry's label line.
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
@@ -252,27 +248,25 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               capitals are --row-l2 under the name. */}
           <div
             data-dice-line="what"
-            className={cn(LINE_GAP, 'flex flex-wrap items-start gap-x-u4 gap-y-(--row-l2) text-base leading-5 text-ink-muted [overflow-wrap:anywhere]')}
+            className={cn(LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
           >
             {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word; a hit with riders names each type, 8 px apart. */}
-            <div className={cn('flex min-w-0 flex-wrap items-start gap-x-2 gap-y-(--row-l2) text-xs', SMALL_DROP)}>
-              {typesInLine
-                ? typesInLine.map((type) => (
-                  // The space between the words is for text read out of the page (copy, screen readers); the flex line draws none.
-                  <Fragment key={type}>
-                    <span className="flex items-center gap-1">
-                      <span className={ON_CAPS}><DamageTypeIcon type={type} size={14} /></span>
-                      <span className={cn(SMALL_WORD, CAP, kindInk)}>{damageTypeName(type)}</span>
-                    </span>
-                    {' '}
-                  </Fragment>
-                ))
-                : <span className={cn(SMALL_WORD, CAP, kindInk)}>{kindWord}</span>}
-            </div>
+            {typesInLine
+              ? typesInLine.map((type, i) => (
+                // The space between two types (4 px of the line's own font) and 4 px of margin make the 8 px of the rules.
+                <Fragment key={type}>
+                  {i > 0 && ' '}
+                <span className={cn(SMALL_WORD, SMALL_DROP, i > 0 && 'ml-1', kindInk)}>
+                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+                  {damageTypeName(type)}
+                </span>
+                </Fragment>
+              ))
+              : <span className={cn(SMALL_WORD, SMALL_DROP, kindInk)}>{kindWord}</span>}
             {' '}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
             {label && (
-              <div className={cn('min-w-0 flex-[1_1_4rem]', CAP)}>
+              <span>
                 <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
                 {mode && (
                   <>
@@ -282,11 +276,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                     </span>
                   </>
                 )}
-              </div>
+              </span>
             )}
           </div>
           {/* Layout a: the formula on a line of its own, 14/20 muted. */}
-          {layout === 'a' && formulaLine && <div data-dice-line="expr" className={cn('row-line text-sm lining-nums [overflow-wrap:anywhere]', WITH_SYMBOLS)}>{formulaLine}</div>}
+          {layout === 'a' && formulaLine && <div data-dice-line="expr" className="row-line text-sm lining-nums [overflow-wrap:anywhere]">{formulaLine}</div>}
           {/* The dice, as the numbers they rolled; layout b adds the formula after them, wrapping whole under them. */}
           {(hasChips || (layout === 'b' && formulaLine)) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
@@ -318,7 +312,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 });
               })}
             </div>
-            {layout === 'b' && formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP, WITH_SYMBOLS)}>{formulaLine}</span>}
+            {layout === 'b' && formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
@@ -343,7 +337,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {sums.length > 1 ? (
             <span className="flex flex-col items-end gap-y-(--row-l2)">
               {sums.map(({ type, amount }) => (
-                <span key={type} data-dice-type={type} className="flex h-3.5 items-center gap-u8">
+                <span key={type} data-dice-type={type} className="flex h-[1cap] items-center gap-u8 text-base">
                   {typeIcon(type)}
                   <span className="flex min-w-[var(--roll-total,2ch)] justify-end text-2xl">
                     <span className={cn('text-base leading-5 font-semibold lining-nums tabular-nums text-ink-secondary', CAP)}>{amount}</span>

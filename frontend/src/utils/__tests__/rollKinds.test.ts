@@ -31,6 +31,15 @@ describe('rollMode', () => {
     expect(displayExpression('-1d4+1d8')).toBe('-1d4 + 1d8');
     expect(displayExpression('1d8+2-5')).toBe('1d8 - 3');
   });
+  it('never turns a minus into a plus', () => {
+    expect(displayExpression('1d20+5-1d4')).toBe('1d20 - 1d4 + 5');
+    expect(displayExpression('2d6-3')).toBe('2d6 - 3');
+    expect(displayExpression('1d8-1d4-2')).toBe('1d8 - 1d4 - 2');
+    expect(displayExpression('1d20+2-2')).toBe('1d20');
+    expect(displayExpression('-3+1d6')).toBe('1d6 - 3');
+    expect(displayExpression('-1d4-1d6')).toBe('-1d4 - 1d6');
+    expect(displayExpression('-2')).toBe('-2');
+  });
   it('shows no bonus for a flat part of 0, and a number alone as that number', () => {
     expect(displayExpression('1d20+0')).toBe('1d20');
     expect(displayExpression('1d20+3-3')).toBe('1d20');

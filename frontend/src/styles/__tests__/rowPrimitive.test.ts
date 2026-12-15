@@ -172,7 +172,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('sets every gap between two lines of a dice entry from --row-l2, with no mt-u8, no px and no mono expression line', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
-    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4/);
+    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4|py-\[\.1em\]|flex-\[1_1_4rem\]/);
     expect(dice).toMatch(/LINE_GAP = 'mt-\(--row-l2\)'/);
     expect(dice).toMatch(/gap-y-\(--row-l2\)/);
   });
