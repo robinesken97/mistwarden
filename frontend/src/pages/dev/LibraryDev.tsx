@@ -91,7 +91,7 @@ const ITEMS: ItemSummary[] = [
 // ── Creatures ──
 
 const creature = (id: string, name: string, challengeRating: string, creatureType: string, source = 'srd', campaignId: string | null = null): CreatureTemplate => ({
-  id, name, source, campaignId, challengeRating, creatureType, gameSystem: 'FIFTH_EDITION', alignment: 'unaligned', imageUrl: null, statBlock: { creatureType, hpMax: 11, armorClass: 13 },
+  id, name, source, campaignId, challengeRating, creatureType, gameSystem: 'FIFTH_EDITION', alignment: 'unaligned', imageUrl: null, statBlock: { creatureType, ac: 13, hpMax: 11, speed: '30 ft.', abilities: { str: 10, dex: 12, con: 11, int: 8, wis: 10, cha: 8 } },
   size: { width: 1, height: 1 }, disposition: TokenDisposition.HOSTILE, displayMode: 'pog', createdById: null, createdAt: AT, updatedAt: AT,
 } as unknown as CreatureTemplate);
 const CREATURES: CreatureTemplate[] = [
