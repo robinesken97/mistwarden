@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2026-12-14 (inventory sort, approved mock invsort).
 // ============================================
-// The sheet's inventory in the order the Sort field asks for. Equipped is always the first group, whatever the sort,
-// and an equipped item appears only there. The rest:
+// The sheet's inventory in the order the Sort field asks for. What is in use stays in its group: the equipment places above
+// the inventory list it (EquipmentPlaces.tsx), and a check on the row's symbol says so (Robin 15.12.).
 //   type    one group per kind of item, in a fixed order, by name inside; an item with no kind is in "Other", last.
-//   name    the Backpack, A to Z.
-//   weight  the Backpack, the heaviest row total first (weight x quantity); only where the campaign tracks encumbrance.
-//   recent  the Backpack in the order the items were added (the order of the list).
+//   name    one group, A to Z.
+//   weight  one group, the heaviest row total first (weight x quantity); only where the campaign tracks encumbrance.
+//   recent  one group in the order the items were added (the order of the list).
 // The sort is kept per device and sheet (useInventorySort).
 // ============================================
 
@@ -44,7 +44,7 @@ export interface InventoryEntry {
 
 export interface InventoryGroup {
   label: string;
-  /** A group of one kind of item: its rows leave the kind word out of their grey line. Equipped, Backpack and Other do not. */
+  /** A group of one kind of item: its rows leave the kind word out of their grey line. All items and Other do not. */
   byKind: boolean;
   entries: InventoryEntry[];
 }
@@ -73,16 +73,9 @@ export function groupInventory(entries: InventoryEntry[], sort: InventorySort, s
     weight: (a: InventoryEntry, b: InventoryEntry) => rowWeight(b) - rowWeight(a) || byName(a, b),
     recent: (a: InventoryEntry, b: InventoryEntry) => a.index - b.index,
   }[mode];
-  const equipped = entries.filter(({ item }) => item.equipped).sort(order);
-  const rest = entries.filter(({ item }) => !item.equipped).sort(order);
-  const groups: InventoryGroup[] = [{ label: 'Equipped', byKind: false, entries: equipped }];
-  if (mode === 'type') {
-    for (let at = 0; at <= OTHER; at++) {
-      groups.push({ label: at === OTHER ? 'Other' : KIND_GROUPS[at].label, byKind: at !== OTHER, entries: rest.filter((entry) => kindGroupOf(entry) === at) });
-    }
-  } else {
-    groups.push({ label: 'Backpack', byKind: false, entries: rest });
-  }
+  const sorted = [...entries].sort(order);
+  if (mode !== 'type') return sorted.length ? [{ label: 'All items', byKind: false, entries: sorted }] : [];
+  const groups = [...KIND_GROUPS.map(({ label }) => label), 'Other'].map((label, at) => ({ label, byKind: at !== OTHER, entries: sorted.filter((entry) => kindGroupOf(entry) === at) }));
   return groups.filter((group) => group.entries.length > 0);
 }
 

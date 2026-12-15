@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import {
   awardXp, castLevels, castText, changeCoins, changeExhaustion, changeHitPoints, changeHitPointsWithDeathSaves, markSlot, remainingSlots, setMaxHitPoints,
-  sheetAfterCast, slotsOnCastMode, spendsOnCast, toggleItemStatus, toggleCondition, toggleDeathSave, xpReachesNextLevel, consumeNamedItem, setItemQuantity,
+  sheetAfterCast, slotsOnCastMode, spendsOnCast, toggleCondition, toggleDeathSave, xpReachesNextLevel, consumeNamedItem, setItemQuantity,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -127,34 +127,10 @@ describe('casting by automation mode', () => {
   });
 });
 
-describe('item status and the attunement cap', () => {
+describe('using up an item', () => {
   const row = (name: string, over = {}) => ({ name, quantity: 1, ...over });
-  it('equips and unequips an item that needs no attunement', () => {
-    const s = sheet({ inventory: [row('Dagger')] });
-    expect(toggleItemStatus(s, 0, 'Dagger', 'equip').inventory?.[0].equipped).toBe(true);
-    expect(toggleItemStatus(toggleItemStatus(s, 0, 'Dagger', 'equip'), 0, 'Dagger', 'equip').inventory?.[0].equipped).toBe(false);
-    expect(() => toggleItemStatus(s, 0, 'Dagger', 'attune')).toThrow(/needs no attunement/);
-  });
-  it('equips and attunes independently: one tap never drops both', () => {
-    let s = sheet({ inventory: [row('Ring', { requiresAttunement: true })] });
-    s = toggleItemStatus(s, 0, 'Ring', 'attune');
-    expect(s.inventory?.[0]).toMatchObject({ attuned: true });
-    expect(s.inventory?.[0].equipped).toBeFalsy();
-    s = toggleItemStatus(s, 0, 'Ring', 'equip');
-    expect(s.inventory?.[0]).toMatchObject({ equipped: true, attuned: true });
-    s = toggleItemStatus(s, 0, 'Ring', 'equip');
-    expect(s.inventory?.[0]).toMatchObject({ equipped: false, attuned: true });
-    s = toggleItemStatus(s, 0, 'Ring', 'attune');
-    expect(s.inventory?.[0]).toMatchObject({ equipped: false, attuned: false });
-  });
-  it('attunes a fourth: past three is the table\'s call', () => {
-    const attuned = [1, 2, 3].map((n) => row(`Item ${n}`, { requiresAttunement: true, equipped: true, attuned: true }));
-    const s = sheet({ inventory: [...attuned, row('Fourth', { requiresAttunement: true, equipped: true })] });
-    expect(toggleItemStatus(s, 3, 'Fourth', 'attune').inventory?.[3].attuned).toBe(true);
-  });
   it('refuses a row that is no longer the one tapped', () => {
-    expect(() => toggleItemStatus(sheet({ inventory: [row('Other')] }), 0, 'Dagger', 'equip')).toThrow(/changed meanwhile/);
-    expect(() => consumeNamedItem(sheet({ inventory: [row('Other')] }), 0, 'Potion')).toThrow();
+    expect(() => consumeNamedItem(sheet({ inventory: [row('Other')] }), 0, 'Potion')).toThrow(/changed meanwhile/);
   });
   it('drinking takes one from the quantity', () => {
     const s = sheet({ inventory: [row('Potion', { quantity: 2 })] });

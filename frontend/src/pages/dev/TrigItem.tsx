@@ -66,7 +66,7 @@ const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Potion of Healing', quantity: 2, useRoll: '2d4+2', consumable: true },
   { name: 'Bag of Holding', quantity: 1, rarity: 'uncommon', notes: 'Holds 500 lb' },
 ];
-const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
+const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},

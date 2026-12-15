@@ -84,7 +84,7 @@ const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Caltrops (bag of 20)', quantity: 1, notes: '5 ft square' },
   { name: 'Ball bearings (bag of 1000)', quantity: 1, notes: '10 ft square' },
 ];
-const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
+const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},

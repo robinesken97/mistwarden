@@ -27,7 +27,7 @@ import { canEquip } from '@/utils/libraryRows';
 import type { ItemSummary } from '@/types/items';
 
 import {
-  equipConflicts, equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
+  equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
   type EffectiveStat, type EquipPlaces, type EquipTakeOff,
 } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
@@ -313,31 +313,7 @@ function itemNamed(sheet: Sheet, index: number, name: string): FifthEditionInven
   return row;
 }
 
-/**
- * An item's two independent states: Equip, and, for an item that needs it,
- * Attune. One tap changes one of them and never the other (attuning does not
- * equip, taking it off does not end the attunement). Throws on a fourth attunement.
- */
-export function toggleItemStatus(sheet: Sheet, index: number, name: string, kind: 'equip' | 'attune'): Sheet {
-  const row = itemNamed(sheet, index, name);
-  if (kind === 'equip') return toggleEquip(sheet, index);
-  if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
-  return toggleAttune(sheet, index);
-}
-
-/**
- * The item equipped, and the rows the Equipment slots rule says no longer fit
- * taken off (rules/fifthEdition.ts equipConflicts): the Auto rule's tap, and
- * Suggest's Take off. Taking an item off is toggleEquip's.
- */
-export function equipTakingOff(sheet: Sheet, index: number, name: string): Sheet {
-  const row = itemNamed(sheet, index, name);
-  const conflict = row.equipped ? null : equipConflicts(sheet.inventory ?? [], index);
-  const equipped = toggleEquip(sheet, index);
-  return conflict ? { ...equipped, inventory: takeOffRows(equipped.inventory ?? [], conflict.takeOff) } : equipped;
-}
-
-/** What an equip or a pick leaves too many of: the rows to take off, and a versatile weapon held in both hands that goes to one (`oneHand`). */
+/** What a pick leaves too many of: the rows to take off, and a versatile weapon held in both hands that goes to one (`oneHand`). */
 export interface EquipConflict { reason: string; takeOff: EquipTakeOff[]; oneHand?: EquipTakeOff }
 const names = (conflict: EquipConflict) => {
   const all = conflict.takeOff.map((t) => t.name);
@@ -357,7 +333,7 @@ export const takeOffQuestion = (conflict: EquipConflict) => {
 
 // ── The equipment places (Mistwarden, 2026-12-15): what a pick in one of them does. Each sets, never flips: applied again after a 409 it changes nothing more. ──
 
-/** An inventory row as the player saw it; a pick checks both, as `toggleItemStatus` does. */
+/** An inventory row as the player saw it; a pick checks both (itemNamed). */
 export interface ItemRef { index: number; name: string }
 export type Hand = 'main' | 'off';
 /** The item picked for a hand; `grip` is the hands a versatile weapon is held in. */
@@ -469,7 +445,7 @@ export function takeOffHeld(sheet: Sheet, held: ItemRef): Sheet {
 /**
  * An attuned place: `pick` attuned and `from`, what was in it, no longer;
  * null empties it. An item that is neither armor nor held is put on and taken
- * off with it. Throws, as `toggleItemStatus` does, for one that needs no attunement.
+ * off with it. Throws for one that needs no attunement.
  */
 export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
   let out = sheet;
@@ -549,23 +525,17 @@ export function setPrepared(sheet: Sheet, index: number, name: string, on: boole
   return { ...sheet, spellcasting: { ...sheet.spellcasting, spells: spells.map((spell, i) => (i === index ? { ...spell, prepared: on } : spell)) } };
 }
 
-/** One of the item used up (a potion drunk), the row checked as `toggleItemStatus` checks it. */
+/** One of the item used up (a potion drunk), the row checked by its name. */
 export function consumeNamedItem(sheet: Sheet, index: number, name: string): Sheet {
   itemNamed(sheet, index, name);
   return consumeItem(sheet, index);
 }
 
-/** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked as `toggleItemStatus` checks it. */
+/** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked by its name. */
 export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number): Sheet {
   const row = itemNamed(sheet, index, name);
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number of at least one.');
   return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
-}
-
-/** The hands a weapon is held in, from its row's Two-handed switch (rules/fifthEdition.ts equipSlotUse); the row checked as `toggleItemStatus` checks it. */
-export function setItemHands(sheet: Sheet, index: number, name: string, hands: 1 | 2): Sheet {
-  const row = itemNamed(sheet, index, name);
-  return row.hands === hands ? sheet : withItem(sheet, index, { ...row, hands });
 }
 
 /** A coin count changed by `delta`, never below none. */
@@ -634,7 +604,7 @@ export function chargesLine(row: Pick<FifthEditionInventoryItem, 'charges'>): st
   return uses ? `${uses.max - uses.used} / ${uses.max} charges` : null;
 }
 
-/** The item's charges set to `used` spent (0 to its maximum), by hand; the row checked as `toggleItemStatus` checks it. Throws for an item without charges. */
+/** The item's charges set to `used` spent (0 to its maximum), by hand; the row checked by its name. Throws for an item without charges. */
 export function setItemCharges(sheet: Sheet, index: number, name: string, used: number): Sheet {
   const row = itemNamed(sheet, index, name);
   const uses = readFeatureUses(row.charges);
@@ -648,7 +618,7 @@ export function itemChargesUsed(sheet: Sheet, index: number): number {
   return readFeatureUses(sheet.inventory?.[index]?.charges)?.used ?? 0;
 }
 
-/** `n` charges (default one) of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
+/** `n` charges (default one) of the item at `index` spent, the row checked by its name. */
 export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1): Sheet {
   itemNamed(sheet, index, name);
   return spendItemCharge(sheet, index, n);

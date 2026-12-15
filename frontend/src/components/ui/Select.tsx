@@ -41,6 +41,11 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   optionIcon?: (value: string) => React.ReactNode;
   /** What stands at an option's right in place of its `data-hint`: a symbol and a value, centred in one column (MenuPanel value). */
   optionValue?: (value: string) => React.ReactNode;
+  /**
+   * The closed button is a whole list row (index.css ROWS .select-row): `display` draws its symbol and text, on the list's
+   * lines, the chevron ends on its right line, and the rounded highlight and the menu reach 12 px past both.
+   */
+  row?: boolean;
   /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
   menuColumns?: 2;
   /** A muted line at the foot of the menu (MenuPanel note). */
@@ -80,7 +85,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, menuColumns, note, menuLook, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -269,10 +274,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         value={chosen.value}
         style={style}
         className={cn(
-          'inline-flex min-h-10 min-w-0 items-center gap-2 rounded-[10px] bg-transparent py-2 pl-3 pr-2 text-start text-ink transition-colors pointer-coarse:min-h-11 pointer-coarse:text-base',
+          asRow ? 'select-row focus-visible:-outline-offset-2' : 'inline-flex min-h-10 gap-2 py-2 pl-3 pr-2 pointer-coarse:min-h-11 focus-visible:outline-offset-1',
+          'min-w-0 items-center rounded-[10px] bg-transparent text-start text-ink transition-colors pointer-coarse:text-base',
           // Full width unless the caller sets one: two width utilities would be decided by the stylesheet's order, not the caller.
-          !/(^|\s)(\S+:)?!?w-/.test(className ?? '') && 'w-full',
-          'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+          !asRow && !/(^|\s)(\S+:)?!?w-/.test(className ?? '') && 'w-full',
+          'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand',
           'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
           invalid && 'ring-2 ring-danger/60',
           className
@@ -292,8 +298,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         }}
       >
         {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
-        {optionIcon && chosen.index >= 0 && optionIcon(chosen.value)}
-        <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{display ?? chosen.short ?? chosen.label}</span>
+        {optionIcon && !asRow && chosen.index >= 0 && optionIcon(chosen.value)}
+        <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', !asRow && CAP)}>{display ?? chosen.short ?? chosen.label}</span>
         {/* 20 px; the button gap is 8, so -ml-0.5 makes the text-chevron gap 6. */}
         <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
       </button>
@@ -315,6 +321,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
           columns={menuColumns}
           note={note}
+          fit={asRow}
           look={menuLook}
           active={active}
           onActive={setActive}

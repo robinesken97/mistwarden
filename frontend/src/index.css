@@ -1020,6 +1020,29 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
+/* A list whose rows are each one select (ui/Select row, the sheet's equipment places). Symbol, text and chevron ink stand on the
+   list's lines; the rounded highlight reaches 12 px past them, and the menu is as wide as it. The highlight stands in for the
+   hairlines beside it, unless the row holds a question under its select (.select-ask). */
+.select-row {
+  display: flex;
+  column-gap: var(--row-in);
+  width: calc(100% + 2 * var(--row-in));
+  margin-inline: calc(-1 * var(--row-in));
+  padding: var(--row-air) calc(var(--row-in) - var(--chevron-ink-in)) var(--row-air) var(--row-in);
+}
+.select-rows > li + li { border-top: 1px solid var(--row-rule); }
+.select-rows > li:has(.select-row[aria-expanded=true]), .select-rows > li:has(.select-row[aria-expanded=true]):not(:has(.select-ask)) + li { border-color: transparent; }
+@media (hover: hover) {
+  .select-rows > li:has(.select-row:hover), .select-rows > li:has(.select-row:hover):not(:has(.select-ask)) + li { border-color: transparent; }
+}
+/* A row's quantity (QuantitySelect in the inventory's one slot): the chevron's ink on the rows' right line, as a filter row's last
+   select, so the 64 px select reaches 12 px past it and its slot is 52, or 40 where the number has one or two figures (its left
+   stays empty: line 2 gets the room at 360 px); 64 while it is typed. Its 44 px stand 2 px over the ring's 40 above and below,
+   so it never sets the row's height. */
+.slot-quantity { display: flex; justify-content: flex-end; margin-block: -.125rem; }
+.slot-quantity:has([role=combobox]) { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
+/* The slot's width is the row's inline --slots. */
+.library-row-slots:has(> .library-row-cell > .slot-quantity input) { --slots: 4rem !important; }
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
 .row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
