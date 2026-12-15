@@ -118,8 +118,8 @@ const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 /** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
 const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
-/** A row right under the search field (no group head between, the source filter's All sources): 12 px of ink from the field's frame to its words. */
-const UNDER_SEARCH = 'mt-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--row-air)_-_(2.75rem_-_1cap)_/_2)]';
+/** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
+const UNDER_SEARCH = AFTER_ROW;
 
 /** A `head` row's group break: the hairline 16 px of ink under the row above and 16 px over its own words (its own air counts). */
 const HEAD_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
