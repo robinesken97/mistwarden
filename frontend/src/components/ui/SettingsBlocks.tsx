@@ -19,6 +19,7 @@ import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Row, RowGroup, RowText } from './Row';
 import { SEGMENT_LABEL } from './ChoiceSegments';
+import { headIcon, rowLead } from './headIcons';
 
 /** The page's side padding: a 1360 px column from 1360 px up. */
 export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
@@ -170,6 +171,8 @@ const SLOT = 'flex w-[var(--trail-slot,2.75rem)] shrink-0 justify-center';
 
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
 export function SettingsCard({ title, note, noteId, action, tone = 'default', body, frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
+  const pilot = Icon ? undefined : headIcon(title);
+  titleBold = titleBold || !!pilot;
   const titleId = useId();
   const list = body === 'list';
   const spacing = head ? cn(gap ? (list ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' && 'mt-3', !!gap && list && '-mb-(--row-air)') : 'card-body';
@@ -177,8 +180,8 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
     <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
       <div className={cn('flex items-center justify-between gap-3', head === 'a' && 'h-11')}>
         {/* The heading itself cap-trimmed, so the section starts at its capitals. */}
-        {Icon
-          ? <h2 id={titleId} className={cn('flex items-center gap-2 font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}><Icon aria-hidden="true" className="my-[calc(.5cap-.625rem)] size-5 shrink-0 text-brand-ink" /><span className={CAP}>{title}</span></h2>
+        {Icon || pilot
+          ? <h2 id={titleId} className={cn('flex items-center gap-2 font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{Icon ? <Icon aria-hidden="true" className="my-[calc(.5cap-.625rem)] size-5 shrink-0 text-brand-ink" /> : pilot}<span className={CAP}>{title}</span></h2>
           : <h2 id={titleId} className={cn('font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>}
         {/* No height of its own: the title stays on the line of the titles beside it. Head 'b': in the trailing column. */}
         {action && (head === 'a' ? (trail ? <div data-head-action="" className={SLOT}>{action}</div> : action) : head === 'b' ? <div data-head-action="" className={cn(SLOT, 'h-0 items-center')}>{action}</div> : <div className="flex h-0 items-center">{action}</div>)}
@@ -264,9 +267,10 @@ interface SettingsRowProps {
 
 /** A label at the left and its control at the right: the app's row (ui/Row), nothing of its own. */
 export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className, children }: SettingsRowProps) {
+  const lead = rowLead(label);
   return stacked
-    ? <Row title={label} line={hint} lineId={hintId} tag={tag} stack="always" flush={bare} className={className}>{children}</Row>
-    : <Row title={label} line={hint} lineId={hintId} tag={tag} flush={bare} className={className} trailing={children} />;
+    ? <Row lead={lead} title={label} line={hint} lineId={hintId} tag={tag} stack="always" flush={bare} className={className}>{children}</Row>
+    : <Row lead={lead} title={label} line={hint} lineId={hintId} tag={tag} flush={bare} className={className} trailing={children} />;
 }
 
 /** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone. */

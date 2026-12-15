@@ -20,6 +20,7 @@
 import { useId, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from './Block';
+import { subIcon } from './headIcons';
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   /** The leading slot: a 40 px ring or symbol. With it the title is bold (a list row). */
@@ -91,7 +92,7 @@ export function RowGroup({ title, count, note, as = 'section', headAs = 'h3', cl
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16}>{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16} icon={subIcon(title)}>{title}</BlockHeader>}
       {note && <p className="group-note text-sm text-ink-muted">{note}</p>}
       {children}
     </Tag>
