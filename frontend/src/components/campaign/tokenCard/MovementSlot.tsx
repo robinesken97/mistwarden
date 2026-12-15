@@ -18,7 +18,7 @@
 // (no move, action or reaction on its first turn; `economy.set` surprised).
 // ============================================
 
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
@@ -31,16 +31,7 @@ import type { TokenCardSlotProps } from './slotProps';
 
 /** Key facts with a short hairline between them (the meta line of every row). */
 function Parts({ parts }: { parts: string[] }) {
-  return (
-    <span className="flex flex-wrap items-center">
-      {parts.map((part, i) => (
-        <Fragment key={part}>
-          {i > 0 && <span aria-hidden="true" className="mx-[7.5px] h-3.5 w-px bg-ink/18" />}
-          <span>{part}</span>
-        </Fragment>
-      ))}
-    </span>
-  );
+  return <span className="library-row-parts text-sm">{parts.map((part) => <span key={part}>{part}</span>)}</span>;
 }
 
 /** "Left" in the tone of what is left: green, yellow once a third or less is left, red past the budget. */
