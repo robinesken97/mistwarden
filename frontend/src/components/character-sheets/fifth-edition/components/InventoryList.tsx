@@ -31,7 +31,7 @@ import { StaticLibraryRow, metaNodes, type RowSlot } from '@/components/campaign
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
-import Price from '@/components/ui/Price';
+import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
 import ChargeSpend, { SpendAsk } from './ChargeSpend';
@@ -68,12 +68,12 @@ interface InventoryListProps {
   attunementMax?: number;
 }
 
-const COINS: Array<{ key: keyof Currency; label: string; name: string; disc: string; tile?: string }> = [
-  { key: 'pp', label: 'PP', name: 'platinum', disc: 'bg-[#e3e1ea]' },
-  { key: 'gp', label: 'GP', name: 'gold', disc: 'bg-[#e0b469]', tile: 'border-[#e0b469]/55' },
-  { key: 'ep', label: 'EP', name: 'electrum', disc: 'bg-[#9fc3d8]' },
-  { key: 'sp', label: 'SP', name: 'silver', disc: 'bg-[#c9c9d1]' },
-  { key: 'cp', label: 'CP', name: 'copper', disc: 'bg-[#c98a5a]' },
+const COINS: Array<{ key: Coin; name: string; tile?: string }> = [
+  { key: 'pp', name: 'platinum' },
+  { key: 'gp', name: 'gold', tile: 'border-coin-gp/55' },
+  { key: 'ep', name: 'electrum' },
+  { key: 'sp', name: 'silver' },
+  { key: 'cp', name: 'copper' },
 ];
 
 /** Pounds as written on a sheet: "4", "2.5". */
@@ -116,10 +116,10 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   return (
     <>
       <div className="mb-1.5 grid grid-cols-5 gap-2">
-        {COINS.map(({ key, label, name, disc, tile }) => {
+        {COINS.map(({ key, name, tile }) => {
           const inside = (
             <>
-              <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[10px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
+              <span aria-hidden="true"><UnitCoin coin={key} size={24} /></span>
               <b className="text-[17px] leading-none text-ink tabular-nums">{currency[key] ?? 0}</b>
               <span className="text-[0.75rem] leading-[1.15] text-ink-secondary">{name}</span>
             </>

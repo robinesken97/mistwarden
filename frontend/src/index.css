@@ -524,11 +524,11 @@
     --rgb-dt-psychic: 236 72 153;
     --rgb-dt-radiant: 254 249 195;
     --rgb-dt-thunder: 204 51 128;
-    --rgb-coin-gp: 240 192 44;
-    --rgb-coin-sp: 143 154 168;
-    --rgb-coin-cp: 200 100 42;
-    --rgb-coin-ep: 185 196 106;
-    --rgb-coin-pp: 219 232 255;
+    --rgb-coin-gp: 224 180 105;
+    --rgb-coin-sp: 201 201 209;
+    --rgb-coin-cp: 201 138 90;
+    --rgb-coin-ep: 159 195 216;
+    --rgb-coin-pp: 227 225 234;
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
