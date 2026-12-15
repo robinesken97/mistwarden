@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
+  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine, withAllSources,
   classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
@@ -195,6 +195,17 @@ describe("a Library tab's source filter", () => {
     expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:tome'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
       'Source', 'Own', 'Server', 'SRD', 'Imports', 'TOME',
     ]);
+  });
+
+  it('keeps All sources ("") apart from the picks: checking it clears them, a pick drops it', () => {
+    // Nothing picked (All sources checked), then a book: the book alone.
+    expect(withAllSources([], ['', 'custom:tol'])).toEqual(['custom:tol']);
+    // Two picked, then All sources: none (= all).
+    expect(withAllSources(['srd', 'custom:tol'], ['', 'srd', 'custom:tol'])).toEqual([]);
+    // All sources clicked while checked: still none.
+    expect(withAllSources([], [])).toEqual([]);
+    // A pick unchecked: the rest.
+    expect(withAllSources(['srd', 'custom:tol'], ['srd'])).toEqual(['srd']);
   });
 });
 

@@ -54,9 +54,11 @@ export interface LibraryRowProps {
   /** Under the row while it is open. */
   children?: ReactNode;
   className?: string;
+  /** Opt-in (source-filter mock): the book's full title in a tooltip on the source pill, a desktop extra (the open row says it too). */
+  sourceTitle?: string;
 }
 
-export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className }: LibraryRowProps) {
+export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className, sourceTitle }: LibraryRowProps) {
   const cells = [line.value, ...line.facts];
   const lines = separators(cells);
   return (
@@ -66,7 +68,10 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
-        {source.own ? <span className="sr-only">{source.label}</span> : <span className={SOURCE_PILL}>{source.label}</span>}
+        {source.own ? <span className="sr-only">{source.label}</span>
+          // The tooltip's wrapper is the pill itself, so it stays the row's grid item.
+          : sourceTitle ? <Tooltip content={sourceTitle} className={cn(SOURCE_PILL, 'justify-center')}>{source.label}</Tooltip>
+          : <span className={SOURCE_PILL}>{source.label}</span>}
         <span className={LINE_2}>
           {cells.map((cell, i) => <span key={i} data-sep={lines[i] || undefined}>{cell}</span>)}
         </span>
@@ -258,9 +263,6 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
   );
 }
 
-/** Words centred on their cap height, for each cell of FilterSelect's `widest` grid (the select's own trim does not reach into a grid). */
-const CAP_TRIM = '[text-box:trim-both_cap_alphabetic]';
-
 /**
  * A filter select of a tab's filter row (LibraryFilterRow): a ghost select as
  * wide as its words, placed by the row (first flush left, middle centred, last
@@ -269,28 +271,19 @@ const CAP_TRIM = '[text-box:trim-both_cap_alphabetic]';
  * The menu, the value a screen reader reads and the aria-label stay the full
  * words.
  *
- * Opt-in (the source-filter mock, /dev/source-filter): `widest`, every word the
- * closed select may show, so it keeps the widest one's width whatever it shows
- * (the row does not move); `tip`, a tooltip on the closed select. With
- * `multiple`, an empty list is "nothing chosen".
+ * Opt-in (the source-filter mock, /dev/source-filter): `tip`, a tooltip on the
+ * closed select, its right edge on the select's (the Source filter is the row's
+ * last). With `multiple`, a list holding only "" (All sources) or nothing is
+ * "nothing chosen".
  */
-export function FilterSelect({ short, widest, tip, className, ...props }: SelectProps & { short: string; widest?: string[]; tip?: string }) {
+export function FilterSelect({ short, tip, className, ...props }: SelectProps & { short: string; tip?: string }) {
   // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
-  const set = Array.isArray(props.value) ? props.value.length > 0 : props.value !== undefined && props.value !== '';
-  const words = <span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>;
-  // The words shown and, hidden in the same grid cell, every other the select may show (semibold, the wider weight): the cell is the widest's.
-  const display = widest ? (
-    <span className="grid">
-      {/* At the cell's end, beside the chevron, as the select stands at the row's end (the Source filter is the last). */}
-      <span className={cn('col-start-1 row-start-1 justify-self-end whitespace-nowrap', CAP_TRIM, set && FILTER_SET)}>{short}</span>
-      {widest.map((w) => <span key={w} aria-hidden="true" className={cn('invisible col-start-1 row-start-1 whitespace-nowrap font-semibold', CAP_TRIM)}>{w}</span>)}
-    </span>
-  ) : words;
-  const select = <Select {...props} display={display} className={cn('w-auto min-h-11! text-base!', className)} />;
+  const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
+  const select = <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />;
   return (
     <div className="relative min-w-0">
       {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
-      {tip ? <Tooltip content={tip} side="bottom">{select}</Tooltip> : select}
+      {tip ? <Tooltip content={tip} side="bottom" align="end">{select}</Tooltip> : select}
     </div>
   );
 }

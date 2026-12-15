@@ -82,6 +82,14 @@ export function shortSourceFilter(value: string, words: Record<string, string>):
   return value.startsWith(IMPORTED) ? tagOf(value) : (words[value] ?? value);
 }
 
+/**
+ * A source filter choosing several (source-filter mock): the picks after the menu changed them. "" is the first row, All
+ * sources: newly checked, it clears the picks; a pick checked while it was, drops it. Nothing picked is All sources.
+ */
+export function withAllSources(before: readonly string[], after: readonly string[]): string[] {
+  return after.includes('') && before.length > 0 && !before.includes('') ? [] : after.filter((v) => v !== '');
+}
+
 /** A tab's sort: by name A–Z, or by its main value (a spell's level, a creature's CR) lowest or highest first. */
 export type LibrarySort = 'name' | 'up' | 'down';
 export const LIBRARY_SORTS: readonly LibrarySort[] = ['name', 'up', 'down'];

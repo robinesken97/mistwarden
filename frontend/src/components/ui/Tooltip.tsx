@@ -26,6 +26,8 @@ export interface TooltipProps {
   delay?: number;
   /** Placement relative to the wrapped element. */
   side?: 'top' | 'bottom';
+  /** Opt-in: the bubble's right edge on the element's (a control at a row's right end), not centred on it. */
+  align?: 'center' | 'end';
   /** A tap or click toggles it (a symbol that is no control); the wrapper takes the focus. */
   tap?: boolean;
   /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
@@ -33,7 +35,7 @@ export interface TooltipProps {
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, className, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', align = 'center', tap = false, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
@@ -91,11 +93,12 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
           id={id}
           role="tooltip"
           // Replaces -translate-x-1/2's own translate, so it keeps the -50 %.
-          style={shift ? { translate: `calc(-50% + ${shift}px) 0` } : undefined}
+          style={shift ? { translate: align === 'end' ? `${shift}px 0` : `calc(-50% + ${shift}px) 0` } : undefined}
           className={cn(
-            'pointer-events-none absolute left-1/2 -translate-x-1/2 z-70',
+            'pointer-events-none absolute z-70',
+            align === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2',
             side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
-            'w-max max-w-[16.25rem] whitespace-pre-line rounded-lg border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
+            'w-max max-w-[16.25rem] whitespace-pre-line rounded-lg tracking-normal border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
             'shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in'
           )}
         >

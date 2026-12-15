@@ -277,6 +277,19 @@ describe('Select', () => {
       expect(box).toHaveAttribute('aria-expanded', 'false');
       expect(box).toHaveFocus();
     });
+
+    it("finds a row by its option's data-short too (a book's tag), which the row does not show", async () => {
+      const user = userEvent.setup();
+      render(
+        <Select aria-label="Source" multiple value={[]} onChange={() => {}} menuLook={{ search: { label: 'Search sources', air: 12 } }}>
+          {['Codex', 'Almanac', 'Bestiary', 'Gazetteer', 'Field Guide', 'Primer', 'Atlas'].map((b) => <option key={b} value={b}>{b}</option>)}
+          <option value="custom:tol" data-short="TOL">Tome of Lanterns</option>
+        </Select>
+      );
+      fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search sources' }), 'tol');
+      expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Tome of Lanterns']);
+    });
   });
 
   it('closes when the focus leaves for anything outside its menu, but stays open while it moves into the menu (a search field)', () => {

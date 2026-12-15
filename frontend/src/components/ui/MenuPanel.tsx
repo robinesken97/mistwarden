@@ -42,6 +42,8 @@ export interface MenuItem {
   hint?: string;
   /** A symbol before the words (a damage type's). */
   icon?: React.ReactNode;
+  /** Words the search field also finds, never drawn (a book's tag, when the row shows only its title). */
+  match?: string;
 }
 
 export interface MenuPanelProps {
@@ -54,10 +56,8 @@ export interface MenuPanelProps {
   onChoose: (index: number) => void;
   'aria-label'?: string;
   'aria-labelledby'?: string;
-  /** Several rows may be chosen (Select's `multiple`). */
+  /** Several rows may be chosen (Select's `multiple`): only the row under the pointer or the keys is filled, a chosen row shows its check. */
   'aria-multiselectable'?: boolean;
-  /** Beside the search field: a control for the whole menu (the source filter's Clear). Only with `look.search`. */
-  action?: React.ReactNode;
   /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
   focusRows?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
@@ -94,6 +94,8 @@ export interface MenuLook {
   apart?: boolean;
   /** Ink from a group's sub-header to its first row's words (follows the headings' gap, pilot H); left out, 12. */
   subGap?: 16;
+  /** One inset (source-filter mock, round 2): the search field, the hairlines and the rows' highlights all 12 px inside the frame (the panel's padding). */
+  inset?: 12;
 }
 
 /** The search field's air from the frame (the panel's 6 px padding pulled back). */
@@ -112,6 +114,8 @@ const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 /** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
 const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
+/** A row right under the search field (no group head between, the source filter's All sources): 12 px of ink from the field's frame to its words. */
+const UNDER_SEARCH = 'mt-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--row-air)_-_(2.75rem_-_1cap)_/_2)]';
 
 const GAP = 8;
 const EDGE = 16;
@@ -121,7 +125,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, look, action, ...label },
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -235,7 +239,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   const compact = look?.compact === true;
   const search = look?.search && items.length >= 8 ? look.search : undefined;
   const q = query.trim().toLowerCase();
-  const shown = (it: MenuItem) => !q || it.label.toLowerCase().includes(q);
+  const shown = (it: MenuItem) => !q || it.label.toLowerCase().includes(q) || !!it.match?.toLowerCase().includes(q);
+  const inset = look?.inset === 12;
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
   const panel = (
@@ -256,21 +261,20 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5',
           // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
           dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
         )}
       >
         {search && (
           // shortcut: the field filters by the words only; the arrow keys stay on the trigger. Upgrade when a live menu takes it.
-          // shortcut: `action` sits in the listbox beside the field (neither is an option); a live build moves the listbox role to the rows.
-          <div className={cn('col-span-full', SEARCH_AIR[search.air], action != null && 'flex gap-2')}>
-            <label className="grid h-11 min-w-0 flex-1 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
+          <div className={cn('col-span-full', !inset && SEARCH_AIR[search.air])}>
+            <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
               <Search className="size-4" aria-hidden="true" />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={search.label} aria-label={search.label}
                 className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
             </label>
-            {action}
           </div>
         )}
         {items.map((it, i) => {
@@ -303,7 +307,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
                   look?.apart && APART,
-                  (i === active || it.selected) && 'bg-ink/[.08]',
+                  search && heading === undefined && i === firstShown && UNDER_SEARCH,
+                  // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
+                  (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
