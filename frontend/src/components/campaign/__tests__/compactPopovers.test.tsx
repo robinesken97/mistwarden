@@ -159,7 +159,7 @@ describe("the pickers' custom roll on the compact layout", () => {
 
   it("the popover's custom roll is the same one look: 44 px boxes, no text-xs", () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    for (const name of ['e.g. 2d6+3', 'Label (optional, e.g. Fireball Damage)']) {
+    for (const name of ['e.g. 2d6+3', 'Label (optional)']) {
       expect(screen.getByPlaceholderText(name).className).toContain('h-11');
       expect(screen.getByPlaceholderText(name).className).not.toContain('text-xs');
     }
