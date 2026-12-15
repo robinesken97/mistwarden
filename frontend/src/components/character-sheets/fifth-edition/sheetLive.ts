@@ -8,6 +8,7 @@
 import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
+import type { EquipChange } from '@/utils/rules/equipCosts';
 import type { DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
 
 export interface CastRequest {
@@ -109,6 +110,11 @@ export interface SheetLive {
   equipSlots?: SlotAutomation;
   /** What the Auto rule last took off ("Shield taken off: Greatsword needs both hands"), until the next pick. */
   equipNote?: string | null;
+  /**
+   * The foot of an equipment menu in a fight: what a change of each of these kinds costs on this turn, one line for each cost.
+   * Absent out of a fight, with no campaign or no socket; undefined where nothing is charged (utils/equipChange.ts equipFootOf).
+   */
+  equipFoot?: (changes: readonly EquipChange[]) => string | undefined;
   /** A worked-out attack written into the sheet's attacks as a manual row (utils/sheetAttacks.ts); absent, Make manual is not offered. */
   makeAttackManual?: (attack: DerivedAttack) => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */

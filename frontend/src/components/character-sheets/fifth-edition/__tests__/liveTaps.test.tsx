@@ -272,7 +272,7 @@ describe('inventory', () => {
     expect(l.pickEquipment).toHaveBeenLastCalledWith('worn', { index: 1, name: 'Ring of Warmth' }, null, undefined);
     expect(screen.queryByRole('switch', { name: /Dagger|Ring of Warmth/ })).toBeNull();
     const equipment = screen.getByRole('heading', { name: 'Equipment' });
-    expect(equipment.compareDocumentPosition(screen.getByRole('heading', { name: 'Inventory' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(equipment.compareDocumentPosition(screen.getByRole('heading', { name: /^Inventory/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Details of Potion of Healing' }));
     await userEvent.click(screen.getByRole('button', { name: 'Drink Potion of Healing' }));
     expect(l.drinkItem).toHaveBeenCalledWith(2, 'Potion of Healing');

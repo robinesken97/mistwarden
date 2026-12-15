@@ -22,6 +22,8 @@ import { handsFilled, srdArmorByName } from '@/utils/rules/fifthEdition';
 import { collectModifiers, statTerms } from '@/utils/rules/effects';
 import { libraryWeaponStats, magicNameBonus, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { equipProficiency } from '@/utils/equipProficiency';
+import { equipKindOf } from '@/utils/equipChange';
+import type { EquipChange } from '@/utils/rules/equipCosts';
 import { inventoryFacts } from '@/utils/libraryRows';
 import { itemDisplayName, itemMeta, itemSymbol, type MetaPart } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
@@ -106,11 +108,24 @@ function placeFact(row: InventoryItem, linked: Linked, both: boolean): MetaPart 
   return itemMeta({ ...facts, attunement: null }).slice(-1)[0];
 }
 
-/** Whether an attuned item is worn or held as well, and whether a worn one still waits for its attunement. */
-function stateOf(place: keyof EquipPlaces, row: InventoryItem): string | undefined {
+/** A wand, rod or staff is not worn: what `equipped` switches on it is its effects, so it is in use or not. */
+const CHARGED_KINDS = new Set(['wand', 'rod', 'staff']);
+
+/** Whether an attuned item is worn, held or in use as well, and whether a worn one still waits for its attunement. */
+function stateOf(place: keyof EquipPlaces, row: InventoryItem, linked: Linked): string | undefined {
   if (place === 'worn') return row.requiresAttunement && !row.attuned ? 'Not attuned' : undefined;
   if (place !== 'attuned') return undefined;
-  return equipSlotUse(row).hands > 0 ? (row.equipped ? 'Held' : 'Not held') : row.equipped ? 'Worn' : 'Not worn';
+  if (equipSlotUse(row).hands > 0) return row.equipped ? 'Held' : 'Not held';
+  if (CHARGED_KINDS.has(linked?.kind ?? row.kind ?? '')) return row.equipped ? 'In use' : 'Not in use';
+  return row.equipped ? 'Worn' : 'Not worn';
+}
+
+/** The kinds of change a place's menu can make, for the cost its foot says: a weapon taken off is no change, attuning alone is none. */
+function footKinds(place: keyof EquipPlaces, rows: readonly InventoryItem[]): EquipChange[] {
+  const kinds = rows.map(equipKindOf);
+  if (place === 'attuned') return kinds.filter((kind) => kind === 'worn');
+  if (place === 'moreHeld') return kinds.filter((kind) => kind === 'shield');
+  return kinds;
 }
 
 const NOTHING = '';
@@ -128,7 +143,7 @@ function WarningPill({ warnings }: { warnings: string[] }) {
   return (
     <span role="status" className="inline-flex">
       {warnings.length > 0 && (
-        <span data-equip-warning="" className="-my-2 inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-sm whitespace-nowrap text-warning-ink">
+        <span data-equip-warning="" className="-my-2 inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/15 px-3 text-sm whitespace-nowrap text-warning-ink">
           <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} />
           <span className={CAP}>{warnings.length === 1 ? warnings[0] : `${warnings.length} warnings`}</span>
         </span>
@@ -171,7 +186,9 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     return { unproficient: !!proficiency && !proficiency.proficient, slots: place === 'main' ? undefined : slotWarnings.get(index) };
   };
   const all = groups.flatMap((group) => group.rows);
-  const warnings = [...new Set(all.map(warningsOf).flatMap((w) => [w.unproficient && 'No proficiency', w.slots]).filter((w): w is string => !!w))];
+  // Past the attunement limit is the table's call: one more warning, said in the pill with the count (no row to put a badge on).
+  const overLimit = places.attuned.length > attunementMax ? `${places.attuned.length} of ${attunementMax} attuned` : undefined;
+  const warnings = [...new Set([...all.map(warningsOf).flatMap((w) => [w.unproficient && 'No proficiency', w.slots]), overLimit].filter((w): w is string => !!w))];
 
   const send = (row: PlaceRow, from: ItemRef | null, pick: HandPick | null, makeRoom?: boolean) => {
     picked.current = { place: row.place, index: pick?.index, at: all.findIndex((r) => r.name === row.name) };
@@ -197,8 +214,8 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     const inBoth = !!item && equipSlotUse(item).hands === 2;
     const fact = item ? placeFact(item, itemLinked, inBoth) : undefined;
     const parts: ReactNode[] = [
-      ...(row.says ? [<span key="place" className="text-ink-secondary">{row.says}</span>] : item ? [] : [<span key="free" className="text-ink-secondary">Free place</span>]),
-      ...(item ? [stateOf(row.place, item)] : [row.place === 'off' && bothHands && 'Both hands in use']).filter(Boolean),
+      ...(row.says ? [<span key="place" className="text-ink-secondary">{row.says}</span>] : item ? [] : [<span key="free" className="text-ink-secondary">{row.place === 'attuned' && places.attuned.length >= attunementMax ? 'Limit reached' : 'Free place'}</span>]),
+      ...(item ? [stateOf(row.place, item, itemLinked)] : [row.place === 'off' && bothHands && 'Both hands in use']).filter(Boolean),
       ...metaNodes(fact ? [fact] : []),
     ];
     const symbol = item && <SymbolDisc {...symbolOf(item, itemLinked)} className="size-10" />;
@@ -215,6 +232,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     const byValue = new Map(options.map((option) => [valueOf(option), option] as const));
     const own = options.filter((option) => option.index === row.index);
     const current = own.find((option) => option.grip === (inBoth ? 2 : 1)) ?? own[0];
+    const foot = live.equipFoot?.(footKinds(row.place, [...options.map((option) => inventory[option.index]), ...(item ? [item] : [])]));
     const dice = Math.max(0, ...options.map((option) => (option.fact?.damageType ? option.fact.text.length : 0)));
     const from = item && { index: row.index!, name: item.name };
     const onPick = (value: string) => {
@@ -235,6 +253,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
         <div className="relative">
           <Select
             row
+            note={foot}
             aria-label={row.name}
             value={current ? valueOf(current) : NOTHING}
             onChange={(e) => onPick(e.target.value)}

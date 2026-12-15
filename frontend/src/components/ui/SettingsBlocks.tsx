@@ -9,8 +9,8 @@
 // under it at the left, the control at the right (SettingsRow) or, on a phone,
 // under the label (SettingsSegRow). On/Off is a switch (OnOff), never a segment.
 // The flat look Robin approved on 13.12. (style B): hairlines between rows,
-// none above the first, 16 px above and below each row, 16 px between label
-// and control. Text in buttons sits on its cap height, a label next to a
+// none above the first, 12 px of ink above and below each row, 16 px between label
+// and control. Sections stacked in a BLOCKS column are 60 px apart, without a line. Text in buttons sits on its cap height, a label next to a
 // switch on its x-height (text-box, Safari 17 centres the line box instead).
 // ============================================
 
@@ -26,21 +26,23 @@ export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside a pill, a dot or an icon: the lowercase body centred. */
 export const EX = '[text-box:trim-both_ex_alphabetic]';
-/** A field label: cap top to the bottom of the letters that hang (y, p, g), so the 6 px to the field are measured from its ink. */
+/** A field label in a dialog: cap top to the bottom of the letters that hang (y, p, g), 6 px over the field. In a section index.css trims it to its capitals, 12 px over the field. */
 const LABEL = '[text-box:trim-both_cap_text]';
 
 // The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
-//   head   the bold heading, 24 px high; an action at its right (a 44 px button) overhangs it by 10 px above and below, so titles line up across sections
-//   note   14/20 grey, 8 px of ink under the heading (--row-note), then the first row
-//   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 8 px of ink under it, a hairline between rows; the control at the right, centred on the text block
-//   field  SettingsField: label, 6 px, control, 6 px, hint; the next field 12 px below
-//   list   library rows keep their 10 px padding: the body closes with -mb-2.5
-// Sections sit 24 px apart. Hairlines have the same space above and below. ui-check SPACING reads all of it.
+// Between sections and around their heads the rhythm's own tokens, ink to ink (index.css --block-gap, --row-note, --head-gap):
+//   head   the bold heading, as high as its capitals; an action at its right (a 44 px button) has no height of its own, so titles line up across sections
+//   note   14/20 grey, 12 px under the heading
+//   body   24 px under the heading or the note, to its first ink; it ends at its last ink (index.css .card-body)
+//   next   the next section's heading 60 px under that (BLOCKS), no hairline
+//   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 12 px of ink under it, a hairline between rows; the control at the right, centred on the text block
+//   field  SettingsField: label, control and hint 12 px apart, the next field 12 px below (6 px inside a dialog's field)
+// Hairlines have the same space above and below. ui-check SPACING reads all of it.
 export const CARD = 'flex flex-col';
-export const HEAD = 'flex min-h-6 items-center justify-between gap-3';
+/** A column of sections: the one gap between blocks. Two columns: add `md:grid md:grid-cols-2`, a row's gap then counts from its taller section. */
+export const BLOCKS = 'flex flex-col gap-x-6 gap-y-(--block-gap)';
 export const CARD_SUB = 'text-sm text-ink-muted';
 export const SUB_LINE = 'text-sm leading-5 text-ink-muted';
-const BODY = { control: '', fields: 'pt-2', list: '-mb-2.5' } as const;
 /** The row primitive's classes for a row whose markup is its own: <RowLabel> then its control (index.css ROWS). */
 export const ROW = 'row';
 /** A row of any other content (a ruleset picker, a description box): one column. */
@@ -112,10 +114,10 @@ export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, c
         </div>
       </nav>
 
-      <main className={cn('flex flex-col gap-6 pt-5 pb-8 xl:pt-6', PAGE_PAD)}>
+      <main className={cn('pt-6 pb-8', PAGE_PAD)}>
         <h1 className="sr-only">{heading}</h1>
-        {note && <p className="text-sm text-ink-muted">{note}</p>}
-        {children}
+        {note && <p className={cn('mb-(--head-gap) text-sm text-ink-muted', CAP)}>{note}</p>}
+        <div className={BLOCKS}>{children}</div>
       </main>
     </div>
   );
@@ -127,17 +129,17 @@ interface SettingsCardProps {
   note?: React.ReactNode;
   /** The note's id, for a control it describes. */
   noteId?: string;
-  /** At the right of the head (an Invite button): a 44 px control, P from the top and the right. */
+  /** At the right of the head (an Invite button): a 44 px control centred on the title, without height of its own. */
   action?: React.ReactNode;
   tone?: 'default' | 'danger';
-  /** What the body holds: rows and fields (default) or library rows (their own 10 px padding). */
-  body?: keyof typeof BODY;
+  /** Pilot (head with a gap): the body holds library rows, whose gap counts to the first ring. */
+  body?: 'list';
   /** Pilot (/dev/pilot, rules "Card and section head" [pending]): a framed card (card surface, hairline border, radius 12, padding 16). */
   frame?: boolean;
   /**
    * Pilot head variants. 'a': a 44 px head box, the action inside it. 'b': the head is the title line (its capitals),
    * the action centred on it in the trailing column without height of its own (a 32 px ghost icon button, its 44 px hit
-   * area the column), 12 px of ink to the first row. Left out: the 24 px head with the action overhanging 10 px. 'b' takes no note.
+   * area the column), 12 px of ink to the first row. Left out: the rhythm of index.css .card-body. 'b' takes no note.
    */
   head?: 'a' | 'b';
   /** Pilot (heads a, H): ink from the head (head 'b': the title's baseline; head 'a': its 44 px box) to the first row's highest ink (a ringed row: its ring). */
@@ -167,22 +169,22 @@ const GAP_LIST: Record<Gap, string> = { 12: 'mt-0', 16: 'mt-1', 20: 'mt-2', 24: 
 const SLOT = 'flex w-[var(--trail-slot,2.75rem)] shrink-0 justify-center';
 
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
-export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
+export function SettingsCard({ title, note, noteId, action, tone = 'default', body, frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
   const titleId = useId();
-  const top = head && gap ? (body === 'list' ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' ? 'mt-3' : !note && 'mt-2';
+  const list = body === 'list';
+  const spacing = head ? cn(gap ? (list ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' && 'mt-3', !!gap && list && '-mb-(--row-air)') : 'card-body';
   return (
     <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
-      <div className={head === 'a' ? 'flex h-11 items-center justify-between gap-3' : head === 'b' ? 'flex items-center justify-between gap-3' : HEAD}>
-        {/* The heading itself cap-trimmed, so the head's flex centres its capitals exactly (a trimmed span inside a 24 px line box sat on the rounded baseline: 9.5 for 10 px of ink to the note at 1920). */}
+      <div className={cn('flex items-center justify-between gap-3', head === 'a' && 'h-11')}>
+        {/* The heading itself cap-trimmed, so the section starts at its capitals. */}
         {Icon
           ? <h2 id={titleId} className={cn('flex items-center gap-2 font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}><Icon aria-hidden="true" className="my-[calc(.5cap-.625rem)] size-5 shrink-0 text-brand-ink" /><span className={CAP}>{title}</span></h2>
           : <h2 id={titleId} className={cn('font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>}
-        {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. Head 'b': the trailing column, no height of its own. */}
-        {action && (head === 'a' ? (trail ? <div data-head-action="" className={SLOT}>{action}</div> : action) : head === 'b' ? <div data-head-action="" className={cn(SLOT, 'h-0 items-center')}>{action}</div> : <div className="-my-2.5">{action}</div>)}
+        {/* No height of its own: the title stays on the line of the titles beside it. Head 'b': in the trailing column. */}
+        {action && (head === 'a' ? (trail ? <div data-head-action="" className={SLOT}>{action}</div> : action) : head === 'b' ? <div data-head-action="" className={cn(SLOT, 'h-0 items-center')}>{action}</div> : <div className="flex h-0 items-center">{action}</div>)}
       </div>
       {note && head !== 'b' && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
-      {/* Under a note, 12 px of ink to the body (index.css .card-note + *: a first row brings its own 12); under a bare head, 8 (head 'b': 12 from the title's ink). A list under a gap gives its last row's whole air back (P under the ring). */}
-      <div className={cn('flex flex-1 flex-col', top, body === 'list' && head && gap ? '-mb-3' : BODY[body])}>{children}</div>
+      <div className={cn('flex flex-1 flex-col', spacing)}>{children}</div>
     </section>
   );
 }
@@ -199,13 +201,13 @@ interface SettingsFieldProps {
   children: React.ReactNode;
 }
 
-/** Label, control and hint: label 6 px over the control, hint 6 px under it, the next field 12 px below. */
+/** Label, control and hint, 12 px of ink apart in a section (index.css .settings-field), 6 in a dialog; the next field 12 px below. */
 export function SettingsField({ label, htmlFor, hint, grow, className, children }: SettingsFieldProps) {
   return (
-    <div className={cn('flex flex-col [&+&]:mt-3', grow && 'flex-1', className)}>
+    <div className={cn('settings-field flex flex-col [&+&]:mt-3', grow && 'flex-1', className)}>
       <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={LABEL}>{label}</span></label>
       {children}
-      {hint && <p className="mt-1.5 text-xs text-ink-muted">{hint}</p>}
+      {hint && <p className="settings-hint mt-1.5 text-xs text-ink-muted in-[.card-body]:text-sm">{hint}</p>}
     </div>
   );
 }
@@ -231,7 +233,7 @@ export function Tag({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
 }
 
-/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 8 px of ink under it), an optional tag word starting that line. */
+/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 12 px of ink under it), an optional tag word starting that line. */
 export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string }) {
   return <RowText title={label} line={hint} lineId={hintId} tag={tag} />;
 }

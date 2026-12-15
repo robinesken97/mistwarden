@@ -39,7 +39,7 @@ describe('the inventory', () => {
         ]}
       />
     );
-    expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent(/^0 \/ 3 attuned9 lb$/);
+    expect(within(screen.getByRole('heading', { name: /^Inventory/ })).getByText('9 lb')).toBeInTheDocument();
     // By name (all are Other): Bedroll, Rope, Torch.
     expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '1', '2']);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
@@ -62,16 +62,16 @@ describe('the inventory', () => {
     expect(document.querySelector('[data-item-qty]')).toBeNull();
   });
 
-  it('says past three attuned items in a warning tone with a hint, and refuses nothing', () => {
+  it('does not count the attuned items, nor warn past the limit: that is the equipment block\'s', () => {
     render(<InventoryList inventory={[1, 2, 3, 4].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
-    expect(screen.getByText('4 / 3 attuned')).toHaveClass('text-warning-ink');
-    expect(screen.getByText('Fine if your DM allows it')).toBeInTheDocument();
+    expect(screen.queryByText(/attuned/)).toBeNull();
+    expect(screen.queryByText('Fine if your DM allows it')).toBeNull();
   });
 
-  it('gives no hint at three', () => {
-    render(<InventoryList inventory={[1, 2, 3].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
-    expect(screen.getByText('3 / 3 attuned')).not.toHaveClass('text-warning-ink');
-    expect(screen.queryByText('Fine if your DM allows it')).toBeNull();
+  it('heads the list with the block head: the icon, the Sort field, and the weight beside the title', () => {
+    render(<InventoryList inventory={[{ name: 'Rope', weight: 5 }]} strengthScore={10} />);
+    expect(screen.getByRole('heading', { name: /^Inventory ?5 \/ 150 lb$/, level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Sort inventory' })).toBeInTheDocument();
   });
 
   it('shows the count in a slot of its own at every width, and no weight for an item without one', () => {

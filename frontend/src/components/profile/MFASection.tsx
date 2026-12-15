@@ -25,6 +25,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
 import { BACKUP_CODE_COUNT } from '@/constants/accountLimits';
 import { BlockHeader } from '@/components/ui/Block';
+import { RowText } from '@/components/ui/Row';
 
 // ============================================
 // Inline Disable Form
@@ -258,17 +259,17 @@ export default function MFASection() {
 
   return (
     <div className="space-y-4">
-      {/* Status Row */}
-      <div className="flex items-center justify-between gap-4">
+      {/* Status Row: the buttons go under the words where both do not fit (a phone) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-3">
           {isEnabled ? (
             <ShieldCheck className="w-5 h-5 shrink-0 text-brand-ink" />
           ) : (
             <Shield className="w-5 h-5 shrink-0 text-stone-gray" />
           )}
-          <div>
-            <h3 className="font-body text-[1rem] leading-5 text-ink">Two-Factor Authentication</h3>
-            <p className="mt-1 text-sm leading-5 text-ink-muted">
+          <RowText
+            title={<span role="heading" aria-level={3}>Two-Factor Authentication</span>}
+            line={<>
               {isEnabled ? (
                 <>
                   <span className="text-brand-ink font-medium">Enabled</span>
@@ -284,8 +285,8 @@ export default function MFASection() {
               {!isEnabled && isAdmin && (
                 <span className="ml-2 text-accent-ink font-medium">Admin accounts should enable MFA</span>
               )}
-            </p>
-          </div>
+            </>}
+          />
         </div>
 
         {/* Action buttons */}

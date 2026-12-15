@@ -57,6 +57,7 @@ const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Te
 const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/EquipmentSheet')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RailDice')) : null;
+const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -225,6 +226,7 @@ function App() {
           {EquipmentSheet && <Route path="/dev/equipment" element={<EquipmentSheet />} />}
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {RailDice && <Route path="/dev/rail-dice" element={<RailDice />} />}
+          {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

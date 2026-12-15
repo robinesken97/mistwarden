@@ -74,7 +74,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'intro',
     title: 'The DM’s tour',
     body: 'A short walk past the tools you run a game with. Next goes on, Back goes back, and End tour or Escape stops it.',
-    task: 'This is the practice campaign, so each step also asks you to try the thing. Nothing here matters: Reset practice campaign in Campaign Settings puts it all back.',
+    task: 'This is the practice campaign, so each step also asks you to try the thing. Nothing here matters: Reset campaign in Campaign Settings puts it all back.',
     targets: [],
   },
   {

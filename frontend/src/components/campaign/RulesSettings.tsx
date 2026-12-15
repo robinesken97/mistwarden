@@ -14,7 +14,7 @@ import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BLOCK_ROW, OnOff, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, BLOCKS, OnOff, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
@@ -190,10 +190,9 @@ export default function RulesSettings() {
 
   return (
     <>
-      <div className="flex flex-col gap-6">
         {/* Two columns from 1280 px, each its own flow, so a wrapped note in one never moves a row in the other. */}
-        <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
-        <div className="flex flex-col gap-6">
+        <div className={cn(BLOCKS, 'xl:grid xl:grid-cols-2 xl:items-start')}>
+        <div className={BLOCKS}>
         {is5e && (
           <SettingsCard
             title="Ruleset"
@@ -286,31 +285,28 @@ export default function RulesSettings() {
         )}
 
         {is5e && (
-          <SettingsCard title="Changing equipment in combat" icon={Swords} head="b" gap={24} titleBold>
-            {/* The first and last row's own air given back, so the head's 24 px and the card's 16 count to the ink. */}
-            <div className="-my-(--row-air)">
-              {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
-              <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
-                <ChoiceSegments
-                  label="Free weapon changes"
-                  hideLabel
-                  value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
-                  onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
-                  options={FREE_CHANGES}
-                  className={SEG}
-                />
-              </SettingsSegRow>
-              {costRow('equipCostShield', 'Shields', 'Put on or take off')}
-              {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
-              <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
-                <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
-              </SettingsRow>
-            </div>
+          <SettingsCard title="Changing equipment in combat" icon={Swords} titleBold>
+            {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
+            <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
+              <ChoiceSegments
+                label="Free weapon changes"
+                hideLabel
+                value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
+                onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
+                options={FREE_CHANGES}
+                className={SEG}
+              />
+            </SettingsSegRow>
+            {costRow('equipCostShield', 'Shields', 'Put on or take off')}
+            {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
+            <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
+              <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
+            </SettingsRow>
           </SettingsCard>
         )}
 
         </div>
-        <div className="flex flex-col gap-6">
+        <div className={BLOCKS}>
         <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
@@ -337,8 +333,6 @@ export default function RulesSettings() {
         )}
         </div>
         </div>
-
-      </div>
 
       <ConfirmDialog
         isOpen={confirm.open}

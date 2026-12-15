@@ -15,14 +15,8 @@ export type Coin = 'gp' | 'sp' | 'cp' | 'ep' | 'pp';
 
 export const COIN_NAMES: Record<Coin, string> = { gp: 'Gold', sp: 'Silver', cp: 'Copper', ep: 'Electrum', pp: 'Platinum' };
 
-// Whole class names, so Tailwind finds them. A lit face from the metal: lighter at the top left, darker at the rim.
-const COIN_FACE: Record<Coin, string> = {
-  gp: 'bg-coin-gp bg-[radial-gradient(circle_at_35%_30%,color-mix(in_srgb,var(--color-coin-gp)_30%,white),var(--color-coin-gp)_55%,color-mix(in_srgb,var(--color-coin-gp)_60%,black))]',
-  sp: 'bg-coin-sp bg-[radial-gradient(circle_at_35%_30%,color-mix(in_srgb,var(--color-coin-sp)_30%,white),var(--color-coin-sp)_55%,color-mix(in_srgb,var(--color-coin-sp)_60%,black))]',
-  cp: 'bg-coin-cp bg-[radial-gradient(circle_at_35%_30%,color-mix(in_srgb,var(--color-coin-cp)_30%,white),var(--color-coin-cp)_55%,color-mix(in_srgb,var(--color-coin-cp)_60%,black))]',
-  ep: 'bg-coin-ep bg-[radial-gradient(circle_at_35%_30%,color-mix(in_srgb,var(--color-coin-ep)_30%,white),var(--color-coin-ep)_55%,color-mix(in_srgb,var(--color-coin-ep)_60%,black))]',
-  pp: 'bg-coin-pp bg-[radial-gradient(circle_at_35%_30%,color-mix(in_srgb,var(--color-coin-pp)_30%,white),var(--color-coin-pp)_55%,color-mix(in_srgb,var(--color-coin-pp)_60%,black))]',
-};
+// Whole class names, so Tailwind finds them. Flat, with a darker lower edge: one look for every coin, large or small (Robin 15.12.).
+const COIN_FACE: Record<Coin, string> = { gp: 'bg-coin-gp', sp: 'bg-coin-sp', cp: 'bg-coin-cp', ep: 'bg-coin-ep', pp: 'bg-coin-pp' };
 
 /**
  * A coin, 14 px (12 in a meta line). Beside its unit it is decoration; `named` (a coin on its own, a price outside a row
@@ -33,7 +27,7 @@ export function CoinIcon({ coin, size = 14, named = false }: { coin: Coin; size?
       <i
         {...(named ? { role: 'img', 'aria-label': COIN_NAMES[coin] } : { 'aria-hidden': true })}
         className={cn(
-          'block shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.3),inset_0_0_0_3px_rgb(255_255_255/0.16)]',
+          'block shrink-0 rounded-full shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)]',
           size === 12 ? 'size-3' : 'size-3.5',
           COIN_FACE[coin],
         )}
@@ -42,17 +36,15 @@ export function CoinIcon({ coin, size = 14, named = false }: { coin: Coin; size?
   return named ? <Tooltip content={COIN_NAMES[coin]} tap>{face}</Tooltip> : face;
 }
 
-// Variant D's coins: diameter and letter size (letters from the type set: 11 and 12 px, bold, in the page colour on the metal).
-const AROUND = { 20: 'size-5 text-[0.6875rem]', 24: 'size-6 text-xs' } as const;
+const AROUND = { 20: 'size-5', 24: 'size-6' } as const;
 
-/** Variant D's coin: the unit's letters inside the coin (pilot). */
+/** The coin with its unit's letters inside, as in the sheet's purse. */
 export function UnitCoin({ coin, size, named = false }: { coin: Coin; size: 20 | 24; named?: boolean }) {
   const face = (
     <span
-      className={cn('grid shrink-0 place-items-center rounded-full font-bold leading-none text-canvas shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.3),inset_0_0_0_3px_rgb(255_255_255/0.16)]', AROUND[size], COIN_FACE[coin])}
+      className={cn('grid shrink-0 place-items-center rounded-full text-[10px] leading-none font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', AROUND[size], COIN_FACE[coin])}
     >
-      {/* The letters' whole ink centred on the coin, x-height top to descender (Robin 15.12., variant b): every unit has a g or a p. */}
-      <span className="[text-box:trim-both_ex_text]">{coin}</span>
+      <span className="[text-box:trim-both_cap_alphabetic]">{coin.toUpperCase()}</span>
     </span>
   );
   return named ? <Tooltip content={COIN_NAMES[coin]} tap>{face}</Tooltip> : face;

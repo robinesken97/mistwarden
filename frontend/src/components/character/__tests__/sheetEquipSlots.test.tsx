@@ -306,6 +306,35 @@ describe('warnings', () => {
   });
 });
 
+describe('the attunement limit', () => {
+  const RINGS = [1, 2, 3, 4].map((n): FifthEditionInventoryItem => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true, equipped: true }));
+  it('past three is one more warning in the pill, with the count, and refuses nothing', () => {
+    show(RINGS);
+    expect(screen.getAllByRole('status').map((el) => el.textContent)).toContain('4 of 3 attuned');
+    expect(screen.getByText('4 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Limit reached')).toBeInTheDocument();
+  });
+  it('at three there is none', () => {
+    show(RINGS.slice(0, 3));
+    expect(screen.queryByText(/attuned$/)).toBeNull();
+  });
+  it('counts with the other warnings', () => {
+    show([...RINGS, { name: 'Plate Armor', equipped: true }], { proficiencies: { armor: 'Light armor', weapons: '' } });
+    expect(screen.getAllByRole('status').map((el) => el.textContent)).toContain('2 warnings');
+  });
+});
+
+describe('wands, rods and staves in the Attuned group', () => {
+  const WAND: FifthEditionInventoryItem = { name: 'Wand of Magic Missiles', kind: 'wand', requiresAttunement: true, attuned: true, equipped: true, charges: { max: 7, used: 2, recharge: 'long' } };
+  it('are in use or not, never worn', () => {
+    show([WAND, { name: 'Staff of the Python', kind: 'staff', requiresAttunement: true, attuned: true }, { name: 'Ring of Protection', requiresAttunement: true, attuned: true, equipped: true }]);
+    expect(place('Attuned, place 1')).toHaveTextContent(/In use/);
+    expect(place('Attuned, place 2')).toHaveTextContent(/Not in use/);
+    expect(place('Attuned, place 3')).toHaveTextContent(/Worn/);
+    expect(screen.queryByText('Not worn')).toBeNull();
+  });
+});
+
 describe('older sheets', () => {
   it('a second armor has its own row, and Nothing takes it off', async () => {
     show([{ name: 'Plate Armor', equipped: true }, { name: 'Chain Mail', equipped: true }]);

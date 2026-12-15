@@ -603,13 +603,13 @@ export const DAMAGE_HUES = {
   thunder: '160 40 100',
 } as const;
 
-/** A coin's metal (ui/Price), the same in every theme: gold, silver, copper, electrum, platinum. */
+/** A coin's metal (ui/Price), the same in every theme: the colours of the sheet's purse (Robin 15.12.: every coin looks like those). */
 export const COIN_HUES = {
-  gp: '240 192 44',
-  sp: '143 154 168',
-  cp: '200 100 42',
-  ep: '185 196 106',
-  pp: '219 232 255',
+  gp: '224 180 105',
+  sp: '201 201 209',
+  cp: '201 138 90',
+  ep: '159 195 216',
+  pp: '227 225 234',
 } as const;
 
 /**

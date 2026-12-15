@@ -2,7 +2,8 @@
 /** Which kind of change a pick was (equipChange.ts), through the real picks of sheetMechanics. */
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
-import { equipChangeOf } from '../equipChange';
+import { equipChangeOf, equipFootOf } from '../equipChange';
+import { equipRulesOf } from '../rules/equipCosts';
 import { pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld } from '../sheetMechanics';
 
 type Row = FifthEditionInventoryItem;
@@ -74,6 +75,13 @@ describe('equipChangeOf', () => {
     expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }))).toBeNull();
   });
 
+  it('reads a re-grip to two hands as no change, also when it takes the shield off', () => {
+    const rows = [on('Longsword', { hand: 'main', hands: 1 }), on('Shield', { hand: 'off' })];
+    expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }, { from: ref(rows, 0), makeRoom: true }))).toBeNull();
+    // Without room made the shield stays and nothing changes.
+    expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }, { from: ref(rows, 0) }))).toBeNull();
+  });
+
   it('is no change when a held weapon moves to the other hand', () => {
     const rows = [on('Longsword', { hand: 'main' })];
     expect(equipChangeOf(rows, [on('Longsword', { hand: 'off' })])).toBeNull();
@@ -98,5 +106,26 @@ describe('equipChangeOf', () => {
   it('is no change for two equal inventories', () => {
     const rows = [on('Longsword', { hand: 'main' }), on('Shield', { hand: 'off' }), on('Chain Mail')];
     expect(equipChangeOf(rows, rows)).toBeNull();
+  });
+});
+
+describe('equipFootOf', () => {
+  const rules = (over: Record<string, unknown> = {}) => equipRulesOf(over);
+  it('says the free change, then the cost, and the cost alone once the free ones are used', () => {
+    expect(equipFootOf(rules(), ['weapon'], 0)).toBe('In combat, the first weapon change each turn is free, then an action.');
+    expect(equipFootOf(rules(), ['weapon'], 1)).toBe('This change costs an action.');
+    expect(equipFootOf(rules({ freeWeaponChanges: 2, equipCostWeapon: 'bonus' }), ['weapon'], 1)).toBe('In combat, the first two weapon changes each turn are free, then a bonus action.');
+    expect(equipFootOf(rules({ freeWeaponChanges: 0 }), ['weapon'], 0)).toBe('In combat, a weapon change costs an action.');
+  });
+  it('names each kind, and nothing where the change is free of cost', () => {
+    expect(equipFootOf(rules(), ['shield'], 0)).toBe('In combat, a shield costs an action.');
+    expect(equipFootOf(rules({ equipCostWorn: 'bonus' }), ['worn'], 0)).toBe('In combat, a worn item costs a bonus action.');
+    expect(equipFootOf(rules(), ['armor'], 0)).toBeUndefined();
+    expect(equipFootOf(rules({ armorInCombat: true }), ['armor'], 0)).toBe('In combat, armor costs an action.');
+    expect(equipFootOf(rules({ equipCostWeapon: 'none' }), ['weapon'], 0)).toBeUndefined();
+    expect(equipFootOf(rules(), [], 0)).toBeUndefined();
+  });
+  it('gives one line for each kind when the menu has several, the used weapon line naming itself', () => {
+    expect(equipFootOf(rules(), ['weapon', 'shield', 'weapon'], 1)).toBe('A weapon change now costs an action. In combat, a shield costs an action.');
   });
 });

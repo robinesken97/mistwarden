@@ -14,11 +14,11 @@
 
 import React, { useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX, chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
+import { chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { Check, Minus, Plus } from 'lucide-react';
+import { Backpack, Check, Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
@@ -28,10 +28,10 @@ import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventory
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { StaticLibraryRow, metaNodes, type RowSlot } from '@/components/campaign/LibraryRow';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
-import Price from '@/components/ui/Price';
+import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
 import ChargeSpend, { SpendAsk } from './ChargeSpend';
@@ -64,16 +64,16 @@ interface InventoryListProps {
   live?: SheetLive;
   /** Sizes larger the features count the character as for carrying (Powerful Build: 1), each doubling the capacity. */
   carrySizesLarger?: number;
-  /** How many items the character may attune to, with its features counted; absent, ATTUNEMENT_MAX. */
+  /** No longer read here: the attunement count and its limit are the equipment block's. Kept so a caller that passes it still compiles. */
   attunementMax?: number;
 }
 
-const COINS: Array<{ key: keyof Currency; label: string; name: string; disc: string; tile?: string }> = [
-  { key: 'pp', label: 'PP', name: 'platinum', disc: 'bg-[#e3e1ea]' },
-  { key: 'gp', label: 'GP', name: 'gold', disc: 'bg-[#e0b469]', tile: 'border-[#e0b469]/55' },
-  { key: 'ep', label: 'EP', name: 'electrum', disc: 'bg-[#9fc3d8]' },
-  { key: 'sp', label: 'SP', name: 'silver', disc: 'bg-[#c9c9d1]' },
-  { key: 'cp', label: 'CP', name: 'copper', disc: 'bg-[#c98a5a]' },
+const COINS: Array<{ key: Coin; name: string; tile?: string }> = [
+  { key: 'pp', name: 'platinum' },
+  { key: 'gp', name: 'gold', tile: 'border-coin-gp/55' },
+  { key: 'ep', name: 'electrum' },
+  { key: 'sp', name: 'silver' },
+  { key: 'cp', name: 'copper' },
 ];
 
 /** Pounds as written on a sheet: "4", "2.5". */
@@ -116,10 +116,10 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   return (
     <>
       <div className="mb-1.5 grid grid-cols-5 gap-2">
-        {COINS.map(({ key, label, name, disc, tile }) => {
+        {COINS.map(({ key, name, tile }) => {
           const inside = (
             <>
-              <span aria-hidden="true" className={cn('grid size-6 place-items-center rounded-full text-[10px] font-bold text-[#1c1c20] shadow-[inset_0_-2px_0_rgb(0_0_0/0.25)]', disc)}>{label}</span>
+              <span aria-hidden="true"><UnitCoin coin={key} size={24} /></span>
               <b className="text-[17px] leading-none text-ink tabular-nums">{currency[key] ?? 0}</b>
               <span className="text-[0.75rem] leading-[1.15] text-ink-secondary">{name}</span>
             </>
@@ -277,51 +277,45 @@ const ItemRow: React.FC<{
   );
 };
 
-/** A short hairline between two parts of a line, as the library rows' meta line draws them. */
-const Hairline = () => <span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" />;
-
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0, attunementMax = ATTUNEMENT_MAX }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0 }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
-  const attuned = rows.filter((item) => item.attuned).length;
   const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore, carrySizesLarger) : null;
   const [kept, setSort] = useInventorySort(characterId);
   const sort = effectiveSort(kept, showWeight);
   const shown = rows.map((item, index) => ({ item, index, linked: linked[index] }));
   const groups = groupInventory(shown, sort, showWeight);
 
+  // Beside the title like a count ("Attuned 2 of 3").
+  const weightNote = showWeight ? (
+    <span className="whitespace-nowrap lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+      {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
+    </span>
+  ) : undefined;
+
   return (
-    <section>
-      {/* The card title in the heading face, as Features & Traits (mock itemvar 18), the Sort field at its right (mock invsort); the attunement and the carry line one line below, whatever the width. */}
-      {/* 12 of air above the hairline; the sub-header's own 10 under it plus this 1 px (not rem, so it holds at 1920 px) read as 12 as well. */}
-      <header className="mb-px border-b border-(--sheet-accent)/45 pb-3">
-        <div className="flex h-11 items-baseline justify-between gap-x-3">
-          <h3 className="font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">Inventory</h3>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
-            display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>}
-            className="min-h-11! w-auto gap-1.5 py-0! pr-1! pl-3! text-base">
-            {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
-          </Select>
-        </div>
-        <p className="-mt-1.5 flex h-[0.5625rem] items-center text-[13px] leading-[18px] text-ink-secondary lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          <span className={cn(CAP, attuned > attunementMax && 'font-semibold text-warning-ink')}>{attuned} / {attunementMax} attuned</span>
-          {showWeight && <><Hairline /><span className={CAP}>{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</span></>}
-        </p>
-      </header>
-      {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
-      {attuned > attunementMax && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
-      {currency && <div className="mt-3"><Coins currency={currency} live={live} /></div>}
+    <section data-head-ctx="flat">
+      {/* The head of the equipment block (BlockHeader 16 bold, an icon in the accent): the Sort field, a ghost select, at its right with its 44 px hit area over the line (a head never grows with a control). */}
+      <div className="flex items-center justify-between gap-x-3">
+        <BlockHeader size={16} bold icon={Backpack} count={weightNote}>Inventory</BlockHeader>
+        <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
+          display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>}
+          className="-my-4 -mr-3 min-h-11! w-auto gap-1.5 py-0! pr-2! pl-3! text-base">
+          {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
+        </Select>
+      </div>
+      {currency && <div className="mt-6"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
-        // The rows' columns follow the section's width, not the screen's.
+        // The rows' columns follow the section's width, not the screen's. The first group is 24 px under the head or its note; under the coins 16 (their tiles keep 6 of their own).
         <div className="@container">
           {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
           {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} subSize={16} gap={16} className={cn(g === 0 && 'mt-2.5')}>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} subSize={16} gap={16} className={cn(g === 0 && (currency ? 'mt-2.5' : 'mt-6'))}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;

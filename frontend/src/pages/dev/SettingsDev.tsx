@@ -9,11 +9,13 @@
 //   ?ai        AI writing help set up on the server and switched on
 //   ?player    a player's view: Members only
 //   ?empty     no open invitations
+//   ?practice  a practice campaign, so Delete campaign has its Reset row
 // Names are neutral.
 // ============================================
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { AuthContext } from '@/contexts/AuthContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
@@ -25,6 +27,7 @@ const COOLDOWN = QUERY.has('cooldown');
 const AI = QUERY.has('ai');
 const PLAYER = QUERY.has('player');
 const EMPTY = QUERY.has('empty');
+const PRACTICE = QUERY.has('practice');
 
 const member = (userId: string, displayName: string, role: string, characterIds: string[] = []) => ({
   id: `m-${userId}`, userId, campaignId: 'dev', role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
@@ -32,10 +35,13 @@ const member = (userId: string, displayName: string, role: string, characterIds:
 const CAMPAIGN = {
   id: 'dev', name: 'The Keep on the Border', description: 'A practice campaign for the shared blocks.', gameSystem: 'FIFTH_EDITION',
   chatCooldownEnabled: COOLDOWN, chatCooldownSeconds: 5, playersMayUseAi: AI, aiDraftsPerDay: 10,
-  ownerId: 'dm', userRole: PLAYER ? 'PLAYER' : 'GM', rules: {}, automation: {},
+  isPractice: PRACTICE, ownerId: 'dm', userRole: PLAYER ? 'PLAYER' : 'GM', rules: {}, automation: {},
   memberships: [member('dm', 'Arlo', 'GM'), member('p1', 'Ilse', 'PLAYER', ['c1']), member('p2', 'Tomas', 'PLAYER'), member('s1', 'Mara', 'SPECTATOR')],
 };
 const CONTEXT = { campaign: CAMPAIGN, userRole: PLAYER ? 'PLAYER' : 'GM', refreshCampaign: async () => {}, trackEncumbrance: false } as never;
+
+// The owner is signed in, so Delete campaign shows; in ?player it is one of the players.
+const AUTH = { user: PLAYER ? { id: 'p1', displayName: 'Ilse' } : { id: 'dm', displayName: 'Arlo' } } as never;
 
 const book = (tag: string, name: string, edition: '2014' | '2024', builtIn: boolean, allowed: boolean) => ({
   tag, name, edition, builtIn, allowed, isDefault: builtIn, importedAt: '2026-12-01T00:00:00.000Z', counts: {},
@@ -58,8 +64,10 @@ export default function SettingsDev() {
     if (RULES) document.querySelector<HTMLButtonElement>('nav[aria-label="Settings sections"] button:nth-of-type(2)')?.click();
   }, []);
   return (
-    <CampaignContext.Provider value={CONTEXT}>
-      <CampaignSettings onClose={() => {}} onDeleted={() => {}} />
-    </CampaignContext.Provider>
+    <AuthContext.Provider value={AUTH}>
+      <CampaignContext.Provider value={CONTEXT}>
+        <CampaignSettings onClose={() => {}} onDeleted={() => {}} />
+      </CampaignContext.Provider>
+    </AuthContext.Provider>
   );
 }

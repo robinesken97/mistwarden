@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { OnOff, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow } from '../SettingsBlocks';
+import { BLOCKS, OnOff, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow } from '../SettingsBlocks';
 
 describe('SettingsBlocks', () => {
   it('draws a card with its title, action, note and rows', () => {
@@ -50,6 +50,22 @@ describe('SettingsBlocks', () => {
     expect(section.className).not.toMatch(/border|bg-|\bp-\d/);
     expect(section.querySelector('hr')).toBeNull();
     expect(section.querySelector('h2')!.className).toContain('font-semibold');
+  });
+
+  it('leaves the rhythm to the shared rules: no spacing class of its own on a section, its body or its note', () => {
+    const { container } = render(<SettingsCard title="General" note="Who it is" action={<button type="button">Edit</button>}><p>body</p></SettingsCard>);
+    const [head, note, body] = [...container.querySelector('[data-card]')!.children];
+    expect(body).toHaveClass('card-body');
+    expect(note).toHaveClass('card-note');
+    for (const part of [head, note, body]) expect(part.className).not.toMatch(/(^|\s)-?(m|p)[tby]?-/);
+    // The action has no height of its own, so titles line up whether a section has one or not.
+    expect(screen.getByRole('button', { name: 'Edit' }).parentElement).toHaveClass('h-0');
+  });
+
+  it('spaces a page of sections and a column of them by the one token', () => {
+    render(<SettingsPage title="Keep" onBack={() => undefined} tabs={[]} tab="" onTab={() => undefined} heading="Campaign"><SettingsCard title="General" /></SettingsPage>);
+    expect(BLOCKS).toContain('gap-y-(--block-gap)');
+    expect(screen.getByRole('region', { name: 'General' }).parentElement).toHaveClass(...BLOCKS.split(' '));
   });
 
   it('puts a tag beside a row label', () => {
