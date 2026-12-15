@@ -73,8 +73,10 @@ interface Sample { id: string; caption: string; inventory: FifthEditionInventory
 const SAMPLES: Sample[] = [
   { id: 'knight', caption: 'Sword and shield', inventory: KNIGHT, pack: true },
   { id: 'two-handed', caption: 'A longsword in both hands, else empty', inventory: [row('long', { ...on, hands: 2, hand: 'main' }), row('shield'), ...SPARE] },
-  { id: 'unproficient', caption: 'Armor without proficiency', inventory: KNIGHT, armor: 'Light armor' },
-  { id: 'three-hands', caption: 'Three hands in use, and a martial weapon without proficiency', weapons: 'Simple weapons', inventory: [row('long', { ...on, hands: 2, hand: 'main' }), row('shield', { ...on, hand: 'off' }), ...SPARE] },
+  { id: 'unproficient', caption: 'Armor without proficiency', inventory: KNIGHT, armor: 'Light armor, shields' },
+  { id: 'three-hands', caption: 'Three hands in use', inventory: [row('long', { ...on, hands: 2, hand: 'main' }), row('shield', { ...on, hand: 'off' }), ...SPARE] },
+  { id: 'warnings', caption: 'Three hands in use, and a martial weapon without proficiency', weapons: 'Simple weapons', inventory: [row('long', { ...on, hands: 2, hand: 'main' }), row('shield', { ...on, hand: 'off' }), ...SPARE] },
+  { id: 'grip', caption: 'A longsword in both hands, and two more held past them', inventory: [row('long', { ...on, hands: 2 }), { name: 'Club', equipped: true }, { name: 'Handaxe', equipped: true }, row('shield')] },
   { id: 'old', caption: 'An older sheet: two armors, three held items, a fourth attunement, a ring attuned and not worn', inventory: [row('plate', on), row('chain', on), row('long', on), row('shield', on), row('dagger', on), row('flame', { attuned: true }), row('ring', { attuned: true }), row('cloak', both), row('wand', { ...both, requiresAttunement: true }), row('boots')] },
   { id: 'each', caption: 'Two daggers, one in each hand', inventory: [row('dagger', { ...on, quantity: 2, hand: 'each' }), row('long'), row('cloak', on)] },
   { id: 'reader', caption: 'Read-only', inventory: KNIGHT, reader: true, pack: true },
@@ -129,8 +131,8 @@ export default function EquipmentSheet() {
   const chosen = SAMPLES.filter((sample) => !STATE.has('state') || sample.id === STATE.get('state'));
   if (STATE.has('sheet')) return <main className="min-h-page bg-canvas p-3 text-ink sm:p-6"><Sheet sample={chosen[0]} whole /></main>;
   return (
-    <main className="min-h-page bg-canvas px-8 py-6 text-ink">
-      <div className="mx-auto grid max-w-[60rem] gap-12 md:grid-cols-2 md:items-start">
+    <main className="min-h-page bg-canvas p-6 text-ink">
+      <div className="mx-auto grid max-w-[60rem] gap-6 md:grid-cols-2 md:items-start">
         {chosen.map((sample) => (
           <section key={sample.id} data-sample={sample.id} className="flex min-w-0 flex-col gap-6">
             <p className="text-sm text-ink-muted">{sample.caption}</p>

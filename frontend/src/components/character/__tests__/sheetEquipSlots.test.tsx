@@ -249,6 +249,25 @@ describe('Equipment slots at Suggest', () => {
   });
 });
 
+describe('the grip and the items past it, in words', () => {
+  const past = [{ name: 'Longsword', equipped: true, hands: 2 as const }, { name: 'Club', equipped: true }, { name: 'Handaxe', equipped: true }, { name: 'Shield' }];
+  it('Auto says the longsword is held in one hand', async () => {
+    show([{ name: 'Longsword', equipped: true, hands: 2 }, { name: 'Shield' }], { equipSlots: 'auto' });
+    chooseOption(place('Off hand'), 'Shield');
+    expect(await screen.findByText('Longsword held in one hand: Shield needs a free hand')).toHaveAttribute('role', 'status');
+    expect(row('Longsword')).toMatchObject({ equipped: true, hands: 1 });
+  });
+  it('Suggest asks for both at once, and Take off does both', async () => {
+    show(past, { equipSlots: 'suggest' });
+    chooseOption(place('Off hand'), 'Shield');
+    expect(screen.getByText('Shield needs a free hand. Take off the Handaxe and hold the Longsword in one hand?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Take off' }));
+    await saved();
+    expect(stored.inventory!.map((item) => !!item.equipped)).toEqual([true, false, false, true]);
+    expect(row('Longsword').hands).toBe(1);
+  });
+});
+
 describe('Equipment slots by hand', () => {
   it('saves at once, refuses nothing, and warns on the row and beside the title', async () => {
     show([{ name: 'Shield', equipped: true }, { name: 'Greatsword' }], { equipSlots: 'manual' });

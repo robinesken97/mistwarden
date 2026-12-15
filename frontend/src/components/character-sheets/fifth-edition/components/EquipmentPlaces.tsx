@@ -126,7 +126,7 @@ function optionFact(fact: MetaPart | undefined, ch: number): ReactNode {
 /** The warnings beside the title: the one there is in its words, several as a count. Each row's badge says which item. */
 function WarningPill({ warnings }: { warnings: string[] }) {
   return (
-    <span role="status" className="contents">
+    <span role="status" className="inline-flex">
       {warnings.length > 0 && (
         <span data-equip-warning="" className="-my-2 inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-sm whitespace-nowrap text-warning-ink">
           <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} />

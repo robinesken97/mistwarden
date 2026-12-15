@@ -64,7 +64,7 @@ export interface MenuPanelProps {
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
-  /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows (what a change costs). One column only. */
+  /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows. One column only. */
   note?: string;
   /** Exactly as wide as its trigger, a whole list row (Select `row`): long names wrap, and no margin to the screen is kept where the row has none. */
   fit?: boolean;
