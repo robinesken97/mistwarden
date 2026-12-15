@@ -263,17 +263,34 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * made ("Lv 3") in the same words.
  * The menu, the value a screen reader reads and the aria-label stay the full
  * words.
+ *
+ * Opt-in (the source-filter mock, /dev/source-filter): `widest`, every word the
+ * closed select may show, so it keeps the widest one's width whatever it shows
+ * (the row does not move); `tip`, a tooltip on the closed select. With
+ * `multiple`, an empty list is "nothing chosen".
  */
-export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
+export function FilterSelect({ short, widest, tip, className, ...props }: SelectProps & { short: string; widest?: string[]; tip?: string }) {
   // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
-  const set = props.value !== undefined && props.value !== '';
+  const set = Array.isArray(props.value) ? props.value.length > 0 : props.value !== undefined && props.value !== '';
+  const words = <span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>;
+  // The words shown and, hidden in the same grid cell, every other the select may show (semibold, the wider weight): the cell is the widest's.
+  const display = widest ? (
+    <span className="grid">
+      {/* At the cell's end, beside the chevron, as the select stands at the row's end (the Source filter is the last). */}
+      <span className={cn('col-start-1 row-start-1 justify-self-end whitespace-nowrap', CAP_TRIM, set && FILTER_SET)}>{short}</span>
+      {widest.map((w) => <span key={w} aria-hidden="true" className={cn('invisible col-start-1 row-start-1 whitespace-nowrap font-semibold', CAP_TRIM)}>{w}</span>)}
+    </span>
+  ) : words;
+  const select = <Select {...props} display={display} className={cn('w-auto min-h-11! text-base!', className)} />;
   return (
     <div className="relative min-w-0">
       {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
-      <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
+      {tip ? <Tooltip content={tip} side="bottom">{select}</Tooltip> : select}
     </div>
   );
 }
+/** Words centred on their cap height, for each cell of `widest`'s grid (the select's own trim does not reach into a grid). */
+const CAP_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 const NO_CLIENT = new QueryClient();
 

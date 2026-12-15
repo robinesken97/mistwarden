@@ -215,6 +215,70 @@ describe('Select', () => {
     expect(box).toHaveFocus();
   });
 
+  describe('multiple (opt-in)', () => {
+    function Many({ onPick = () => {} }: { onPick?: (v: string[]) => void }) {
+      const [value, setValue] = useState<string[]>(['Bear']);
+      return (
+        <Select aria-label="Creatures" multiple value={value} display={`${value.length} chosen`} menuLook={{ search: { label: 'Search creatures', air: 12 } }}
+          onChange={(e) => { const next = Array.from(e.target.selectedOptions, (o) => o.value); setValue(next); onPick(next); }}>
+          {[...CREATURES, 'Elk', 'Hawk', 'Owl'].map((c) => <option key={c} value={c}>{c}</option>)}
+        </Select>
+      );
+    }
+
+    it('is a multiselectable listbox; a click toggles a row and the menu stays open', () => {
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      fireEvent.click(box);
+      const list = screen.getByRole('listbox');
+      expect(list).toHaveAttribute('aria-multiselectable', 'true');
+      fireEvent.click(within(list).getByRole('option', { name: 'Wolf' }));
+      expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Wolf']);
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      expect(within(screen.getByRole('listbox')).getAllByRole('option', { selected: true }).map((o) => o.textContent)).toEqual(['Bear', 'Wolf']);
+      fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Bear' }));
+      expect(onPick).toHaveBeenLastCalledWith(['Wolf']);
+      expect(box).toHaveTextContent('1 chosen');
+    });
+
+    it('toggles the row the keys are on with Space and with Enter, and closes on Escape', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      box.focus();
+      await user.keyboard('{Enter}');
+      // Opens on the first chosen row (Bear).
+      await user.keyboard('{ArrowDown}');
+      await user.keyboard(' ');
+      expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Boar']);
+      await user.keyboard('{ArrowDown}{Enter}');
+      expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Boar', 'Cat']);
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('{Escape}');
+      expect(box).toHaveAttribute('aria-expanded', 'false');
+      expect(box).toHaveFocus();
+    });
+
+    it('keeps a space typed in its search field, and Escape there closes the menu', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      fireEvent.click(box);
+      const field = screen.getByRole('searchbox', { name: 'Search creatures' });
+      await user.click(field);
+      await user.keyboard('b a');
+      expect(field).toHaveValue('b a');
+      expect(onPick).not.toHaveBeenCalled();
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('{Escape}');
+      expect(box).toHaveAttribute('aria-expanded', 'false');
+      expect(box).toHaveFocus();
+    });
+  });
+
   it('does not open while disabled', () => {
     render(<Select aria-label="Off" disabled><option>One</option></Select>);
     const box = screen.getByRole('combobox', { name: 'Off' });

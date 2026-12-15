@@ -54,6 +54,10 @@ export interface MenuPanelProps {
   onChoose: (index: number) => void;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Several rows may be chosen (Select's `multiple`). */
+  'aria-multiselectable'?: boolean;
+  /** Beside the search field: a control for the whole menu (the source filter's Clear). Only with `look.search`. */
+  action?: React.ReactNode;
   /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
   focusRows?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
@@ -103,7 +107,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, look, ...label },
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, look, action, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -245,12 +249,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       >
         {search && (
           // shortcut: the field filters by the words only; the arrow keys stay on the trigger. Upgrade when a live menu takes it.
-          <div className={cn('col-span-full', SEARCH_AIR[search.air])}>
-            <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
+          // shortcut: `action` sits in the listbox beside the field (neither is an option); a live build moves the listbox role to the rows.
+          <div className={cn('col-span-full', SEARCH_AIR[search.air], action != null && 'flex gap-2')}>
+            <label className="grid h-11 min-w-0 flex-1 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
               <Search className="size-4" aria-hidden="true" />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={search.label} aria-label={search.label}
                 className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
             </label>
+            {action}
           </div>
         )}
         {items.map((it, i) => {

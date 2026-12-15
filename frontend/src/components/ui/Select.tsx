@@ -20,6 +20,10 @@
 // it has one, is what the closed button shows for it (an import's tag where the
 // menu lists the book's title); the menu always shows the option's words, and
 // an option's `data-hint` as a short muted word at the row's right (the tag).
+//
+// `multiple` (opt-in, the native attribute; the source-filter mock, /dev/source-filter): the rows are a listbox with
+// aria-multiselectable, every chosen option checked. A click, Enter or Space toggles the row and the menu stays open;
+// Escape, Tab and a press outside close it. `onChange` reads `e.target.selectedOptions`.
 // ============================================
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
@@ -45,6 +49,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   note?: string;
   /** The menu's opt-in look (MenuPanel look; the pilot page). */
   menuLook?: MenuLook;
+  /** With `multiple`: a control beside the menu's search field (the source filter's Clear). */
+  menuAction?: React.ReactNode;
 }
 
 interface Row {
@@ -53,6 +59,8 @@ interface Row {
   disabled: boolean;
   group?: string;
   hint?: string;
+  /** The option is chosen (with `multiple`, any number of them). */
+  selected: boolean;
 }
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
@@ -68,6 +76,7 @@ function readRows(select: HTMLSelectElement): Row[] {
     disabled: o.disabled || (o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled),
     group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
     hint: o.dataset.hint,
+    selected: o.selected,
   }));
 }
 
@@ -78,13 +87,14 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, menuColumns, note, menuLook, style, ...rest },
+  { className, invalid, children, display, optionIcon, menuColumns, note, menuLook, menuAction, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
   const button: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) ((NATIVE_KEYS as readonly string[]).includes(k) ? native : button)[k] = v;
   const disabled = rest.disabled === true;
+  const multiple = rest.multiple === true;
 
   const selectRef = useRef<HTMLSelectElement>(null);
   useImperativeHandle(ref, () => selectRef.current as HTMLSelectElement);
@@ -128,6 +138,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const choose = (index: number) => {
     const select = selectRef.current;
     const row = rows[index];
+    if (multiple) {
+      // Toggled, and the menu stays open for the next one.
+      if (!select || !row || row.disabled) return;
+      select.options[index].selected = !select.options[index].selected;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
     setOpen(false);
     if (!select || !row || row.disabled) return;
     if (select.selectedIndex !== index) {
@@ -217,7 +234,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         return;
       case 'ArrowUp':
         e.preventDefault();
-        if (e.altKey) choose(active);
+        if (e.altKey) { if (multiple) close(); else choose(active); }
         else setActive((i) => nextEnabled(rows, i, -1));
         return;
       case 'Home':
@@ -310,7 +327,17 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value) }))}
+          aria-multiselectable={multiple || undefined}
+          action={multiple ? menuAction : undefined}
+          // The focus in the menu's search field: Escape still closes the menu and gives the focus back to the button.
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            buttonRef.current?.focus();
+          }}
           columns={menuColumns}
           note={note}
           look={menuLook}
