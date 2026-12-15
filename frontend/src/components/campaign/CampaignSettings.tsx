@@ -3,11 +3,12 @@
 // instead of a slide-over; the table's switches moved to the Rules tab, Export got its own tab.
 // Modified for Mistwarden on 2026-12-12: two tabs, Campaign and Rules; Campaign holds General, Chat, Export, Members,
 // Invitations and Delete in cards; everything saves at once; built from the shared settings blocks.
+// Modified for Mistwarden on 2026-12-15: Chat and Players are one section; the sections stand in the shared BLOCKS rhythm.
 // Modified for Mistwarden on 2026-12-14: a row that depends on a switch shows only while it is on, AI help without a server is
 // words; Members and Invitations on the row slots (a ghost role picker, pills, one action column); Invite is the list's last row.
 // ============================================
 // CampaignSettings
-// The campaign settings page's body. Tab Campaign: General, Chat and Export,
+// The campaign settings page's body. Tab Campaign: General, Chat and players, Export,
 // Members and Invitations, Delete campaign. Tab Rules: RulesSettings. A
 // member who is not the GM sees Members (and Delete campaign when they may
 // delete the campaign).
@@ -29,7 +30,7 @@ import Button from '@/components/ui/Button';
 import { Row, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import { CAP, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
+import { BLOCKS, CAP, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
@@ -468,11 +469,11 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
         {tab === 'rules' && <RulesSettings />}
 
         {tab === 'campaign' && (
-          <div className="grid items-stretch gap-6 md:grid-cols-2">
+          <div className={cn(BLOCKS, 'md:grid md:grid-cols-2')}>
             {isGmViewer && (
               <>
                 {/* ════ GENERAL ════ */}
-                <SettingsCard title="General" body="fields">
+                <SettingsCard title="General">
                   <SettingsField label="Name" htmlFor="cs-name">
                     <Input
                       id="cs-name"
@@ -499,10 +500,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   </SettingsField>
                 </SettingsCard>
 
-                <div className="flex flex-col gap-6">
-                  {/* ════ CHAT ════ */}
-                  <SettingsCard title="Chat" note="A cooldown stops players from sending messages too quickly.">
-                    <SettingsRow label="Message cooldown" hint="Players wait between messages">
+                <div className={BLOCKS}>
+                  {/* ════ CHAT AND PLAYERS ════ */}
+                  <SettingsCard title="Chat and players">
+                    <SettingsRow label="Message cooldown" hint="Stops players from sending messages too quickly.">
                       <OnOff
                         label="Message cooldown"
                         checked={chatCooldownEnabled}
@@ -527,15 +528,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         />
                       </div>
                     )}
-                  </SettingsCard>
-
-                  {/* ════ PLAYERS ════ */}
-                  {/* The note explains the whole card: under its title, not as a line after the last row (ROWS: no other hairlines). */}
-                  <SettingsCard title="Players" note="You see every player draft under Drafts in the Notes panel.">
                     {/* Without AI on the server there is nothing to switch: the switch stays in its slot, off and disabled, the reason on the second line (Robin 14.12.). */}
                     <SettingsRow
                       label="Players may use AI writing help"
-                      hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider." : 'Not set up on this server.'}
+                      hint={`You see every draft in the Notes panel.${aiOnServer ? '' : ' Not set up on this server.'}`}
                     >
                       <OnOff
                         label="Players may use AI writing help"
@@ -726,7 +722,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       </Button>
                     }
                   >
-                    <p className={cn(SUB_LINE, 'text-sm')}>
+                    <p className={cn(SUB_LINE, CAP)}>
                       Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try.
                     </p>
                   </SettingsSplitRow>

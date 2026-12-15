@@ -1,6 +1,7 @@
 // ============================================
 // Profile Page
 // Protected route - requires authentication
+// Modified for Mistwarden on 2026-12-15: the sections stand in the shared BLOCKS rhythm, their rows are the app's row.
 // Modified for Mistwarden on 2026-11-24: Mistwarden is the fallback theme.
 // ============================================
 
@@ -39,7 +40,8 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { SettingsCard } from '@/components/ui/SettingsBlocks';
+import { Row, ROW_TITLE } from '@/components/ui/Row';
+import { BLOCK_ROW, BLOCKS, SettingsCard } from '@/components/ui/SettingsBlocks';
 
 /** How long a dragged custom colour has to stay put before it is saved. */
 const PREFS_SAVE_DELAY_MS = 400;
@@ -715,7 +717,7 @@ export default function ProfilePage() {
         </div>
       </header>
 
-      <main id="main-content" className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+      <main id="main-content" className={cn('max-w-4xl mx-auto px-4 py-8', BLOCKS)}>
 
         {/* ── Profile Information ── */}
         <SettingsCard
@@ -726,7 +728,7 @@ export default function ProfilePage() {
             </Button>
           )}
         >
-          <div className="mt-3 flex items-start gap-6">
+          <div className="flex items-start gap-6">
             {/* Avatar */}
             <div className="shrink-0">
               {/* A button, so Tab reaches it and the focus comes back to it
@@ -867,12 +869,12 @@ export default function ProfilePage() {
         {/* ── Security ── */}
         <SettingsCard title="Security">
           {/* MFA */}
-          <div className="py-4">
+          <div className={BLOCK_ROW}>
             <MFASection />
           </div>
 
-          <div className="border-t border-ink/10 py-4">
-            <h3 className="font-body text-[1rem] leading-5 text-ink mb-3">Change Password</h3>
+          <div className={BLOCK_ROW}>
+            <h3 className={cn(ROW_TITLE, 'font-body')}>Change Password</h3>
             <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
@@ -969,7 +971,7 @@ export default function ProfilePage() {
             </div>
           )}
         >
-          <div className="mt-2 space-y-6">
+          <div className="space-y-6">
 
           {prefsError && (
             <div className="bg-danger/10 border border-danger/30 text-danger-ink rounded-lg p-3 text-sm">
@@ -1013,33 +1015,29 @@ export default function ProfilePage() {
         <SettingsCard title="Danger Zone" tone="danger">
           <div>
             {/* Logout */}
-            <div className="flex items-center justify-between gap-4 py-4">
-              <div>
-                <h3 className="font-body text-[1rem] leading-5 text-ink">Sign Out</h3>
-                <p className="mt-1 text-sm leading-5 text-ink-muted">End your current session.</p>
-              </div>
-              <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
-                Sign Out
-              </Button>
-            </div>
+            <Row
+              title={<span role="heading" aria-level={3}>Sign Out</span>}
+              line="End your current session."
+              trailing={(
+                <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
+                  Sign Out
+                </Button>
+              )}
+            />
 
             {/* Delete account */}
-            <div className="flex items-center justify-between gap-4 border-t border-ink/10 py-4">
-              <div>
-                <h3 className="font-body text-[1rem] leading-5 text-danger-ink">Delete Account</h3>
-                <p className="mt-1 text-sm leading-5 text-ink-muted">
-                  Permanently delete your account, characters, personal notes and personal files. This cannot be undone.
-                </p>
-              </div>
-              {!deleteConfirmOpen && (
+            <Row
+              title={<span role="heading" aria-level={3} className="text-danger-ink">Delete Account</span>}
+              line="Permanently delete your account, characters, personal notes and personal files. This cannot be undone."
+              trailing={!deleteConfirmOpen && (
                 <button
                   onClick={() => setDeleteConfirmOpen(true)}
-                  className="touch-target ml-4 shrink-0 text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium"
+                  className="touch-target shrink-0 text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium"
                 >
                   Delete Account
                 </button>
               )}
-            </div>
+            />
 
             {deleteConfirmOpen && (
               <form onSubmit={handleDeleteAccount} className="space-y-3 p-4 rounded-lg bg-danger/10 border border-danger/30">

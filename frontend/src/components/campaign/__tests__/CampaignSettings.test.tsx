@@ -762,7 +762,7 @@ describe('the member rows', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['General', 'Chat', 'Players', 'Export', 'Members', 'Invitations', 'Delete campaign']);
+    expect(headings).toEqual(['General', 'Chat and players', 'Export', 'Members', 'Invitations', 'Delete campaign']);
     expect(screen.getByRole('button', { name: 'Delete campaign' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: 'The Keep' } });
     expect(screen.getByRole('button', { name: 'Delete campaign' })).not.toBeDisabled();
@@ -774,8 +774,19 @@ describe('the member rows', () => {
     const toggle = screen.getByRole('switch', { name: 'Players may use AI writing help' });
     expect(toggle).toBeDisabled();
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText('Not set up on this server.')).toBeTruthy();
+    expect(screen.getByText('You see every draft in the Notes panel. Not set up on this server.')).toBeTruthy();
     expect(screen.queryByLabelText('Drafts per player per day')).toBeNull();
+  });
+
+  it('keeps the cooldown and the AI help, with what each switch opens, in one section', () => {
+    serverConfig.data = { ai: { enabled: true } };
+    current = { ...campaign(), chatCooldownEnabled: true, playersMayUseAi: true, aiDraftsPerDay: 10 } as Campaign;
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    const block = within(screen.getByRole('region', { name: 'Chat and players' }));
+    expect(block.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Message cooldown', 'Players may use AI writing help']);
+    expect(block.getByLabelText('Seconds between messages')).toHaveAttribute('id', 'cs-cooldown-seconds');
+    expect(block.getByLabelText('Drafts per player per day')).toHaveAttribute('id', 'cs-ai-drafts');
+    expect(block.getByText('You see every draft in the Notes panel.')).toBeTruthy();
   });
 
   it("turns the players' AI help on and saves the drafts a day, one to 100", async () => {
