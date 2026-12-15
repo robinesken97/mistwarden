@@ -5,7 +5,7 @@
 // Library's FilterBar. A rounded panel (radius 12, card surface, 1 px line,
 // shadow, 6 px inside) 8 px under its trigger, at least as wide as it, at
 // most 20 rem (or the trigger), never past the panel it sits in or the screen
-// less 16 px a side, long names wrapping (balanced); rows of 40 px (44 on a touch screen),
+// less 16 px a side, long names wrapping (balanced); rows of 32 px (44 on a touch screen),
 // 12 px in from the sides, radius 8, the row under the pointer or the keys and
 // the chosen one filled, a check in the brand colour at the right of the
 // chosen one, a long name wrapping inside its row. No heading and no lines;
@@ -60,7 +60,7 @@ export interface MenuPanelProps {
   focusRows?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   /**
-   * Two columns (mock ride 10, the damage types): 44 px rows side by side, 4 px inside the panel and 2 px between rows,
+   * Two columns (mock ride 10, the damage types): the rows side by side, 4 px inside the panel and 2 px between rows,
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
@@ -73,13 +73,12 @@ export interface MenuPanelProps {
 }
 
 /**
- * The pilot's menu (ui-design-rules "Selects" and ROWS, Robin 14.12.): rows 32 px (44 on a touch screen), a group break
- * as every list's (a hairline with 16 px of ink on both sides, then 12 px of ink from the sub-header to the first row's
+ * The pilot's menu (ui-design-rules "Selects" and ROWS, Robin 14.12.): a group break as every list's (a hairline with 16 px of ink on both sides, then 12 px of ink from the sub-header to the first row's
  * words), a search field from 8 rows. Open values the rules do not give yet: the menu's width and the air around the
  * search field.
  */
 export interface MenuLook {
-  /** Rows without dots (a source list). */
+  /** Groups as every list's: a hairline over the sub-header (GROUP_HEAD). */
   compact?: boolean;
   /** Drawn in the page's flow, not floating (a sample beside another). */
   inline?: boolean;
@@ -112,6 +111,9 @@ const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 /** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
 const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
+
+/** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
+const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
 const GAP = 8;
 const EDGE = 16;
@@ -216,14 +218,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               onPointerMove={() => !it.disabled && i !== active && onActive(i)}
               onClick={() => !it.disabled && onChoose(i)}
               className={cn(
-                'flex h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
+                'flex h-8 pointer-coarse:h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
                 (i === active || it.selected) && 'bg-fill',
                 it.disabled && 'cursor-not-allowed opacity-50'
               )}
             >
               {it.icon}
               <span className={CAP}>{it.label}</span>
-              {it.selected && <Check aria-hidden="true" className="ml-auto size-4 shrink-0 text-brand-ink" />}
+              {it.selected && <RowCheck className="ml-auto" />}
             </div>
           ))}
         </div>
@@ -298,9 +300,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onPointerMove={() => !it.disabled && i !== active && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'col-span-full grid cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
-                  compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
                   look?.apart && APART,
                   (i === active || it.selected) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
@@ -330,7 +331,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 )}
                 {/* As tall as a capital, the 16 px check centred on it, so a one-line row's track is the words' box. */}
-                <span className="flex h-[1cap] w-4 items-center">{it.selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}</span>
+                <span className="flex h-[1cap] w-4 items-center">{it.selected && <RowCheck />}</span>
               </div>
             </Fragment>
           );
