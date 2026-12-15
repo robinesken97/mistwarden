@@ -164,4 +164,9 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
   });
+
+  it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
+    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
+    expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
+  });
 });

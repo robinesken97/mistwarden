@@ -2,6 +2,8 @@ import { useState, KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { BlockHeader } from '@/components/ui/Block';
+import Button from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 
 interface CustomRollFooterProps {
   /**
@@ -11,8 +13,6 @@ interface CustomRollFooterProps {
    * so this stays the same control in both pickers.
    */
   onRoll: (expression: string, purpose: string) => void;
-  /** Boxes and Roll a finger can press, 44 px tall, in the compact layout's picker sheets. */
-  compact?: boolean;
 }
 
 /**
@@ -24,8 +24,7 @@ interface CustomRollFooterProps {
  * dice panel on another tab — which files the roll under their own name
  * rather than their character's.
  */
-export default function CustomRollFooter({ onRoll, compact = false }: CustomRollFooterProps) {
-  const tall = compact ? ' min-h-11' : '';
+export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   const [expression, setExpression] = useState('');
   const [label, setLabel] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -43,35 +42,32 @@ export default function CustomRollFooter({ onRoll, compact = false }: CustomRoll
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
   };
 
+  // A block of its own under a hairline: 16 px of ink under the line, its parts 12 px apart (ui rules, Tokens).
   return (
-    <div className="shrink-0 border-t border-moss-green/20 bg-parchment/30 px-3 py-2 flex flex-col gap-1.5">
-      <BlockHeader as="div" tone="sub" className="mt-1 mb-[calc(var(--sub-gap)-.375rem)]">Custom roll</BlockHeader>
-      <div className="flex gap-1.5">
-        <input
+    <div className="shrink-0 border-t border-ink/12 px-4 py-4 flex flex-col gap-3">
+      <BlockHeader as="div" tone="sub" className="mb-[calc(var(--sub-gap)-.75rem)]">Custom roll</BlockHeader>
+      <div className="flex gap-u8">
+        <Input
           type="text"
           value={expression}
           onChange={(e) => { setExpression(e.target.value); setError(null); }}
           onKeyDown={onEnter}
           placeholder="e.g. 2d6+3"
-          className={`input-field flex-1 text-xs py-1${tall}`}
+          className="h-11 min-w-0 flex-1 px-3 font-mono text-base"
         />
-        <button
-          onClick={submit}
-          className={`flex items-center gap-1 px-2 py-1 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors${tall}`}
-          title="Roll"
-        >
-          <Plus className="w-3 h-3" /> Roll
-        </button>
+        <Button type="button" variant="soft" icon={Plus} onClick={submit} title="Roll" className="shrink-0">
+          Roll
+        </Button>
       </div>
-      <input
+      <Input
         type="text"
         value={label}
         onChange={(e) => setLabel(e.target.value)}
         onKeyDown={onEnter}
         placeholder="Label (optional, e.g. Fireball Damage)"
-        className={`input-field w-full text-xs py-1${tall}`}
+        className="h-11 px-3 text-base"
       />
-      {error && <div className="text-[10px] text-danger-ink">{error}</div>}
+      {error && <div className="text-sm leading-5 text-danger-ink">{error}</div>}
     </div>
   );
 }
