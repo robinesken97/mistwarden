@@ -93,10 +93,11 @@ export interface SourceGroup { label: string; choices: SourceChoice[]; state?: b
  */
 export function sourceGroups(scopes: readonly SpellScopeName[], sources: Iterable<string>, titles: ReadonlyMap<string, string | null>, editions: ReadonlyMap<string, string>): SourceGroup[] {
   const books = importedSourceOptions(sources, titles);
+  const known = ['2014', '2024'];
   return [
     { label: 'Origin', choices: scopes.map((k) => ({ value: k, label: SPELL_SCOPE_LABELS[k], short: SCOPE_WORDS[k] })) },
-    ...['2014', '2024'].map((edition) => ({ label: `${edition} books`, choices: books.filter((b) => editions.get(b.value) === edition) })),
-    { label: 'Books', choices: books.filter((b) => !editions.has(b.value)) },
+    ...known.map((edition) => ({ label: `${edition} books`, choices: books.filter((b) => editions.get(b.value) === edition) })),
+    { label: 'Books', choices: books.filter((b) => !known.includes(editions.get(b.value) ?? '')) },
   ].filter((group) => group.choices.length > 0);
 }
 
