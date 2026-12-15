@@ -140,7 +140,7 @@ interface SettingsCardProps {
    * area the column), 12 px of ink to the first row. Left out: the 24 px head with the action overhanging 10 px. 'b' takes no note.
    */
   head?: 'a' | 'b';
-  /** Pilot (heads a, H): ink from the head (head 'b': the title's baseline; head 'a': its 44 px box) to the first row's highest ink. */
+  /** Pilot (heads a, H): ink from the head (head 'b': the title's baseline; head 'a': its 44 px box) to the first row's highest ink (a ringed row: its ring). */
   gap?: Gap;
   /** Pilot (headings H): the title's size; left out, 16. */
   titleSize?: 16 | 18 | 20;
@@ -159,15 +159,17 @@ interface SettingsCardProps {
 
 type Gap = 12 | 16 | 20 | 24;
 const TITLE_SIZE = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
-/** The body's margin for a head gap, to the first ink: rows start at their capitals (BlockRows gives their air back); a clickable library row's box (its hover fill) counts as ink, its ring 12 px under it. */
+/** The body's margin for a head gap, to the first ink: rows start at their capitals (BlockRows gives their air back). */
 const GAP_ROWS: Record<Gap, string> = { 12: 'mt-3', 16: 'mt-4', 20: 'mt-5', 24: 'mt-6' };
+/** A list body (library rows): the gap counts to the first ring, which sits under the row box's own 12 px of air. */
+const GAP_LIST: Record<Gap, string> = { 12: 'mt-0', 16: 'mt-1', 20: 'mt-2', 24: 'mt-3' };
 /** The trailing column's width: measured into --trail-slot, else a switch's or a 44 px hit area's. */
 const SLOT = 'flex w-[var(--trail-slot,2.75rem)] shrink-0 justify-center';
 
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
 export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
   const titleId = useId();
-  const top = head && gap ? GAP_ROWS[gap] : head === 'b' ? 'mt-3' : !note && 'mt-2';
+  const top = head && gap ? (body === 'list' ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' ? 'mt-3' : !note && 'mt-2';
   return (
     <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
       <div className={head === 'a' ? 'flex h-11 items-center justify-between gap-3' : head === 'b' ? 'flex items-center justify-between gap-3' : HEAD}>
@@ -284,7 +286,11 @@ export function SettingsSegRow({ label, hint, tag, children }: { label: React.Re
  * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
-export function OnOff({ label, checked, onChange, disabled, describedBy, title }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string }) {
+export function OnOff({ label, checked, onChange, disabled, describedBy, title, hit44 = false }: {
+  label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string;
+  /** Pilot (/dev/pilot): the hit area exactly 44 px high (the padding's 10 + 26 + 10 is 46), the track centred in it. */
+  hit44?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -295,7 +301,7 @@ export function OnOff({ label, checked, onChange, disabled, describedBy, title }
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="group -my-2.5 shrink-0 py-2.5 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+      className={cn('group -my-2.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40', hit44 ? 'flex h-11 items-center' : 'py-2.5')}
     >
       <span className="relative block h-6.5 w-11 rounded-full bg-ink/25 transition-colors group-hover:bg-ink/35 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
         <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4.5" />

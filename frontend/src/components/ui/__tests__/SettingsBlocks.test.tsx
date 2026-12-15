@@ -64,6 +64,13 @@ describe('SettingsBlocks', () => {
     expect(screen.getByText('Shown to everyone')).toBeTruthy();
   });
 
+  it('keeps the switch at 46 px by default and makes it 44 px only when asked (pilot hit44)', () => {
+    render(<><OnOff label="Today" checked={false} onChange={() => undefined} /><OnOff label="Pilot" hit44 checked={false} onChange={() => undefined} /></>);
+    expect(screen.getByRole('switch', { name: 'Today' })).toHaveClass('py-2.5');
+    expect(screen.getByRole('switch', { name: 'Pilot' })).toHaveClass('h-11');
+    expect(screen.getByRole('switch', { name: 'Pilot' })).not.toHaveClass('py-2.5');
+  });
+
   it('puts a text and its action in one row, the app\'s row (ui/Row)', () => {
     render(<SettingsSplitRow action={<button type="button">Reset</button>}><p>Puts things back</p></SettingsSplitRow>);
     expect(screen.getByRole('button', { name: 'Reset' }).parentElement).toHaveClass('row', 'row-split');

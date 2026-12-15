@@ -46,13 +46,17 @@ export function CoinIcon({ coin, size = 14, named = false }: { coin: Coin; size?
 const AROUND = { 20: 'size-5 text-[0.6875rem]', 24: 'size-6 text-xs' } as const;
 
 /** Variant D's coin: the unit's letters inside the coin (pilot). */
-export function UnitCoin({ coin, size, named = false }: { coin: Coin; size: 20 | 24; named?: boolean }) {
+export function UnitCoin({ coin, size, named = false, ink = false }: {
+  coin: Coin; size: 20 | 24; named?: boolean;
+  /** Pilot (/dev/pilot): the letters' whole ink centred (x-height top to the font's descent), not their x-height band. */
+  ink?: boolean;
+}) {
   const face = (
     <span
       className={cn('grid shrink-0 place-items-center rounded-full font-bold leading-none text-canvas shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.3),inset_0_0_0_3px_rgb(255_255_255/0.16)]', AROUND[size], COIN_FACE[coin])}
     >
       {/* All lowercase: the x-height band centred on the coin (ui rules §3; the cap band sat the letters 1 to 2 px low), the descenders hang below it. */}
-      <span className="[text-box:trim-both_ex_alphabetic]">{coin}</span>
+      <span className={ink ? '[text-box:trim-both_ex_text]' : '[text-box:trim-both_ex_alphabetic]'}>{coin}</span>
     </span>
   );
   return named ? <Tooltip content={COIN_NAMES[coin]} tap>{face}</Tooltip> : face;
