@@ -30,6 +30,13 @@ export interface IconButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLBut
    * the state ("Reveal identity"), aria-pressed would say it twice.
    */
   active?: boolean;
+  /**
+   * Pilot (canvas C10), at every pointer: 'hit' the 32 px box with a 44 px hit area overhanging it (hit-44), 'box' a
+   * 44 px box. Left out: 32 px with a mouse, 36 on a touch screen with a 44 px hit area.
+   */
+  size?: 'hit' | 'box';
+  /** Pilot (head B): no border, the soft ghost button's look (Button soft-ghost: grey icon, the fill on hover), for a head's action. */
+  ghost?: boolean;
 }
 
 // Whole class names, so Tailwind finds them.
@@ -39,7 +46,7 @@ const HOVER: Record<IconButtonTone, string> = {
 };
 
 const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon: Icon, label, showLabel = false, tone = 'accent', active = false, type = 'button', className, ...rest },
+  { icon: Icon, label, showLabel = false, tone = 'accent', active = false, size, ghost = false, type = 'button', className, ...rest },
   ref
 ) {
   return (
@@ -49,17 +56,18 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
       // Shown, the text names it; alone, the icon needs the label.
       aria-label={showLabel ? undefined : label}
       className={cn(
-        'touch-hit inline-flex shrink-0 items-center justify-center rounded-[10px] border',
+        size === 'hit' ? 'hit-44' : size === 'box' ? '' : 'touch-hit',
+        'inline-flex shrink-0 items-center justify-center rounded-[10px]',
         // No focus style of its own: the browser's ring, as the Gallery's buttons had.
-        active ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/20 text-warm-gray hover:bg-warm-amber/10',
+        ghost ? 'text-ink-secondary transition-colors duration-200 hover:bg-fill hover:text-ink' : cn('border', active ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink/20 text-warm-gray hover:bg-warm-amber/10'),
         'disabled:opacity-50 disabled:cursor-not-allowed',
-        showLabel ? 'h-8 pointer-coarse:h-9 gap-u8 px-u8 text-sm' : 'size-8 pointer-coarse:size-9',
-        !active && HOVER[tone],
+        showLabel ? 'h-8 pointer-coarse:h-9 gap-u8 px-u8 text-sm' : size === 'hit' ? 'size-8' : size === 'box' ? 'size-11' : 'size-8 pointer-coarse:size-9',
+        !active && !ghost && HOVER[tone],
         className
       )}
       {...rest}
     >
-      <Icon className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
+      <Icon className={cn('size-4 shrink-0', !size && 'pointer-coarse:size-[18px]')} aria-hidden="true" />
       {showLabel && label}
     </button>
   );

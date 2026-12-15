@@ -399,6 +399,21 @@
   }
 }
 
+@utility hit-44 {
+  /* touch-hit at every pointer (pilot page, canvas C10/C11): a 44 by 44 area centred on a smaller drawn box takes the
+     press and overhangs its row without changing its height. */
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+
 @utility touch-target {
   /* A control a finger can hit: at least 44 by 44 CSS px where the primary
      pointer is coarse (a phone or a tablet); a mouse keeps the control's own
@@ -502,13 +517,13 @@
     --rgb-dt-acid: 190 242 100;
     --rgb-dt-cold: 125 190 240;
     --rgb-dt-fire: 234 100 16;
-    --rgb-dt-force: 221 214 254;
+    --rgb-dt-force: 212 50 55;
     --rgb-dt-lightning: 234 179 8;
     --rgb-dt-necrotic: 167 139 250;
     --rgb-dt-poison: 101 163 13;
     --rgb-dt-psychic: 236 72 153;
     --rgb-dt-radiant: 254 249 195;
-    --rgb-dt-thunder: 150 143 138;
+    --rgb-dt-thunder: 204 51 128;
     --rgb-coin-gp: 240 192 44;
     --rgb-coin-sp: 143 154 168;
     --rgb-coin-cp: 200 100 42;
@@ -977,6 +992,11 @@ select:not([multiple], [size]) {
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
+/* Pilot (/dev/pilot, owner 15.12., SettingsCard trail): one trailing column per card, its controls centred in it as the head's
+   action is; as wide as the widest of them (the page measures it into --trail-slot), else 44 px. Where a head button's 44 px
+   hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
+.card-trail .row > .row-trail { width: var(--trail-slot, 2.75rem); justify-content: center; }
+.card-trail .row > .row-trail > * { position: relative; }
 /* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 30, two lines about 29), so it never sets the row height. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
@@ -1174,7 +1194,7 @@ select:not([multiple], [size]) {
   height: 14px;
   background: rgb(var(--rgb-ink) / 0.18);
 }
-/* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px: "5000 gp", "25k gp".
+/* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
    Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in a 1rem left pad (the
    line at .46875rem, 1 x .875rem, as .library-row-l2 draws it); the line is pulled 1rem left and clipped at the text edge, so a part that starts a line shows no hairline, and whole
    parts wrap to the next line. */
@@ -1212,9 +1232,9 @@ select:not([multiple], [size]) {
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
 }
-/* Baseline to baseline 20 px from one line of parts to the next: a part ends at its baseline and starts at its capitals. */
+/* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: calc(var(--row-l2-lh) - 1cap); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts { row-gap: var(--row-l2); }
   :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
 }
 

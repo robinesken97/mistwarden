@@ -50,7 +50,7 @@ UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC L
 
 ## Pictures
 
-The pictures in the repository are Mistwarden's own work, except the token and Library symbols below, which come from game-icons.net. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.
+The pictures in the repository are Mistwarden's own work, except the token and Library symbols below, which come from game-icons.net where the table names an icon. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.
 
 - `assets/default-logo.png` and `frontend/public/default-logo.png`: the logo
 - `frontend/public/default-mascot.png`: the mascot
@@ -81,15 +81,15 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 | `frontend/src/assets/token-icons/undead.svg` | skull-crossed-bones | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/barbarian.svg` | barbarian | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/bard.svg` | lyre | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/token-icons/cleric.svg` | holy-symbol | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/token-icons/druid.svg` | leaf-swirl | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/token-icons/cleric.svg` | – | Mistwarden's own drawing (2026-12-15) |
+| `frontend/src/assets/token-icons/druid.svg` | – | Mistwarden's own drawing (2026-12-15) |
 | `frontend/src/assets/token-icons/fighter.svg` | crossed-swords | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/monk.svg` | meditation | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/token-icons/paladin.svg` | templar-shield | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/token-icons/paladin.svg` | – | Mistwarden's own drawing (2026-12-15) |
 | `frontend/src/assets/token-icons/ranger.svg` | high-shot | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/token-icons/rogue.svg` | cloak-dagger | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/token-icons/rogue.svg` | – | Mistwarden's own drawing (2026-12-15) |
 | `frontend/src/assets/token-icons/sorcerer.svg` | magic-swirl | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/token-icons/warlock.svg` | pentagram-rose | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/token-icons/warlock.svg` | – | Mistwarden's own drawing (2026-12-15) |
 | `frontend/src/assets/token-icons/wizard.svg` | wizard-staff | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/person.svg` | person | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 
@@ -99,6 +99,11 @@ In the Library, a spell is drawn with a symbol for its school and an item with o
 
 | File | Icon | Credit |
 |------|------|--------|
+| `frontend/src/assets/library-icons/class-cleric.svg` | – | Mistwarden's own drawing (2026-12-15), the class's token symbol |
+| `frontend/src/assets/library-icons/class-druid.svg` | – | Mistwarden's own drawing (2026-12-15), the class's token symbol |
+| `frontend/src/assets/library-icons/class-paladin.svg` | – | Mistwarden's own drawing (2026-12-15), the class's token symbol |
+| `frontend/src/assets/library-icons/class-rogue.svg` | – | Mistwarden's own drawing (2026-12-15), the class's token symbol |
+| `frontend/src/assets/library-icons/class-warlock.svg` | – | Mistwarden's own drawing (2026-12-15), the class's token symbol |
 | `frontend/src/assets/library-icons/class-axe.svg` | battle-axe | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/class-book.svg` | open-book | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/class-bow.svg` | bow-arrow | Icons by Delapouite from game-icons.net, CC BY 3.0 |

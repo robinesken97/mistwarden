@@ -24,7 +24,7 @@
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { MenuPanel } from '@/components/ui/MenuPanel';
+import { MenuPanel, type MenuLook } from '@/components/ui/MenuPanel';
 import { menuShown } from '@/components/ui/openMenus';
 import { cn } from '@/utils/cn';
 
@@ -39,10 +39,14 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   display?: React.ReactNode;
   /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types). */
   optionIcon?: (value: string) => React.ReactNode;
+  /** What stands at an option's right in place of its `data-hint`: a symbol and a value, centred in one column (MenuPanel value). */
+  optionValue?: (value: string) => React.ReactNode;
   /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
   menuColumns?: 2;
   /** A muted line at the foot of the menu (MenuPanel note). */
   note?: string;
+  /** The menu's opt-in look (MenuPanel look; the pilot page). */
+  menuLook?: MenuLook;
 }
 
 interface Row {
@@ -76,7 +80,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, menuColumns, note, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, menuColumns, note, menuLook, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -282,6 +286,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         onKeyDown={onKeyDown}
         onBlur={(e) => {
           (button.onBlur as React.FocusEventHandler<HTMLButtonElement> | undefined)?.(e);
+          // The focus going into the menu (its search field) keeps it open.
+          if (e.relatedTarget instanceof Node && panelRef.current?.contains(e.relatedTarget)) return;
           close();
         }}
       >
@@ -306,9 +312,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
           columns={menuColumns}
           note={note}
+          look={menuLook}
           active={active}
           onActive={setActive}
           onChoose={choose}

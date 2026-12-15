@@ -15,7 +15,7 @@
 // ============================================
 
 import { useId } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Row, RowGroup, RowText } from './Row';
 import { SEGMENT_LABEL } from './ChoiceSegments';
@@ -132,24 +132,57 @@ interface SettingsCardProps {
   tone?: 'default' | 'danger';
   /** What the body holds: rows and fields (default) or library rows (their own 10 px padding). */
   body?: keyof typeof BODY;
+  /** Pilot (/dev/pilot, rules "Card and section head" [pending]): a framed card (card surface, hairline border, radius 12, padding 16). */
+  frame?: boolean;
+  /**
+   * Pilot head variants. 'a': a 44 px head box, the action inside it. 'b': the head is the title line (its capitals),
+   * the action centred on it in the trailing column without height of its own (a 32 px ghost icon button, its 44 px hit
+   * area the column), 12 px of ink to the first row. Left out: the 24 px head with the action overhanging 10 px. 'b' takes no note.
+   */
+  head?: 'a' | 'b';
+  /** Pilot (heads a, H): ink from the head (head 'b': the title's baseline; head 'a': its 44 px box) to the first row's highest ink (a ringed row: its ring). */
+  gap?: Gap;
+  /** Pilot (headings H): the title's size; left out, 16. */
+  titleSize?: 16 | 18 | 20;
+  /** Pilot (headings H): the title bold (700) instead of semibold. */
+  titleBold?: boolean;
+  /** Pilot (headings H): a 20 px accent icon 8 px before the title (rules §1), overhanging its capitals so the head keeps their height. */
+  icon?: LucideIcon;
+  /**
+   * Pilot (owner 15.12.): the head's action and the rows' trailing controls in one column, each centred in it (index.css
+   * .card-trail): as wide as --trail-slot (the page measures the widest of them), else 44 px.
+   */
+  trail?: boolean;
   className?: string;
   children?: React.ReactNode;
 }
 
+type Gap = 12 | 16 | 20 | 24;
+const TITLE_SIZE = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
+/** The body's margin for a head gap, to the first ink: rows start at their capitals (BlockRows gives their air back). */
+const GAP_ROWS: Record<Gap, string> = { 12: 'mt-3', 16: 'mt-4', 20: 'mt-5', 24: 'mt-6' };
+/** A list body (library rows): the gap counts to the first ring, which sits under the row box's own 12 px of air. */
+const GAP_LIST: Record<Gap, string> = { 12: 'mt-0', 16: 'mt-1', 20: 'mt-2', 24: 'mt-3' };
+/** The trailing column's width: measured into --trail-slot, else a switch's or a 44 px hit area's. */
+const SLOT = 'flex w-[var(--trail-slot,2.75rem)] shrink-0 justify-center';
+
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
-export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', className, children }: SettingsCardProps) {
+export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
   const titleId = useId();
+  const top = head && gap ? (body === 'list' ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' ? 'mt-3' : !note && 'mt-2';
   return (
-    <section data-card="" className={cn(CARD, className)} aria-labelledby={titleId}>
-      <div className={HEAD}>
+    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
+      <div className={head === 'a' ? 'flex h-11 items-center justify-between gap-3' : head === 'b' ? 'flex items-center justify-between gap-3' : HEAD}>
         {/* The heading itself cap-trimmed, so the head's flex centres its capitals exactly (a trimmed span inside a 24 px line box sat on the rounded baseline: 9.5 for 10 px of ink to the note at 1920). */}
-        <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
-        {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
-        {action && <div className="-my-2.5">{action}</div>}
+        {Icon
+          ? <h2 id={titleId} className={cn('flex items-center gap-2 font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}><Icon aria-hidden="true" className="my-[calc(.5cap-.625rem)] size-5 shrink-0 text-brand-ink" /><span className={CAP}>{title}</span></h2>
+          : <h2 id={titleId} className={cn('font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>}
+        {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. Head 'b': the trailing column, no height of its own. */}
+        {action && (head === 'a' ? (trail ? <div data-head-action="" className={SLOT}>{action}</div> : action) : head === 'b' ? <div data-head-action="" className={cn(SLOT, 'h-0 items-center')}>{action}</div> : <div className="-my-2.5">{action}</div>)}
       </div>
-      {note && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
-      {/* Under a note, 12 px of ink to the body (index.css .card-note + *: a first row brings its own 12); under a bare head, 8. */}
-      <div className={cn('flex flex-1 flex-col', !note && 'mt-2', BODY[body])}>{children}</div>
+      {note && head !== 'b' && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
+      {/* Under a note, 12 px of ink to the body (index.css .card-note + *: a first row brings its own 12); under a bare head, 8 (head 'b': 12 from the title's ink). A list under a gap gives its last row's whole air back (P under the ring). */}
+      <div className={cn('flex flex-1 flex-col', top, body === 'list' && head && gap ? '-mb-3' : BODY[body])}>{children}</div>
     </section>
   );
 }
@@ -253,7 +286,11 @@ export function SettingsSegRow({ label, hint, tag, children }: { label: React.Re
  * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
-export function OnOff({ label, checked, onChange, disabled, describedBy, title }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string }) {
+export function OnOff({ label, checked, onChange, disabled, describedBy, title, hit44 = false }: {
+  label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string;
+  /** Pilot (/dev/pilot): the hit area exactly 44 px high (the padding's 10 + 26 + 10 is 46), the track centred in it. */
+  hit44?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -264,7 +301,7 @@ export function OnOff({ label, checked, onChange, disabled, describedBy, title }
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className="group -my-2.5 shrink-0 py-2.5 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+      className={cn('group -my-2.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40', hit44 ? 'flex h-11 items-center' : 'py-2.5')}
     >
       <span className="relative block h-6.5 w-11 rounded-full bg-ink/25 transition-colors group-hover:bg-ink/35 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
         <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4.5" />
