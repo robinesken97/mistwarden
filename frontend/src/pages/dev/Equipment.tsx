@@ -165,7 +165,7 @@ export function EquipmentSlots({ initial, combat, unproficient = [] }: { initial
         <ul>
           <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} warning={noProficiency(worn.armor)} />
           <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} warning={noProficiency(worn.main)} cost={combat ? COST_WEAPON : undefined} />
-          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={noProficiency(worn.off) ?? tooMany} cost={combat ? (byName.get(worn.off)?.facts.kind === 'shield' ? COST_SHIELD : COST_WEAPON) : undefined} />
+          <Slot slot="Off-hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={noProficiency(worn.off) ?? tooMany} cost={combat ? (byName.get(worn.off)?.facts.kind === 'shield' ? COST_SHIELD : COST_WEAPON) : undefined} />
         </ul>
       </RowGroup>
       <Places title="Attuned" count={`${worn.attuned.length} of 3`} held={worn.attuned} from={OWNED.filter((o) => o.attune)} state={(o) => (!o.hands ? 'Worn' : [worn.main, worn.off].includes(o.name) ? 'Held' : 'Not held')} onChange={(attuned) => setWorn({ ...worn, attuned })} />

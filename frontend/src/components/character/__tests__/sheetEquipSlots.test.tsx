@@ -62,7 +62,7 @@ const PACK: FifthEditionInventoryItem[] = [
 describe('the places and their menus', () => {
   it('one select a place, each named, with one free place under Attuned and Also worn', () => {
     show(PACK);
-    expect(places()).toEqual(['Armor', 'Main hand', 'Off hand', 'Attuned, place 1', 'Also worn, place 1']);
+    expect(places()).toEqual(['Armor', 'Main hand', 'Off-hand', 'Attuned, place 1', 'Also worn, place 1']);
     expect(screen.getAllByText('Free place')).toHaveLength(2);
     expect(screen.getByText('0 of 3')).toBeInTheDocument();
   });
@@ -71,7 +71,7 @@ describe('the places and their menus', () => {
     show(PACK);
     expect(optionLabels(place('Armor'))).toEqual(['Nothing', 'Chain Mail', 'Plate Armor']);
     expect(optionLabels(place('Main hand'))).toEqual(['Nothing', 'Dagger', 'Greatsword', 'Longsword', 'Longsword, 2 hands']);
-    expect(optionLabels(place('Off hand'))).toEqual(['Nothing', 'Dagger', 'Longsword', 'Shield']);
+    expect(optionLabels(place('Off-hand'))).toEqual(['Nothing', 'Dagger', 'Longsword', 'Shield']);
     expect(optionLabels(place('Attuned, place 1'))).toEqual(['Nothing', 'Ring of Protection']);
     // An item that asks for attunement may be worn without it.
     expect(optionLabels(place('Also worn, place 1'))).toEqual(['Nothing', 'Boots of Elvenkind', 'Ring of Protection']);
@@ -83,7 +83,7 @@ describe('the places and their menus', () => {
     const given = (name: string) => screen.getByRole('option', { name }).textContent;
     expect(given('Longsword')).toBe('Longsword1d8');
     expect(given('Longsword, 2 hands')).toBe('Longsword, 2 hands1d10');
-    fireEvent.click(place('Off hand'));
+    fireEvent.click(place('Off-hand'));
     expect(given('Shield')).toBe('ShieldAC +2');
   });
 
@@ -93,7 +93,7 @@ describe('the places and their menus', () => {
       { name: 'Ring of Protection', requiresAttunement: true, attuned: true }, { name: 'Boots of Elvenkind', equipped: true },
     ]);
     expect(Object.fromEntries(places().map((name) => [name, chosen(name!)]))).toEqual({
-      Armor: 'Plate Armor', 'Armor 2': 'Chain Mail', 'Main hand': 'Dagger', 'Off hand': 'Dagger', 'Also held': 'Dagger',
+      Armor: 'Plate Armor', 'Armor 2': 'Chain Mail', 'Main hand': 'Dagger', 'Off-hand': 'Dagger', 'Also held': 'Dagger',
       'Attuned, place 1': 'Ring of Protection', 'Attuned, place 2': 'Nothing', 'Also worn, place 1': 'Boots of Elvenkind', 'Also worn, place 2': 'Nothing',
     });
     expect(nativeSelect(place('Main hand')).value).toBe('2');
@@ -133,7 +133,7 @@ describe('a pick in each place, saved', () => {
     await saved(2);
     expect(row('Longsword')).toMatchObject({ equipped: true, hand: 'main', hands: 2 });
     expect(place('Main hand')).toHaveTextContent('LongswordMain hand1d10');
-    expect(place('Off hand')).toHaveTextContent('NothingOff handBoth hands in use');
+    expect(place('Off-hand')).toHaveTextContent('NothingOff-handBoth hands in use');
     expect(chosen('Main hand')).toBe('Longsword, 2 hands');
     chooseOption(place('Main hand'), 'Longsword');
     await saved(3);
@@ -144,12 +144,12 @@ describe('a pick in each place, saved', () => {
     show(PACK);
     chooseOption(place('Main hand'), 'Dagger');
     await saved();
-    chooseOption(place('Off hand'), 'Dagger');
+    chooseOption(place('Off-hand'), 'Dagger');
     await saved(2);
     expect(row('Dagger')).toMatchObject({ equipped: true, hand: 'each' });
     chooseOption(place('Main hand'), 'Nothing');
     await saved(3);
-    expect([chosen('Main hand'), chosen('Off hand')]).toEqual(['Nothing', 'Dagger']);
+    expect([chosen('Main hand'), chosen('Off-hand')]).toEqual(['Nothing', 'Dagger']);
   });
 
   it('attunes an item, which wears it too, and gives the list its next free place', async () => {
@@ -240,7 +240,7 @@ describe('Equipment slots at Suggest', () => {
 
   it('asks for one hand where a versatile weapon only changes its grip', async () => {
     show([{ name: 'Longsword', equipped: true, hands: 2 }, { name: 'Shield' }], { equipSlots: 'suggest' });
-    chooseOption(place('Off hand'), 'Shield');
+    chooseOption(place('Off-hand'), 'Shield');
     expect(screen.getByText('Shield needs a free hand. Hold the Longsword in one hand?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'One hand' }));
     await saved();
@@ -253,13 +253,13 @@ describe('the grip and the items past it, in words', () => {
   const past = [{ name: 'Longsword', equipped: true, hands: 2 as const }, { name: 'Club', equipped: true }, { name: 'Handaxe', equipped: true }, { name: 'Shield' }];
   it('Auto says the longsword is held in one hand', async () => {
     show([{ name: 'Longsword', equipped: true, hands: 2 }, { name: 'Shield' }], { equipSlots: 'auto' });
-    chooseOption(place('Off hand'), 'Shield');
+    chooseOption(place('Off-hand'), 'Shield');
     expect(await screen.findByText('Longsword held in one hand: Shield needs a free hand')).toHaveAttribute('role', 'status');
     expect(row('Longsword')).toMatchObject({ equipped: true, hands: 1 });
   });
   it('Suggest asks for both at once, and Take off does both', async () => {
     show(past, { equipSlots: 'suggest' });
-    chooseOption(place('Off hand'), 'Shield');
+    chooseOption(place('Off-hand'), 'Shield');
     expect(screen.getByText('Shield needs a free hand. Take off the Handaxe and hold the Longsword in one hand?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take off' }));
     await saved();
@@ -278,7 +278,7 @@ describe('Equipment slots by hand', () => {
     expect(screen.getByText('Three hands in use').closest('[role=status]')).not.toBeNull();
     // The other hand's item is the one too many (approved image A-7), its words in a tooltip that opens no menu.
     const badge = screen.getByRole('img', { name: 'Three hands in use' });
-    expect(badge.closest('li')).toContainElement(place('Off hand'));
+    expect(badge.closest('li')).toContainElement(place('Off-hand'));
     expect(badge.closest('button')).toBeNull();
     fireEvent.click(badge);
     expect(screen.getByRole('tooltip').textContent).toBe('Three hands in use.\nFine if your DM allows it.');
@@ -320,7 +320,7 @@ describe('older sheets', () => {
 
   it('items held past two hands have rows of their own with Nothing alone, and take off only themselves', async () => {
     show([{ name: 'Longsword', equipped: true }, { name: 'Shield', equipped: true }, { name: 'Dagger', equipped: true }, { name: 'Mace', equipped: true }]);
-    expect(places().slice(1, 5)).toEqual(['Main hand', 'Off hand', 'Also held', 'Also held 2']);
+    expect(places().slice(1, 5)).toEqual(['Main hand', 'Off-hand', 'Also held', 'Also held 2']);
     expect(optionLabels(place('Also held'))).toEqual(['Nothing', 'Dagger']);
     chooseOption(place('Also held'), 'Nothing');
     await saved();

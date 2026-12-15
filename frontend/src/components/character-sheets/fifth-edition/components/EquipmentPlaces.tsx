@@ -77,7 +77,7 @@ function placeGroups(places: EquipPlaces): Array<{ title: string; rows: PlaceRow
       rows: [
         ...(places.armor.length ? places.armor : [null]).map((index, i): PlaceRow => ({ place: 'armor', name: numbered('Armor', i), says: 'Armor', index })),
         { place: 'main', name: 'Main hand', says: 'Main hand', index: places.main },
-        { place: 'off', name: 'Off hand', says: 'Off hand', index: places.off },
+        { place: 'off', name: 'Off-hand', says: 'Off-hand', index: places.off },
         ...places.moreHeld.map((index, i): PlaceRow => ({ place: 'moreHeld', name: numbered('Also held', i), says: 'Also held', index })),
       ],
     },
