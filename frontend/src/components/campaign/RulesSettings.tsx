@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { Book } from 'lucide-react';
+import { Book, Swords } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -23,6 +23,7 @@ import { withAutomationDefaults } from '@/constants/automation';
 import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
+import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -32,6 +33,9 @@ import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, Libr
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
   ['standard', 'Standard array', '15, 14, 13, 12, 10 and 8'], ['pointBuy', 'Point buy', '27 points to spend'], ['roll', 'Roll', '4d6, the lowest die dropped'], ['manual', 'Manual', 'Any scores, typed in'],
 ];
+
+const EQUIP_COSTS = [['none', 'None'], ['bonus', 'Bonus action'], ['action', 'Action']] as const;
+const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
@@ -169,6 +173,15 @@ export default function RulesSettings() {
   const allowedNote = (list: CampaignLibrarySource[]) => `${list.filter((s) => s.allowed).length} of ${list.length} allowed`;
   const onSource = (tag: string, allowed: boolean) => toggleSource.mutate({ tag, allowed });
 
+  // Each of the five house settings saves only its own key: the server merges rules one level deep, and a ruleset pick leaves them alone (constants/ruleset.ts).
+  const equip = equipRulesOf({ ...campaign.rules, ...shown.rules });
+  const saveEquip = (patch: Partial<EquipRules>) => void save({ rules: patch }, 'Could not change the rules');
+  const costRow = (key: 'equipCostWeapon' | 'equipCostShield' | 'equipCostWorn', label: string, hint: string) => (
+    <SettingsSegRow label={label} hint={hint}>
+      <ChoiceSegments label={label} hideLabel fit value={equip[key]} onChange={(v: EquipSlotCost) => saveEquip({ [key]: v })} options={EQUIP_COSTS} className={SEG} />
+    </SettingsSegRow>
+  );
+
   const ruleset = derivePreset(edition, rules);
   // Custom is what the rows make, not a choice; a preset asks first.
   // 2024 stays off until the server has a 2024 book: today an edition changes only what the Library lists.
@@ -269,6 +282,30 @@ export default function RulesSettings() {
         {is5e && (
           <SettingsCard title="Rule parameters" note="Where the two editions differ. Stored for the sheet. The table does not apply them yet.">
             <RuleParameterRows rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
+          </SettingsCard>
+        )}
+
+        {is5e && (
+          <SettingsCard title="Changing equipment in combat" icon={Swords} head="b" gap={24} titleBold>
+            {/* The first and last row's own air given back, so the head's 24 px and the card's 16 count to the ink. */}
+            <div className="-my-(--row-air)">
+              {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
+              <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
+                <ChoiceSegments
+                  label="Free weapon changes"
+                  hideLabel
+                  value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
+                  onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
+                  options={FREE_CHANGES}
+                  className={SEG}
+                />
+              </SettingsSegRow>
+              {costRow('equipCostShield', 'Shields', 'Put on or take off')}
+              {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
+              <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
+                <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
+              </SettingsRow>
+            </div>
           </SettingsCard>
         )}
 

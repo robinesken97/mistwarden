@@ -299,3 +299,64 @@ describe('the optional rules', () => {
     expect(screen.queryByRole('group', { name: 'Optional rules' })).toBeNull();
   });
 });
+
+describe('changing equipment in combat', () => {
+  const group = (name: string) => screen.getByRole('radiogroup', { name });
+  const pick = (name: string, option: string) => fireEvent.click(within(group(name)).getByRole('radio', { name: option }));
+
+  it('reads the defaults for a campaign that never set them', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Weapons')).getByRole('radio', { name: 'Action' })).toBeChecked();
+    expect(within(group('Free weapon changes')).getByRole('radio', { name: '1' })).toBeChecked();
+    expect(within(group('Shields')).getByRole('radio', { name: 'Action' })).toBeChecked();
+    expect(within(group('Rings, cloaks and other worn items')).getByRole('radio', { name: 'Action' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Change armor in combat' })).not.toBeChecked();
+  });
+
+  it('reads what is stored', async () => {
+    show([SRD], { rules: { equipCostWeapon: 'bonus', freeWeaponChanges: 2, equipCostShield: 'none', equipCostWorn: 'bonus', armorInCombat: true } });
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Weapons')).getByRole('radio', { name: 'Bonus action' })).toBeChecked();
+    expect(within(group('Free weapon changes')).getByRole('radio', { name: '2' })).toBeChecked();
+    expect(within(group('Shields')).getByRole('radio', { name: 'None' })).toBeChecked();
+    expect(within(group('Rings, cloaks and other worn items')).getByRole('radio', { name: 'Bonus action' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Change armor in combat' })).toBeChecked();
+  });
+
+  it('saves each setting as its own key and nothing else', async () => {
+    show([SRD], { rules: { bloodied: true, equipCostShield: 'none' } });
+    await screen.findByText('SRD 5.1');
+    const saved = async (expected: object) => {
+      await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { rules: expected }));
+      expect(updateCampaign).toHaveBeenCalledTimes(1);
+      updateCampaign.mockClear();
+    };
+    pick('Weapons', 'None');
+    await saved({ equipCostWeapon: 'none' });
+    pick('Free weapon changes', '2');
+    await saved({ freeWeaponChanges: 2 });
+    pick('Shields', 'Bonus action');
+    await saved({ equipCostShield: 'bonus' });
+    pick('Rings, cloaks and other worn items', 'Bonus action');
+    await saved({ equipCostWorn: 'bonus' });
+    fireEvent.click(screen.getByRole('switch', { name: 'Change armor in combat' }));
+    await saved({ armorInCombat: true });
+  });
+
+  it('is left alone by a ruleset pick, and does not make Custom', async () => {
+    show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })], { rules: { equipCostWeapon: 'none', freeWeaponChanges: 0, armorInCombat: true } });
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2014 rules')).toBeChecked();
+    fireEvent.click(ruleset('2024 rules'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalled());
+    const rules = updateCampaign.mock.calls[0][1].rules as Record<string, unknown>;
+    for (const key of ['equipCostWeapon', 'equipCostShield', 'equipCostWorn', 'freeWeaponChanges', 'armorInCombat']) expect(rules).not.toHaveProperty(key);
+  });
+
+  it('is not shown for another game system', () => {
+    show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
+    expect(screen.queryByRole('region', { name: 'Changing equipment in combat' })).toBeNull();
+  });
+});
