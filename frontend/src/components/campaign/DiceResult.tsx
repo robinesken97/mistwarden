@@ -21,11 +21,11 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the pill's word on the middle of the label's capitals,
-// the all-capitals kind word 1 px under that, the lowercase time 1 px over it.
+// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
+// then the label and the pill 1 px up, and the lowercase time .5 px over the name's middle.
 const MID_12 = '[vertical-align:.119em]';
-const KIND_LINE = '[vertical-align:.036em]';
-const TIME_LINE = '[vertical-align:.122em]';
+const UP = 'relative -top-px';
+const TIME_LINE = '[vertical-align:.087em]';
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -203,18 +203,18 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {/* A hit with riders names each type ("PIERCING RADIANT"), 8 px apart. */}
             {parts.damageTypes
               ? parts.damageTypes.map((type, i) => (
-                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', KIND_LINE, i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
+                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
                   <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
                   {damageTypeName(type)}
                 </span>
               ))
-              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', KIND_LINE, ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
+              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
-            {label && <> <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}</>}
+            {label && <> <span className={UP}><What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}</span></>}
             {mode && (
               <>
                 {' '}
-                <span data-dice-mode className={cn('-my-1 inline-flex text-xs', MID_12)}>
+                <span data-dice-mode className={cn('-my-1 inline-flex text-xs', MID_12, UP)}>
                   <StatusPill tone={mode === 'advantage' ? 'ok' : 'danger'}>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</StatusPill>
                 </span>
               </>
