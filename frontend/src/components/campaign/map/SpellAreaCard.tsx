@@ -14,7 +14,7 @@
 // muted 14 under the 16/600 group headers (round 7b).
 // Terrain mock (14.12.): the groups (Label and who sees it, Stays on the map,
 // Tokens inside, Walls) are lilac sub-headers, each set apart by a hairline,
-// 24 px from the line to the sub-header (GROUP); Duration, Follows, Difficult terrain and the
+// 16 px from the line to the sub-header (GROUP); Duration, Follows, Difficult terrain and the
 // wall switches are settings rows (BlockRow), a hairline above each but the
 // first under its sub-header. Difficult terrain is a switch of its own, apart
 // from Nothing, Slowed and Damage (Spike Growth is both).
@@ -34,6 +34,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockHeader, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import EffectRow from '@/components/ui/EffectRow';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -440,10 +441,8 @@ export default function SpellAreaCard({
           </BlockRows>
         </Block>
         {isGM && config.shape === 'line' && (
-          <Block className={GROUP}>
-            <BlockHeader as="h4" tone="sub">Walls</BlockHeader>
-            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it.</Hint>
-            <BlockRows ruleFirst>
+          <RowGroup as="div" headAs="h4" title="Walls" note="Walls and lines only. Wall of Fire blocks neither, it burns what crosses it." className={GROUP}>
+            <BlockRows>
               <BlockRow label="Blocks sight" hint="Tokens cannot see through it">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
               </BlockRow>
@@ -451,7 +450,7 @@ export default function SpellAreaCard({
                 <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
               </BlockRow>
             </BlockRows>
-          </Block>
+          </RowGroup>
         )}
       </>)}
       <Block>

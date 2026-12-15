@@ -13,7 +13,7 @@
 // box keeps 12 px to the hairline from its frame and the row grows to fit.
 // Hairlines: one over every row that follows a row, nowhere else (index.css
 // ROWS). A group (RowGroup) starts with a hairline, 16 px of ink on both of its
-// sides, then its sub-header, then 12 px to the first row's highest ink.
+// sides, then its sub-header, then 16 px (--sub-gap) to the first row's highest ink.
 // Every length is a token in index.css (--row-*); nothing here is a literal.
 // ============================================
 
@@ -79,23 +79,20 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, stack, flu
 
 /**
  * A group of rows under a sub-header (accent 16/600, its count beside it). A group after a group starts with a hairline,
- * 16 px of ink on both sides of it; the first row comes 12 px of ink under the sub-header. No hairline over that row.
+ * 16 px of ink on both sides of it (`row-group-ruled`: also under other content); the first row or control comes 16 px of
+ * ink under the sub-header (index.css --sub-gap), a note 12. No hairline over that row.
  */
-/** Pilot (headings H): the sub-header's margin for an ink gap to the first row, whose own 12 px of air is above its ink. */
-const SUB_GAP = { 12: '', 16: 'mb-1', 20: 'mb-2', 24: 'mb-3' } as const;
-
-export function RowGroup({ title, count, as = 'section', headAs = 'h3', subSize, gap, className, children, ...rest }: {
+export function RowGroup({ title, count, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
   title?: ReactNode; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
-  /** Pilot (headings H): the sub-header's size, its box its capitals (BlockHeader size). */
-  subSize?: 16 | 18 | 20;
-  /** Pilot (headings H): ink from the sub-header's baseline to the first row; left out, 12. */
-  gap?: keyof typeof SUB_GAP;
+  /** A line on the whole group, under its sub-header: 14/20 muted. */
+  note?: ReactNode;
 } & HTMLAttributes<HTMLElement>) {
   const titleId = useId();
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={subSize} className={cn('row-sub', gap && SUB_GAP[gap])}>{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16}>{title}</BlockHeader>}
+      {note && <p className="group-note text-sm text-ink-muted">{note}</p>}
       {children}
     </Tag>
   );

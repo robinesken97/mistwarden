@@ -290,7 +290,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       ) : spiritTokens.length === 0 ? (
         <Help>No tokens are in the spirit realm on this scene.</Help>
       ) : (<>
-        <BlockHeader as="div" tone="sub" count={spiritTokens.length} className="my-1">Spirits in the realm</BlockHeader>
+        <BlockHeader as="div" tone="sub" count={spiritTokens.length}>Spirits in the realm</BlockHeader>
         {/* Its own scroll, at most 3 rows tall, so the card stays shorter than the map. */}
         <div role="group" aria-label="Spirits in the realm" tabIndex={0} className="flex max-h-[12.25rem] pointer-coarse:max-h-[14.5rem] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 p-2 focus-visible:outline-2 focus-visible:outline-brand">
           {spiritTokens.map((token) => (

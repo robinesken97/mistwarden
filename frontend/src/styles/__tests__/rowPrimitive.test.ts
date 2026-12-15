@@ -70,6 +70,17 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/documents/NewDocumentDialog.tsx': [2, 'document kind and template cards (radiogroups of cards)'],
 };
 
+/** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */
+const SUB_HEADER_BY_HAND = [
+  /<BlockHeader\b(?=[^>]*\btone="sub")[^>]*className="[^"]*(?<![\w])-?m[by]?-\d/g,
+  /<BlockHeader\b(?=[^>]*\btone="sub")[^>]*>[^\n]*<\/BlockHeader>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?(?:\{[^\n]*\(\s*)?<\w+\b[^>]*className="[^"]*(?<![\w])-?m[ty]-\d/g,
+  /className="[^"]*\bborder-t\b[^"]*\bpt-[^4"][^"]*"[^>]*>\s*<(?:BlockHeader\b[^>]*\btone="sub"|GroupHeading)/g,
+];
+const SUB_HEADERS: Record<string, [number, string]> = {
+  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx': [1, 'the sheet\'s Notes panel: the sheet wave'],
+  '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx': [1, 'the sheet\'s own skills: the sheet wave'],
+};
+
 function audit(match: (file: string, source: string) => number, allowed: Record<string, [number, string]>) {
   const found = Object.fromEntries(Object.entries(SOURCES).map(([file, source]) => [file, match(file, source)]).filter(([, n]) => (n as number) > 0)) as Record<string, number>;
   const fresh = Object.entries(found).filter(([file, n]) => n > (allowed[file]?.[0] ?? 0)).map(([file, n]) => `${file}: ${n}`);
@@ -96,6 +107,22 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     const { fresh, stale } = audit((_, source) => count(SEGMENT_OR_SWITCH, source), LOCAL_SEGMENTS);
     expect(fresh, 'a local radiogroup/switch: use ChoiceSegments (segments) or OnOff (a switch)').toEqual([]);
     expect(stale, 'fewer local segments than listed: lower or remove the entry').toEqual([]);
+  });
+
+  it('leaves the gap under a sub-header to its group (index.css --sub-gap)', () => {
+    const hits = (source: string) => SUB_HEADER_BY_HAND.reduce((n, re) => n + count(re, source), 0);
+    expect(hits('<BlockHeader tone="sub" className="mb-3">Light</BlockHeader>')).toBe(1);
+    expect(hits('<BlockHeader tone="sub" as="div">Effects</BlockHeader>\n  <ul aria-label="Effects" className="-mt-2.5">')).toBe(1);
+    expect(hits('<div className="mt-3 border-t border-ink/12 pt-3">\n  <BlockHeader tone="sub">Standard actions</BlockHeader>')).toBe(1);
+    expect(hits('<BlockHeader tone="sub" className="mb-(--sub-gap)">Light</BlockHeader>')).toBe(0);
+    const { fresh, stale } = audit((_, source) => hits(source), SUB_HEADERS);
+    expect(fresh, 'a sub-header with its own margin: use RowGroup, a Block or mb-(--sub-gap)').toEqual([]);
+    expect(stale, 'fewer than listed: lower or remove the entry').toEqual([]);
+  });
+
+  it('has no row with a hint as a group title: that is a RowGroup with a note', () => {
+    const hits = Object.entries(SOURCES).filter(([, source]) => /role="group"[^>]*>\s*<div className=\{BLOCK_ROW\}><RowLabel/.test(source)).map(([file]) => file);
+    expect(hits).toEqual([]);
   });
 
   it('has no Row, SettingsRow or BlockRow that overrides its padding, border or height', () => {
@@ -133,7 +160,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
   });
