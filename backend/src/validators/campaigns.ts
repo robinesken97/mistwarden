@@ -12,12 +12,17 @@ import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../ut
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
+import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
  * left out has its 2014 value (RULE_DEFAULTS). `exhaustion` is read by the
  * roll rules (utils/rules/fifthEdition.ts); the rest are stored and shown only.
+ * The five equip* keys are house settings, flat like the others (a PATCH
+ * merges the rules one level deep) and no part of an edition: what changing
+ * equipment costs in a fight (utils/rules/equipCosts.ts).
  */
+const equipCost = (key: string) => z.enum(['none', 'bonus', 'action'], { error: `${key} must be none, bonus or action` });
 export const RulesSchema = z.object({
   exhaustion: z.enum(['2014-levels', '2024-stacking'], { error: 'exhaustion must be 2014-levels or 2024-stacking' }).optional(),
   surprise: z.enum(['2014-skip-turn', '2024-disadvantage-initiative'], { error: 'surprise must be 2014-skip-turn or 2024-disadvantage-initiative' }).optional(),
@@ -25,11 +30,17 @@ export const RulesSchema = z.object({
   oneSlotPerTurn: z.boolean({ error: 'oneSlotPerTurn must be true or false' }).optional(),
   heroicInspiration: z.boolean({ error: 'heroicInspiration must be true or false' }).optional(),
   bloodied: z.boolean({ error: 'bloodied must be true or false' }).optional(),
+  equipCostWeapon: equipCost('equipCostWeapon').optional(),
+  equipCostShield: equipCost('equipCostShield').optional(),
+  equipCostWorn: equipCost('equipCostWorn').optional(),
+  freeWeaponChanges: z.union([z.literal(0), z.literal(1), z.literal(2)], { error: 'freeWeaponChanges must be 0, 1 or 2' }).optional(),
+  armorInCombat: z.boolean({ error: 'armorInCombat must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
 export const RULE_DEFAULTS: Required<CampaignRules> = {
   exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2014-contest', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
+  ...EQUIP_RULE_DEFAULTS,
 };
 
 /** The optional rules a campaign switches (Campaign.optionalRules), each on or off; one left out keeps its value (utils/rules/optionalRules.ts). */

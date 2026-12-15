@@ -24,6 +24,8 @@ export interface TurnEconomy {
   readied?: { trigger: string };
   /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts). Walking where absent. */
   moving?: 'climb' | 'swim';
+  /** This turn's weapon changes that were free (`economy.equip`); the GM and the token's player see it. Absent for none; cleared with the turn. */
+  weaponChanges?: number;
 }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
@@ -48,6 +50,8 @@ export interface EconomyUseRequest {
 export interface EconomySetRequest {
   tokenId: string;
   patch: Partial<Pick<TurnEconomy, 'action' | 'bonus' | 'reaction' | 'movementFt' | 'dashed' | 'disengaged'>> & {
+    /** 0 to 20: the free weapon changes made this turn. */
+    weaponChanges?: number;
     readied?: null;
     /** null: walking again. */
     moving?: 'climb' | 'swim' | null;
@@ -57,6 +61,26 @@ export interface EconomySetRequest {
 }
 
 export type EconomyAck = { ok: true; economy: TurnEconomy } | { ok: false; error: string };
+
+/**
+ * `economy.equip`: a change of equipment, charged as the campaign's rules say
+ * (`rules.equipCost*`, utils/rules/equipCosts.ts). The client sends no cost:
+ * the server reads the campaign. `spend: false` keeps the slot in suggest mode.
+ */
+export interface EconomyEquipRequest {
+  tokenId: string;
+  change: 'weapon' | 'shield' | 'worn' | 'armor';
+  spend?: boolean;
+}
+
+/**
+ * The answer: `cost` is what the change cost (`free` is one of the turn's free weapon changes); `spent` is true only
+ * when an action or bonus action was marked. A spent slot, a surprised creature or another creature's turn is not
+ * refused: `ok: true`, `spent: false` and a `warning`. Refused only for a stranger's token or a creature not in the fight.
+ */
+export type EconomyEquipAck =
+  | { ok: true; economy: TurnEconomy; cost: 'none' | 'free' | 'bonus' | 'action'; spent: boolean; warning?: string }
+  | { ok: false; error: string };
 
 export type ContestSkill = 'athletics' | 'acrobatics';
 export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null }
