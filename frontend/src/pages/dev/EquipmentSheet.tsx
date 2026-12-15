@@ -7,6 +7,8 @@
 //   /dev/equipment?mode=auto       the rule at Auto (also manual)
 //   /dev/equipment?state=knight    one sample alone (the ids below)
 //   /dev/equipment?sheet           the whole 5E sheet of one sample (?state=, the knight by default), in the viewer's padding
+//   /dev/equipment?fight           the knight in a fight on its own turn with a free weapon change left (the menu foot, the toasts);
+//                                  ?fight=used none left, ?fight=off off its turn. A table's server is played here by equipCost.
 // Item names are SRD 5.1 or invented.
 // ============================================
 
@@ -15,6 +17,9 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
+import type { socketClient } from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
+import { equipCost, equipRulesOf } from '@/utils/rules/equipCosts';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import { EquipmentPlaces } from '@/components/character-sheets/fifth-edition/components/EquipmentPlaces';
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
@@ -27,6 +32,8 @@ import { armorOf } from '@/utils/rules/fifthEdition';
 const CAMPAIGN = 'dev-campaign';
 const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const MODE = STATE.get('mode') ?? 'suggest';
+/** `?fight`: free (own turn, a free weapon change left), used (own turn, none left) or off (not its turn). */
+const FIGHT = STATE.has('fight') ? (STATE.get('fight') === 'used' || STATE.get('fight') === 'off' ? STATE.get('fight')! : 'free') : null;
 
 const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary => ({
   ...EMPTY_STRUCTURE, id, name, source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
@@ -112,10 +119,34 @@ Object.assign(api, {
   listCampaignClasses: async () => ({ classes: [], subclasses: [] }),
 });
 
+const combatOf = (changes: number, onTurn: boolean) => ({
+  active: true, round: 2, currentTokenId: onTurn ? 'token-knight' : 'token-goblin',
+  combatants: [
+    { tokenId: 'token-knight', mapId: 'map', name: 'Brann', imageUrl: '', initiative: 14, hp: null, type: 'player' as const, disposition: null, characterId: 'knight',
+      economy: { action: false, bonus: false, reaction: false, movementFt: 0, ...(changes && { weaponChanges: changes }) } },
+    { tokenId: 'token-goblin', mapId: 'map', name: 'Goblin', imageUrl: '', initiative: 9, hp: null, type: 'npc' as const, disposition: 'hostile' as const, characterId: null },
+  ],
+});
+if (FIGHT) useGameStore.getState().setCombatState(combatOf(FIGHT === 'used' ? 1 : 0, FIGHT !== 'off'));
+
+/** The table's server for this page: the cost from the campaign's rules (utils/rules/equipCosts), a free change counted on the creature's own turn, nothing marked off it. */
+const fightSocket = {
+  on: () => {}, off: () => {}, emitDeathSaveProposalsRequest: () => {},
+  equipChange: async ({ change }: { tokenId: string; change: 'weapon' | 'shield' | 'worn' | 'armor' }) => {
+    const { combat } = useGameStore.getState();
+    const mine = combat.combatants[0];
+    const ownTurn = combat.currentTokenId === mine.tokenId;
+    const { cost, warning } = equipCost(equipRulesOf(undefined), change, ownTurn ? mine.economy?.weaponChanges ?? 0 : 0);
+    if (ownTurn && cost === 'free') useGameStore.getState().setCombatState(combatOf((mine.economy?.weaponChanges ?? 0) + 1, true));
+    const said = [!ownTurn && cost !== 'none' && "It is not this creature's turn, so nothing is marked", warning].filter(Boolean).join(' ');
+    return { ok: true as const, economy: { action: false, bonus: false, reaction: false, movementFt: 0 }, cost, spent: ownTurn && (cost === 'action' || cost === 'bonus'), ...(said && { warning: said }) };
+  },
+} as unknown as typeof socketClient;
+
 function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
-  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !sample.reader, isGm: false });
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !sample.reader, isGm: false, socket: FIGHT && !sample.offline ? fightSocket : null });
   if (whole) return <><FifthEditionCharacterView character={character} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;
   const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live };
@@ -128,7 +159,7 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
 }
 
 export default function EquipmentSheet() {
-  const chosen = SAMPLES.filter((sample) => !STATE.has('state') || sample.id === STATE.get('state'));
+  const chosen = SAMPLES.filter((sample) => (STATE.has('state') ? sample.id === STATE.get('state') : !FIGHT || sample.id === 'knight'));
   if (STATE.has('sheet')) return <main className="min-h-page bg-canvas p-3 text-ink sm:p-6"><Sheet sample={chosen[0]} whole /></main>;
   return (
     <main className="min-h-page bg-canvas p-6 text-ink">

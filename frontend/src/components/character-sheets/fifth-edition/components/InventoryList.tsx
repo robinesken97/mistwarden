@@ -14,11 +14,11 @@
 
 import React, { useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { ATTUNEMENT_MAX, chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
+import { chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { Check, Minus, Plus } from 'lucide-react';
+import { Backpack, Check, Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
@@ -28,7 +28,7 @@ import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventory
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { StaticLibraryRow, metaNodes, type RowSlot } from '@/components/campaign/LibraryRow';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import Price from '@/components/ui/Price';
@@ -64,7 +64,7 @@ interface InventoryListProps {
   live?: SheetLive;
   /** Sizes larger the features count the character as for carrying (Powerful Build: 1), each doubling the capacity. */
   carrySizesLarger?: number;
-  /** How many items the character may attune to, with its features counted; absent, ATTUNEMENT_MAX. */
+  /** No longer read here: the attunement count and its limit are the equipment block's. Kept so a caller that passes it still compiles. */
   attunementMax?: number;
 }
 
@@ -277,16 +277,12 @@ const ItemRow: React.FC<{
   );
 };
 
-/** A short hairline between two parts of a line, as the library rows' meta line draws them. */
-const Hairline = () => <span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" />;
-
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0, attunementMax = ATTUNEMENT_MAX }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0 }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
-  const attuned = rows.filter((item) => item.attuned).length;
   const capacity = showWeight && strengthScore != null ? carryingCapacity(strengthScore, carrySizesLarger) : null;
   const [kept, setSort] = useInventorySort(characterId);
   const sort = effectiveSort(kept, showWeight);
@@ -294,26 +290,23 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
   const groups = groupInventory(shown, sort, showWeight);
 
   return (
-    <section>
-      {/* The card title in the heading face, as Features & Traits (mock itemvar 18), the Sort field at its right (mock invsort); the attunement and the carry line one line below, whatever the width. */}
-      {/* 12 of air above the hairline; the sub-header's own 10 under it plus this 1 px (not rem, so it holds at 1920 px) read as 12 as well. */}
-      <header className="mb-px border-b border-(--sheet-accent)/45 pb-3">
-        <div className="flex h-11 items-baseline justify-between gap-x-3">
-          <h3 className="font-heading text-xl leading-6 font-bold text-(--sheet-accent) lining-nums">Inventory</h3>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
-            display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>}
-            className="min-h-11! w-auto gap-1.5 py-0! pr-1! pl-3! text-base">
-            {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
-          </Select>
-        </div>
-        <p className="-mt-1.5 flex h-[0.5625rem] items-center text-[13px] leading-[18px] text-ink-secondary lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          <span className={cn(CAP, attuned > attunementMax && 'font-semibold text-warning-ink')}>{attuned} / {attunementMax} attuned</span>
-          {showWeight && <><Hairline /><span className={CAP}>{pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb</span></>}
+    <section data-head-ctx="flat">
+      {/* The head of the equipment block (BlockHeader 16 bold, an icon in the accent): the Sort field, a ghost select, at its right with its 44 px hit area over the line (a head never grows with a control). */}
+      <div className="flex items-center justify-between gap-x-3">
+        <BlockHeader size={16} bold icon={Backpack}>Inventory</BlockHeader>
+        <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
+          display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>}
+          className="-my-4 min-h-11! w-auto gap-1.5 py-0! pr-1! pl-3! text-base">
+          {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
+        </Select>
+      </div>
+      {/* Its note: 8 px of ink under the head (the cap-trimmed line). The attunement count is the equipment block's. */}
+      {showWeight && (
+        <p className={cn('mt-2 text-sm text-ink-muted lining-nums', CAP)} title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+          {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
         </p>
-      </header>
-      {/* Past the limit is the table's call (Mistwarden, 2026-12-12): said, never refused. */}
-      {attuned > attunementMax && <p data-attunement-hint className="mt-2 mb-2 text-[13px] text-warning-ink">Fine if your DM allows it</p>}
-      {currency && <div className="mt-3"><Coins currency={currency} live={live} /></div>}
+      )}
+      {currency && <div className={showWeight ? 'mt-3' : 'mt-6'}><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
@@ -321,7 +314,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         <div className="@container">
           {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
           {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} subSize={16} gap={16} className={cn(g === 0 && 'mt-2.5')}>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} subSize={16} gap={16} className={cn(g === 0 && 'mt-6')}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;
