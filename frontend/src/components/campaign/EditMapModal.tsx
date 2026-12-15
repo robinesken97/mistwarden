@@ -421,7 +421,7 @@ export default function EditMapModal({
               </div>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div data-card-block="" className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start pt-[calc(var(--card-block-gap,1.5rem)-1.5rem)]">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
@@ -459,7 +459,7 @@ export default function EditMapModal({
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="space-y-4">
+                  <div ref={gridSection} data-card-block="" className="space-y-4 pt-[calc(var(--card-block-gap,1.5rem)-1.5rem)]">
                     <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
 
                     <div>
@@ -635,7 +635,7 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
+              <div role="group" data-card-block="" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-[var(--card-block-gap,1.5rem)]">
                 <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
                 <div className="mt-4 flex flex-col gap-4">
                   <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">

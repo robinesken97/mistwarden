@@ -51,7 +51,7 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
   // A sub-header's height is .row-sub's var(--row-sub) (index.css, outside the utilities layer), so a sized one sets that.
   const box = size ? (tone === 'sub' ? '[--row-sub:1cap]' : 'h-[1cap]') : 'h-3';
   return (
-    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5', bold ? 'font-bold' : 'font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
+    <Tag id={id} data-block-head={tone ?? ''} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5', bold ? 'font-bold' : 'font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
       {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
       {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}
@@ -64,9 +64,9 @@ export function Block({ children, className, loose = false, ...rest }: React.HTM
   return <div className={cn('flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
-/** Blocks 24 px apart, ink to ink. */
+/** Blocks 24 px apart, ink to ink. Pilot (/dev/pilot-blocks): the gap around a block with a head reads --card-block-gap (index.css .block-stack). */
 export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-6', className)} {...rest}>{children}</div>;
+  return <div className={cn('block-stack flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
 /** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */

@@ -56,6 +56,7 @@ const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/In
 const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
 const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/EquipmentSheet')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
+const PilotBlocks      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PilotBlocks')) : null;
 const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RailDice')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
@@ -227,6 +228,7 @@ function App() {
           {Terrain && <Route path="/dev/terrain" element={<Terrain />} />}
           {EquipmentSheet && <Route path="/dev/equipment" element={<EquipmentSheet />} />}
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
+          {PilotBlocks && <Route path="/dev/pilot-blocks" element={<PilotBlocks />} />}
           {RailDice && <Route path="/dev/rail-dice" element={<RailDice />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}

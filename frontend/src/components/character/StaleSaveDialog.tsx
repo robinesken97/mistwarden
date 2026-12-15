@@ -91,7 +91,7 @@ export function StaleSaveDialog({
         {nothingToCarry && <p>Everything you changed is already in the newest version.</p>}
 
         {(applied.length > 0 || withNewPicture) && (
-          <section aria-labelledby="stale-save-applied">
+          <section data-card-block="" aria-labelledby="stale-save-applied" className="pt-[calc(var(--card-block-gap,1rem)-1rem)]">
             <h3 id="stale-save-applied" className="font-semibold text-ink mb-1">
               Your changes
             </h3>
@@ -112,7 +112,7 @@ export function StaleSaveDialog({
         )}
 
         {conflicts.length > 0 && (
-          <section aria-labelledby="stale-save-conflicts" className="space-y-2">
+          <section data-card-block="" aria-labelledby="stale-save-conflicts" className="space-y-2 pt-[calc(var(--card-block-gap,1rem)-1rem)]">
             <h3 id="stale-save-conflicts" className="font-semibold text-ink">
               Changed in both places
             </h3>

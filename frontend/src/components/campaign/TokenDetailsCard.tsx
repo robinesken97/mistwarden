@@ -133,7 +133,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   return (
     // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card lets them through to the map).
     // 4 px of room each side, so the scroller does not clip the discs' rings and the buttons' focus rings.
-    <BlockStack className={`mt-4 -mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 pointer-events-auto empty:hidden ${className}`}>
+    <BlockStack data-card-sections="" className={`mt-4 -mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 pointer-events-auto empty:hidden ${className}`}>
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
       <HpDamageSlot {...slot} />
