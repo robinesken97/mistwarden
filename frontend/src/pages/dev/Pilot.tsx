@@ -104,7 +104,10 @@ function HeadSample({ id, head, frame, button }: { id: string; head: 'a' | 'b'; 
   const caption = `${head === 'a' ? 'Kopf A heute' : 'Kopf B Entwurf'} · ${frame ? 'gerahmt' : 'flach'} · ${button ? 'mit Button' : 'ohne Button'}`;
   return (
     <Stage id={id} caption={caption}>
-      <SettingsCard title="Spellcasting" head={head === 'b' ? 'b' : frame ? 'a' : undefined} frame={frame} action={action}><SampleRows /></SettingsCard>
+      {/* A flat sample has no card edge, so a mock-only dashed frame (12 px air) keeps the marker and caption off its title. */}
+      <div className={`flex flex-1 flex-col ${frame ? '' : `rounded-lg border-2 border-dashed ${MOCK_LINE} p-3`}`}>
+        <SettingsCard title="Spellcasting" head={head === 'b' ? 'b' : frame ? 'a' : undefined} frame={frame} action={action}><SampleRows /></SettingsCard>
+      </div>
     </Stage>
   );
 }
@@ -256,7 +259,7 @@ export default function Pilot() {
           </div>
         </Section>
 
-        <Section id="b" title="Blocktrennung" question="Zählt das Icon der Überschrift als Tinte? Heute 12,7 zum Icon, 16 zur Schrift.">
+        <Section id="b" title="Blocktrennung" question="Zählt das Icon der Überschrift als Tinte? Heute 16 über der Linie, darunter 16,3 zur Schrift und 12,7 zum Icon.">
           <div className="grid gap-6 md:grid-cols-2">
             <Stage id="b1" caption="Haarlinie zwischen zwei Blöcken">
               <div className="rounded-xl border border-ink/12 bg-surface p-4">
