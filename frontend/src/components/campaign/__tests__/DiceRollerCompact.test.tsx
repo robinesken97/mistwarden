@@ -105,7 +105,7 @@ it('keeps everything but the expression and Roll behind More options on the comp
   const toggle = screen.getByRole('button', { name: 'More options' });
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   const longsword = await screen.findByRole('button', { name: 'Longsword', hidden: true });
-  for (const el of [longsword, screen.getByRole('group', { name: 'Dice', hidden: true }), screen.getByRole('button', { name: 'Adv', hidden: true }), screen.getByRole('checkbox', { name: /Secret Roll/, hidden: true })]) {
+  for (const el of [longsword, screen.getByRole('group', { name: 'Dice', hidden: true }), screen.getByRole('button', { name: 'Adv', hidden: true }), screen.getByRole('switch', { name: /Secret Roll/, hidden: true })]) {
     expect(tucked(el)).toBe(true);
   }
   expect(screen.queryByRole('textbox', { name: 'Character name' })).toBeNull();
@@ -114,7 +114,7 @@ it('keeps everything but the expression and Roll behind More options on the comp
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(tucked(longsword)).toBe(false);
   fireEvent.change(screen.getByRole('textbox', { name: 'Purpose' }), { target: { value: 'Stealth' } });
-  fireEvent.click(screen.getByRole('checkbox', { name: /Secret Roll/ }));
+  fireEvent.click(screen.getByRole('switch', { name: /Secret Roll/ }));
 
   // Closed again, it names what the next roll still carries.
   fireEvent.click(toggle);
@@ -145,14 +145,13 @@ it('gives the log the room the controls leave, the controls keeping their height
   expect(controls.className.split(' ')).toEqual(expect.arrayContaining(['shrink-0', 'max-h-[80%]']));
 });
 
-/** The controls under the log a finger can reach now, each as it is pressed: a checkbox by its label. */
+/** The controls under the log a finger can reach now, each as it is pressed: the switch is OnOff's own button. */
 async function footerControls() {
   await screen.findByRole('button', { name: 'Longsword', hidden: true });
   const { controls } = logAndControls();
   const shown = (el: HTMLElement) => !tucked(el);
-  const presses = within(controls).queryAllByRole('button').filter(shown);
-  const boxes = within(controls).queryAllByRole('checkbox').filter(shown).map((box) => box.closest('label') ?? box);
-  return [...presses, ...within(controls).queryAllByRole('textbox').filter(shown), ...boxes];
+  const presses = [...within(controls).queryAllByRole('button'), ...within(controls).queryAllByRole('switch')].filter(shown);
+  return [...presses, ...within(controls).queryAllByRole('textbox').filter(shown)];
 }
 
 it('gives every control under the log a 44 pixel target on a touch screen, More options open or shut', async () => {
@@ -163,14 +162,15 @@ it('gives every control under the log a 44 pixel target on a touch screen, More 
   fireEvent.click(screen.getByRole('button', { name: 'More options' }));
   const open = await footerControls();
   expect(open.length).toBeGreaterThan(shut.length);
-  for (const control of open) expect(control.className.split(/\s+/), control.textContent ?? '').toContain('touch-target');
+  // OnOff's button is 46 px high around its track (py-2.5), a finger target of its own.
+  for (const control of open) expect(control.className.split(/\s+/), control.textContent ?? '').toContain(control.getAttribute('role') === 'switch' ? 'py-2.5' : 'touch-target');
 });
 
 it('keeps the chips and Secret Roll in sight on the desktop, Character and Purpose behind More options', async () => {
   render(<DiceRoller />);
   await screen.findByRole('button', { name: 'Longsword' });
   expect(screen.getByRole('button', { name: 'Adv' })).toBeTruthy();
-  expect(screen.getByRole('checkbox', { name: /Secret Roll/ })).toBeTruthy();
+  expect(screen.getByRole('switch', { name: /Secret Roll/ })).toBeTruthy();
   expect(screen.queryByRole('textbox', { name: 'Character name' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'More options' }));
   expect(screen.getByRole('textbox', { name: 'Character name' })).toBeTruthy();

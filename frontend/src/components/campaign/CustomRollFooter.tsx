@@ -13,8 +13,6 @@ interface CustomRollFooterProps {
    * so this stays the same control in both pickers.
    */
   onRoll: (expression: string, purpose: string) => void;
-  /** Kept for the pickers that pass it: the boxes and Roll are 44 px tall on every layout now. */
-  compact?: boolean;
 }
 
 /**

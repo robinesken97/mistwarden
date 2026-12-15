@@ -205,12 +205,13 @@ export default function RailDice() {
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const flow = params.has('flow');
   const panel = (
-    <div className={flow ? 'relative' : 'relative min-h-0 flex-1'}>
+    // ?flow: the log's scroller must not scroll (its content is the -mb-3 wrapper 12 px past its box, which the panel scrolled to the end).
+    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible' : 'relative min-h-0 flex-1'}>
       <div className={cn(compact ? 'finger-controls px-4 py-2' : 'p-4', !flow && 'absolute inset-0 overflow-clip')}>
         {name === 'footer' ? (
           // The pickers' footer runs the full width of its sheet or panel, so it bleeds out of this stage's padding.
           <div className="-mx-4 flex h-full flex-col justify-end">
-            <CustomRollFooter onRoll={() => undefined} compact={compact} />
+            <CustomRollFooter onRoll={() => undefined} />
           </div>
         ) : <DiceRoller />}
       </div>

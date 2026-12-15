@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/Input';
 import { Row } from '@/components/ui/Row';
 import { BlockHeader } from '@/components/ui/Block';
 import { DieButton } from '@/components/ui/DieButton';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 import DiceMacroManager from './DiceMacroManager';
 import JumpToNewest from './JumpToNewest';
 import { apiErrorStatus, errorSummary } from '@/utils/errors';
@@ -668,29 +669,18 @@ export default function DiceRoller() {
   // and the compact layout's, which leaves the log its room in a short sheet.
   // Each die is the approved square die button (ui/DieButton) named by its die, so d20 stays "d20"; a d100 has no solid, so
   // it takes the same square with its words.
-  const quickRollButtons = QUICK_ROLLS.map((btn) => (btn.label === 'd100' ? (
-    <button
-      key={btn.label}
-      type="button"
-      onClick={() => handleQuickRoll(btn.expression)}
-      disabled={isRolling}
-      aria-label={btn.label}
-      title={btn.label}
-      className="touch-target inline-grid size-11 shrink-0 place-items-center rounded-xl bg-accent/15 text-sm font-semibold text-accent-ink ring-1 ring-inset ring-accent/45 transition-colors hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span className={CAP}>{btn.label}</span>
-    </button>
-  ) : (
+  const quickRollButtons = QUICK_ROLLS.map((btn) => (
     <DieButton
       key={btn.label}
       expression={btn.expression}
+      text={btn.label === 'd100' ? btn.label : undefined}
       aria-label={btn.label}
       title={btn.label}
       onClick={() => handleQuickRoll(btn.expression)}
       disabled={isRolling}
       className="touch-target disabled:cursor-not-allowed disabled:opacity-50"
     />
-  )));
+  ));
 
   /**
    * The seven dice, one row of 44 px squares, flush at both edges, d20 first, on every layout. On the compact layout (Robin,
@@ -804,36 +794,16 @@ export default function DiceRoller() {
   ];
   const moreOptionsLabel = !moreOptions && optionsInUse.length > 0 ? `More options: ${optionsInUse.join(', ')}` : 'More options';
 
-  // A row like its neighbours (ui/Row): the words at the left, the switch (accent fill while on) at the right; the box itself
-  // is hidden, so the label is what is pressed, and a keyboard focus ring shows on the track.
-  const secretRollBox = (
-    <input
-      id="secretRoll"
-      type="checkbox"
-      checked={isSecret}
-      onChange={(e) => setIsSecret(e.target.checked)}
-      disabled={isRolling}
-      className="sr-only"
-    />
-  );
   // Not "only you": the server sends every secret roll to the GM as well,
   // deliberately, for audit and dispute resolution. Saying otherwise promises
   // a privacy the app does not provide.
   const secretRoll = (
     <Row
-      as="label"
       flush
       title="Secret Roll"
       line="Hidden from other players"
-      className="group touch-target cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
-      trailing={(
-        <span aria-hidden="true" className="relative block h-6.5 w-11 rounded-full bg-ink/25 transition-colors group-hover:bg-ink/35 group-has-[:checked]:bg-brand group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-brand">
-          <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-white shadow-sm transition-transform group-has-[:checked]:translate-x-4.5" />
-        </span>
-      )}
-    >
-      {secretRollBox}
-    </Row>
+      trailing={<OnOff label="Secret Roll" checked={isSecret} onChange={setIsSecret} disabled={isRolling} />}
+    />
   );
 
   const rollButton = (
