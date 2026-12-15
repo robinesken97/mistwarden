@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef,
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Dices, Send, AlertCircle, RotateCcw, Trash2, EyeOff, Eye, Plus, ChevronDown } from 'lucide-react';
+import { Dices, Send, AlertCircle, RotateCcw, Trash2, EyeOff, Eye, Plus, ChevronDown, X } from 'lucide-react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -30,7 +30,7 @@ import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import DiceMacroManager from './DiceMacroManager';
 import JumpToNewest from './JumpToNewest';
-import { ABILITY_SCORE, SavedRollRows, SavedRollsMenu, type SavedRoll } from './SavedRolls';
+import { ABILITY_SCORE, SELECT_ROW_BUTTON, SavedRollRows, SavedRollsMenu, type SavedRoll } from './SavedRolls';
 import { apiErrorStatus, errorSummary } from '@/utils/errors';
 import { rollLabels, savedRollDetail } from '@/utils/savedRolls';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
@@ -932,15 +932,15 @@ export default function DiceRoller({ look }: { look?: 'a' | 'b' }) {
     onManage: () => setIsMacroManagerOpen(true),
     disabled: isRolling,
   };
-  /** Clears the expression, Character and Purpose, as ever; in the field, and only while there is something to clear. */
+  /** Clears the expression, Character and Purpose, as ever; an X in the field, only while a formula is typed. */
   const fieldWithClear = (
     <div className="relative min-w-0 flex-1">
       {expressionInput}
-      {(expression || characterName || purpose || error) && (
+      {expression && (
         <IconButton
           ghost
           size="box"
-          icon={RotateCcw}
+          icon={X}
           label="Clear all fields"
           title="Clear all fields"
           onClick={() => { handleClear(); expressionRef.current?.focus(); }}
@@ -984,30 +984,39 @@ export default function DiceRoller({ look }: { look?: 'a' | 'b' }) {
         ) : (
           <>
             <ChoiceSegments label="Next d20" hideLabel fit value={mode} options={MODES} onChange={setMode} disabled={isRolling} />
-            <SavedRollsMenu {...savedRolls} label="Saved rolls" className="w-full justify-start!">
-              <span className={CAP}>Saved rolls</span>
-              <span className={cn('mr-auto font-normal text-ink-muted', CAP)}>{savedRolls.rolls.length}</span>
-            </SavedRollsMenu>
+            {/* Two rows of one kind, a line that opens something: the saved rolls' menu, the details. Ruled, as every list. */}
             <div className="row-group row-group-ruled mt-u16!">
-              <button
-                type="button"
-                aria-expanded={detailsOpen}
-                aria-controls="dice-details"
-                onClick={() => setDetailsOpen((open) => !open)}
-                className="select-row -mt-3 items-center rounded-[10px] text-left transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-              >
-                <span className="min-w-0 flex-1">
-                  <RowText
-                    title="Details"
-                    line={detailsSet.length > 0
-                      ? <span className="library-row-parts text-sm">{detailsSet.map((part, i) => <span key={i}>{part}</span>)}</span>
-                      : 'Character, purpose, secret roll'}
-                  />
-                </span>
-                <ChevronDown aria-hidden="true" className={cn('size-5 shrink-0 text-ink-muted transition-transform', detailsOpen && 'rotate-180')} />
-              </button>
-              {/* As More options: a box here with the keyboard stays in sight when a tablet is turned. */}
-              <div id="dice-details" hidden={!detailsOpen} onFocus={() => setMoreOptions(true)} className={cn('[&>*+*]:mt-3', !detailsOpen && 'hidden')}>{details}</div>
+              {/* Not .select-rows: its line goes away under an open or hovered row, and these two stay ruled. */}
+              <ul className="[&>li+li]:border-t [&>li+li]:border-(--row-rule)">
+                <li>
+                  <SavedRollsMenu {...savedRolls} row label="Saved rolls" className="-mt-3">
+                    <span className="min-w-0 flex-1">
+                      <RowText title={<>Saved rolls<span className="ml-2 font-normal text-ink-muted">{savedRolls.rolls.length}</span></>} />
+                    </span>
+                  </SavedRollsMenu>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    aria-expanded={detailsOpen}
+                    aria-controls="dice-details"
+                    onClick={() => setDetailsOpen((open) => !open)}
+                    className={SELECT_ROW_BUTTON}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <RowText
+                        title="Details"
+                        line={!detailsOpen && detailsSet.length > 0
+                          ? <span className="library-row-parts text-sm">{detailsSet.map((part, i) => <span key={i}>{part}</span>)}</span>
+                          : 'Character, purpose, secret roll'}
+                      />
+                    </span>
+                    <ChevronDown aria-hidden="true" className={cn('size-5 shrink-0 text-ink-muted transition-transform', detailsOpen && 'rotate-180')} />
+                  </button>
+                  {/* As More options: a box here with the keyboard stays in sight when a tablet is turned. */}
+                  <div id="dice-details" hidden={!detailsOpen} onFocus={() => setMoreOptions(true)} className={cn('[&>*+*]:mt-3', !detailsOpen && 'hidden')}>{details}</div>
+                </li>
+              </ul>
             </div>
           </>
         )}

@@ -78,11 +78,12 @@ describe.each([['a', true], ['a', false], ['b', true], ['b', false]] as const)('
     expect(screen.getByRole('switch', { name: 'Secret Roll' }).getAttribute('aria-checked')).toBe('false');
   });
 
-  it('clears all fields from the field, and offers it only with something to clear', () => {
+  it('clears all fields from the field, and offers it only while a formula is typed', () => {
     show();
     expect(screen.queryByRole('button', { name: 'Clear all fields' })).toBeNull();
-    fireEvent.change(expression(), { target: { value: '2d6' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Purpose' }), { target: { value: 'Stealth' } });
+    expect(screen.queryByRole('button', { name: 'Clear all fields' })).toBeNull();
+    fireEvent.change(expression(), { target: { value: '2d6' } });
     press('Clear all fields');
     expect(expression().value).toBe('');
     expect((screen.getByRole('textbox', { name: 'Purpose' }) as HTMLInputElement).value).toBe('');
@@ -160,6 +161,9 @@ it('b: a closed Details says what is set, and a closed More options counts it', 
   fireEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
   press(/^Details/);
   expect(screen.getByRole('button', { name: /^Details/ }).textContent).toBe('DetailsBrannSecret');
+  press(/^Details/);
+  expect(screen.getByRole('button', { name: /^Details/ }).textContent).toBe('DetailsCharacter, purpose, secret roll');
+  press(/^Details/);
   press('More options');
   expect(screen.getByRole('button', { name: 'More options: Character, Secret, Advantage' })).toBeTruthy();
 });

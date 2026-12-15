@@ -79,7 +79,7 @@ const ROLLS: DiceRolledEvent[] = [
 const MY_SECRET = sample('r14', ME, 0.05, '1d100', [{ sides: 100, results: [64] }], null, 64, { secret: true });
 
 const MACROS: DiceMacro[] = [
-  ['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball (8d6, DC 15)', '8d6'], ['Hit Die', '1d10+2'], ['Stat roll', '4d6kh3'],
+  ['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball (8d6, DC 15)', '8d6'], ['Hit Die', '1d10+2'],
   ['The Sword of Unreasonably Long Names', '1d20+4'],
 ].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
 

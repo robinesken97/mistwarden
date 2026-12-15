@@ -163,11 +163,12 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       const want = Math.min(panel.scrollHeight, MAX_VH * vh);
       const up = want > below && above > below;
       const space = Math.max(0, up ? above : below);
-      const height = Math.min(want, space);
       panel.style.maxHeight = `${Math.min(MAX_VH * vh, space)}px`;
-      const top = up ? r.top - GAP - height : r.bottom + GAP;
+      // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
+      const drawn = panel.getBoundingClientRect().height;
+      const top = up ? r.top - GAP - drawn : r.bottom + GAP;
       const width = panel.offsetWidth;
-      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
+      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
       panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
     };

@@ -169,4 +169,9 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
+
+  it('has one list-row button (SELECT_ROW_BUTTON): the dice panel and the saved rolls draw no copy of it', () => {
+    const copies = Object.entries(SOURCES).filter(([, text]) => text.includes('select-row items-center rounded-[10px]')).map(([file]) => file.split('/').pop());
+    expect(copies).toEqual(['SavedRolls.tsx']);
+  });
 });

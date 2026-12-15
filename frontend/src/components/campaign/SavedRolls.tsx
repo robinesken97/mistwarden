@@ -17,6 +17,7 @@ import IconButton from '@/components/ui/IconButton';
 import { MenuPanel } from '@/components/ui/MenuPanel';
 import { menuShown } from '@/components/ui/openMenus';
 import { RowText } from '@/components/ui/Row';
+import { cn } from '@/utils/cn';
 import { dieForExpression } from '@/utils/rollFormula';
 import { savedRollDetail } from '@/utils/savedRolls';
 
@@ -25,6 +26,9 @@ export type SavedRoll = Pick<DiceMacro, 'id' | 'name' | 'expression' | 'characte
 
 /** The 4d6kh3 button as a saved roll: always there and first, so it needs no stored default. */
 export const ABILITY_SCORE: SavedRoll = { id: 'ability-score', name: 'Ability score', expression: '4d6kh3', characterName: null, purpose: null };
+
+/** A button that is a whole list row (index.css .select-row): its text, and a chevron whose ink stands on the rows' right line. */
+export const SELECT_ROW_BUTTON = 'select-row items-center rounded-[10px] text-left transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 
 /** The rows of A in sight; the rest are in the menu. */
 const ROWS_IN_SIGHT = 3;
@@ -48,8 +52,10 @@ function RollDie({ expression, size }: { expression: string; size: number }) {
 const tooltip = (roll: SavedRoll) => [`${roll.name}: ${roll.expression}`, savedRollDetail(roll)].filter(Boolean).join(', ');
 
 /** A button that opens the rolls in the app's menu; a choice rolls at once. */
-export function SavedRollsMenu({ rolls, onRoll, onManage, disabled, label, anchor, className, children }: SavedRollsProps & {
+export function SavedRollsMenu({ rolls, onRoll, onManage, disabled, label, anchor, row, className, children }: SavedRollsProps & {
   label: string;
+  /** The button is a plain list row (SELECT_ROW_BUTTON) whose children are its text block, not a soft button. */
+  row?: boolean;
   /** What the menu is as wide as and stands by; left out, its button. */
   anchor?: RefObject<HTMLElement | null>;
   className?: string;
@@ -127,26 +133,33 @@ export function SavedRollsMenu({ rolls, onRoll, onManage, disabled, label, ancho
     setActive(shown[to]);
   };
 
+  const trigger = {
+    ref: button,
+    type: 'button' as const,
+    role: 'combobox',
+    'aria-label': label,
+    'aria-haspopup': 'listbox' as const,
+    'aria-expanded': open,
+    'aria-controls': open ? id : undefined,
+    'aria-activedescendant': open && active >= 0 ? `${id}-${active}` : undefined,
+    onClick: () => (open ? close() : show()),
+    onKeyDown,
+    disabled,
+  };
+
   return (
     <>
-      <Button
-        ref={button}
-        type="button"
-        variant="soft"
-        role="combobox"
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-        onClick={() => (open ? close() : show())}
-        onKeyDown={onKeyDown}
-        disabled={disabled}
-        className={className}
-      >
-        {children}
-        <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
-      </Button>
+      {row ? (
+        <button {...trigger} className={cn(SELECT_ROW_BUTTON, className)}>
+          {children}
+          <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
+        </button>
+      ) : (
+        <Button {...trigger} variant="soft" className={className}>
+          {children}
+          <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
+        </Button>
+      )}
       {open && (
         <MenuPanel
           ref={panel}
@@ -202,7 +215,7 @@ export function SavedRollRows({ rolls, onRoll, onManage, disabled }: SavedRollsP
               disabled={disabled}
               title={tooltip(roll)}
               aria-label={roll.name}
-              className="select-row items-center rounded-[10px] text-left transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+              className={SELECT_ROW_BUTTON}
             >
               <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-light ring-2 ring-inset ring-ink-muted">
                 <RollDie expression={roll.expression} size={24} />
