@@ -38,6 +38,8 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
 
 // Grid cells, y from the bottom of the 12 by 9 stage (the mock's rows from the top, turned over).
 const ILSE = token('ilse', 'Ilse', 1, 4, TokenType.PLAYER, TokenDisposition.FRIENDLY, { statBlock: { speed: '30 ft.' } as Token['statBlock'] });
+// ?prone: the card's Stand up row.
+const PRONE = new URLSearchParams(window.location.search).has('prone');
 const SKELETON = token('skeleton', 'Skeleton', 7, 6, TokenType.NPC, TokenDisposition.HOSTILE);
 const DIFFICULT = [{ x: 4, y: 5 }, { x: 5, y: 5 }, { x: 4, y: 4 }, { x: 5, y: 4 }, { x: 5, y: 3 }];
 const ILSE_T = { ...ILSE, position: { x: 2, y: 4 } } as Token;
@@ -136,7 +138,7 @@ export default function MoveTele() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[24rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={ILSE} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
+              <TokenDetailsCard token={PRONE ? { ...ILSE, conditions: ['Prone'] } : ILSE} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
             </div>
           </section>
         </div>
