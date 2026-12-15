@@ -1257,6 +1257,29 @@ select:not([multiple], [size]) {
 /* No line 2 and no third line (StaticLibraryRow parts: []): the name alone, centred on the symbol. */
 .library-row-slots:not(:has(> .library-row-parts, > .library-row-extra)) > .library-row-name { grid-row: 1 / -1; align-self: center; }
 .library-row-slots > .library-row-cell { grid-row: 1 / -1; align-self: center; display: flex; justify-content: flex-end; min-width: 0; }
+/* A sheet list (SHEET_ROWS) measures its outer edges by the ring or a wrapped title, whichever reaches further (Robin 14.12., Active
+   Effects): under a note (the note's baseline to the first ring, 16) and where it ends its section (the last ring to the card's
+   edge, 16). There a filled 44 px control in a slot (the soft Button, h-11: End, Move) no longer sizes the row, it reaches past
+   the ring into that air. Everywhere else its frame keeps its 12 px (rules §2): to the hairline inside the list, to the head's
+   line above a list with no note. The li holds the row's air, the ring and the frame's overhang (min-height) on that side, the
+   last li its hairline too, above the extra. shortcut: a text block between 40 and 44 px tall (none today) gets up to 1 px
+   less frame air on that side; measure it if one appears. */
+:is(p + .sheet-rows > [data-row-item]:first-child, .sheet-rows:last-child > [data-row-item]:last-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > .library-row-slots > .library-row-cell {
+  margin-block: calc((var(--row-ring) - 2.75rem) / 2);
+}
+/* The edge above the first row is a note's, the one below is not: the frame's room below the row. */
+:is(p + .sheet-rows > [data-row-item]:first-child:not(:last-child), p + .sheet-rows:not(:last-child) > [data-row-item]:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) {
+  min-height: calc(2 * var(--row-air) + (var(--row-ring) + 2.75rem) / 2);
+}
+/* The edge below the last row is the section's end, the one above is not: the frame's room above the row (under the hairline). */
+:is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) {
+  display: flex; flex-direction: column; justify-content: flex-end;
+  min-height: calc(2 * var(--row-air) + (var(--row-ring) + 2.75rem) / 2);
+}
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) {
+  border-top: 1px solid var(--row-rule); min-height: calc(1px + 2 * var(--row-air) + (var(--row-ring) + 2.75rem) / 2);
+}
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > :first-child { border-top: 0; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }
