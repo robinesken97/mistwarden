@@ -145,7 +145,7 @@ function Play() {
         entries={entries}
         userId={ME.id}
         gmUserIds={new Set(['dm'])}
-        where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Keep on the Border.'}
+        where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}
         problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
         onClear={has('clear') ? () => {} : undefined}
       />

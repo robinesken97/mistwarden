@@ -48,7 +48,7 @@ export const CAMPAIGN_ID = 'dev';
 
 /** Cooldown on by `?cooldown` (the chat's Wait line), the rest of the campaign as a settings page would have it. */
 const CAMPAIGN = {
-  id: CAMPAIGN_ID, name: 'The Keep on the Border', gameSystem: 'FIFTH_EDITION', status: 'ACTIVE',
+  id: CAMPAIGN_ID, name: 'The Lantern Road', gameSystem: 'FIFTH_EDITION', status: 'ACTIVE',
   chatCooldownEnabled: has('cooldown'), chatCooldownSeconds: 99, ownerId: 'dm', userRole: PLAYER ? 'PLAYER' : 'GM', rules: {}, automation: {},
   memberships: [member('dm', 'Arlo', 'GM'), member('p1', 'Ilse', 'PLAYER', ['c1']), member('p2', 'Tomas', 'PLAYER'), member('p3', 'Mara', 'PLAYER'), member('s1', 'Wren', 'SPECTATOR')],
   characters: [],
