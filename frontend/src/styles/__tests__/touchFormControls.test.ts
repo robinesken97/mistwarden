@@ -220,6 +220,8 @@ describe('form controls on a coarse pointer', () => {
         // layer, which wins among important declarations; the touch form-control
         // rule cannot be reached by a class that sets an important size anyway.
         .filter(({ within, block }) => !(file === '/src/index.css' && within.includes('@media (min-width: 1920px)') && /^\[class~='text-\[[\d.]+px\]!'\]$/.test(block.prelude)))
+        // lg:text-2xl is written on a heading (CharacterBuilder's h1), never on a form control.
+        .filter(({ within, block }) => !(file === '/src/index.css' && within.includes('@media (min-width: 1920px)') && block.prelude === "[class~='lg:text-2xl']"))
         .map(({ block }) => `${file}: ${block.prelude}`);
     });
     expect(sized).toEqual([]);

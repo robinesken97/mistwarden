@@ -756,6 +756,9 @@
   [class~='lg:[&>select+select]:w-[calc(50%-180px)]'] > select + select { width: calc(50% - 11.25rem); }
   [class~='xl:px-[max(24px,calc((100%-1360px)/2))]'] { padding-left: max(1.5rem, calc((100% - 85rem) / 2)); padding-right: max(1.5rem, calc((100% - 85rem) / 2)); }
   [class~='xl:grid-cols-[160px_minmax(0,1fr)_160px]'] { grid-template-columns: 10rem minmax(0, 1fr) 10rem; }
+  /* Variants that lose to a base rule above at 1920 (CharacterBuilder): lg:text-2xl over text-[22px], lg:h-[72px] over sm:h-[76px]; last, so the wider one wins. */
+  [class~='lg:text-2xl'] { font-size: 1.5rem; }
+  [class~='lg:h-[72px]'] { height: 4.5rem; }
   /* A touch screen's own value for a class above (ListRow: -top-[3px] pointer-coarse:top-0), last so it wins. */
   @media (pointer: coarse) { [class~='pointer-coarse:top-0'] { top: 0; } }
 }
