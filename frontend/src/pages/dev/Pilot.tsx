@@ -2,11 +2,12 @@
 // ============================================
 // The pilot page: the UI values the owner decided on 15.12., together in one look, built only from the shared components
 // (dev-only route /dev/pilot, App.tsx, never in a production build). Every value is an opt-in prop of a shared
-// component, so the app itself is unchanged. data-pilot marks each sample (its id is the screenshot's name); the legend
+// component, except what the app already takes over: the symbols, the damage colours, prices short from 1000 gp and the air
+// between wrapped parts of a row. data-pilot marks each sample (its id is the screenshot's name); the legend
 // lives outside the page (the capture script's compose step); the section banners and captions are mock-only (magenta,
 // dashed, German) and sit above the samples, never inside one. Book names are invented, other names SRD 5.1.
 //   H  the head (K3) in three contexts;  U  16 px under a sub-header, over clickable inventory rows
-//   c  a stack of three fields, 12 px;  d  the Library's item rows and the coins, list prices from 10.000 short (30k, 160k)
+//   c  a stack of three fields, 12 px;  d  the Library's item rows and the coins, list prices from 1000 short (1.5k, 160k)
 //   e1 choosing several of few options: pills;  g  theme D's inks;  h  the "Local only" pill;  i  small controls
 // ============================================
 

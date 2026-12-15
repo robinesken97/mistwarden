@@ -1194,7 +1194,7 @@ select:not([multiple], [size]) {
   height: 14px;
   background: rgb(var(--rgb-ink) / 0.18);
 }
-/* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px: "5000 gp", "25k gp".
+/* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
    Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in a 1rem left pad (the
    line at .46875rem, 1 x .875rem, as .library-row-l2 draws it); the line is pulled 1rem left and clipped at the text edge, so a part that starts a line shows no hairline, and whole
    parts wrap to the next line. */

@@ -270,7 +270,7 @@ export function tokenLine(spirit: boolean, controller: { kind: string; name?: st
   return { value: spirit ? 'Spirit' : 'Material', facts: [capital([who, !visible && 'hidden'].filter(Boolean).join(', '))] };
 }
 
-// ── Symbols: game-icons.net, CC BY 3.0 (THIRD_PARTY_CREDITS.md) ──
+// ── Symbols: game-icons.net, CC BY 3.0, and five classes' own (THIRD_PARTY_CREDITS.md) ──
 
 const ICON_URLS: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob('../assets/library-icons/*.svg', { eager: true, query: '?url', import: 'default' }))
@@ -330,10 +330,10 @@ export function featType(halfFeat: boolean): RowType {
 export const CLASS_ICON_KEYS = ['axe', 'book', 'bow', 'dagger', 'fist', 'flame', 'gear', 'harp', 'hat', 'leaf', 'shield', 'sigil', 'swords', 'tentacles'] as const;
 export type ClassIconKey = (typeof CLASS_ICON_KEYS)[number];
 
-/** The twelve SRD classes' symbols, by name. */
-const SRD_CLASS_ICONS: Record<string, ClassIconKey> = {
-  barbarian: 'axe', bard: 'harp', cleric: 'sigil', druid: 'leaf', fighter: 'swords', monk: 'fist',
-  paladin: 'shield', ranger: 'bow', rogue: 'dagger', sorcerer: 'flame', warlock: 'tentacles', wizard: 'hat',
+/** The twelve SRD classes' symbols, by name: five drawn for their class (Robin 15.12.), the same picture as its token; not keys to pick. */
+const SRD_CLASS_ICONS: Record<string, ClassIconKey | 'cleric' | 'druid' | 'paladin' | 'rogue' | 'warlock'> = {
+  barbarian: 'axe', bard: 'harp', cleric: 'cleric', druid: 'druid', fighter: 'swords', monk: 'fist',
+  paladin: 'paladin', ranger: 'bow', rogue: 'rogue', sorcerer: 'flame', warlock: 'warlock', wizard: 'hat',
 };
 
 /** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
