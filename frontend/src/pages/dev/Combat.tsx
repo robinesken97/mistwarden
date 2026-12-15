@@ -44,7 +44,7 @@ const combat = (): CombatState => {
     })),
   };
 };
-useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), combat: combat(), effects: [] } as never);
+useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: combat(), effects: [] } as never);
 
 // ── The session tab ──
 
