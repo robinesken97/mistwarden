@@ -307,7 +307,8 @@
         "properties 3182"
       ],
       "bonus": 3,
-      "hands": 2
+      "hands": 2,
+      "hand": "off"
     }
   ],
   "proficiencies": {

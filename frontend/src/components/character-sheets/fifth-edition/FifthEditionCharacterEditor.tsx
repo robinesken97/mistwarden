@@ -58,6 +58,7 @@ import {
   fifthEditionArmorClass,
   fifthEditionPreparedMax,
   fifthEditionSpeed,
+  takenOffRow,
 } from '@/utils/rules/fifthEdition';
 import {
   fifthEditionInitiativeModifier,
@@ -3176,7 +3177,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap">
-                <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)}>
+                <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}`, { ...takenOffRow(item), equipped: e.target.checked })}>
                   Equipped
                 </CheckChip>
                 <CheckChip

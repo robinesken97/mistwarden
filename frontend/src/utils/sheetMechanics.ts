@@ -514,12 +514,14 @@ export function placeOptions(
   const holds = place === 'main' || place === 'off' ? places[place] : own;
   const key = (name: string) => name.trim().toLowerCase();
   const equips = (row: FifthEditionInventoryItem, index: number) => canEquip(row, linked[index], attacks.some((a) => key(a.name) === key(row.name)));
+  // Both grips: a versatile weapon, and any other one-handed weapon a sheet holds in two (its row has no other way back to one).
+  const grips = (row: FifthEditionInventoryItem) => { const weapon = rowWeapon(row); return !!weapon && (weapon.versatile || (row.hands === 2 && !weapon.twoHanded)); };
   const fits = (row: FifthEditionInventoryItem, index: number): boolean => {
     const use = equipSlotUse(row);
     switch (place) {
       case 'armor': return use.body && !places.armor.includes(index) && equips(row, index);
       case 'main': return use.hands > 0 && !!rowWeapon(row) && equips(row, index);
-      case 'off': return (use.hands === 1 || !!rowWeapon(row)?.versatile) && (index !== places.main || (row.quantity ?? 1) >= 2) && equips(row, index);
+      case 'off': return (use.hands === 1 || grips(row)) && (index !== places.main || (row.quantity ?? 1) >= 2) && equips(row, index);
       case 'attuned': return !!row.requiresAttunement && !row.attuned;
       case 'worn': return slotless(row) && !places.worn.includes(index) && !(row.equipped && row.attuned) && equips(row, index);
       default: return false;
@@ -528,7 +530,7 @@ export function placeOptions(
   return inventory.flatMap((row, index): PlaceOption[] => {
     if (index !== holds && !fits(row, index)) return [];
     const option = { index, name: row.name };
-    return place === 'main' && rowWeapon(row)?.versatile ? [{ ...option, grip: 1 }, { ...option, grip: 2 }] : [option];
+    return place === 'main' && grips(row) ? [{ ...option, grip: 1 }, { ...option, grip: 2 }] : [option];
   });
 }
 
