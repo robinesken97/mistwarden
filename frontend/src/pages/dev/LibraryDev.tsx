@@ -1,0 +1,199 @@
+// Added for Mistwarden on 2026-12-15.
+// ============================================
+// The Library's tabs with sample data, for ui-check at the five widths: a dev-only route (/dev/library, App.tsx, never in a
+// production build). The real tabs, each drawn in place as the campaign page's Library panel draws it (InPanelContext), the API
+// answered here; Creatures and Token Templates filter as their routes do. States by query:
+//   /dev/library              every tab beside the others
+//   /dev/library?tab=items    one tab alone, as tall as the window (spells, items, creatures, options, templates)
+//   /dev/library?few          five books instead of seventeen: the Source menu has no search field
+//   /dev/library?untitled     the books' titles and editions not loaded
+//   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look)
+// Book names are invented, every other name is SRD 5.1's or invented.
+// ============================================
+
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import api from '@/services/api';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { InPanelContext } from '@/components/ui/SlideOver';
+import { Select } from '@/components/ui/Select';
+import SpellLibrary from '@/components/campaign/SpellLibrary';
+import ItemLibrary from '@/components/campaign/ItemLibrary';
+import CreatureLibrary from '@/components/campaign/CreatureLibrary';
+import OptionsLibrary from '@/components/campaign/OptionsLibrary';
+import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
+import { creatureKind } from '@/utils/libraryRowContent';
+import { TokenDisposition, TokenType, type CreatureTemplate, type TokenTemplate } from '@/types';
+import type { ItemSummary, ItemTemplate } from '@/types/items';
+import type { SpellSummary } from '@/types/spells';
+
+const CAMPAIGN = 'dev-library';
+const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+
+// ── The campaign's books: invented, nine of 2014 and eight of 2024 ──
+
+const BOOKS_2014: Array<[string, string]> = [
+  ['lrp', 'Lantern Rules Primer'], ['chv', 'Codex of the Hollow Vale'], ['bam', 'Bestiary of the Ashen Marsh'], ['cfc', 'Cinderfen Codex'], ['gwa', 'Greywater Almanac'],
+  ['tol', 'Tome of Lanterns'], ['efg', 'Emberfall Grimoire'], ['hsl', 'Hearthstone Lexicon'], ['mgc', 'Mossgate Chronicle'],
+];
+const BOOKS_2024: Array<[string, string]> = [
+  ['smg', 'Saltmarch Gazetteer'], ['fgt', 'Field Guide to Thornwood'], ['tdb', 'The Drowned Bell'], ['nkf', 'Night at Kettle Ford'], ['tnl', 'The Ninth Lantern'],
+  ['wca', 'Wyrmcoil Atlas'], ['stc', 'Sable Tide Compendium'], ['ibt', 'Ironbrook Treatise'],
+];
+const FEW = STATE.has('few');
+const SOURCES = [['2014', FEW ? BOOKS_2014.slice(0, 3) : BOOKS_2014], ['2024', FEW ? BOOKS_2024.slice(0, 2) : BOOKS_2024]].flatMap(([edition, books]) =>
+  (books as Array<[string, string]>).map(([tag, name]) => ({ tag: `custom:${tag}`, name, edition, builtIn: false, allowed: true, isDefault: true, importedAt: '2026-12-15T00:00:00.000Z', counts: {} })));
+/** The n-th sample row's source: the books in turn, so every book is in every tab's filter. */
+const bookAt = (n: number) => SOURCES[n % SOURCES.length].tag;
+const AT = '2026-12-15T00:00:00.000Z';
+
+// ── Spells ──
+
+const spell = (id: string, name: string, level: number, school: string, range: string, source: string, campaignId: string | null = null): SpellSummary => ({
+  id, name, source, gameSystem: null, campaignId, level, school, castingTime: '1 action', range, components: 'V, S', duration: 'Instantaneous',
+  concentration: false, ritual: false, area: null, element: 'none', updatedAt: AT,
+} as unknown as SpellSummary);
+const SPELL_NAMES: Array<[string, number, string, string]> = [
+  ['Fire Bolt', 0, 'evocation', '120 feet'], ['Mage Hand', 0, 'conjuration', '30 feet'], ['Magic Missile', 1, 'evocation', '120 feet'], ['Cure Wounds', 1, 'evocation', 'Touch'],
+  ['Sleep', 1, 'enchantment', '90 feet'], ['Invisibility', 2, 'illusion', 'Touch'], ['Fireball', 3, 'evocation', '150 feet'], ['Polymorph', 4, 'transmutation', '60 feet'],
+];
+const SPELLS: SpellSummary[] = [
+  ...SPELL_NAMES.map(([name, level, school, range], i) => spell(`srd-${i}`, name, level, school, range, 'srd')),
+  spell('own', 'Ember Rain', 2, 'evocation', '60 feet', 'custom', CAMPAIGN),
+  spell('server', 'Thorn Lattice', 3, 'conjuration', '90 feet', 'custom'),
+  ...SOURCES.map((s, i) => spell(`book-${i}`, `Sample Charm ${i + 1}`, i % 6, ['abjuration', 'divination', 'necromancy'][i % 3], i % 2 ? 'Touch' : '60 feet', s.tag)),
+];
+
+// ── Items ──
+
+const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary => ({
+  ...EMPTY_STRUCTURE, id, name, source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
+  attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
+  stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: AT, ...over,
+});
+const ITEMS: ItemSummary[] = [
+  item('chain', 'Chain Mail', { kind: 'armor', subtype: 'Heavy armor', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500 }),
+  item('long', 'Longsword', { kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 1500 }),
+  item('holy', 'Holy Avenger', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'legendary', damage: '1d8 slashing', costCp: 2_500_000 }),
+  item('cloak', 'Cloak of Protection', { kind: 'wondrous', rarity: 'uncommon', requiresAttunement: true, costCp: 350_000 }),
+  item('ring', 'Ring of Protection', { kind: 'ring', rarity: 'rare', requiresAttunement: true, costCp: 350_000 }),
+  item('potion', 'Potion of Healing', { kind: 'potion', rarity: 'common', costCp: 5000 }),
+  item('torch', 'Torch', { costCp: 1, hidden: true }),
+  // This campaign's own version of a server item (Changed here), one of them hidden too.
+  item('shield', 'Shield', { kind: 'shield', armorClass: '+2', costCp: 1200, campaignId: CAMPAIGN, baseItemId: 'shield-base' }),
+  item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', costCp: 500_000, source: bookAt(5), campaignId: CAMPAIGN, baseItemId: 'wand-base', hidden: true }),
+  item('whistle', 'Tin Whistle', { costCp: 20, source: 'custom', campaignId: CAMPAIGN }),
+  item('bell', 'Table Bell', { costCp: 100, source: 'custom' }),
+  ...SOURCES.map((s, i) => item(`book-${i}`, `Sample Trinket ${i + 1}`, { kind: i % 2 ? 'wondrous' : 'gear', rarity: i % 2 ? 'very rare' : null, costCp: 100 * (i + 1), source: s.tag })),
+];
+
+// ── Creatures ──
+
+const creature = (id: string, name: string, challengeRating: string, creatureType: string, source = 'srd', campaignId: string | null = null): CreatureTemplate => ({
+  id, name, source, campaignId, challengeRating, creatureType, gameSystem: 'FIFTH_EDITION', alignment: 'unaligned', imageUrl: null, statBlock: { creatureType, hpMax: 11, armorClass: 13 },
+  size: { width: 1, height: 1 }, disposition: TokenDisposition.HOSTILE, displayMode: 'pog', createdById: null, createdAt: AT, updatedAt: AT,
+} as unknown as CreatureTemplate);
+const CREATURES: CreatureTemplate[] = [
+  creature('goblin', 'Goblin', '1/4', 'Small humanoid (goblinoid)'), creature('wolf', 'Wolf', '1/4', 'Medium beast'), creature('owlbear', 'Owlbear', '3', 'Large monstrosity'),
+  creature('bats', 'Swarm of Bats', '1/4', 'Medium swarm of Tiny beasts'), creature('zombie', 'Zombie', '1/4', 'Medium undead'), creature('dragon', 'Adult Red Dragon', '17', 'Huge dragon'),
+  creature('own', 'Marsh Warden', '5', 'Medium fey', 'custom', CAMPAIGN), creature('server', 'Bell Golem', '10', 'Large construct', 'custom'),
+  ...SOURCES.map((s, i) => creature(`book-${i}`, `Sample Lurker ${i + 1}`, String(1 + (i % 8)), 'Medium aberration', s.tag)),
+];
+const inSource = (c: { source: string; campaignId: string | null }, s: string) =>
+  (s === 'campaign' ? c.campaignId !== null : s === 'instance' ? c.campaignId === null && c.source === 'custom' : s === 'imported' ? c.campaignId === null && c.source.startsWith('custom:') : c.source === s);
+
+// ── Options ──
+
+const option = (id: string, name: string, source: string, data: Record<string, unknown>, featureTexts: Record<string, string> = {}, campaignId: string | null = null) =>
+  ({ id, name, source, gameSystem: null, campaignId, description: `${name} in a line of sample text.`, featureTexts, data });
+const numbers = { abilityBonuses: [], traits: [], skills: [], languages: [], proficiencies: [] };
+const OPTIONS = {
+  species: [
+    option('gnome', 'Gnome', 'srd', { ...numbers, size: 'Small', speed: 25, darkvision: 60, subspecies: [{ ...numbers, name: 'Rock Gnome', abilityBonuses: [{ ability: 'constitution', value: 1 }], traits: ['Tinker'] }] }, { Tinker: 'You build small clockwork devices.' }),
+    option('gnome-2', 'Gnome', bookAt(5), { subspecies: [{ ...numbers, name: 'Lantern Gnome', abilityBonuses: [{ ability: 'dexterity', value: 1 }], traits: ['Lamplight'] }] }, { Lamplight: 'You shed dim light at will.' }),
+    option('dwarf', 'Dwarf', 'srd', { ...numbers, size: 'Medium', speed: 25, darkvision: 60, subspecies: [] }),
+    option('moss', 'Moss Folk', 'custom', { ...numbers, size: 'Small', speed: 30, subspecies: [] }, {}, CAMPAIGN),
+    ...SOURCES.map((s, i) => option(`sp-${i}`, `Sample Folk ${i + 1}`, s.tag, { ...numbers, size: 'Medium', speed: 30, subspecies: [] })),
+  ],
+  backgrounds: [option('acolyte', 'Acolyte', 'srd', { skills: ['Insight', 'Religion'], tools: [], languages: [], equipment: [] })],
+  feats: [
+    option('grappler', 'Grappler', 'srd', { prerequisite: 'Strength 13 or higher' }),
+    option('lore', 'Lantern Lore', bookAt(5), { abilityBonus: { value: 1, from: ['intelligence'] } }),
+    ...SOURCES.map((s, i) => option(`ft-${i}`, `Sample Feat ${i + 1}`, s.tag, {})),
+  ],
+};
+
+// ── Token templates ──
+
+const template = (id: string, name: string, type: TokenType): TokenTemplate => ({
+  id, name, type, imageUrl: null, disposition: type === TokenType.NPC ? TokenDisposition.HOSTILE : null, displayMode: 'pog', size: { width: 1, height: 1 }, notes: null, hp: null,
+  showHpBar: false, statBlock: null, sightRadius: null, campaignId: CAMPAIGN, createdById: null, createdAt: AT, updatedAt: AT,
+});
+const TEMPLATES = [template('chest', 'Locked Chest', TokenType.OBJECT), template('guard', 'Gate Guard', TokenType.NPC), template('cart', 'Trade Cart', TokenType.OBJECT)];
+
+// Dev only: the API answered from the sample data, so the page needs no server or sign-in.
+Object.assign(api, {
+  getCampaignSources: async () => ({ edition: '2014', sources: STATE.has('untitled') ? [] : SOURCES }),
+  listCampaignSpells: async () => SPELLS,
+  getCampaignSpell: async (_c: string | null, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A mote of light hangs where you point: bright light in a 20-foot radius.' }),
+  getSpellSeedStatus: async () => ({ canSeed: false }),
+  getClassSeedStatus: async () => ({ canSeed: false }),
+  listCampaignItems: async () => ITEMS,
+  getCampaignItem: async (_c: string | null, id: string) => ({ ...ITEMS.find((i) => i.id === id)!, description: 'A sample description of one line.' } as ItemTemplate),
+  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string } = {}) => {
+    const wanted = p.source?.split(',');
+    const creatures = CREATURES.filter((c) => (!p.search || c.name.toLowerCase().includes(p.search.toLowerCase())) && (!p.cr || c.challengeRating === p.cr)
+      && (!p.type || creatureKind(c) === p.type) && (!wanted || wanted.some((s) => inSource(c, s)))).sort((a, b) => a.name.localeCompare(b.name));
+    return { creatures, total: creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
+  },
+  listCreatureFavorites: async () => ({ favoriteIds: [], creatures: [] }),
+  getSeedStatus: async () => ({ srdCount: 6, customCount: 1, seedInProgress: false, canSeed: false }),
+  listCampaignCharacterOptions: async () => OPTIONS,
+  listCampaignClasses: async () => ({ classes: [{ id: 'fighter', name: 'Fighter', source: 'srd', gameSystem: null, campaignId: null, updatedAt: AT, progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: [] } }], subclasses: [] }),
+  getCampaignClass: async () => ({ description: 'A master of arms.', featureTexts: {}, subclasses: [] }),
+  listTokenTemplates: async (_c: string, p: { type?: string } = {}) => { const templates = TEMPLATES.filter((t) => !p.type || t.type === p.type); return { templates, total: templates.length }; },
+});
+
+const CONTEXT = {
+  campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
+  viewedMap: null, trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
+} as never;
+
+const noop = () => {};
+const TABS = [['spells', SpellLibrary], ['items', ItemLibrary], ['creatures', CreatureLibrary], ['options', OptionsLibrary], ['templates', TokenTemplateLibrary]] as const;
+const ONE = TABS.find(([tab]) => tab === STATE.get('tab'));
+
+export default function LibraryDev() {
+  const client = useQueryClient();
+  // Answered as /api/config would be, before a tab reads it.
+  useState(() => client.setQueryData(['server-config'], {}));
+  if (STATE.has('menus')) {
+    return (
+      <main className="min-h-page bg-canvas p-6 text-ink">
+        <Select aria-label="To" defaultValue="ilse" className="w-40">
+          <option value="">Everyone</option>
+          <optgroup label="In session"><option value="ilse">Ilse</option><option value="odo">Odo</option></optgroup>
+          <optgroup label="Not in session"><option value="mara">Mara</option></optgroup>
+        </Select>
+      </main>
+    );
+  }
+  return (
+    <CampaignContext.Provider value={CONTEXT}>
+      <InPanelContext.Provider value>
+        <main className="relative z-10 min-h-page bg-canvas text-ink md:p-6">
+          <h1 className="sr-only">Library tabs</h1>
+          <div className={ONE ? 'grid justify-items-center' : 'mx-auto grid max-w-[60rem] justify-items-center gap-6 lg:grid-cols-2'}>
+            {TABS.filter((t) => !ONE || t === ONE).map(([tab, Tab]) => (
+              // The Library panel's width and surface; a list longer than the box scrolls inside it, as in the panel.
+              <div key={tab} data-tab={tab} className={`w-full max-w-md overflow-hidden bg-paper-white md:rounded-xl ${ONE ? 'h-[calc(100dvh-3rem)]' : 'h-[36rem]'}`}>
+                <Tab isOpen onClose={noop} />
+              </div>
+            ))}
+          </div>
+        </main>
+      </InPanelContext.Provider>
+    </CampaignContext.Provider>
+  );
+}
