@@ -786,7 +786,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       {/* Practice campaign reset confirm dialog */}
       <ConfirmDialog
         isOpen={showResetConfirm}
-        title="Reset practice campaign"
+        title="Reset campaign"
         message={`Reset "${campaign.name}"? Its scenes, tokens, drawings, spell areas, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, chat, dice log and initiative order start over (the chat's messages are deleted), and the handbook's text is put back. Members and their characters stay, and a session still open stays too.`}
         confirmLabel="Reset"
         cancelLabel="Cancel"
