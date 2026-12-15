@@ -958,8 +958,11 @@ select:not([multiple], [size]) {
   --grp-line: calc(var(--row-air) + .25rem);
   /* A sub-header's box: its 11.3 px capitals end .3 px under it, so the first row's air reads 12 px of ink. */
   --row-sub: .6875rem;
-  /* A card's head to its note: 8 px of ink. A row's second line has 12 (Robin 15.12.): the hairlines hold a row together, a head has none. */
-  --row-note: .5rem;
+  /* The rhythm of stacked blocks (SettingsCard in a BLOCKS column), ink to ink: a head to its note 12, head or note to the
+     first content 24, block to block 60, no hairlines between (Robin 15.12.). */
+  --row-note: .75rem;
+  --head-gap: 1.5rem;
+  --block-gap: 3.75rem;
   --row-rule: rgb(var(--rgb-ink) / 0.12);
   /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
      filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
@@ -1020,6 +1023,10 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
+/* The same in a block where some rows stand in a wrapper of their own (Optional rules, Ability scores): over its first row and
+   over the row after it. A .row-group has its own break. */
+.card-body > :is(.row, [data-row]):not(.row-flush) + :not(.row, [data-row], .row-group) > .row:first-child:not(.row-flush),
+.card-body > :not(.row, [data-row], .row-group):has(> .row:last-child:not(.row-flush)) + .row:not(.row-flush) { border-top: 1px solid var(--row-rule); }
 /* A list whose rows are each one select (ui/Select row, the sheet's equipment places). Symbol, text and chevron ink stand on the
    list's lines; the rounded highlight reaches 12 px past them, and the menu is as wide as it. The highlight stands in for the
    hairlines beside it, unless the row holds a question under its select (.select-ask). */
@@ -1086,13 +1093,29 @@ select:not([multiple], [size]) {
 [data-card-body] > .row { margin-block: calc(-1 * var(--row-in)); }
 [data-card-body] > .row + .row { margin-top: 0; }
 [data-card-body] > [data-sep] { margin-block: calc(var(--grp-line) - var(--row-in)); }
-/* A card's note under its 24 px head (SettingsCard): 8 px of ink from the title's baseline (its 16 px capitals centred in the head) to the note's capitals. */
-.card-note { margin-top: calc(var(--row-note) - .75rem + 1cap * 4 / 7); text-box: trim-both cap alphabetic; }
-/* The body under a note: 12 px of ink below it. A body that starts with a row (or a group or list of rows, one level down) has
-   that row's own 12 px of air, so it adds nothing (SettingsCard). */
-.card-note + * { margin-top: var(--row-in); }
-.card-note + :is(:has(> :is(.row, [data-row], [data-row-item], .row-group):first-child),
-  :has(> :first-child > :is(.row, [data-row], [data-row-item], .row-group):first-child)) { margin-top: 0; }
+/* A block (SettingsCard) starts and ends at its ink, so one gap spaces every stack of blocks: its head is the title's capitals,
+   its note is trimmed, and its body gives back the air of a first and a last row, however the rows are grouped (a row, a
+   group or list of rows, a list in a group), and the line box of a last text. */
+.card-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
+.card-body { margin-top: var(--head-gap); }
+.card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
+  > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
+  > :first-child > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { margin-top: calc(var(--head-gap) - var(--row-air)); }
+.card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child,
+  > :last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child,
+  > :last-child > :last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+@layer components {
+  /* Text only: on a container the trim reaches a button in its last line and cuts into it. */
+  .card-body > p:last-child, .card-body > :last-child > p:last-child, .card-body > :last-child > :last-child > p:last-child,
+  .card-body > :last-child > :last-child > :last-child > p:last-child { text-box: trim-end cap alphabetic; }
+}
+/* A one-line text alone in its row ("No open invitations") has nothing beside it to line up with: its ink. */
+.card-body .row > .row-text:only-child:not(:has(> .row-line)) { min-height: 0; }
+/* A field in a block (SettingsField): label, control and hint 12 px of ink apart, the hint 14/20 as any note (its class). In a dialog
+   (ItemEditor, TokenVisionField) it keeps its 6 px and its 12 px hint for now. */
+.card-body .settings-field > label { margin-bottom: var(--row-in); }
+.card-body .settings-field > label > span { text-box: trim-both cap alphabetic; }
+.card-body .settings-field > .settings-hint { margin-top: var(--row-in); text-box: trim-both cap alphabetic; }
 .row.row-end { align-items: end; }
 /* Under a sheet section's title line (sheetStyle SHEET_TITLE): 12 px of ink to the section's first ink, as above the line. Text
    starts at its capitals; a list of rows brings its own 12 px of air and adds nothing. In the components layer, so a part's own trim (a cap-trimmed note) wins. */

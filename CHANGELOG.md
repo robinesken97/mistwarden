@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (settings pages: one rhythm)
+- Campaign settings, its Rules tab and the profile page space their sections alike: 60 px from section to section without a line, 12 px from a heading to its note, 24 px to the first content. Chat and Players are one section, "Chat and players".
+
 ### Added (equipment: slots, costs in combat, symbols)
 - The 5E sheet's equipment is places: armor, main hand, off-hand, attuned items, worn items, each a menu that lists what fits. An inventory row's `hand` (`main`, `off`, `each`) says where a held item is; a stack of two one-handed items can be one in each hand. A two-handed weapon takes both hands and a versatile one is held in one or two. Auto takes off what is in the way and says so, Suggest asks first, By hand warns. Nothing is ever refused: the table decides.
 - What changing equipment costs in a fight is the campaign's choice (Rules tab, "Changing equipment in combat"): `equipCostWeapon`, `equipCostShield` and `equipCostWorn` (none, bonus action or action), `freeWeaponChanges` (0, 1 or 2 a turn, the SRD 5.1 object interaction) and `armorInCombat` (on: an action; off: a warning). By default one weapon change a turn is free and every other change takes an action. They are house settings: picking a ruleset leaves them alone.
