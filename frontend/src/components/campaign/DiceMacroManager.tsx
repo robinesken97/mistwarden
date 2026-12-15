@@ -16,12 +16,15 @@
 
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { Dices, Plus, Pencil, Trash2, Loader2, Check, X } from 'lucide-react';
-import { Button, Modal, Input } from '@/components/ui';
+import { Button, Modal, Input, IconButton } from '@/components/ui';
+import { Row } from '@/components/ui/Row';
+import { BlockHeader } from '@/components/ui/Block';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { savedRollDetail } from '@/utils/savedRolls';
 import { MAX_MACRO_CHARACTER_NAME_LENGTH, MAX_MACRO_PURPOSE_LENGTH } from '@/constants/diceLimits';
+import { cn } from '@/utils/cn';
 import type { DiceMacro } from '@/types';
 
 interface DiceMacroManagerProps {
@@ -181,7 +184,7 @@ export default function DiceMacroManager({
     <>
       <Modal open={isOpen} onClose={onClose} title="Saved rolls" icon={Dices} size="md">
         <div className="space-y-4">
-          <p className="text-xs text-ink-secondary">
+          <p className="text-sm leading-5 text-ink-secondary">
             Rolls you save here become buttons in the dice panel. They are yours alone
             and stay with this campaign. A roll with a character of its own is made as
             that character while the panel's Character box is empty, and a roll goes out
@@ -189,122 +192,98 @@ export default function DiceMacroManager({
           </p>
 
           {error && (
-            <p className="text-xs text-danger-ink" role="alert">
+            <p className="text-sm leading-5 text-danger-ink" role="alert">
               {error}
             </p>
           )}
 
-          {/* Existing macros */}
+          {/* Existing macros: the app's rows, ruled, the expression and the two icon buttons at the end. */}
           {loading ? (
-            <div className="flex items-center gap-2 text-xs text-ink-secondary">
-              <Loader2 className="w-4 h-4 animate-spin" />
+            <div className="flex items-center gap-2 text-sm leading-5 text-ink-secondary">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               Loading your macros…
             </div>
           ) : macros.length === 0 ? (
-            <p className="text-xs text-ink-secondary italic">
+            <p className="text-sm leading-5 text-ink-muted">
               Nothing saved yet. Add a roll below and it will appear in the dice panel.
             </p>
           ) : (
             // Edit, Delete, Save and Cancel are a 16 px icon each: 44 by 44 on a touch screen.
-            <ul className="space-y-1.5">
-              {macros.map((macro) => (
-                <li
+            <ul className="row-list">
+              {macros.map((macro) => (editingId === macro.id ? (
+                <li key={macro.id} className="row row-stack">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      aria-label={`Name for ${macro.name}`}
+                      className="min-w-0"
+                    />
+                    <Input
+                      value={editExpression}
+                      onChange={(e) => setEditExpression(e.target.value)}
+                      aria-label={`Expression for ${macro.name}`}
+                      className="min-w-0 font-mono"
+                    />
+                    <Input
+                      value={editCharacter}
+                      onChange={(e) => setEditCharacter(e.target.value)}
+                      placeholder="Character (optional)"
+                      aria-label={`Character for ${macro.name}`}
+                      maxLength={MAX_MACRO_CHARACTER_NAME_LENGTH}
+                      className="min-w-0"
+                    />
+                    <Input
+                      value={editPurpose}
+                      onChange={(e) => setEditPurpose(e.target.value)}
+                      placeholder="Purpose (optional)"
+                      aria-label={`Purpose for ${macro.name}`}
+                      maxLength={MAX_MACRO_PURPOSE_LENGTH}
+                      className="min-w-0"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-u8">
+                    <IconButton
+                      ghost
+                      icon={saving ? Loader2 : Check}
+                      label={`Save changes to ${macro.name}`}
+                      onClick={handleSaveEdit}
+                      disabled={saving}
+                      className={saving ? 'text-success-ink [&>svg]:animate-spin' : 'text-success-ink'}
+                    />
+                    <IconButton ghost icon={X} label="Cancel editing" onClick={() => setEditingId(null)} />
+                  </div>
+                </li>
+              ) : (
+                <Row
                   key={macro.id}
-                  className="flex items-center gap-2 p-2 rounded-lg border border-moss-green/20 bg-surface/40"
-                >
-                  {editingId === macro.id ? (
+                  as="li"
+                  title={macro.name}
+                  line={savedRollDetail(macro) || undefined}
+                  trailing={(
                     <>
-                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        <Input
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          aria-label={`Name for ${macro.name}`}
-                          className="min-w-0"
-                        />
-                        <Input
-                          value={editExpression}
-                          onChange={(e) => setEditExpression(e.target.value)}
-                          aria-label={`Expression for ${macro.name}`}
-                          className="min-w-0 font-mono"
-                        />
-                        <Input
-                          value={editCharacter}
-                          onChange={(e) => setEditCharacter(e.target.value)}
-                          placeholder="Character (optional)"
-                          aria-label={`Character for ${macro.name}`}
-                          maxLength={MAX_MACRO_CHARACTER_NAME_LENGTH}
-                          className="min-w-0"
-                        />
-                        <Input
-                          value={editPurpose}
-                          onChange={(e) => setEditPurpose(e.target.value)}
-                          placeholder="Purpose (optional)"
-                          aria-label={`Purpose for ${macro.name}`}
-                          maxLength={MAX_MACRO_PURPOSE_LENGTH}
-                          className="min-w-0"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleSaveEdit}
-                        disabled={saving}
-                        aria-label={`Save changes to ${macro.name}`}
-                        className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-success-ink hover:bg-success/10 disabled:opacity-40"
-                      >
-                        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        aria-label="Cancel editing"
-                        className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-ink-secondary hover:bg-surface"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="flex-1 min-w-0">
-                        <span className="block truncate text-sm text-ink">{macro.name}</span>
-                        {savedRollDetail(macro) && (
-                          <span className="block truncate text-xs text-ink-secondary">{savedRollDetail(macro)}</span>
-                        )}
-                      </span>
-                      <span className="font-mono text-xs text-ink-secondary shrink-0">
-                        {macro.expression}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => startEditing(macro)}
-                        aria-label={`Edit ${macro.name}`}
-                        className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-ink-secondary hover:bg-surface"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
+                      <span className="font-mono text-sm text-ink-muted">{macro.expression}</span>
+                      <IconButton ghost icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
+                      <IconButton
+                        ghost
+                        tone="danger"
+                        icon={deletingId === macro.id ? Loader2 : Trash2}
+                        label={`Delete ${macro.name}`}
                         onClick={() => setMacroToDelete(macro)}
                         disabled={deletingId === macro.id}
-                        aria-label={`Delete ${macro.name}`}
-                        className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-danger-ink hover:bg-danger/10 disabled:opacity-40"
-                      >
-                        {deletingId === macro.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
-                      </button>
+                        className={cn('text-danger-ink', deletingId === macro.id && '[&>svg]:animate-spin')}
+                      />
                     </>
                   )}
-                </li>
-              ))}
+                />
+              )))}
             </ul>
           )}
 
-          {/* Add a new one */}
-          <div className="pt-3 border-t border-moss-green/20 space-y-2">
-            <div className="text-xs text-ink-secondary">Add a roll</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {/* Add a new one: a block of its own under a hairline, 16 px of ink on each side of it. */}
+          <div className="border-t border-ink/12 pt-4 flex flex-col gap-3">
+            <BlockHeader as="div" tone="sub">Add a roll</BlockHeader>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
@@ -343,12 +322,13 @@ export default function DiceMacroManager({
             <div className="flex justify-end">
               <Button
                 type="button"
+                variant="soft-accent"
                 onClick={handleAdd}
                 disabled={!canAdd}
-                variant="secondary"
-                className="flex items-center gap-2 shrink-0"
+                loading={saving}
+                icon={Plus}
+                className="shrink-0"
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                 Add
               </Button>
             </div>
