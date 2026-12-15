@@ -16,13 +16,15 @@ import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import StateIcon from '@/components/ui/StateIcon';
+import QuantitySelect from '@/components/ui/QuantitySelect';
 import TogglePill from '@/components/ui/TogglePill';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, BlockRows, BlockStack } from '@/components/ui/Block';
-import { CAP, FIELD, FieldLabel, OnOff, SettingsCard, SettingsRow, Tag } from '@/components/ui/SettingsBlocks';
+import { FIELD, FieldLabel, OnOff, SettingsCard, SettingsRow, Tag } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { itemType } from '@/utils/libraryRowContent';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { ItemRow, metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { itemMeta, itemSymbol, itemType, type ItemFacts } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
@@ -209,14 +211,27 @@ function FlatSection({ title, icon, children }: { title: string; icon: LucideIco
 
 // ---- U: sub-header to the first row ---------------------------------------------------------------------------
 
-/** The sheet's inventory groups (InventoryList): a clickable row (the symbol's button covers it, a hover fill) under each sub-header. */
-const bare = (item: Item): Item => ({ ...item, parts: item.parts.slice(1) }); // live drops the kind its group names (dropKind)
-const GROUPS: { label: string; items: Item[] }[] = [
-  { label: 'Weapons', items: [bare(ITEMS[0])] },
-  { label: 'Adventuring gear', items: [bare(ITEMS[1]), bare(ITEMS[2])] },
+/**
+ * The sheet's inventory (InventoryList) with its real meta lines (itemMeta, the group's kind dropped as live) and, new (Robin 15.12.),
+ * one item's value as their last part and the quantity as the last column: every row has one, only some have the Equipped switch.
+ */
+interface Owned { name: string; facts: ItemFacts; cost: number; quantity?: number; worn?: boolean }
+const GROUPS: { label: string; items: Owned[] }[] = [
+  { label: 'Weapons', items: [
+    { name: 'Longsword', facts: { kind: 'weapon', weaponCategory: 'martial', damageDice: '1d8', damageType: 'slashing' }, cost: 1500, worn: true },
+  ] },
+  { label: 'Armor', items: [{ name: 'Plate Armor', facts: { kind: 'armor', armor: { kind: 'heavy', base: 18 } }, cost: 150_000, worn: true }] },
+  { label: 'Adventuring gear', items: [
+    { name: 'Crowbar', facts: { kind: '' }, cost: 200 },
+    { name: 'Torch', facts: { kind: '' }, cost: 1, quantity: 10 },
+  ] },
 ];
+/** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters). */
+const EDGE_SELECT = 'block mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
+
 function InventoryGroups() {
   const [on, setOn] = useState<Record<string, boolean>>({ Longsword: true });
+  const [count, setCount] = useState<Record<string, number>>({});
   return (
     <>
       {GROUPS.map((g) => (
@@ -226,11 +241,12 @@ function InventoryGroups() {
               <StaticLibraryRow key={it.name} data-item-row=""
                 className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
                 symbol={<button type="button" aria-expanded={false} aria-label={`Details of ${it.name}`} onClick={() => {}}
-                  className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">{ring(it.icon)}</button>}
-                name={it.name} parts={[...it.parts, <Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />]} // one item's value (Robin 15.12.), the coin before it as every symbol in a line of text
+                  className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)"><SymbolDisc {...itemSymbol(it.facts.kind || 'gear', null)} className="size-10" /></button>}
+                name={it.name}
+                parts={[...metaNodes(itemMeta(it.facts)), <Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />]}
                 slots={[
-                  { width: 64, node: <span data-item-qty className="pr-3 text-base text-ink-secondary lining-nums tabular-nums"><span className={CAP}>1</span></span> },
-                  { width: 44, node: it.name === 'Longsword' && <OnOff label={`${it.name}: equipped`} checked={!!on[it.name]} onChange={(v) => setOn({ ...on, [it.name]: v })} hit44 /> },
+                  { width: 44, node: it.worn && <OnOff label={`${it.name}: equipped`} checked={!!on[it.name]} onChange={(v) => setOn({ ...on, [it.name]: v })} hit44 /> },
+                  { width: 64, node: <span className={EDGE_SELECT}><QuantitySelect value={count[it.name] ?? it.quantity ?? 1} onChange={(n) => setCount({ ...count, [it.name]: n })} aria-label={`Quantity of ${it.name}`} /></span> },
                 ]} />
             ))}
           </ul>
