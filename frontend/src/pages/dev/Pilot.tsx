@@ -216,7 +216,7 @@ function OpenMenu({ id, look }: { id: string; look: MenuLook }) {
   return <MenuPanel id={id} anchor={anchor} items={BOOK_ITEMS} active={active} onActive={setActive} onChoose={() => {}} aria-label="Source" look={{ ...look, inline: true }} />;
 }
 
-// Rows' highlights 4 px apart (2 px inside each row), the sub-header 16 px of ink over its first row (as H), one inset per menu.
+// Rows' highlights 4 px apart (2 px inside each row), the sub-header 16 px of ink over its first row (as H); search air 12 or 16 from the frame.
 const LOOK_12: MenuLook = { compact: true, width: 'words', apart: true, subGap: 16, search: { label: 'Search books', air: 12 } };
 const LOOK_16: MenuLook = { ...LOOK_12, search: { label: 'Search books', air: 16 } };
 const LOOK_WIDE: MenuLook = { ...LOOK_12, width: 'wide' };
@@ -363,9 +363,9 @@ export default function Pilot() {
                 </BlockStack>
               </SettingsCard>
             </Stage>
-            <Stage id="e2" caption="Offen · Einzug 12 · Wörterbreite"><OpenMenu id="pilot-menu-12" look={LOOK_12} /></Stage>
-            <Stage id="e3" caption="Offen · Einzug 16 · Wörterbreite"><OpenMenu id="pilot-menu-16" look={LOOK_16} /></Stage>
-            <Stage id="e4" caption="Offen · Einzug 12 · Zellenbreite"><OpenMenu id="pilot-menu-wide" look={LOOK_WIDE} /></Stage>
+            <Stage id="e2" caption="Offen · Suche 12 · Wörterbreite"><OpenMenu id="pilot-menu-12" look={LOOK_12} /></Stage>
+            <Stage id="e3" caption="Offen · Suche 16 · Wörterbreite"><OpenMenu id="pilot-menu-16" look={LOOK_16} /></Stage>
+            <Stage id="e4" caption="Offen · Suche 12 · Zellenbreite"><OpenMenu id="pilot-menu-wide" look={LOOK_WIDE} /></Stage>
           </div>
         </Section>
 

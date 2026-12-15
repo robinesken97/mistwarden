@@ -82,8 +82,8 @@ export interface MenuLook {
   /** Inline only: as wide as its words (up to MAX_REM), or as wide as the box it sits in (a menu under a whole filter bar). */
   width?: 'words' | 'wide';
   /**
-   * A search field over the rows once there are 8 or more; its air (open value) is the menu's one inset: the field, the
-   * hairlines and the rows' highlights all sit that far inside the frame.
+   * A search field over the rows once there are 8 or more; the air above and beside it, from the frame's ink (open value).
+   * The rows' highlights and the hairlines keep the panel's 6 px.
    */
   search?: { label: string; air: 12 | 16 };
   /** Two highlighted rows (hover beside the chosen one) 4 px apart: each highlight 2 px inside its row, the row's height unchanged. */
@@ -92,8 +92,8 @@ export interface MenuLook {
   subGap?: 16;
 }
 
-/** The menu's one inset (MenuLook search): the panel's padding. */
-const INSET = { 12: 'p-3', 16: 'p-4' } as const;
+/** The search field's air from the frame (the panel's 6 px padding pulled back). */
+const SEARCH_AIR = { 12: '-mx-1.5 -mt-1.5 px-3 pt-3', 16: '-mx-1.5 -mt-1.5 px-4 pt-4' } as const;
 /**
  * A compact group's head: the hairline (its border) 16 px of ink under the row above (a centred 32 px row carries
  * (2rem - 1cap) / 2 of air under its words, a 44 px row on a touch screen (2.75rem - 1cap) / 2) or under the search
@@ -253,15 +253,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          search ? INSET[search.air] : 'p-1.5',
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
           // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
           dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
         )}
       >
         {search && (
           // shortcut: the field filters by the words only; the arrow keys stay on the trigger. Upgrade when a live menu takes it.
-          <div className="col-span-full">
+          <div className={cn('col-span-full', SEARCH_AIR[search.air])}>
             <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
               <Search className="size-4" aria-hidden="true" />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={search.label} aria-label={search.label}
