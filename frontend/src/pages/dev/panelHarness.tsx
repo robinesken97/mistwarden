@@ -20,6 +20,7 @@ import { AuthContext } from '@/contexts/AuthContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { LayoutProvider } from '@/contexts/LayoutContext';
+import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -167,13 +168,14 @@ export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, 
   );
 }
 
-/** Whether the page is drawn as the campaign page's wide layout (from 1024 px) or a phone's sheet. */
+/** Whether the page is drawn as the campaign page's wide layout (the shared compact query) or a phone's sheet. */
 export function useWide(): boolean {
-  const [wide, setWide] = useState(() => window.innerWidth >= 1024);
+  const [wide, setWide] = useState(() => !window.matchMedia(COMPACT_LAYOUT_QUERY).matches);
   useEffect(() => {
-    const on = () => setWide(window.innerWidth >= 1024);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
+    const query = window.matchMedia(COMPACT_LAYOUT_QUERY);
+    const on = () => setWide(!query.matches);
+    query.addEventListener('change', on);
+    return () => query.removeEventListener('change', on);
   }, []);
   return wide;
 }
