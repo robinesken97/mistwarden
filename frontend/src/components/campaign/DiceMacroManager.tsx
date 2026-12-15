@@ -183,8 +183,8 @@ export default function DiceMacroManager({
   return (
     <>
       <Modal open={isOpen} onClose={onClose} title="Saved rolls" icon={Dices} size="md">
-        <div className="space-y-4">
-          <p className="text-sm leading-5 text-ink-secondary">
+        <div className="flex flex-col">
+          <p className="mb-3 text-sm leading-5 text-ink-secondary">
             Rolls you save here become buttons in the dice panel. They are yours alone
             and stay with this campaign. A roll with a character of its own is made as
             that character while the panel's Character box is empty, and a roll goes out
@@ -192,19 +192,19 @@ export default function DiceMacroManager({
           </p>
 
           {error && (
-            <p className="text-sm leading-5 text-danger-ink" role="alert">
+            <p className="mb-3 text-sm leading-5 text-danger-ink" role="alert">
               {error}
             </p>
           )}
 
           {/* Existing macros: the app's rows, ruled, the expression and the two icon buttons at the end. */}
           {loading ? (
-            <div className="flex items-center gap-2 text-sm leading-5 text-ink-secondary">
+            <div className="mb-3 flex items-center gap-2 text-sm leading-5 text-ink-secondary">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               Loading your macros…
             </div>
           ) : macros.length === 0 ? (
-            <p className="text-sm leading-5 text-ink-muted">
+            <p className="mb-3 text-sm leading-5 text-ink-muted">
               Nothing saved yet. Add a roll below and it will appear in the dice panel.
             </p>
           ) : (
@@ -263,9 +263,10 @@ export default function DiceMacroManager({
                   trailing={(
                     <>
                       <span className="font-mono text-sm text-ink-muted">{macro.expression}</span>
-                      <IconButton ghost icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
+                      <IconButton ghost size="hit" icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
                       <IconButton
                         ghost
+                        size="hit"
                         tone="danger"
                         icon={deletingId === macro.id ? Loader2 : Trash2}
                         label={`Delete ${macro.name}`}
@@ -280,8 +281,8 @@ export default function DiceMacroManager({
             </ul>
           )}
 
-          {/* Add a new one: a block of its own under a hairline, 16 px of ink on each side of it. */}
-          <div className="border-t border-ink/12 pt-4 flex flex-col gap-3">
+          {/* Add a new one: a ruled group (index.css ROWS), 16 px of ink on each side of its hairline. */}
+          <div className="row-group row-group-ruled flex flex-col gap-3">
             <BlockHeader as="div" tone="sub">Add a roll</BlockHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input

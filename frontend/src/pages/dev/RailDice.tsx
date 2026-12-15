@@ -6,7 +6,8 @@
 // two reads answered locally. ?s= picks the state (see STATES); ?more opens More options (the compact layout's and the
 // wide one's folded part); ?act= plays what a person would do: macros (the Saved rolls dialog), edit (its first row in
 // edit), secretpop (my own live secret roll: the Secret Roll dialog), error, cooldown (a roll the server refuses),
-// hidden (the eye turned off over a log of secret rolls), jump (scrolled up, a roll arrives). From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
+// hidden (the eye turned off over a log of secret rolls). ?flow lays the panel out at its full height with no scroll
+// area, so every roll can be shot and measured. From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
 // tall header, whose slot takes Secret and Clear); below that the sheet's full width. Names are SRD 5.1 or invented.
 // ============================================
 
@@ -26,6 +27,7 @@ import DiceRoller from '@/components/campaign/DiceRoller';
 import CustomRollFooter from '@/components/campaign/CustomRollFooter';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
+import { cn } from '@/utils/cn';
 
 const ME = { id: 'u-me', displayName: 'Robin' };
 const ILSE = { id: 'u-ilse', displayName: 'Ilse' };
@@ -201,11 +203,13 @@ export default function RailDice() {
   const { icon: _icon, label } = WIDE_TAB_LOOKS.dice;
   void _icon;
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
+  const flow = params.has('flow');
   const panel = (
-    <div className="relative min-h-0 flex-1">
-      <div className={compact ? 'finger-controls absolute inset-0 overflow-clip px-4 py-2' : 'absolute inset-0 overflow-clip p-4'}>
+    <div className={flow ? 'relative' : 'relative min-h-0 flex-1'}>
+      <div className={cn(compact ? 'finger-controls px-4 py-2' : 'p-4', !flow && 'absolute inset-0 overflow-clip')}>
         {name === 'footer' ? (
-          <div className="flex h-full flex-col justify-end">
+          // The pickers' footer runs the full width of its sheet or panel, so it bleeds out of this stage's padding.
+          <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} compact={compact} />
           </div>
         ) : <DiceRoller />}
@@ -220,9 +224,9 @@ export default function RailDice() {
           <LayoutProvider compact={compact}>
             <main className="min-h-page bg-canvas text-ink" data-rail-dice={name}>
               {compact ? (
-                <section aria-label={label} className="flex h-dvh flex-col bg-surface">{panel}</section>
+                <section aria-label={label} className={cn('flex flex-col bg-surface', !flow && 'h-dvh')}>{panel}</section>
               ) : (
-                <section aria-label={label} className="flex h-dvh w-96 flex-col border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112">
+                <section aria-label={label} className={cn('flex w-96 flex-col border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112', !flow && 'h-dvh')}>
                   <PanelHeader
                     className="border-b border-ink/10"
                     icon={Dices}

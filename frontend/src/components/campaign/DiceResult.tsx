@@ -19,6 +19,9 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
   heal: { edge: 'border-l-success-ink', text: 'text-success-ink' },
 };
 
+/** Words centred on their cap height (text-box; Safari 17 centres the line box). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
 
@@ -171,23 +174,23 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           </span>
         </span>
         <div className="row-text">
-          {/* Line 1: who in the accent, semibold; the time muted after it; the Secret pill in the 20-px line box (align-top). */}
-          <div data-dice-line="name" className="row-title text-base [overflow-wrap:anywhere]">
-            <span className="font-semibold text-brand-ink">{subject}</span>
-            {hiddenMark}
-            <span className="ml-2 whitespace-nowrap text-sm font-normal text-ink-muted">{formatTimestamp(timestamp)}</span>
+          {/* Line 1: who in the accent, semibold; the time muted after it. The Secret pill overhangs the capitals by 4 px above and
+              below (-my-1), as a Row's own pill does, so the line keeps its height and the pill's centre is the capitals'. */}
+          <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
+              <span className="font-semibold text-brand-ink">{subject}</span>
+              {hiddenMark}
+              <span className="ml-2 whitespace-nowrap text-sm font-normal text-ink-muted">{formatTimestamp(timestamp)}</span>
+              {attribution && <span className="sr-only"> {attribution}</span>}
+            </span>
             {secret && (
-              <>
-                {' '}
-                <span title={secretTitle} className="inline-block whitespace-nowrap align-top">
-                  <StatusPill tone="brand">
-                    Secret
-                    {secretWhose && <span className="sr-only">{secretWhose}</span>}
-                  </StatusPill>
-                </span>
-              </>
+              <span title={secretTitle} className="-mt-1 flex shrink-0">
+                <StatusPill tone="brand">
+                  Secret
+                  {secretWhose && <span className="sr-only">{secretWhose}</span>}
+                </StatusPill>
+              </span>
             )}
-            {attribution && <span className="sr-only"> {attribution}</span>}
           </div>
           {/* Line 2: kind word, label and mode, one run of text. */}
           <div data-dice-line="what" className="row-line [overflow-wrap:anywhere]">
@@ -296,7 +299,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               {secret && (
                 <>
                   {'\u00a0'}
-                  <span title={secretTitle} className="ml-1 inline-block whitespace-nowrap align-top">
+                  <span title={secretTitle} className="ml-1 inline-block whitespace-nowrap">
                     <StatusPill tone="brand" icon={EyeOff}>Secret{secretWhose}</StatusPill>
                   </span>
                 </>
@@ -323,14 +326,15 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       </div>
 
       {/* Expression and Result */}
-      <div className="flex items-center gap-3 mb-2">
-        <div className="flex items-center gap-2">
-          <Dices className="w-5 h-5 text-brand-ink" />
+      {/* The words on one baseline (the die symbol alone centres on the line). */}
+      <div className="flex items-baseline gap-3 mb-2">
+        <div className="flex items-baseline gap-2">
+          <Dices className="size-5 shrink-0 self-center text-brand-ink" aria-hidden="true" />
           <span className="text-sm font-mono text-ink">
             {expression}
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-baseline gap-1">
           <span className="text-xs text-ink-muted">=</span>
           <motion.span
             initial={{ scale: 1.5, opacity: 0 }}

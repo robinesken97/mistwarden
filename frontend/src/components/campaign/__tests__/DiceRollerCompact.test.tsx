@@ -5,13 +5,13 @@
  * A roll's card said its numbers three times and the controls took most of
  * the panel: an iPhone 13 mini's half-height sheet showed one roll and a
  * 1280 by 720 screen less than one. Now the seven dice sit in one row, d20
- * first, each a share of the width; Roll and More options sit beside the
+ * first, 44 px squares flush at both edges; Roll and More options sit beside the
  * expression; and the rest waits behind More options: on the compact layout
  * the seven dice (Robin, 4.12.2026: the half-height sheet must show a whole
  * roll of the taller log rows), Adv, Dis, the saved rolls, Saved, Character,
  * Purpose, Secret Roll, clearing the fields, the secret-rolls eye and the
  * GM's Clear; on the desktop Character and Purpose, the dice, the other
- * chips and Secret Roll staying in sight.
+ * buttons and the Secret Roll switch staying in sight.
  * The log takes the room the controls leave, the panel's one scroll area.
  *
  * jsdom lays nothing out, so the layout is read from the classes that set

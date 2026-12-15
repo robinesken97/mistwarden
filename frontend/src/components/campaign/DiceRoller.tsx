@@ -982,7 +982,7 @@ export default function DiceRoller() {
             <span aria-hidden="true" className="grid size-10 place-items-center rounded-full ring-2 ring-inset ring-ink-muted">
               <Dices className="size-5 text-ink-muted" />
             </span>
-            <p className="text-sm leading-5 text-ink-muted">
+            <p className={cn('text-sm leading-5 text-ink-muted', CAP)}>
               No rolls yet. Roll some dice to get started!
             </p>
           </div>
