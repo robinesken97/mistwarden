@@ -22,9 +22,9 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
-// then the label and the pill 1 px up, and the lowercase time .25 px over the name's middle.
+// then the label and the pill 1 px (.0625 rem) up, and the lowercase time .25 px over the name's middle.
 const MID_12 = '[vertical-align:.119em]';
-const UP = 'relative -top-px';
+const UP = 'relative -top-[.0625rem]';
 const TIME_LINE = '[vertical-align:.069em]';
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
@@ -204,7 +204,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {parts.damageTypes
               ? parts.damageTypes.map((type, i) => (
                 <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
-                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
+                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
                   {damageTypeName(type)}
                 </span>
               ))
