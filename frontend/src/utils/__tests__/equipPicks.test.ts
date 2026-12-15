@@ -222,7 +222,7 @@ describe('placeOptions', () => {
     expect(placeOptions(rows, 'main')[1]).toEqual({ index: 0, name: 'Longsword', grip: 2 });
   });
   it('a one-handed weapon that is not versatile but held in two: both grips, so it can go back to one', () => {
-    const sword: Row = { name: 'Old sword', kind: 'weapon', properties: ['finesse'], damageDice: '1d8', damageType: 'slashing', equipped: true, hands: 2 };
+    const sword: Row = { name: 'Old sword', kind: 'weapon', properties: ['finesse'], equipped: true, hands: 2 };
     expect(placeOptions([sword], 'main')).toEqual([{ index: 0, name: 'Old sword', grip: 1 }, { index: 0, name: 'Old sword', grip: 2 }]);
     expect(placeOptions([{ ...sword, hands: 1 }], 'main')).toEqual([{ index: 0, name: 'Old sword' }]);
   });
