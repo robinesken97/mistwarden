@@ -85,6 +85,7 @@ const SAMPLES: Sample[] = [
   { id: 'warnings', caption: 'Three hands in use, and a martial weapon without proficiency', weapons: 'Simple weapons', inventory: [row('long', { ...on, hands: 2, hand: 'main' }), row('shield', { ...on, hand: 'off' }), ...SPARE] },
   { id: 'grip', caption: 'A longsword in both hands, and two more held past them', inventory: [row('long', { ...on, hands: 2 }), { name: 'Club', equipped: true }, { name: 'Handaxe', equipped: true }, row('shield')] },
   { id: 'old', caption: 'An older sheet: two armors, three held items, a fourth attunement, a ring attuned and not worn', inventory: [row('plate', on), row('chain', on), row('long', on), row('shield', on), row('dagger', on), row('flame', { attuned: true }), row('ring', { attuned: true }), row('cloak', both), row('wand', { ...both, requiresAttunement: true }), row('boots')] },
+  { id: 'limit', caption: 'Four attuned, one past the limit of three (a wand among them)', inventory: [row('ring', both), row('cloak', both), row('wand', { ...both, requiresAttunement: true }), row('flame', { ...both, hand: 'main' })] },
   { id: 'each', caption: 'Two daggers, one in each hand', inventory: [row('dagger', { ...on, quantity: 2, hand: 'each' }), row('long'), row('cloak', on)] },
   { id: 'reader', caption: 'Read-only', inventory: KNIGHT, reader: true, pack: true },
   { id: 'empty', caption: 'An empty sheet', inventory: [] },
