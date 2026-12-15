@@ -32,7 +32,7 @@ const LABEL = '[text-box:trim-both_cap_text]';
 // The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
 //   head   the bold heading, 24 px high; an action at its right (a 44 px button) overhangs it by 10 px above and below, so titles line up across sections
 //   note   14/20 grey, 8 px of ink under the heading (--row-note), then the first row
-//   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 8 px of ink under it, a hairline between rows; the control at the right, centred on the text block
+//   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 12 px of ink under it, a hairline between rows; the control at the right, centred on the text block
 //   field  SettingsField: label, 6 px, control, 6 px, hint; the next field 12 px below
 //   list   library rows keep their 10 px padding: the body closes with -mb-2.5
 // Sections sit 24 px apart. Hairlines have the same space above and below. ui-check SPACING reads all of it.
@@ -231,7 +231,7 @@ export function Tag({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-ink/10 px-2 text-xs leading-5 text-ink-muted"><span className={CAP}>{children}</span></span>;
 }
 
-/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 8 px of ink under it), an optional tag word starting that line. */
+/** A row's text block (ui/Row RowText): the label (16/20) over its grey line (14/20, 12 px of ink under it), an optional tag word starting that line. */
 export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode; hint?: React.ReactNode; hintId?: string; tag?: string }) {
   return <RowText title={label} line={hint} lineId={hintId} tag={tag} />;
 }

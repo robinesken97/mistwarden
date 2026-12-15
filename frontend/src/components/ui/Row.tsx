@@ -8,7 +8,7 @@
 //   leading slot (a 40 px ring or icon, or none) | text block | trailing slots
 //
 // The text block is the title (16/20) over an optional second line (14/20
-// muted), 8 px of ink apart, both cap-trimmed; leading and trailing slots are
+// muted), 12 px of ink apart, both cap-trimmed; leading and trailing slots are
 // centred on it. 12 px of ink above and below every row; a filled trailing
 // box keeps 12 px to the hairline from its frame and the row grows to fit.
 // Hairlines: one over every row that follows a row, nowhere else (index.css
@@ -25,7 +25,7 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   /** The leading slot: a 40 px ring or symbol. With it the title is bold (a list row). */
   lead?: ReactNode;
   title: ReactNode;
-  /** The second line: 14/20 muted, 8 px of ink under the title. */
+  /** The second line: 14/20 muted, 12 px of ink under the title. */
   line?: ReactNode;
   /** The second line's id, for a control it describes. */
   lineId?: string;
