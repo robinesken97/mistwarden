@@ -52,7 +52,7 @@ function Entry({ origin, children, action, ...row }: Omit<React.ComponentProps<t
   const [open, setOpen] = useState(false);
   return (
     <LibraryRow {...row} source={NO_SOURCE} expanded={open} onToggle={() => setOpen(!open)} className={cn('border-l-[3px]', ACCENT[origin])}>
-      {open && <div className="space-y-2 px-4 pb-3 text-[13px] text-ink-muted">{children}{action}</div>}
+      {open && <div className="space-y-2 px-4 pb-3 text-[13px] text-ink-muted empty:hidden">{children}{action}</div>}
     </LibraryRow>
   );
 }
@@ -107,7 +107,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
           <Trash2 className="size-[18px]" aria-hidden="true" />
         </button>
       </div>
-      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted">{row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : 'Not in the Item Library.'}</div>}
+      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted empty:hidden">{row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : 'Not in the Item Library.'}</div>}
     </li>
   );
 }

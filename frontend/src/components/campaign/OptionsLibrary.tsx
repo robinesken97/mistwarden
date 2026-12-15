@@ -283,7 +283,8 @@ function OptionsLibraryContent() {
                 onToggle={() => setOpenId(openId === e.id ? null : e.id)}
                 symbol={<OptionIcon kind={kind} name={e.name} picture={e.picture} />}
               >
-                {openId === e.id && <div className="space-y-2 pb-3 pl-[68px] pr-4 text-sm"><div className="prose-notes text-xs text-ink">{e.text()}</div></div>}
+                {/* Nothing to read: no details box at all (empty:hidden). */}
+                {openId === e.id && <div className="library-row-details prose-notes text-xs text-ink empty:hidden">{e.text()}</div>}
                 {openId === e.id && e.subraces && e.subraces.length > 0 && <SubraceList subraces={e.subraces} species={e.speciesBase} />}
               </LibraryRow>
             ))}
@@ -310,7 +311,7 @@ const optionSourceOf = (e: OptionEntry): RowSource => (e.kind === 'condition' ? 
 function OptionText({ description, featureTexts, omit }: { description: string | null; featureTexts: Record<string, string> | null; omit?: Set<string> }) {
   if (description === null) return <p className="italic text-stone-gray">Description available to the DM</p>;
   const features = Object.entries(featureTexts ?? {}).filter(([name, text]) => text.trim() !== '' && !omit?.has(name));
-  if (!description.trim() && features.length === 0) return <p className="italic text-stone-gray">No description.</p>;
+  if (!description.trim() && features.length === 0) return null;
   return (
     <>
       {description.trim() !== '' && <Markdown>{description}</Markdown>}
@@ -361,7 +362,7 @@ function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: Spe
                 <span className="species-sub-trait text-[13px] leading-[18px]">{trait}</span>
                 {source.own ? <span className="sr-only">{source.label}</span> : <span className="library-row-source text-xs leading-[26px]">{source.label}</span>}
               </button>
-              {open === key && <div className="species-sub-text prose-notes text-xs text-ink"><SubraceText r={r} /></div>}
+              {open === key && <div className="species-sub-text prose-notes text-xs text-ink empty:hidden"><SubraceText r={r} /></div>}
             </li>
           );
         })}
@@ -377,6 +378,6 @@ function SubraceText({ r }: { r: Subrace }) {
   const parts = [sub.name, ...(sub.traits ?? []).filter((t) => t !== sub.name)]
     .map((key) => [traitUnder(sub.name, key), row.featureTexts?.[key]?.trim() ?? ''] as const)
     .filter(([, text]) => text !== '');
-  if (parts.length === 0) return <p className="italic text-stone-gray">No description.</p>;
+  if (parts.length === 0) return null;
   return <>{parts.map(([name, text]) => <Markdown key={name}>{`**${name}.** ${text}`}</Markdown>)}</>;
 }

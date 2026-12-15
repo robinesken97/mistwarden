@@ -30,7 +30,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { classPicture } from '@/utils/libraryRowContent';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { CAP, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
+import { CAP, SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
 import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
@@ -125,12 +125,13 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
       ? <span className={cn(PILL, held === 0 ? PILL_SPENT : PILL_LEFT)} role="img" aria-label={`${feature.name}: ${held} of ${feature.foretold.count} foretold d20s held`}><span className={CAP}>{held}/{feature.foretold.count}</span></span>
       : null;
   const chevron = expandable ? (
-    // The chevron is the row's button; its touch area is the whole row, not the opened body (the uses pill sits above it).
+    // The chevron is the row's button; its touch area is the whole row, not the opened body (the uses pill sits above it). A ghost
+    // control: its 44 px box gives 8 px back above and below (as a ghost select's), so it never sets the row's height (rules §2).
     <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={feature.name} onClick={() => setOpen(!open)}
-      className={cn('grid h-11 w-8 place-items-center rounded-[10px] after:absolute after:inset-0 after:content-[\'\'] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)', open ? 'text-ink' : 'text-ink-muted')}>
+      className={cn('-my-2 grid h-11 w-8 place-items-center rounded-[10px] after:absolute after:inset-0 after:content-[\'\'] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)', open ? 'text-ink' : 'text-ink-muted')}>
       {open ? <ChevronDown className="size-5" aria-hidden="true" /> : <ChevronRight className="size-5" aria-hidden="true" />}
     </button>
-  ) : <span aria-hidden="true" className="h-11 w-8" />;
+  ) : <span aria-hidden="true" className="-my-2 h-11 w-8" />;
   // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
   const slots: RowSlot[] = pill ? [{ width: USES_SLOT, node: pill }, { width: CHEVRON_SLOT, node: chevron }] : [{ width: CHEVRON_SLOT, node: chevron }];
   const level = feature.origin?.level;
@@ -193,7 +194,8 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
       {groups.map((group, i) => (
         <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
           <GroupHeader group={group} campaignId={campaignId} first={i === 0} />
-          <ul>
+          {/* The last group's list ends the section (SHEET_ROWS gives its last row's air back); the others end at the next group's header. */}
+          <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
               <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses} />
             ))}
