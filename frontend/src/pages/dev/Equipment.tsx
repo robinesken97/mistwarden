@@ -32,6 +32,7 @@ const OWNED: Owned[] = [
   { name: 'Cloak of Protection', group: 'Magic items', facts: { kind: 'wondrous', attunement: 'needs' }, cost: null, attune: true, gives: 'AC +1' },
   { name: 'Boots of Elvenkind', group: 'Magic items', facts: { kind: 'wondrous' }, cost: null, wear: true, gives: 'Silent steps' },
   { name: 'Old signet ring', group: 'Adventuring gear', facts: { kind: '' }, cost: null, wear: true, gives: 'Typed by hand' },
+  { name: 'Arrows', group: 'Adventuring gear', facts: { kind: '' }, cost: 5, quantity: 120 },
   { name: 'Torch', group: 'Adventuring gear', facts: { kind: '' }, cost: 1, quantity: 10 },
 ];
 const byName = new Map(OWNED.map((o) => [o.name, o] as const));
