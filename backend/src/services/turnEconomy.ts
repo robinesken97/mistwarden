@@ -14,6 +14,13 @@
  *   the client says `spend: false` (the card asked the player), `manual`
  *   never does; the player marks it by hand (`economy.set`).
  * - `economy.set` changes the economy by hand (a yellow chip tapped back).
+ * - `economy.equip` is a change of equipment, at the cost the campaign's rules set
+ *   (utils/rules/equipCosts.ts: free weapon changes a turn, then a bonus
+ *   action, an action or nothing by kind). The server reads the rules and the
+ *   turn's count; the client sends no cost. It never refuses a spent slot, a
+ *   surprised creature or another creature's turn: the answer says nothing
+ *   was marked, with a warning, and the table decides. Marks and counts follow
+ *   `automation.standardActions` as a standard action's do.
  * - `contest.start` / `contest.roll`: Grapple and Shove as the 2014 contest,
  *   the attacker's Athletics against the target's Athletics or Acrobatics,
  *   the target choosing; a tie keeps the target free. The winner's result is
@@ -57,7 +64,8 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import type { EffectApply } from '../validators/effects';
-import type { ContestRoll, ContestStart, EconomySet, EconomyUse } from '../validators/economy';
+import type { ContestRoll, ContestStart, EconomyEquip, EconomySet, EconomyUse } from '../validators/economy';
+import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -126,15 +134,18 @@ export async function emitToTokenPeople(io: Server, campaignId: string, controll
 
 /**
  * Change one combatant's economy in the fight now: `change` answers the new
- * economy, or a refusal. Synchronous between the read and the write, so two
- * requests at once cannot both spend one slot.
+ * economy, a refusal, or null for no change (nothing is written then).
+ * Synchronous between the read and the write, so two requests at once cannot
+ * both spend one slot.
  */
-export function changeEconomy(campaignId: string, tokenId: string, change: (economy: TurnEconomy) => TurnEconomy | string): Outcome<{ economy: TurnEconomy }> {
+export function changeEconomy(campaignId: string, tokenId: string, change: (economy: TurnEconomy) => TurnEconomy | string | null): Outcome<{ economy: TurnEconomy }> {
   const state = getState(campaignId);
   const entry = state.active ? state.combatants.find((c) => c.tokenId === tokenId) : undefined;
   if (!entry) return refuse('Only a creature in the fight has a turn to spend');
-  const next = change({ ...economyOf(entry) });
+  const current = economyOf(entry);
+  const next = change({ ...current });
   if (typeof next === 'string') return refuse(next);
+  if (next === null) return { ok: true, economy: current };
   entry.economy = next;
   setState(campaignId, state);
   return { ok: true, economy: next };
@@ -196,6 +207,50 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     if (!applied.ok) return refuse(`The action is marked, but Dodging was not set: ${applied.error}`);
   }
   return changed;
+}
+
+/** What `economy.equip` answers besides the economy. */
+export interface EquipAnswer { economy: TurnEconomy; cost: EquipCost; spent: boolean; warning?: string }
+
+/**
+ * Change equipment: the cost from the campaign's rules, marked on the creature's own turn as `automation.standardActions`
+ * says. `spent` is true only when an action or bonus action was marked; a free weapon change is counted (`weaponChanges`)
+ * and is not `spent`. Read and written in one synchronous step, so two changes at once cannot take one free change.
+ */
+export async function equipItem(io: Server, actor: EconomyActor, data: EconomyEquip): Promise<Outcome<EquipAnswer>> {
+  const found = await controlledCombatant(actor, data.tokenId);
+  if (!found.ok) return found;
+  const settings = await campaignSettings(actor.campaignId);
+  const rules = equipRulesOf(settings.rules);
+  const mode = modeOf(settings.automation, 'standardActions');
+  const spend = spendsSlot(mode, data.spend);
+  let answer: Omit<EquipAnswer, 'economy'> = { cost: 'none', spent: false };
+  let changed = false;
+  const done = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+    const ownTurn = getState(actor.campaignId).currentTokenId === data.tokenId;
+    // Off its own turn the count is last turn's, and the next turn starts fresh anyway.
+    const { cost, warning } = equipCost(rules, data.change, ownTurn ? e.weaponChanges ?? 0 : 0);
+    const warnings: string[] = [];
+    answer = { cost, spent: false };
+    const finish = (next: TurnEconomy | null) => {
+      if (warning) warnings.push(warning);
+      if (warnings.length) answer.warning = warnings.join(' ');
+      changed = next !== null;
+      return next;
+    };
+    if (cost === 'none') return finish(null);
+    if (!ownTurn) { warnings.push("It is not this creature's turn, so nothing is marked"); return finish(null); }
+    const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
+    if (surprised) { warnings.push(surprised); return finish(null); }
+    if (cost === 'free') return finish(mode === 'manual' ? null : { ...e, weaponChanges: (e.weaponChanges ?? 0) + 1 });
+    if (!spend) return finish(null);
+    if (e[cost]) { warnings.push(cost === 'bonus' ? 'The bonus action is already used this turn' : 'The action is already used this turn'); return finish(null); }
+    answer.spent = true;
+    return finish({ ...e, [cost]: true });
+  });
+  if (!done.ok) return done;
+  if (changed) await resendInitiativeState(io, actor.campaignId);
+  return { ok: true, economy: done.economy, ...answer };
 }
 
 /** Whether a token is prone: its own conditions (a 5E sheet's follow onto its tokens, an effect's are set there). */

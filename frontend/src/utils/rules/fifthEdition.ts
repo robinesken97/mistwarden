@@ -1482,10 +1482,82 @@ export function equipSlotUse(raw: unknown): EquipSlotUse {
   return { body: ARMOR_IN_NAME.test(name), hands: 0 };
 }
 
+/**
+ * Whether the row is two of its kind, one in each hand (`hand: 'each'`): at
+ * least two of a one-handed item. With fewer left, or held in both hands, it
+ * is one item in the main hand.
+ */
+function inEachHand(raw: unknown, use: EquipSlotUse): boolean {
+  const row = recOf(raw);
+  return row.hand === 'each' && use.hands === 1 && typeof row.quantity === 'number' && row.quantity >= 2;
+}
+
+/** The hands an equipped row fills: its item's, or both where one is in each (equipSlotUse's 2 also means two-handed, so that is not said there). */
+export const handsFilled = (raw: unknown, use = equipSlotUse(raw)): number => (inEachHand(raw, use) ? 2 : use.hands);
+
+/** Where the equipment is, as inventory indexes (equipPlaces). */
+export interface EquipPlaces {
+  /** Every body armor worn; more than one only past the rule. */
+  armor: number[];
+  main: number | null;
+  /** The same index as `main` where one row is in each hand. */
+  off: number | null;
+  /** Held with no hand left: from the third item on. */
+  moreHeld: number[];
+  /** Every attuned row, equipped or not; a held or armor row is also in its own place. */
+  attuned: number[];
+  /** Equipped, and neither armor nor held nor attuned. */
+  worn: number[];
+}
+
+/**
+ * The places the equipment is in (Mistwarden, 2026-12-15): a view of the
+ * rows' `equipped`, `attuned`, `hands` and `hand`, never stored. Every row
+ * that is equipped or attuned is in at least one, so it can be taken off.
+ *
+ * The hands: first the rows that say which one they are in (`hand`), then a
+ * two-handed item in the main hand, then the others by inventory order in the
+ * first free hand, main first, but a shield off first. So a row whose hand
+ * another one has, and a row from before `hand`, take the free hand. An item
+ * in the main hand that needs both leaves the off hand a place: what is there
+ * is too much (equipSlotWarnings), and shown.
+ */
+export function equipPlaces(inventory: readonly unknown[]): EquipPlaces {
+  const at: EquipPlaces = { armor: [], main: null, off: null, moreHeld: [], attuned: [], worn: [] };
+  const held: Array<{ index: number; hand: unknown; both: boolean; each: boolean; shield: boolean }> = [];
+  inventory.forEach((raw, index) => {
+    const row = recOf(raw);
+    if (row.attuned) at.attuned.push(index);
+    if (!row.equipped) return;
+    const use = equipSlotUse(row);
+    if (use.body) at.armor.push(index);
+    else if (use.hands > 0) held.push({ index, hand: row.hand, both: use.hands === 2, each: inEachHand(row, use), shield: !rowWeapon(row) });
+    else if (!row.attuned) at.worn.push(index);
+  });
+  const placed = new Set<number>();
+  const take = (hand: 'main' | 'off', index: number) => {
+    if (at[hand] !== null) return;
+    at[hand] = index;
+    placed.add(index);
+  };
+  for (const h of held) {
+    if (h.hand === 'main' || h.hand === 'each') take('main', h.index);
+    if (h.each || (h.hand === 'off' && !h.both)) take('off', h.index);
+  }
+  for (const h of held) if (h.both && !placed.has(h.index)) take('main', h.index);
+  for (const h of held) {
+    if (placed.has(h.index)) continue;
+    const first = h.shield ? 'off' : 'main';
+    take(at[first] === null ? first : first === 'main' ? 'off' : 'main', h.index);
+    if (!placed.has(h.index)) at.moreHeld.push(h.index);
+  }
+  return at;
+}
+
 /** A row to take off, by its place in the inventory and its name. */
 export interface EquipTakeOff { index: number; name: string }
 
-const rowName = (raw: unknown): string => {
+export const rowName = (raw: unknown): string => {
   const name = recOf(raw).name;
   return typeof name === 'string' && name.trim() ? name.trim() : 'Item';
 };
@@ -1501,27 +1573,33 @@ export function equipConflicts(inventory: readonly unknown[], index: number): { 
   if (!inventory[index] || row.equipped) return null;
   const use = equipSlotUse(row);
   const name = rowName(row);
-  const others = inventory.flatMap((other, i) => (i !== index && recOf(other).equipped ? [{ index: i, name: rowName(other), use: equipSlotUse(other) }] : []));
+  const others = inventory.flatMap((other, i) => (i !== index && recOf(other).equipped ? [{ index: i, name: rowName(other), use: equipSlotUse(other), hands: handsFilled(other) }] : []));
   if (use.body) {
     const takeOff = others.filter((o) => o.use.body).map(({ index: i, name: n }) => ({ index: i, name: n }));
     return takeOff.length ? { reason: 'only one armor can be worn', takeOff } : null;
   }
   if (use.hands === 0) return null;
-  const held = others.filter((o) => o.use.hands > 0).sort((a, b) => b.use.hands - a.use.hands);
-  let free = 2 - held.reduce((sum, o) => sum + o.use.hands, 0);
+  const held = others.filter((o) => o.hands > 0).sort((a, b) => b.hands - a.hands);
+  let free = 2 - held.reduce((sum, o) => sum + o.hands, 0);
   const takeOff: EquipTakeOff[] = [];
   for (const o of held) {
     if (free >= use.hands) break;
     takeOff.push({ index: o.index, name: o.name });
-    free += o.use.hands;
+    free += o.hands;
   }
   if (!takeOff.length) return null;
   return { reason: use.hands === 2 ? `${name} needs both hands` : `${name} needs a free hand`, takeOff };
 }
 
-/** The inventory with the rows taken off (`equipped` false); a row whose name no longer matches is left alone. */
+/** The row taken off: not equipped, and in no hand any more. */
+export function takenOffRow<T extends object>(row: T): T {
+  const { hand: _hand, ...rest } = row as T & { hand?: unknown };
+  return { ...rest, equipped: false } as unknown as T;
+}
+
+/** The inventory with the rows taken off (takenOffRow); a row whose name no longer matches is left alone. */
 export function takeOffRows<T extends object>(inventory: readonly T[], takeOff: readonly EquipTakeOff[]): T[] {
-  return inventory.map((raw, i) => (takeOff.some((t) => t.index === i && t.name === rowName(raw)) ? { ...raw, equipped: false } : raw));
+  return inventory.map((raw, i) => (takeOff.some((t) => t.index === i && t.name === rowName(raw)) ? takenOffRow(raw) : raw));
 }
 
 const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
@@ -1533,10 +1611,10 @@ const countWord = (n: number) => COUNT_WORDS[n] ?? String(n);
  * item. Said whatever the rule's mode; by hand it is all the rule does.
  */
 export function equipSlotWarnings(inventory: readonly unknown[]): Map<number, string> {
-  const equipped = inventory.flatMap((raw, i) => (recOf(raw).equipped ? [{ index: i, use: equipSlotUse(raw) }] : []));
+  const equipped = inventory.flatMap((raw, i) => (recOf(raw).equipped ? [{ index: i, use: equipSlotUse(raw), hands: handsFilled(raw) }] : []));
   const armors = equipped.filter((e) => e.use.body);
-  const held = equipped.filter((e) => e.use.hands > 0);
-  const hands = held.reduce((sum, e) => sum + e.use.hands, 0);
+  const held = equipped.filter((e) => e.hands > 0);
+  const hands = held.reduce((sum, e) => sum + e.hands, 0);
   const warnings = new Map<number, string>();
   if (armors.length > 1) for (const e of armors) warnings.set(e.index, `${countWord(armors.length)} armors equipped`);
   if (hands > 2) for (const e of held) warnings.set(e.index, `${countWord(hands)} hands in use`);
@@ -1564,7 +1642,7 @@ export function withOneBodyArmor<T>(before: unknown, after: T): T {
   const was = (i: number) => Array.isArray(old) && recOf(old[i]).equipped === true && rowName(old[i]) === rowName(rows[i]) && equipSlotUse(old[i]).body;
   const fresh = worn.filter((i) => !was(i));
   const keep = fresh.length ? fresh[fresh.length - 1] : worn[worn.length - 1];
-  return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? { ...recOf(raw), equipped: false } : raw)) } as T;
+  return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? takenOffRow(recOf(raw)) : raw)) } as T;
 }
 
 /** Class names on the sheet: the class levels where it keeps them, else its class line. */
