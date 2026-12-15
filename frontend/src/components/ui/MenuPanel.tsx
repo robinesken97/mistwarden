@@ -40,6 +40,8 @@ export interface MenuItem {
   muted?: boolean;
   /** A short muted word at the row's right, before the check (a book's tag). */
   hint?: string;
+  /** In the hint's column instead of words: a symbol and its value, each row's centred in the column (a Select's optionValue). */
+  value?: React.ReactNode;
   /** A symbol before the words (a damage type's). */
   icon?: React.ReactNode;
 }
@@ -227,7 +229,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   }
 
   const dots = items.some((it) => it.color);
-  const hints = items.some((it) => it.hint);
+  const hints = items.some((it) => it.hint || it.value);
   const compact = look?.compact === true;
   const search = look?.search && items.length >= 8 ? look.search : undefined;
   const q = query.trim().toLowerCase();
@@ -319,7 +321,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   the top). At the top of the row's track, which is the words' box (content-center, the check no taller than a capital), so it
                   stays on the first line of a title that wraps.
                 */}
-                {hints && (
+                {hints && it.value ? <span aria-hidden="true" className="flex items-center justify-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]">{it.value}</span> : hints && (
                   <span className={cn('justify-self-end whitespace-nowrap', !it.icon && 'self-start', CAP)}>
                     {it.hint && <span aria-hidden="true" className="text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}
                   </span>

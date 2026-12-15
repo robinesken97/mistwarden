@@ -9,7 +9,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, Check, Minus, X } from 'lucide-react';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import Price from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
@@ -27,6 +27,7 @@ const weapon = (damageDice: string, damageType: ItemFacts['damageType'], weaponC
 const OWNED: Owned[] = [
   { name: 'Longsword', group: 'Weapons', facts: weapon('1d8', 'slashing'), cost: 1500, hands: 1, versatile: '1d10' },
   { name: 'Greatsword', group: 'Weapons', facts: weapon('2d6', 'slashing'), cost: 5000, hands: 2 },
+  { name: 'Flame Tongue', group: 'Weapons', facts: { ...weapon('1d6', 'piercing'), attunement: 'attuned' }, cost: null, hands: 1, attune: true },
   { name: 'Dagger', group: 'Weapons', facts: weapon('1d4', 'piercing', 'simple'), cost: 200, quantity: 2, hands: 1 },
   { name: 'Plate Armor', group: 'Armor', facts: { kind: 'armor', armor: { kind: 'heavy', base: 18 } }, cost: 150_000 },
   { name: 'Shield', group: 'Armor', facts: { kind: 'shield', armor: { kind: 'shield', base: 2 } }, cost: 1000, hands: 1 },
@@ -45,14 +46,25 @@ export interface Worn { armor: string; main: string; both?: boolean; off: string
 const NOTHING = '';
 const BOTH = ':both';
 
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+/** What an item gives, at its menu row's right: the damage type's symbol with the dice (`wide`, as 1d10, where the menu holds one, so the symbols share a line), an AC, or a dash for Nothing. */
+function optionValue(o: Owned | undefined, both: boolean, wide: boolean) {
+  if (!o) return <Minus className="size-4" aria-hidden="true" />;
+  const { damageType, damageDice } = o.facts;
+  return damageType
+    ? <span className="flex items-center gap-1.5"><DamageTypeIcon type={damageType} size={16} /><span className={cn(wide && 'min-w-[4ch]', TRIM)}>{both ? o.versatile : damageDice}</span></span>
+    : <span className={TRIM}>{o.gives ?? itemMeta(o.facts).slice(-1)[0]?.text}</span>;
+}
+
 /** One slot: the whole row is its select. Its ring and hairline stand on the card's lines, its hover fill reaches 16 px past them, as a library row's. */
-function Slot({ slot, value, options, onPick, note, warning, alike, cost }: { /** What a change costs in combat, at the menu's foot. */ cost?: string; slot: string; alike?: boolean; value: string; options: Array<{ value: string; label: string; hint?: string }>; onPick: (value: string) => void; note?: string; warning?: string }) {
+function Slot({ slot, value, options, onPick, note, warning, alike, state, cost }: { /** Whether an attuned item is worn or held too, or a worn one still needs attunement: first on the second line. */ state?: string; /** What a change costs in combat, at the menu's foot. */ cost?: string; slot: string; alike?: boolean; value: string; options: Array<{ value: string; label: string }>; onPick: (value: string) => void; note?: string; warning?: string }) {
   const both = value.endsWith(BOTH);
   const item = byName.get(both ? value.slice(0, -BOTH.length) : value);
   const facts: ItemFacts | null = item ? (both ? { ...item.facts, damageDice: item.versatile } : item.facts) : null;
   const parts = [
     // The attuned places are all alike, named by their group: only an empty one says what it is.
     ...(!alike || !item ? [<span key="slot" className="text-ink-secondary">{alike ? 'Free place' : slot}</span>] : []),
+    ...(state ? [state] : []),
     ...(note && !item ? [note] : item && facts ? (item.gives ? [item.gives] : metaNodes(itemMeta(facts)).slice(-1)) : []),
   ];
   return (
@@ -64,10 +76,11 @@ function Slot({ slot, value, options, onPick, note, warning, alike, cost }: { /*
           const o = byName.get(name.replace(BOTH, ''));
           return (
             <span data-option-icon="" aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
-              {o && (o.facts.damageType ? <DamageTypeIcon type={o.facts.damageType} size={20} /> : <img src={symbol(o).src} alt="" className="size-5" />)}
+              {o ? <img src={symbol(o).src} alt="" className="size-5" /> : <X className="size-5 text-ink-muted" />}
             </span>
           );
         }}
+        optionValue={(name) => optionValue(byName.get(name.replace(BOTH, '')), name.endsWith(BOTH), options.some((o) => o.value.endsWith(BOTH)))}
         display={(
           <span className="flex items-center gap-(--row-lead-gap)">
             {item ? (
@@ -84,21 +97,21 @@ function Slot({ slot, value, options, onPick, note, warning, alike, cost }: { /*
         )}
       >
         <option value={NOTHING}>Nothing</option>
-        {options.map((o) => <option key={o.value} value={o.value} data-hint={o.hint}>{o.label}</option>)}
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </Select>
     </li>
   );
 }
 
-const option = (o: Owned) => ({ value: o.name, label: o.name, hint: o.gives ?? itemMeta(o.facts).slice(-1)[0]?.text });
+const option = (o: Owned) => ({ value: o.name, label: o.name });
 
 /** A list of like places: what is in them and one free place more. Past three attuned the count says so, nothing refuses. */
-function Places({ title, count, held, from, onChange }: { title: string; count?: string; held: string[]; from: Owned[]; onChange: (held: string[]) => void }) {
+function Places({ title, count, held, from, state, onChange }: { state: (o: Owned) => string | undefined; title: string; count?: string; held: string[]; from: Owned[]; onChange: (held: string[]) => void }) {
   return (
     <RowGroup as="div" headAs="h4" title={title} count={count} subSize={16} gap={16}>
       <ul>
         {[...held, NOTHING].map((name, i) => (
-          <Slot key={i} alike slot={`${title}, place ${i + 1}`} value={name} options={from.filter((o) => o.name === name || !held.includes(o.name)).map(option)}
+          <Slot key={i} alike state={byName.has(name) ? state(byName.get(name)!) : undefined} slot={`${title}, place ${i + 1}`} value={name} options={from.filter((o) => o.name === name || !held.includes(o.name)).map(option)}
             onPick={(next) => onChange([...held.slice(0, i), next, ...held.slice(i + 1)].filter(Boolean))} />
         ))}
       </ul>
@@ -116,7 +129,7 @@ export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: bo
   const full = !!main && (main.hands === 2 || !!worn.both);
   const held = OWNED.filter((o) => o.hands);
   // The main hand takes weapons: a versatile one once per grip. Two hands in use empty the other one.
-  const mainOptions = held.filter((o) => o.facts.kind === 'weapon').flatMap((o) => [option(o), ...(o.versatile ? [{ value: o.name + BOTH, label: `${o.name}, both hands`, hint: o.versatile }] : [])]);
+  const mainOptions = held.filter((o) => o.facts.kind === 'weapon').flatMap((o) => [option(o), ...(o.versatile ? [{ value: o.name + BOTH, label: `${o.name}, 2 hands` }] : [])]);
   const pickMain = (value: string) => {
     const both = value.endsWith(BOTH);
     const name = value.replace(BOTH, '');
@@ -134,19 +147,19 @@ export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: bo
           <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={full && worn.off ? 'Three hands in use' : undefined} cost={combat ? COST_OFF_HAND : undefined} />
         </ul>
       </RowGroup>
-      <Places title="Attuned" count={`${worn.attuned.length} of 3`} held={worn.attuned} from={OWNED.filter((o) => o.attune)} onChange={(attuned) => setWorn({ ...worn, attuned })} />
-      <Places title="Also worn" held={worn.other} from={OWNED.filter((o) => o.wear)} onChange={(other) => setWorn({ ...worn, other })} />
+      <Places title="Attuned" count={`${worn.attuned.length} of 3`} held={worn.attuned} from={OWNED.filter((o) => o.attune)} state={(o) => (!o.hands ? 'Worn' : [worn.main, worn.off].includes(o.name) ? 'Held' : 'Not held')} onChange={(attuned) => setWorn({ ...worn, attuned })} />
+      <Places title="Also worn" held={worn.other} from={OWNED.filter((o) => (o.wear || (o.attune && !o.hands)) && !worn.attuned.includes(o.name))} state={(o) => (o.attune ? 'Not attuned' : undefined)} onChange={(other) => setWorn({ ...worn, other })} />
     </>
   );
 }
 
 /** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters): the 64 px select reaches 12 px past it, so its slot is 52; its 44 px stand 2 px over the ring's 40 above and below, so it never sets the row's height. */
-const EDGE_SELECT = '-my-0.5 flex justify-end mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
+const EDGE_SELECT = '-my-0.5 flex justify-end has-[[role=combobox]]:mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
 
 /** The inventory (InventoryList's groups and meta lines, itemMeta) with one item's value as the last part, the quantity as the one column, and a check on what is in use. */
 export function Inventory({ worn }: { worn: Worn }) {
   const [count, setCount] = useState<Record<string, number>>({});
-  const used = new Set([worn.armor, worn.main, worn.off, ...worn.attuned, ...worn.other]);
+  const used = new Set([worn.armor, worn.main, worn.off, ...worn.attuned.filter((name) => !byName.get(name)?.hands), ...worn.other]);
   return (
     <>
       {[...new Set(OWNED.map((o) => o.group))].map((group) => {

@@ -211,7 +211,7 @@ function FlatSection({ title, icon, children }: { title: string; icon: LucideIco
 // ---- U: sub-header to the first row ---------------------------------------------------------------------------
 
 /** The equipment mock's two states: sword and shield, and a two-handed weapon with empty places. */
-const KNIGHT: Worn = { armor: 'Plate Armor', main: 'Longsword', off: 'Shield', attuned: ['Ring of Protection'], other: ['Boots of Elvenkind'] };
+const KNIGHT: Worn = { armor: 'Plate Armor', main: 'Flame Tongue', off: 'Shield', attuned: ['Flame Tongue', 'Ring of Protection'], other: ['Boots of Elvenkind'] };
 const TWO_HANDED: Worn = { armor: '', main: 'Longsword', both: true, off: '', attuned: [], other: [] };
 
 function SubSample() {
@@ -336,9 +336,9 @@ export default function Pilot() {
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
             <Stage id="A1" caption="Schwert und Schild"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} /></FlatSection></Flat></Stage>
             <Stage id="A2" caption="Langschwert in beiden Händen, sonst leer"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={TWO_HANDED} /></FlatSection></Flat></Stage>
-            <Stage id="A3" caption="Regelseite: Kosten im Kampf"><Flat><FlatSection title="Changing equipment in combat" icon={Swords}><EquipCosts /></FlatSection></Flat></Stage>
             <Stage id="A4" caption="Im Kampf: das Menü nennt die Kosten"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} combat /></FlatSection></Flat></Stage>
           </div>
+          <Stage id="A3" caption="Regelseite: Kosten im Kampf"><Flat><FlatSection title="Changing equipment in combat" icon={Swords}><EquipCosts /></FlatSection></Flat></Stage>
         </Section>
 
         <Section id="c" title="Feldstapel (entschieden: 12)">
