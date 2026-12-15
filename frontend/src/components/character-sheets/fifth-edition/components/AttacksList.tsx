@@ -238,9 +238,9 @@ const AttackEntry: React.FC<{
   const shown = riders.filter((r) => r.effectId);
   const isOn = (r: AttackRider) => (switched[r.name]?.against === r.on ? switched[r.name].on : r.on);
 
-  /** A damage line's roll with the riders that are on (the player's switches), after a natural 20 every die twice. */
+  /** A damage line's roll (its type: its own, the one its label names, else the attack's) with the riders that are on (the player's switches), after a natural 20 every die twice. */
   const rolledLine = (roll: string, label: string | undefined, type: string | undefined) => {
-    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: [...shown, ...optionRiders] };
+    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders] };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
     return attackDamageRoll(withRiders, { on, critical: crit, critDice, label });
   };
@@ -263,7 +263,7 @@ const AttackEntry: React.FC<{
 
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
-    const typed = readDamageType(type) ?? readDamageType(attack.damageType);
+    const typed = readDamageType(type) ?? readDamageType(label) ?? readDamageType(attack.damageType);
     const problem = diceExpressionProblem(roll);
         if (problem !== null) {
       // Damage the dice cannot roll ("1d8 slashing") is shown and not offered as a roll: its title gives the parser's reason. The click is handed to the

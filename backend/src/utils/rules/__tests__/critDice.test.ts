@@ -12,6 +12,7 @@ const mods = (data: Record<string, unknown>) => collectModifiers({ sheet: data }
 describe('critExpression with extra dice', () => {
   it('doubles every die and adds the extra to the first', () => {
     expect(critExpression('1d12+3')).toBe('2d12+3');
+    expect(critExpression('1D12+2')).toBe('2d12+2');
     expect(critExpression('1d12+3', 1)).toBe('3d12+3');
     expect(critExpression('2d6+1d8+4', 2)).toBe('6d6+2d8+4');
     expect(critExpression('d8', 3)).toBe('5d8');

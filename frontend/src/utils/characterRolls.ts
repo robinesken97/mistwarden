@@ -21,7 +21,7 @@ import {
   type FifthEditionAbilityName,
   ABILITY_KEYS,
 } from '@/utils/rules/fifthEdition';
-import { checkTerms, sheetModifiers } from '@/utils/rules/effects';
+import { checkTerms, readDamageType, sheetModifiers } from '@/utils/rules/effects';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   HORROR_D100_CHARACTERISTIC_ROLLS,
@@ -295,7 +295,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         const roll = extra.damageRoll?.trim();
         if (!roll || !isValidDiceExpression(roll)) continue;
         const label = extra.label?.trim() || 'Alternate';
-        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || atk.damageType || '', riders }, { label });
+        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || readDamageType(label) || atk.damageType || '', riders }, { label });
         combat.push({
           label:             `${atk.name} — ${label} (${damage.expression})`,
           expression:        damage.expression,

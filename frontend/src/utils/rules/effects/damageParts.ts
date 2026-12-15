@@ -96,6 +96,8 @@ export function damageByType(roll: TypedRoll): HitPart[] | null {
     }
   }
   const out = [...byType].map(([type, amount]) => ({ type, amount }));
+  // A type below 0 (1d4-3) would make an immunity to it raise the hit.
+  if (out.some((p) => p.amount < 0)) return null;
   return at === rolls.length && out.reduce((sum, p) => sum + p.amount, 0) === result ? out : null;
 }
 

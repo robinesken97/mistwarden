@@ -29,7 +29,6 @@ describe('damageByType', () => {
     ['a critical hit with a rider', [part('2d8+4', 'piercing'), part('2d4', 'radiant')], [[7, 8], [2, 8], [3, 4], [4, 4]], [['piercing', 13], ['radiant', 7]]],
     ["the flat amount on the weapon's type", [part('1d8+3', 'slashing'), part('2d6+2', 'fire')], [[1, 8], [6, 6], [5, 6]], [['slashing', 4], ['fire', 13]]],
     ['an amount taken off', [part('1d4-1', 'piercing'), part('1d6-2', 'cold')], [[4, 4], [5, 6]], [['piercing', 3], ['cold', 3]]],
-    ['an amount taken off below 0, which the result counts too', [part('1d4-3', 'piercing'), part('1d6', 'cold')], [[1, 4], [5, 6]], [['piercing', -2], ['cold', 5]]],
     ['a part of no known type', [part('1d8+2', null), part('1d4', 'radiant')], [[6, 8], [2, 4]], [[null, 8], ['radiant', 2]]],
     ['a weapon without dice', [part('4', 'bludgeoning'), part('1d6', 'bludgeoning'), part('1d4', 'radiant')], [[6, 6], [1, 4]], [['bludgeoning', 10], ['radiant', 1]]],
     ['dice that keep the highest', [part('2d8kh1+1', 'force'), part('1d4', 'cold')], [[2, 8], [7, 8], [1, 4]], [['force', 8], ['cold', 1]]],
@@ -49,6 +48,11 @@ describe('damageByType', () => {
     const parts = [part('1D8 + 3', 'slashing'), part('1d4', 'radiant')];
     const breakdown = withDamageParts(rollDice('1d8+3 + 1d4', showing([5, 8], [2, 4])), parts);
     expect(damageByType({ breakdown, result: breakdown.total, kind: 'damage' })).toEqual([{ type: 'slashing', amount: 8 }, { type: 'radiant', amount: 2 }]);
+  });
+
+  it('gives null where a type falls below 0: no defense reads that', () => {
+    expect(damageByType(stored([part('1d4-3', 'piercing'), part('1d6', 'cold')], showing([1, 4], [5, 6])))).toBeNull();
+    expect(damageByType(stored([part('1d4-3', 'piercing'), part('1d6', 'cold')], showing([4, 4], [5, 6])))).toEqual([{ type: 'piercing', amount: 1 }, { type: 'cold', amount: 5 }]);
   });
 
   it('gives null where the stored roll and its parts do not fit', () => {
