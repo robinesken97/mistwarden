@@ -53,7 +53,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** ECONOMY.SET — change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
   socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
 
-  /** ECONOMY.EQUIP — change equipment, paid as the campaign's rules say; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
+  /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
   socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));
 
   /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). */

@@ -14,7 +14,7 @@
  *   the client says `spend: false` (the card asked the player), `manual`
  *   never does; the player marks it by hand (`economy.set`).
  * - `economy.set` changes the economy by hand (a yellow chip tapped back).
- * - `economy.equip` is a change of equipment, paid as the campaign's rules say
+ * - `economy.equip` is a change of equipment, at the cost the campaign's rules set
  *   (utils/rules/equipCosts.ts: free weapon changes a turn, then a bonus
  *   action, an action or nothing by kind). The server reads the rules and the
  *   turn's count; the client sends no cost. It never refuses a spent slot, a

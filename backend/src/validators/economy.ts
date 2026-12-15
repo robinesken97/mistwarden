@@ -54,7 +54,7 @@ export const EconomySetSchema = z.object({
 export type EconomySet = z.infer<typeof EconomySetSchema>;
 
 /**
- * `economy.equip`: a change of equipment, to be paid for as the campaign's rules say (utils/rules/equipCosts.ts).
+ * `economy.equip`: a change of equipment, at the cost the campaign's rules set (utils/rules/equipCosts.ts).
  * The client never sends a cost. `spend: false` keeps the slot in suggest mode, as for `economy.use`.
  */
 export const EconomyEquipSchema = z.object({

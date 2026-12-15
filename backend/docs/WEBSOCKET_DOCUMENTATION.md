@@ -1430,7 +1430,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawing:preview` | GM, or a player while **Players may draw** is on and the session is live | One frame of a stroke on its way, or of the laser pointer, from someone who may draw there now; nothing is stored. |
 | `drawing:remove` | GM, or the drawing's player | Erase one drawing: the GM any, a player their own, at any time. |
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
-| `economy.equip` | GM and players | change equipment, paid as the campaign's rules say; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. |
+| `economy.equip` | GM and players | change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. |
 | `economy.set` | GM and players | change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
 | `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
