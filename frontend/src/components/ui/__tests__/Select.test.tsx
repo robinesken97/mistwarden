@@ -215,6 +215,30 @@ describe('Select', () => {
     expect(box).toHaveFocus();
   });
 
+  it('closes when the focus leaves for anything outside its menu, but stays open while it moves into the menu (a search field)', () => {
+    const books = ['Codex', 'Almanac', 'Bestiary', 'Gazetteer', 'Field Guide', 'Primer', 'Tome', 'Atlas'];
+    render(
+      <>
+        <Select aria-label="Source" defaultValue="Codex" menuLook={{ search: { label: 'Search books', air: 12 } }}>
+          {books.map((b) => <option key={b} value={b}>{b}</option>)}
+        </Select>
+        <button type="button">Elsewhere</button>
+      </>
+    );
+    const box = screen.getByRole('combobox', { name: 'Source' });
+    fireEvent.click(box);
+    const search = screen.getByRole('searchbox', { name: 'Search books' });
+    // Into the menu: still open.
+    fireEvent.blur(box, { relatedTarget: search });
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    // Anywhere else (the default path): closed, as before.
+    fireEvent.blur(box, { relatedTarget: screen.getByRole('button', { name: 'Elsewhere' }) });
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(box);
+    fireEvent.blur(box, { relatedTarget: null });
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('does not open while disabled', () => {
     render(<Select aria-label="Off" disabled><option>One</option></Select>);
     const box = screen.getByRole('combobox', { name: 'Off' });

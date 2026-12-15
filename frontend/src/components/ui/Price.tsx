@@ -51,8 +51,8 @@ export function UnitCoin({ coin, size, named = false }: { coin: Coin; size: 20 |
     <span
       className={cn('grid shrink-0 place-items-center rounded-full font-bold leading-none text-canvas shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.3),inset_0_0_0_3px_rgb(255_255_255/0.16)]', AROUND[size], COIN_FACE[coin])}
     >
-      {/* On the cap band (ui rules BLOCK); centring the lowercase ink instead is an open question. */}
-      <span className="[text-box:trim-both_cap_alphabetic]">{coin}</span>
+      {/* All lowercase: the x-height band centred on the coin (ui rules §3; the cap band sat the letters 1 to 2 px low), the descenders hang below it. */}
+      <span className="[text-box:trim-both_ex_alphabetic]">{coin}</span>
     </span>
   );
   return named ? <Tooltip content={COIN_NAMES[coin]} tap>{face}</Tooltip> : face;

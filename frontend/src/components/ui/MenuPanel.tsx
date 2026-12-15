@@ -81,19 +81,34 @@ export interface MenuLook {
   inline?: boolean;
   /** Inline only: as wide as its words (up to MAX_REM), or as wide as the box it sits in (a menu under a whole filter bar). */
   width?: 'words' | 'wide';
-  /** A search field over the rows once there are 8 or more; the air above and beside it (open value). */
+  /**
+   * A search field over the rows once there are 8 or more; its air (open value) is the menu's one inset: the field, the
+   * hairlines and the rows' highlights all sit that far inside the frame.
+   */
   search?: { label: string; air: 12 | 16 };
+  /** Two highlighted rows (hover beside the chosen one) 4 px apart: each highlight 2 px inside its row, the row's height unchanged. */
+  apart?: boolean;
+  /** Ink from a group's sub-header to its first row's words (follows the headings' gap, pilot H); left out, 12. */
+  subGap?: 16;
 }
 
-const SEARCH_AIR = { 12: '-mx-1.5 -mt-1.5 px-3 pt-3', 16: '-mx-1.5 -mt-1.5 px-4 pt-4' } as const;
+/** The menu's one inset (MenuLook search): the panel's padding. */
+const INSET = { 12: 'p-3', 16: 'p-4' } as const;
 /**
  * A compact group's head: the hairline (its border) 16 px of ink under the row above (a centred 32 px row carries
- * (2rem - 1cap) / 2 of air under its words) or under the search field's frame, 16 px of ink to the sub-header, then 12 to
- * the first row's words. On a touch screen a 44 px row carries more air than that: no margin, the gaps grow.
+ * (2rem - 1cap) / 2 of air under its words, a 44 px row on a touch screen (2.75rem - 1cap) / 2) or under the search
+ * field's frame, 16 px of ink to the sub-header (a box of exactly its capitals), then 12 (or subGap) to the first row's words.
  */
-const GROUP_HEAD = 'col-span-full flex px-3 mb-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-0';
+const GROUP_HEAD = 'col-span-full flex px-3';
+const SUB_TO_ROW = {
+  12: 'mb-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--row-air)_-_(2.75rem_-_1cap)_/_2)]',
+  16: 'mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]',
+} as const;
 const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
-const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-0';
+/** A compact row: 32 px (44 on a touch screen) around one line of words, by padding. 'apart': the highlight 2 px inside, in a transparent border. */
+const ROW_AIR = 'py-[calc((2rem_-_1cap)_/_2)] pointer-coarse:py-[calc((2.75rem_-_1cap)_/_2)]';
+const ROW_AIR_APART = 'border-y-2 border-transparent bg-clip-padding py-[calc((2rem_-_1cap)_/_2_-_2px)] pointer-coarse:py-[calc((2.75rem_-_1cap)_/_2_-_2px)]';
+const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 const GAP = 8;
 const EDGE = 16;
@@ -238,14 +253,15 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          search ? INSET[search.air] : 'p-1.5',
           // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
           dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
         )}
       >
         {search && (
           // shortcut: the field filters by the words only; the arrow keys stay on the trigger. Upgrade when a live menu takes it.
-          <div className={cn('col-span-full', SEARCH_AIR[search.air])}>
+          <div className="col-span-full">
             <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
               <Search className="size-4" aria-hidden="true" />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={search.label} aria-label={search.label}
@@ -261,8 +277,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             <Fragment key={i}>
               {heading !== undefined && (compact ? (
                 // The group break (GROUP_HEAD).
-                <div aria-hidden="true" className={cn(GROUP_HEAD, i === firstShown ? (search ? cn(GROUP_LINE, 'mt-4') : 'pt-1.5') : cn(GROUP_LINE, AFTER_ROW))}>
-                  <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
+                <div aria-hidden="true" className={cn(GROUP_HEAD, SUB_TO_ROW[look?.subGap ?? 12], i === firstShown ? (search ? cn(GROUP_LINE, 'mt-4') : 'pt-1.5') : cn(GROUP_LINE, AFTER_ROW))}>
+                  <BlockHeader as="div" tone="sub" size={16}>{heading}</BlockHeader>
                 </div>
               ) : (
                 // A group's name, the sub-header (ui/Block); its 32 px height is the gap above the group.
@@ -280,7 +296,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
                   'col-span-full grid cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
-                  compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
+                  // Compact: the row's air is padding, so a long name that wraps keeps it above its first and below its last line (the group break measures from it).
+                  compact ? (look?.apart ? ROW_AIR_APART : ROW_AIR) : 'min-h-10 py-2',
                   (i === active || it.selected) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'

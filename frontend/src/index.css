@@ -992,6 +992,11 @@ select:not([multiple], [size]) {
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
+/* Pilot (/dev/pilot, owner 15.12., SettingsCard trail): one trailing column per card, its controls centred in it as the head's
+   action is; as wide as the widest of them (the page measures it into --trail-slot), else 44 px. Where a head button's 44 px
+   hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
+.card-trail .row > .row-trail { width: var(--trail-slot, 2.75rem); justify-content: center; }
+.card-trail .row > .row-trail > * { position: relative; }
 /* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 30, two lines about 29), so it never sets the row height. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
