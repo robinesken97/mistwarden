@@ -203,7 +203,7 @@ export default function RailDice() {
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const panel = (
     <div className="relative min-h-0 flex-1">
-      <div className={compact ? 'finger-controls absolute inset-0 overflow-hidden px-4 py-2' : 'absolute inset-0 overflow-hidden p-4'}>
+      <div className={compact ? 'finger-controls absolute inset-0 overflow-clip px-4 py-2' : 'absolute inset-0 overflow-clip p-4'}>
         {name === 'footer' ? (
           <div className="flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} compact={compact} />

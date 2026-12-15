@@ -966,7 +966,8 @@ export default function DiceRoller() {
       {/* Roll list — a running log, oldest first, like the chat beside it.
           It takes the room the controls leave and is the panel's one scroll
           area; on the compact layout the controls keep their own height. */}
-      <div className="relative flex-1 min-h-0 flex flex-col">
+      {/* -mb-3: the last row's own 12 px of air is the log's end, so the controls' hairline stands 16 px of ink under it. */}
+      <div className="relative flex-1 min-h-0 flex flex-col -mb-3">
       <div
         ref={rollsContainerRef}
         onScroll={handleRollsScroll}
@@ -974,7 +975,7 @@ export default function DiceRoller() {
         aria-live={historyIn ? 'polite' : 'off'}
         aria-label="Dice rolls"
         aria-relevant="additions"
-        className="flex-1 overflow-y-auto pb-1 min-h-0"
+        className="flex-1 overflow-y-auto min-h-0"
       >
         {rolls.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 h-full text-center p-4">
@@ -1027,10 +1028,10 @@ export default function DiceRoller() {
       {newBelow && <JumpToNewest onClick={jumpToNewest} />}
       </div>
 
-      {/* Input Area: a block of its own under a hairline, 16 px of ink on each side of it (the log keeps 4 px of its own
-          air under its last row). The controls never scroll as they are; only More options open on a very short half
-          sheet can take them past four fifths of the panel. Its parts are 12 px apart. */}
-      <div className={cn('shrink-0 border-t border-ink/12 pt-4', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', '[&>*+*]:mt-3')}>
+      {/* Input Area: a block of its own under a hairline (the app's ruled group, index.css ROWS), 16 px of ink on each side
+          of it. The controls never scroll as they are; only More options open on a very short half sheet can take them
+          past four fifths of the panel. Its parts are 12 px apart. */}
+      <div className={cn('row-group row-group-ruled shrink-0', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', '[&>*+*]:mt-3')}>
         {/* Paused notice: rolls still work, but only in this browser */}
         {isPaused && (
           <p className="text-sm leading-5 text-warning-ink">
