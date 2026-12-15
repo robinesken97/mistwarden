@@ -89,7 +89,7 @@ const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const characterOf = (sample: Sample): Character => ({
   id: sample.id, name: 'Brann', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: sample.offline ? null : CAMPAIGN, updatedAt: '1',
   data: {
-    characterName: 'Brann', class: 'Fighter', level: 5, race: 'Human', proficiencyBonus: 3, hp: { maximum: 44, current: 44, temporary: 0 },
+    characterName: 'Brann', class: 'Fighter', level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'computed', speed: 30, hp: { maximum: 44, current: 44, temporary: 0 },
     stats: { strength: score(16), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(12), charisma: score(10) },
     proficiencies: { armor: sample.armor ?? 'All armor, shields', weapons: sample.weapons ?? 'Simple weapons, martial weapons', tools: '', languages: 'Common' },
     skills: { athletics: { proficient: true, bonus: 6 }, perception: { proficient: false, bonus: 1 } },
