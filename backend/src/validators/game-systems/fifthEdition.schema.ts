@@ -334,6 +334,8 @@ const inventoryItemSchema = z.object({
   bonus: z.number().int().min(-ITEM_LIMITS.maxBonus).max(ITEM_LIMITS.maxBonus).optional(),
   // Mistwarden (2026-12-14): the hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides.
   hands: z.union([z.literal(1), z.literal(2)]).optional(),
+  // Mistwarden (2026-12-15): the hand an equipped item is in, `each` for two of the row, one in each; absent, its place in the list decides (rules/fifthEdition.ts equipPlaces).
+  hand: z.enum(['main', 'off', 'each']).optional(),
 });
 
 /**

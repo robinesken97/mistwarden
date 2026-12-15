@@ -241,6 +241,8 @@ export interface FifthEditionInventoryItem {
   bonus?: number;
   /** The hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides (rules/fifthEdition.ts equipSlotUse). */
   hands?: 1 | 2;
+  /** The hand an equipped item is in; `each` is two of the row, one in each. Absent, its place in the list decides (rules/fifthEdition.ts equipPlaces). */
+  hand?: 'main' | 'off' | 'each';
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
