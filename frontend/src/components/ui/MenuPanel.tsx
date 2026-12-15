@@ -44,6 +44,10 @@ export interface MenuItem {
   value?: React.ReactNode;
   /** A symbol before the words (a damage type's). */
   icon?: React.ReactNode;
+  /** Words the search field also finds, never drawn (a book's tag, when the row shows only its title). */
+  match?: string;
+  /** A row that stands for its whole group (the source filter's "2014 books"): drawn as the sub-header, under the group's hairline. */
+  head?: boolean;
 }
 
 export interface MenuPanelProps {
@@ -56,6 +60,8 @@ export interface MenuPanelProps {
   onChoose: (index: number) => void;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Several rows may be chosen (Select's `multiple`): only the row under the pointer or the keys is filled, a chosen row shows its check. */
+  'aria-multiselectable'?: boolean;
   /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
   focusRows?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
@@ -93,6 +99,10 @@ export interface MenuLook {
   apart?: boolean;
   /** Ink from a group's sub-header to its first row's words (follows the headings' gap, pilot H); left out, 12. */
   subGap?: 16;
+  /** One inset (the source filter): the search field, the hairlines and the rows' highlights all 12 px inside the frame (the panel's padding). */
+  inset?: 12;
+  /** The menu's right edge on the trigger's (a filter at a row's right end), still kept inside the screen. */
+  align?: 'end';
 }
 
 /** The search field's air from the frame (the panel's 6 px padding pulled back). */
@@ -112,6 +122,11 @@ const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
+/** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
+const UNDER_SEARCH = AFTER_ROW;
+/** A `head` row's group break: the hairline 16 px of ink under the row above and 16 px over its own words (its own air counts). */
+const HEAD_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
+
 /** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
@@ -130,6 +145,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   useImperativeHandle(ref, () => panelRef.current as HTMLDivElement);
   const [query, setQuery] = useState('');
   const inline = look?.inline === true;
+  const end = look?.align === 'end';
+  // An end-aligned menu is placed again when the search narrows it (null: never, any other menu).
+  const endQuery = end ? query : null;
 
   // Under the trigger, at least as wide, flipped above where there is no room, on the screen.
   useLayoutEffect(() => {
@@ -170,7 +188,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       const top = up ? r.top - GAP - height : r.bottom + GAP;
       const width = panel.offsetWidth;
       panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
-      panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
+      const start = end ? r.right - width : r.left;
+      panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, start), Math.min(start, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
     };
     place();
@@ -182,7 +201,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, items, inline, fit]);
+  }, [anchor, items, inline, fit, end, endQuery]);
 
   // The row the keys are on stays in view.
   useLayoutEffect(() => {
@@ -238,7 +257,25 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   const compact = look?.compact === true;
   const search = look?.search && items.length >= 8 ? look.search : undefined;
   const q = query.trim().toLowerCase();
-  const shown = (it: MenuItem) => !q || it.label.toLowerCase().includes(q);
+  const matches = (it: MenuItem) => !q || it.label.toLowerCase().includes(q) || !!it.match?.toLowerCase().includes(q);
+  /** A head stays while the search leaves any row of its group (the rows up to the next head). */
+  const shown = (it: MenuItem, i: number) => {
+    if (!it.head) return matches(it);
+    const next = items.findIndex((other, j) => j > i && other.head);
+    return items.slice(i + 1, next < 0 ? undefined : next).some(matches);
+  };
+  // The search field's own keys: the arrows move over the rows it leaves, Enter chooses the one they are on.
+  const onSearchKey = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step && e.key !== 'Enter') return;
+    e.preventDefault();
+    const open = items.flatMap((it, i) => (shown(it, i) && !it.disabled ? [i] : []));
+    const at = open.indexOf(active);
+    if (!step) { if (at >= 0) onChoose(active); return; }
+    const to = at < 0 ? (step > 0 ? 0 : open.length - 1) : Math.min(Math.max(at + step, 0), open.length - 1);
+    if (open.length) onActive(open[to]);
+  };
+  const inset = look?.inset === 12;
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
   const panel = (
@@ -259,23 +296,24 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5',
           // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
           dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
         )}
       >
         {search && (
-          // shortcut: the field filters by the words only; the arrow keys stay on the trigger. Upgrade when a live menu takes it.
-          <div className={cn('col-span-full', SEARCH_AIR[search.air])}>
+          <div className={cn('col-span-full', !inset && SEARCH_AIR[search.air])}>
             <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
               <Search className="size-4" aria-hidden="true" />
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={search.label} aria-label={search.label}
+              <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); onActive(-1); }} onKeyDown={onSearchKey} placeholder={search.label} aria-label={search.label}
+                aria-controls={id} aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
                 className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
             </label>
           </div>
         )}
         {items.map((it, i) => {
-          if (!shown(it)) return null;
+          if (!shown(it, i)) return null;
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
           return (
@@ -291,20 +329,25 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
                 </div>
               ))}
+              {it.head && (search || i !== firstShown) && <div aria-hidden="true" className={cn(HEAD_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
               <div
                 id={`${id}-${i}`}
                 role="option"
                 aria-selected={it.selected}
                 aria-disabled={it.disabled || undefined}
                 tabIndex={focusRows ? -1 : undefined}
-                onPointerMove={() => !it.disabled && i !== active && onActive(i)}
+                // Several chosen: a touch is no hover, so a tapped row is toggled but never left filled.
+                onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
                   'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
-                  (i === active || it.selected) && 'bg-ink/[.08]',
+                  search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
+                  // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
+                  (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
+                  it.head && 'font-semibold text-brand-ink',
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
               >
