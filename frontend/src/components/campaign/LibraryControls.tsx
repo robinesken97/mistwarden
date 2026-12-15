@@ -22,10 +22,10 @@
 // The empty state is a centred icon with one line (and what to do about it).
 // ============================================
 
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
-import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { SEGMENT_BUTTON, SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
 import type { MenuAction } from '@/components/ui/menu';
@@ -95,11 +95,13 @@ export function LibraryEmpty({ icon: Icon, title, children }: { icon: LucideIcon
 export const libraryPanelId = (switchId: string) => `${switchId}-panel`;
 
 /** A tab's segment switch: tabs sized to their labels in the house's track; the arrows, Home and End move along and choose. */
-export function LibrarySegments<T extends string>({ label, id, value, options, onChange }: {
+export function LibrarySegments<T extends string>({ label, id, value, options, icons, onChange }: {
   label: string;
   id: string;
   value: T;
   options: ReadonlyArray<readonly [T, string]>;
+  /** A 14 px symbol before a tab's words; give one to every tab or none. */
+  icons?: Partial<Record<T, ComponentType<{ className?: string }>>>;
   onChange: (value: T) => void;
 }) {
   const base = useId();
@@ -116,6 +118,7 @@ export function LibrarySegments<T extends string>({ label, id, value, options, o
       <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('flex overflow-x-auto', SEGMENT_TRACK, 'gap-0.5!')}>
         {options.map(([v, text]) => {
           const on = v === value;
+          const Icon: ComponentType<{ className?: string }> | undefined = icons?.[v];
           return (
             <button
               key={v}
@@ -128,7 +131,8 @@ export function LibrarySegments<T extends string>({ label, id, value, options, o
               onClick={() => onChange(v)}
               className={cn(SEGMENT_BUTTON, 'min-w-max! shrink-0 flex-auto whitespace-nowrap px-1.5! text-[0.8125rem]!', on ? SEGMENT_ON : SEGMENT_OFF)}
             >
-              {text}
+              {Icon && <span aria-hidden="true" className="contents"><Icon className="size-3.5 shrink-0" /></span>}
+              <span className={Icon ? SEGMENT_LABEL : undefined}>{text}</span>
             </button>
           );
         })}

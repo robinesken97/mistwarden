@@ -100,7 +100,11 @@ const characterOf = (sample: Sample): Character => ({
     characterName: 'Brann', class: 'Fighter', level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'computed', speed: 30, hp: { maximum: 44, current: 44, temporary: 0 },
     stats: { strength: score(16), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(12), charisma: score(10) },
     proficiencies: { armor: sample.armor ?? 'All armor, shields', weapons: sample.weapons ?? 'Simple weapons, martial weapons', tools: '', languages: 'Common' },
-    skills: { athletics: { proficient: true, bonus: 6 }, perception: { proficient: false, bonus: 1 } },
+    // All eighteen skills, two proficient, one with expertise; two saves proficient; one Hit Die pool (the sheet's tiles and lists at full length).
+    skills: Object.fromEntries(['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival']
+      .map((key) => [key, { proficient: ['athletics', 'perception', 'intimidation'].includes(key), expertise: key === 'perception', bonus: 1 }])),
+    savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((key) => [key, { proficient: key === 'strength' || key === 'constitution', bonus: 0 }])),
+    hitDice: [{ class: 'Fighter', die: 'd10', maximum: 5, remaining: 4 }],
     currency: { pp: 0, gp: 35, ep: 0, sp: 12, cp: 4 }, inventory: sample.inventory,
   } as unknown as FifthEditionCharacterData,
 }) as unknown as Character;

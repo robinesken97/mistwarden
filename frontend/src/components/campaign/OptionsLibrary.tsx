@@ -43,7 +43,7 @@ import { groupSpecies, subraceAbilities, subraceKeyTrait, subraceTotals, type Su
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
-import OptionIcon from './OptionIcon';
+import OptionIcon, { optionIcon } from './OptionIcon';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow, LibrarySegments, libraryPanelId } from './LibraryControls';
 
@@ -62,6 +62,9 @@ const NOUNS: Record<OptionSegment, { noun: string; singular: string; kind: Optio
   feats: { noun: 'feats', singular: 'feat', kind: 'feat' },
   conditions: { noun: 'conditions', singular: 'condition', kind: 'condition' },
 };
+
+/** Each tab's symbol: the one its rows' rings carry (OptionIcon), the kind's own. */
+const SEGMENT_ICONS = Object.fromEntries(OPTION_SEGMENTS.map(([segment]) => [segment, optionIcon(NOUNS[segment].kind, '')])) as Record<OptionSegment, ReturnType<typeof optionIcon>>;
 
 const FEAT_TYPES = [['feat', 'Feat'], ['half', 'Half-feat']] as const;
 
@@ -242,7 +245,7 @@ function OptionsLibraryContent() {
       <LibrarySearchRow noun={noun} value={search} onChange={setSearch} />
 
       <LibraryScroll>
-        <LibrarySegments label="Character options" id={id} value={segment} options={OPTION_SEGMENTS} onChange={setSegment} />
+        <LibrarySegments label="Character options" id={id} value={segment} options={OPTION_SEGMENTS} icons={SEGMENT_ICONS} onChange={setSegment} />
         {/* Conditions are core rules with one source: no Source filter. */}
         {segment !== 'conditions' && <LibraryFilterRow>
           {feats && (
