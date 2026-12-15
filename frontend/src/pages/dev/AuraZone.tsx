@@ -159,7 +159,7 @@ function RailCards() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Grid</h2>
           <RailPopover label="Grid" onClose={noop} className="static w-[18.5rem] max-w-full py-0">
-            <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
+            <div data-card-body="" className="flex flex-col p-4">
               <GroupHeading>Only on your screen</GroupHeading>
               <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value onChange={noop} />
               <Binary label="Markers" hint="Walls and lights (W)" off="Hidden" on="Shown" value onChange={noop} />

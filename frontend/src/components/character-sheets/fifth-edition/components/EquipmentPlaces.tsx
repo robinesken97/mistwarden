@@ -303,7 +303,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-3 ${CAP}`)}>{live?.equipNote}</p>
       <div className="mt-6">
         {groups.map(({ title, rows }) => (
-          <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined} subSize={16} gap={16}>
+          <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined}>
             <ul className={live && 'select-rows'}>{rows.map(renderRow)}</ul>
           </RowGroup>
         ))}

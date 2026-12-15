@@ -14,7 +14,7 @@ import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BLOCK_ROW, BLOCKS, OnOff, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, BLOCKS, OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
@@ -232,16 +232,6 @@ export default function RulesSettings() {
             <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
               v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>
-          {is5e && (
-            <div role="group" aria-label="Optional rules">
-              <div className={BLOCK_ROW}><RowLabel label="Optional rules" hint="Rules the 2014 books leave to the DM" /></div>
-              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
-                <SettingsRow key={rule} label={label} hint={hint} className="pl-4">
-                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
-                </SettingsRow>
-              ))}
-            </div>
-          )}
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
               v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
@@ -250,17 +240,19 @@ export default function RulesSettings() {
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses',
               v ? 'Players see creature defenses now' : 'Only you see creature defenses now')} />
           </SettingsRow>
+          {/* Last in its section: no row after it may read as its member. */}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM" className="row-group-ruled">
+              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
+                <SettingsRow key={rule} label={label} hint={hint}>
+                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
+                </SettingsRow>
+              ))}
+            </RowGroup>
+          )}
         </SettingsCard>
 
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
-          <div role="group" aria-label="Ability scores">
-            <div className={BLOCK_ROW}><RowLabel label="Ability scores" hint="Ways players may choose from" /></div>
-            {ABILITY_METHODS.map(([m, label, hint]) => (
-              <SettingsRow key={m} label={label} hint={hint} className="pl-4">
-                <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
-              </SettingsRow>
-            ))}
-          </div>
           <SettingsSegRow label="Leveling">
             <ChoiceSegments
               label="Leveling"
@@ -276,6 +268,13 @@ export default function RulesSettings() {
             <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
               v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
           </SettingsRow>
+          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from" className="row-group-ruled">
+            {ABILITY_METHODS.map(([m, label, hint]) => (
+              <SettingsRow key={m} label={label} hint={hint}>
+                <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
+              </SettingsRow>
+            ))}
+          </RowGroup>
         </SettingsCard>
 
         {is5e && (
