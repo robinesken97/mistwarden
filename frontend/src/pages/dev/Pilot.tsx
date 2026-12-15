@@ -227,7 +227,7 @@ function InventoryGroups() {
                 className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
                 symbol={<button type="button" aria-expanded={false} aria-label={`Details of ${it.name}`} onClick={() => {}}
                   className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">{ring(it.icon)}</button>}
-                name={it.name} parts={it.parts}
+                name={it.name} parts={[...it.parts, <Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />]} // one item's value (Robin 15.12.), the coin before it as every symbol in a line of text
                 slots={[
                   { width: 64, node: <span data-item-qty className="pr-3 text-base text-ink-secondary lining-nums tabular-nums"><span className={CAP}>1</span></span> },
                   { width: 44, node: it.name === 'Longsword' && <OnOff label={`${it.name}: equipped`} checked={!!on[it.name]} onChange={(v) => setOn({ ...on, [it.name]: v })} hit44 /> },
