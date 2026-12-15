@@ -399,6 +399,21 @@
   }
 }
 
+@utility hit-44 {
+  /* touch-hit at every pointer (pilot page, canvas C10/C11): a 44 by 44 area centred on a smaller drawn box takes the
+     press and overhangs its row without changing its height. */
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+
 @utility touch-target {
   /* A control a finger can hit: at least 44 by 44 CSS px where the primary
      pointer is coarse (a phone or a tablet); a mouse keeps the control's own

@@ -132,24 +132,32 @@ interface SettingsCardProps {
   tone?: 'default' | 'danger';
   /** What the body holds: rows and fields (default) or library rows (their own 10 px padding). */
   body?: keyof typeof BODY;
+  /** Pilot (/dev/pilot, rules "Card and section head" [pending]): a framed card (card surface, hairline border, radius 12, padding 16). */
+  frame?: boolean;
+  /**
+   * Pilot head variants. 'a': a 44 px head box, the action inside it. 'b': the head is the title line (its capitals),
+   * the action centred on it without height of its own (a ghost icon button's 44 px overhangs), 12 px of ink to the
+   * first row. Left out: the 24 px head with the action overhanging 10 px. 'b' takes no note.
+   */
+  head?: 'a' | 'b';
   className?: string;
   children?: React.ReactNode;
 }
 
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
-export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', className, children }: SettingsCardProps) {
+export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', frame = false, head, className, children }: SettingsCardProps) {
   const titleId = useId();
   return (
-    <section data-card="" className={cn(CARD, className)} aria-labelledby={titleId}>
-      <div className={HEAD}>
+    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', className)} aria-labelledby={titleId}>
+      <div className={head === 'a' ? 'flex h-11 items-center justify-between gap-3' : head === 'b' ? 'flex items-center justify-between gap-3' : HEAD}>
         {/* The heading itself cap-trimmed, so the head's flex centres its capitals exactly (a trimmed span inside a 24 px line box sat on the rounded baseline: 9.5 for 10 px of ink to the note at 1920). */}
         <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
         {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
-        {action && <div className="-my-2.5">{action}</div>}
+        {action && (head === 'a' ? action : head === 'b' ? <div className="flex h-0 items-center">{action}</div> : <div className="-my-2.5">{action}</div>)}
       </div>
-      {note && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
-      {/* Under a note, 12 px of ink to the body (index.css .card-note + *: a first row brings its own 12); under a bare head, 8. */}
-      <div className={cn('flex flex-1 flex-col', !note && 'mt-2', BODY[body])}>{children}</div>
+      {note && head !== 'b' && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
+      {/* Under a note, 12 px of ink to the body (index.css .card-note + *: a first row brings its own 12); under a bare head, 8 (head 'b': 12 from the title's ink). */}
+      <div className={cn('flex flex-1 flex-col', head === 'b' ? 'mt-3' : !note && 'mt-2', BODY[body])}>{children}</div>
     </section>
   );
 }

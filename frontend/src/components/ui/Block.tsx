@@ -51,9 +51,9 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
   );
 }
 
-/** One block: its parts 12 px apart, ink to ink. */
-export function Block({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-3', className)} {...rest}>{children}</div>;
+/** One block: its parts 12 px apart, ink to ink. `loose` (pilot, rules [C] field step): 16 px. */
+export function Block({ children, className, loose = false, ...rest }: React.HTMLAttributes<HTMLDivElement> & { loose?: boolean }) {
+  return <div className={cn('flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
 /** Blocks 24 px apart, ink to ink. */

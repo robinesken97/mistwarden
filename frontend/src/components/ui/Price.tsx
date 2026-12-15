@@ -42,6 +42,22 @@ export function CoinIcon({ coin, size = 14, named = false }: { coin: Coin; size?
   return named ? <Tooltip content={COIN_NAMES[coin]} tap>{face}</Tooltip> : face;
 }
 
+// Variant D's coins: diameter and letter size (letters from the type set: 11 and 12 px, bold, in the page colour on the metal).
+const AROUND = { 20: 'size-5 text-[0.6875rem]', 24: 'size-6 text-xs' } as const;
+
+/** Variant D's coin: the unit's letters inside the coin (pilot). */
+export function UnitCoin({ coin, size, named = false }: { coin: Coin; size: 20 | 24; named?: boolean }) {
+  const face = (
+    <span
+      className={cn('grid shrink-0 place-items-center rounded-full font-bold leading-none text-canvas shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.3),inset_0_0_0_3px_rgb(255_255_255/0.16)]', AROUND[size], COIN_FACE[coin])}
+    >
+      {/* On the cap band (ui rules BLOCK); centring the lowercase ink instead is an open question. */}
+      <span className="[text-box:trim-both_cap_alphabetic]">{coin}</span>
+    </span>
+  );
+  return named ? <Tooltip content={COIN_NAMES[coin]} tap>{face}</Tooltip> : face;
+}
+
 export interface PriceProps {
   /** The cost in copper pieces, as the server keeps it; null is no price and draws nothing. */
   costCp: number | null;
@@ -51,15 +67,25 @@ export interface PriceProps {
   small?: boolean;
   /** The coin names its metal in a tap tooltip: only for a price that is not inside a button (a row's). */
   named?: boolean;
+  /** Variant D (pilot, canvas G [60280732]): the unit written inside the coin, after the number; the coin's diameter and letter size. */
+  around?: 20 | 24;
   className?: string;
 }
 
 /** "5000 gp" as coin, number, muted unit; the words on their cap band, centred on the coin. */
-export default function Price({ costCp, exact = false, small = false, named = false, className }: PriceProps) {
+export default function Price({ costCp, exact = false, small = false, named = false, around, className }: PriceProps) {
   const text = exact ? priceInBrief(costCp) : priceForRow(costCp);
   if (!text) return null;
   const at = text.lastIndexOf(' ');
   const coin = text.slice(at + 1) as Coin;
+  if (around) {
+    return (
+      <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
+        <span className="[text-box:trim-both_cap_alphabetic]">{text.slice(0, at)}</span>
+        <UnitCoin coin={coin} size={around} named={named} />
+      </span>
+    );
+  }
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
       <CoinIcon coin={coin} size={small ? 12 : 14} named={named} />
