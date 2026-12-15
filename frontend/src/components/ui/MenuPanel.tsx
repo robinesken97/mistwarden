@@ -85,19 +85,33 @@ export interface MenuLook {
   inline?: boolean;
   /** Inline only: as wide as its words (up to MAX_REM), or as wide as the box it sits in (a menu under a whole filter bar). */
   width?: 'words' | 'wide';
-  /** A search field over the rows once there are 8 or more; the air above and beside it (open value). */
+  /**
+   * A search field over the rows once there are 8 or more; the air above and beside it, from the frame's ink (open value).
+   * The rows' highlights and the hairlines keep the panel's 6 px.
+   */
   search?: { label: string; air: 12 | 16 };
+  /** Two highlighted rows (hover beside the chosen one) 4 px apart: each highlight 2 px inside its row, the row's height unchanged. */
+  apart?: boolean;
+  /** Ink from a group's sub-header to its first row's words (follows the headings' gap, pilot H); left out, 12. */
+  subGap?: 16;
 }
 
+/** The search field's air from the frame (the panel's 6 px padding pulled back). */
 const SEARCH_AIR = { 12: '-mx-1.5 -mt-1.5 px-3 pt-3', 16: '-mx-1.5 -mt-1.5 px-4 pt-4' } as const;
 /**
  * A compact group's head: the hairline (its border) 16 px of ink under the row above (a centred 32 px row carries
- * (2rem - 1cap) / 2 of air under its words) or under the search field's frame, 16 px of ink to the sub-header, then 12 to
- * the first row's words. On a touch screen a 44 px row carries more air than that: no margin, the gaps grow.
+ * (2rem - 1cap) / 2 of air under its words, a 44 px row on a touch screen (2.75rem - 1cap) / 2) or under the search
+ * field's frame, 16 px of ink to the sub-header (a box of exactly its capitals), then 12 (or subGap) to the first row's words.
  */
-const GROUP_HEAD = 'col-span-full flex px-3 mb-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-0';
+const GROUP_HEAD = 'col-span-full flex px-3';
+const SUB_TO_ROW = {
+  12: 'mb-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--row-air)_-_(2.75rem_-_1cap)_/_2)]',
+  16: 'mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]',
+} as const;
 const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
-const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-0';
+/** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
+const APART = 'border-y-2 border-transparent bg-clip-padding';
+const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 const GAP = 8;
 const EDGE = 16;
@@ -267,8 +281,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             <Fragment key={i}>
               {heading !== undefined && (compact ? (
                 // The group break (GROUP_HEAD).
-                <div aria-hidden="true" className={cn(GROUP_HEAD, i === firstShown ? (search ? cn(GROUP_LINE, 'mt-4') : 'pt-1.5') : cn(GROUP_LINE, AFTER_ROW))}>
-                  <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
+                <div aria-hidden="true" className={cn(GROUP_HEAD, SUB_TO_ROW[look?.subGap ?? 12], i === firstShown ? (search ? cn(GROUP_LINE, 'mt-4') : 'pt-1.5') : cn(GROUP_LINE, AFTER_ROW))}>
+                  <BlockHeader as="div" tone="sub" size={16}>{heading}</BlockHeader>
                 </div>
               ) : (
                 // A group's name, the sub-header (ui/Block); its 32 px height is the gap above the group.
@@ -286,7 +300,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
                   'col-span-full grid cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
+                  look?.apart && APART,
                   (i === active || it.selected) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'

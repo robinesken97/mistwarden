@@ -81,14 +81,21 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, stack, flu
  * A group of rows under a sub-header (accent 16/600, its count beside it). A group after a group starts with a hairline,
  * 16 px of ink on both sides of it; the first row comes 12 px of ink under the sub-header. No hairline over that row.
  */
-export function RowGroup({ title, count, as = 'section', headAs = 'h3', className, children, ...rest }: {
+/** Pilot (headings H): the sub-header's margin for an ink gap to the first row, whose own 12 px of air is above its ink. */
+const SUB_GAP = { 12: '', 16: 'mb-1', 20: 'mb-2', 24: 'mb-3' } as const;
+
+export function RowGroup({ title, count, as = 'section', headAs = 'h3', subSize, gap, className, children, ...rest }: {
   title?: ReactNode; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
+  /** Pilot (headings H): the sub-header's size, its box its capitals (BlockHeader size). */
+  subSize?: 16 | 18 | 20;
+  /** Pilot (headings H): ink from the sub-header's baseline to the first row; left out, 12. */
+  gap?: keyof typeof SUB_GAP;
 } & HTMLAttributes<HTMLElement>) {
   const titleId = useId();
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} className="row-sub">{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={subSize} className={cn('row-sub', gap && SUB_GAP[gap])}>{title}</BlockHeader>}
       {children}
     </Tag>
   );

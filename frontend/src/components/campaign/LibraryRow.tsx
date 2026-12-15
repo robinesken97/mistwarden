@@ -148,6 +148,8 @@ export interface RowSlot {
   /** In px. */
   width: number;
   node?: ReactNode;
+  /** Pilot (owner 15.12.): the control centred in its slot (one column with a head's action), not at its right end. */
+  center?: boolean;
 }
 
 export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
@@ -192,7 +194,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
           : <span className={LINE_2}><span>{line}</span></span>}
         {slots && extra && <span className="library-row-extra">{extra}</span>}
         {slots
-          ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3 }}>{slot.node}</span>)
+          ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3, justifyContent: slot.center ? 'center' : undefined }}>{slot.node}</span>)
           : <>{pill}{action && <span className="library-row-slot">{action}</span>}</>}
       </div>
       {children}
