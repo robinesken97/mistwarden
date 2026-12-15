@@ -40,16 +40,18 @@ export interface BlockHeaderProps {
   className?: string;
   /** Pilot (headings H): the words' size; its box is then exactly their capitals (1cap), so the gaps around it are ink at any size. */
   size?: 16 | 18 | 20;
+  /** Pilot (headings H): the words bold (700) instead of semibold. */
+  bold?: boolean;
 }
 
 const SIZE = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
 
-export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className, size }: BlockHeaderProps) {
+export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className, size, bold = false }: BlockHeaderProps) {
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
   // A sub-header's height is .row-sub's var(--row-sub) (index.css, outside the utilities layer), so a sized one sets that.
   const box = size ? (tone === 'sub' ? '[--row-sub:1cap]' : 'h-[1cap]') : 'h-3';
   return (
-    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5 font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
+    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5', bold ? 'font-bold' : 'font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
       {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
       {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}

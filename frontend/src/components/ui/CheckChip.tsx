@@ -53,11 +53,12 @@ export default function CheckChip({ children, tone = 'brand', className, title, 
     <label
       title={title}
       className={cn(
-        'group inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-full border border-ink-muted/30 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/5',
+        // chip 'hit' (pilot): dot → words as wide as words → edge (12), so the words sit centred between the dot and the right edge (rules §3).
+        'group inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full border border-ink-muted/30 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/5',
         // Always semibold, so ticking never changes the width.
         children
-          ? cn('inline-grid grid-cols-[0.5rem_minmax(0,1fr)] content-center items-center px-3', chip === 'hit' ? 'min-h-8 hit-44' : chip === 'box' ? 'min-h-11' : 'min-h-8 pointer-coarse:min-h-11')
-          : chip === 'hit' ? 'size-8 hit-44' : chip === 'box' ? 'size-11' : 'size-8 pointer-coarse:size-11',
+          ? cn('inline-grid grid-cols-[0.5rem_minmax(0,1fr)] content-center items-center px-3', chip === 'hit' ? 'min-h-8 hit-44 gap-3' : chip === 'box' ? 'min-h-11 gap-2' : 'min-h-8 gap-2 pointer-coarse:min-h-11')
+          : cn('gap-2', chip === 'hit' ? 'size-8 hit-44' : chip === 'box' ? 'size-11' : 'size-8 pointer-coarse:size-11'),
         ON[tone],
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-brand',
         'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40',

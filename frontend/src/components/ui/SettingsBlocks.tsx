@@ -15,7 +15,7 @@
 // ============================================
 
 import { useId } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Row, RowGroup, RowText } from './Row';
 import { SEGMENT_LABEL } from './ChoiceSegments';
@@ -146,6 +146,8 @@ interface SettingsCardProps {
   titleSize?: 16 | 18 | 20;
   /** Pilot (headings H): the title bold (700) instead of semibold. */
   titleBold?: boolean;
+  /** Pilot (headings H): a 20 px accent icon 8 px before the title (rules §1), overhanging its capitals so the head keeps their height. */
+  icon?: LucideIcon;
   /**
    * Pilot (owner 15.12.): the head's action and the rows' trailing controls in one column, each centred in it (index.css
    * .card-trail): as wide as --trail-slot (the page measures the widest of them), else 44 px.
@@ -157,21 +159,22 @@ interface SettingsCardProps {
 
 type Gap = 12 | 16 | 20 | 24;
 const TITLE_SIZE = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
-/** The body's margin for a head gap: rows start at their capitals (BlockRows gives their air back); a library row's ring sits its 12 px of air under its top. */
+/** The body's margin for a head gap, to the first ink: rows start at their capitals (BlockRows gives their air back); a clickable library row's box (its hover fill) counts as ink, its ring 12 px under it. */
 const GAP_ROWS: Record<Gap, string> = { 12: 'mt-3', 16: 'mt-4', 20: 'mt-5', 24: 'mt-6' };
-const GAP_LIST: Record<Gap, string> = { 12: 'mt-0', 16: 'mt-1', 20: 'mt-2', 24: 'mt-3' };
 /** The trailing column's width: measured into --trail-slot, else a switch's or a 44 px hit area's. */
 const SLOT = 'flex w-[var(--trail-slot,2.75rem)] shrink-0 justify-center';
 
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
-export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', frame = false, head, gap, titleSize = 16, titleBold = false, trail = false, className, children }: SettingsCardProps) {
+export function SettingsCard({ title, note, noteId, action, tone = 'default', body = 'control', frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
   const titleId = useId();
-  const top = head && gap ? (body === 'list' ? GAP_LIST[gap] : GAP_ROWS[gap]) : head === 'b' ? 'mt-3' : !note && 'mt-2';
+  const top = head && gap ? GAP_ROWS[gap] : head === 'b' ? 'mt-3' : !note && 'mt-2';
   return (
     <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
       <div className={head === 'a' ? 'flex h-11 items-center justify-between gap-3' : head === 'b' ? 'flex items-center justify-between gap-3' : HEAD}>
         {/* The heading itself cap-trimmed, so the head's flex centres its capitals exactly (a trimmed span inside a 24 px line box sat on the rounded baseline: 9.5 for 10 px of ink to the note at 1920). */}
-        <h2 id={titleId} className={cn('font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
+        {Icon
+          ? <h2 id={titleId} className={cn('flex items-center gap-2 font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', tone === 'danger' ? 'text-danger-ink' : 'text-ink')}><Icon aria-hidden="true" className="my-[calc(.5cap-.625rem)] size-5 shrink-0 text-brand-ink" /><span className={CAP}>{title}</span></h2>
+          : <h2 id={titleId} className={cn('font-body leading-6', TITLE_SIZE[titleSize], titleBold ? 'font-bold' : 'font-semibold', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>}
         {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. Head 'b': the trailing column, no height of its own. */}
         {action && (head === 'a' ? (trail ? <div data-head-action="" className={SLOT}>{action}</div> : action) : head === 'b' ? <div data-head-action="" className={cn(SLOT, 'h-0 items-center')}>{action}</div> : <div className="-my-2.5">{action}</div>)}
       </div>

@@ -5,20 +5,17 @@
 // component, so the app itself is unchanged. data-pilot marks each variant (its id is the screenshot's name); the legend
 // lives outside the page (the capture script's compose step); the section banners and captions are mock-only (magenta,
 // dashed, German) and sit above the samples, never inside one. Book names are invented, other names SRD 5.1.
-// Round 2 (owner 15.12.): the decided values are baked in (coin 24 px with 12 px letters, theme D inks, the "Local only"
-// pill, 32 px small controls with a 44 px hit area, the 16 / line / 16 block break); trailing controls stand in one
-// centred column per card (head action and rows alike).
-//   H  headings: size 16 / 18 / 20 and head-to-first-row gap 12 / 16 / 20 / 24, in a card, over ringed rows, over a group
-//   a  card and section heads, A (a 44 px head box) and B (the title line, a ghost icon button), with a button, gap 16
+// Round 3 (owner 15.12.): the head gap counts to a clickable row's box (its hover fill), so a ring sits gap + 12 under the
+// title; today's heads (H-heute) beside the variants; the source menu left for its own mock (PR #338).
+//   H  headings over a card's rows, a list of ringed rows (the sheet's title) and a flat section with groups
+//   a  card and section heads, A (a 44 px head box) and B (the title line, a ghost icon button)
 //   c  a stack of three fields, field to the next label 12 or 16 px (still open)
 //   d  inventory rows with the decided coin, one price slot per card sized for the longest price
-//   e  choosing: four inline pills, and the source list as the shared menu (three search-air and width variants)
-//   f  touch: the same menu and a row with a trailing control (the screenshot script sets a coarse pointer)
-//   g  theme D's inks; h  the "Local only" pill; i  small controls, row and head in one card
+//   e1 choosing several of few options: pills;  g  theme D's inks;  h  the "Local only" pill;  i  small controls
 // ============================================
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { Backpack, Book, Pencil, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
@@ -26,12 +23,13 @@ import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import StateIcon from '@/components/ui/StateIcon';
 import TogglePill from '@/components/ui/TogglePill';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { Block, BlockHeader, BlockRows, BlockStack } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SettingsCard, SettingsRow, Tag } from '@/components/ui/SettingsBlocks';
-import { Input, Select } from '@/components/ui/Input';
-import { MenuPanel, type MenuItem, type MenuLook } from '@/components/ui/MenuPanel';
+import { Input } from '@/components/ui/Input';
 import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { itemType } from '@/utils/libraryRowContent';
+import { cn } from '@/utils/cn';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
 type Gap = 12 | 16 | 20 | 24;
@@ -117,44 +115,140 @@ function SampleRows() {
 }
 
 const COINS: Coin[] = ['gp', 'sp', 'cp', 'pp', 'ep'];
-const ITEMS = [
-  { name: 'Longsword', parts: ['Martial weapon', '3 lb'], cost: 1500, icon: 'target' as const },
-  { name: 'Crowbar', parts: ['Adventuring gear', '5 lb'], cost: 200, icon: 'glyph' as const },
-  { name: 'Torch', parts: ['Adventuring gear', '1 lb'], cost: 1, icon: 'sun' as const },
-  { name: 'Potion of Healing', parts: ['Potion', 'Common'], cost: 5000, icon: 'drop' as const },
-  { name: 'Lamp oil (flask)', parts: ['Adventuring gear', '1 lb'], cost: 10, icon: 'glyph' as const },
+type Item = { name: string; parts: string[]; cost: number; icon: StateIconName; exact?: boolean };
+const ITEMS: Item[] = [
+  { name: 'Longsword', parts: ['Martial weapon', '3 lb'], cost: 1500, icon: 'target' },
+  { name: 'Crowbar', parts: ['Adventuring gear', '5 lb'], cost: 200, icon: 'glyph' },
+  { name: 'Torch', parts: ['Adventuring gear', '1 lb'], cost: 1, icon: 'sun' },
+  { name: 'Potion of Healing', parts: ['Potion', 'Common'], cost: 5000, icon: 'drop' },
+  { name: 'Lamp oil (flask)', parts: ['Adventuring gear', '1 lb'], cost: 10, icon: 'glyph' },
+];
+// The longest prices a slot takes (rules §6, §7 maximum): the whole number and a list slot's short form.
+const STRESS: Item[] = [
+  { name: 'Silver ingots (crate)', parts: ['Treasure', '1 lb'], cost: 3_000_000, icon: 'glyph', exact: true },
+  { name: 'Diamond hoard', parts: ['Treasure', '1 lb'], cost: 16_000_000, icon: 'glyph' },
 ];
 
-/** Inventory rows with the decided coin (d2: 24 px, 12 px letters), the price slot sized for the card's longest price. */
-function ItemRows({ count = ITEMS.length }: { count?: number }) {
+/**
+ * Inventory rows with the decided coin (d2: 24 px, 12 px letters), the price slot sized for the card's longest price.
+ * `open`: the first row opened, its details under it (as the Item Library's open row), for the head-gap proof.
+ */
+function ItemRows({ items = ITEMS, count = items.length, open = false, className }: { items?: Item[]; count?: number; open?: boolean; className?: string }) {
   const ref = useWidest<HTMLUListElement>('.library-row-price > *', '--item-price');
   return (
-    <ul ref={ref} className="@container library-rows-item">
-      {ITEMS.slice(0, count).map((it) => (
-        <ItemRow key={it.name} symbol={ring(it.icon)} name={it.name} parts={it.parts} rarity={itemType('common').label} price={<Price costCp={it.cost} around={24} />} expanded={false} onToggle={() => {}} />
+    <ul ref={ref} className={cn('@container library-rows-item', className)}>
+      {items.slice(0, count).map((it, i) => (
+        <ItemRow key={it.name} symbol={ring(it.icon)} name={it.name} parts={it.parts} rarity={itemType('common').label}
+          price={<Price costCp={it.cost} exact={it.exact} around={24} />} expanded={open && i === 0} onToggle={() => {}}>
+          {open && i === 0 && (
+            <BlockStack className="library-row-details">
+              <Hint>Versatile: two hands deal 1d10 slashing damage.</Hint>
+              <div className="grid auto-cols-fr grid-flow-col gap-2">
+                <Button variant="soft" className="px-0!">Use</Button>
+                <Button variant="soft" className="px-0!">Give</Button>
+              </div>
+            </BlockStack>
+          )}
+        </ItemRow>
       ))}
     </ul>
   );
 }
 
-/** The three heading contexts at one size, weight and gap: a framed settings card, a list head over ringed rows, a flat section with groups. */
-function HeadSet({ id, size, gap, bold = false, caption }: { id: string; size: Size; gap: Gap; bold?: boolean; caption: string }) {
+const GAP_MT: Record<Gap, string> = { 12: 'mt-3', 16: 'mt-4', 20: 'mt-5', 24: 'mt-6' };
+const TITLE_TEXT: Record<Size, string> = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' };
+
+/** A heading's 20 px accent icon, 8 px before the words, overhanging the capitals so the head keeps their height (§1). */
+const HeadIcon = ({ icon: Icon }: { icon: LucideIcon }) => <Icon aria-hidden="true" className="my-[calc(.5cap-.625rem)] size-5 shrink-0 text-brand-ink" />;
+
+/** One of the three heading contexts' variants: size, weight, icon and the gap to the first ink (a clickable row's box). */
+interface HeadLook { size: Size; gap: Gap; bold?: boolean; icon?: boolean }
+
+/** The books of a campaign (RulesSettings BookRow): ring | name over its tag | the switch. */
+const BOOK_RING = { builtIn: 'ring-success', imported: 'ring-brand', next: 'ring-warning' } as const;
+function BookRow({ name, line, kind, on }: { name: string; line: string; kind: keyof typeof BOOK_RING; on: boolean }) {
+  const [allowed, setAllowed] = useState(on);
+  return (
+    <Row as="li"
+      lead={<span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', BOOK_RING[kind])}><Book className="size-5" aria-hidden="true" /></span>}
+      title={name} line={line} trailing={<OnOff label={`Allow ${name}`} checked={allowed} onChange={setAllowed} />} />
+  );
+}
+
+function BookGroups({ gap }: { gap?: Gap }) {
+  return (
+    <>
+      <RowGroup as="div" title="2014 books" count="2 of 2 allowed" subSize={gap ? 16 : undefined} gap={gap}>
+        <ul>
+          <BookRow name="System Reference Document 5.1" line="Built in" kind="builtIn" on />
+          <BookRow name="Tome of Lanterns" line="TOL" kind="imported" on />
+        </ul>
+      </RowGroup>
+      <RowGroup as="div" title="2024 books" count="0 of 1 allowed" subSize={gap ? 16 : undefined} gap={gap}>
+        <ul><BookRow name="Lantern Rules Primer" line="LRP" kind="next" on={false} /></ul>
+      </RowGroup>
+    </>
+  );
+}
+
+/** The sheet's list head (sheetStyle SHEET_TITLE) in a variant's look: the candidate heading, no hairline, the gap to the first row's box. */
+function SheetHead({ look, children }: { look: HeadLook; children: React.ReactNode }) {
+  return (
+    <h3 className={cn('sheet-title flex items-center gap-2 font-body leading-6 text-ink lining-nums', TITLE_TEXT[look.size], look.bold ? 'font-bold' : 'font-semibold')}>
+      {look.icon && <HeadIcon icon={Backpack} />}
+      <span className={SHEET_TITLE_TEXT}>{children}</span>
+    </h3>
+  );
+}
+
+/** The three heading contexts at one look: a framed settings card, the sheet's list head over ringed rows (the first one open), a flat section with groups. */
+function HeadSet({ id, look, caption }: { id: string; look: HeadLook; caption: string }) {
+  const { size, gap, bold, icon } = look;
   return (
     <Stage id={id} caption={caption}>
       <div className="flex flex-col gap-6">
-        <div data-ctx="1"><SettingsCard title="Spellcasting" frame head="b" gap={gap} titleSize={size} titleBold={bold}><SampleRows /></SettingsCard></div>
-        <div data-ctx="2"><Flat><SettingsCard title="Inventory" head="b" body="list" gap={gap} titleSize={size} titleBold={bold}><ItemRows count={2} /></SettingsCard></Flat></div>
+        <div data-ctx="1"><SettingsCard title="Spellcasting" frame head="b" gap={gap} titleSize={size} titleBold={bold} icon={icon ? WandSparkles : undefined}><SampleRows /></SettingsCard></div>
+        <div data-ctx="2">
+          <Flat>
+            <section data-head-ctx="sheet" style={sheetAccentVariables(undefined)}>
+              <SheetHead look={look}>Inventory</SheetHead>
+              <ItemRows count={2} open className={cn(SHEET_ROWS, GAP_MT[gap])} />
+            </section>
+          </Flat>
+        </div>
         <div data-ctx="3">
           <Flat>
-            <SettingsCard title="Sources" head="b" gap={gap} titleSize={size} titleBold={bold}>
-              <RowGroup title="Recent" subSize={size} gap={gap}>
-                <Row title="Tome of Lanterns" line="Supplement, TOL" />
-              </RowGroup>
-              <RowGroup title="Core" subSize={size} gap={gap}>
-                <Row title="Lantern Rules Primer" line="Core rules, LRP" />
-                <Row title="Codex of the Hollow Vale" line="Core rules, CHV" />
-              </RowGroup>
-            </SettingsCard>
+            <section data-head-ctx="flat" className="flex flex-col">
+              <BlockHeader size={size} bold={bold} icon={icon ? Sparkles : undefined}>Books in this campaign</BlockHeader>
+              <div className={GAP_MT[gap]}><BookGroups gap={gap} /></div>
+            </section>
+          </Flat>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+/** Today's live heads in the same three contexts: SettingsCard's own head, the sheet's SHEET_TITLE (hairline, 20 / 700 serif), BlockHeader in a Block. */
+function HeadToday() {
+  return (
+    <Stage id="H-heute" caption="heute: SettingsCard-Kopf, Bogen-Titel (SHEET_TITLE), BlockHeader">
+      <div className="flex flex-col gap-6">
+        <div data-ctx="1"><SettingsCard title="Spellcasting" frame><SampleRows /></SettingsCard></div>
+        <div data-ctx="2">
+          <Flat>
+            <section data-head-ctx="sheet" style={sheetAccentVariables(undefined)}>
+              <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Inventory</span></h3>
+              <ItemRows count={2} open className={SHEET_ROWS} />
+            </section>
+          </Flat>
+        </div>
+        <div data-ctx="3">
+          <Flat>
+            <Block data-head-ctx="flat">
+              <BlockHeader>Books in this campaign</BlockHeader>
+              <div><BookGroups /></div>
+            </Block>
           </Flat>
         </div>
       </div>
@@ -164,7 +258,7 @@ function HeadSet({ id, size, gap, bold = false, caption }: { id: string; size: S
 
 // ---- a: heads --------------------------------------------------------------------------------------------------
 
-function HeadSample({ id, head, frame, gap = 16 }: { id: string; head: 'a' | 'b'; frame: boolean; gap?: Gap }) {
+function HeadSample({ id, head, frame, gap }: { id: string; head: 'a' | 'b'; frame: boolean; gap: Gap }) {
   const trail = useWidest<HTMLDivElement>(TRAIL, '--trail-slot');
   const card = (
     <SettingsCard title="Spellcasting" head={head} frame={frame} gap={gap} trail
@@ -172,54 +266,9 @@ function HeadSample({ id, head, frame, gap = 16 }: { id: string; head: 'a' | 'b'
       <SampleRows />
     </SettingsCard>
   );
-  const caption = `${head === 'a' ? 'Kopf A (44-px-Kopfbox, „Edit“)' : 'Kopf B (Titelzeile, Ghost-Stift)'} · ${frame ? 'gerahmt' : 'flach'} · Kopf → erste Zeile ${gap}`;
+  const caption = `${head === 'a' ? 'Kopf A (44-px-Kopfbox, „Edit“, heute)' : 'Kopf B (Titelzeile, Ghost-Stift)'} · ${frame ? 'gerahmt' : 'flach'} · Kopf → erste Zeile ${gap}`;
   return <Stage id={id} caption={caption}><div ref={trail} className="flex flex-1 flex-col">{frame ? card : <Flat>{card}</Flat>}</div></Stage>;
 }
-
-// ---- e / f: the source list ------------------------------------------------------------------------------------
-
-const BOOKS: Array<{ name: string; tag: string; group: string }> = [
-  { name: 'Lantern Rules Primer', tag: 'LRP', group: 'Core' },
-  { name: 'Codex of the Hollow Vale', tag: 'CHV', group: 'Core' },
-  { name: 'Bestiary of the Ashen Marsh', tag: 'BAM', group: 'Core' },
-  { name: 'Cinderfen Codex', tag: 'CFC', group: 'Supplements' },
-  { name: 'Greywater Almanac', tag: 'GWA', group: 'Supplements' },
-  { name: 'Tome of Lanterns', tag: 'TOL', group: 'Supplements' },
-  { name: 'Saltmarch Gazetteer', tag: 'SMG', group: 'Supplements' },
-  { name: 'Field Guide to Thornwood', tag: 'FGT', group: 'Supplements' },
-  { name: 'The Drowned Bell', tag: 'TDB', group: 'Adventures' },
-  { name: 'Night at Kettle Ford', tag: 'NKF', group: 'Adventures' },
-  { name: 'Ruins of Varn Hollow', tag: 'RVH', group: 'Adventures' },
-  { name: 'The Ninth Lantern', tag: 'TNL', group: 'Adventures' },
-];
-const CHOSEN = 'TOL';
-const BOOK_ITEMS: MenuItem[] = BOOKS.map((b) => ({ label: b.name, hint: b.tag, group: b.group, selected: b.tag === CHOSEN }));
-
-/** The source list as the app's Select, with the pilot's menu look. */
-function SourceSelect({ look }: { look: MenuLook }) {
-  const [value, setValue] = useState(CHOSEN);
-  return (
-    <Select aria-label="Source" value={value} onChange={(e) => setValue(e.target.value)} menuLook={look} className="w-auto">
-      {['Core', 'Supplements', 'Adventures'].map((g) => (
-        <optgroup key={g} label={g}>
-          {BOOKS.filter((b) => b.group === g).map((b) => <option key={b.tag} value={b.tag} data-hint={b.tag} data-short={b.tag}>{b.name}</option>)}
-        </optgroup>
-      ))}
-    </Select>
-  );
-}
-
-/** The menu drawn open in the page (inline), the row next to the chosen one under the pointer (a simulated hover). */
-function OpenMenu({ id, look }: { id: string; look: MenuLook }) {
-  const anchor = useRef<HTMLElement>(null);
-  const [active, setActive] = useState(4);
-  return <MenuPanel id={id} anchor={anchor} items={BOOK_ITEMS} active={active} onActive={setActive} onChoose={() => {}} aria-label="Source" look={{ ...look, inline: true }} />;
-}
-
-// Rows' highlights 4 px apart (2 px inside each row), the sub-header 16 px of ink over its first row (as H); search air 12 or 16 from the frame.
-const LOOK_12: MenuLook = { compact: true, width: 'words', apart: true, subGap: 16, search: { label: 'Search books', air: 12 } };
-const LOOK_16: MenuLook = { ...LOOK_12, search: { label: 'Search books', air: 16 } };
-const LOOK_WIDE: MenuLook = { ...LOOK_12, width: 'wide' };
 
 // ---- g: inks ---------------------------------------------------------------------------------------------------
 
@@ -259,12 +308,12 @@ function InkRows() {
 
 // ---- i: small controls -----------------------------------------------------------------------------------------
 
-/** Row and head in one card: the row's 32 px X and the head's ghost pencil centred in one 44 px column. */
+/** Row and head in one card: the row's 32 px X and the head's ghost pencil centred in one 44 px column, the head gap of a (24). */
 function SmallControls() {
   // The X's slot is 44 px (its hit area), the head's column by default (SettingsCard trail): no measuring.
   return (
     <div>
-      <SettingsCard title="Effects" frame head="b" body="list" gap={16} trail action={<GhostEdit label="Edit effects" />}>
+      <SettingsCard title="Effects" frame head="b" body="list" gap={24} trail action={<GhostEdit label="Edit effects" />}>
         <ul>
           <StaticLibraryRow symbol={ring('bless')} name="Bless" parts={['1 min']}
             slots={[
@@ -277,6 +326,34 @@ function SmallControls() {
   );
 }
 
+// ---- e1: several of few options --------------------------------------------------------------------------------
+
+const COMPONENTS = [['V', 'Verbal'], ['S', 'Somatic'], ['M', 'Material']] as const;
+
+function ComponentPills() {
+  const [on, setOn] = useState<Record<string, boolean>>({ V: true, S: true, M: false });
+  const [ritual, setRitual] = useState(false);
+  return (
+    <SettingsCard title="Spell filter" frame head="b" gap={16}>
+      <BlockStack>
+        <Block loose>
+          <BlockHeader tone="sub" size={16}>Components</BlockHeader>
+          <div className="flex flex-wrap gap-3">
+            {COMPONENTS.map(([k, name]) => (
+              <TogglePill key={k} hit on={on[k]} onToggle={() => setOn({ ...on, [k]: !on[k] })} aria-label={name} data-pilot-hit={`pill-${k}`}>{k}</TogglePill>
+            ))}
+          </div>
+        </Block>
+        <div className="block-group">
+          <BlockRows>
+            <SettingsRow label="Ritual only" hint="Spells with the ritual tag"><OnOff label="Ritual only" checked={ritual} onChange={setRitual} /></SettingsRow>
+          </BlockRows>
+        </div>
+      </BlockStack>
+    </SettingsCard>
+  );
+}
+
 // ---- the page --------------------------------------------------------------------------------------------------
 
 const Section = ({ id, title, question, children }: { id: string; title: string; question?: string; children: React.ReactNode }) => (
@@ -286,47 +363,47 @@ const Section = ({ id, title, question, children }: { id: string; title: string;
   </section>
 );
 
+const FIELDS = [['Name', 'Brann'], ['Spell', "Hunter's Mark"], ['Destination', 'The old mill by the north gate']] as const;
+
 export default function Pilot() {
-  const [pills, setPills] = useState<Record<string, boolean>>({ Self: true, Touch: false, '30 ft': false, '60 ft': false });
-  const [conc, setConc] = useState(true);
   const [motion, setMotion] = useState(true);
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="flex w-full max-w-[85rem] flex-col gap-12">
         <h1 className="sr-only">Pilot: open values</h1>
 
-        <Section id="H" title="Überschriften" question="Größe 16 / 18 / 20 bei Abstand 16, und Abstand 12 / 16 / 20 / 24 bei Größe 16. Unter-Überschriften folgen derselben Stufe.">
+        <Section id="H" title="Überschriften" question="Abstand Kopf → erste Tinte (bei klickbaren Zeilen: ihr Kasten) 12 / 16 / 20 / 24, Gewicht, Symbol, nur der Kopf größer. Daneben: heute.">
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
-            <HeadSet id="H-16-16" size={16} gap={16} caption="16 / 600, Abstand 16 (heute die Größe)" />
-            <HeadSet id="H-size-18" size={18} gap={16} caption="18 / 600, Abstand 16" />
-            <HeadSet id="H-size-20" size={20} gap={16} caption="20 / 600, Abstand 16" />
-            <HeadSet id="H-gap-12" size={16} gap={12} caption="16 / 600, Abstand 12" />
-            <HeadSet id="H-gap-20" size={16} gap={20} caption="16 / 600, Abstand 20" />
-            <HeadSet id="H-gap-24" size={16} gap={24} caption="16 / 600, Abstand 24" />
-            <HeadSet id="H-weight" size={16} gap={16} bold caption="16 / 700, Abstand 16 (Gewicht statt Größe)" />
+            <HeadToday />
+            <HeadSet id="H-16-16" look={{ size: 16, gap: 16 }} caption="16 / 600, Abstand 16" />
+            <HeadSet id="H-gap-12" look={{ size: 16, gap: 12 }} caption="16 / 600, Abstand 12" />
+            <HeadSet id="H-gap-20" look={{ size: 16, gap: 20 }} caption="16 / 600, Abstand 20" />
+            <HeadSet id="H-gap-24" look={{ size: 16, gap: 24 }} caption="16 / 600, Abstand 24" />
+            <HeadSet id="H-icon" look={{ size: 16, gap: 16, icon: true }} caption="16 / 600 mit 20-px-Symbol, Abstand 16" />
+            <HeadSet id="H-weight" look={{ size: 16, gap: 16, bold: true, icon: true }} caption="16 / 700 mit Symbol, Abstand 16" />
+            <HeadSet id="H-size-20-headonly" look={{ size: 20, gap: 16 }} caption="nur der Kopf 20 / 600, Unter-Überschrift 16, Abstand 16" />
           </div>
         </Section>
 
-        <Section id="a" title="Kartenkopf" question="A oder B, beide mit Abstand 16 (der Wert kommt aus H). Kopf-Button und Zeilen-Schalter stehen in einer gemeinsamen, mittigen Spalte.">
+        <Section id="a" title="Kartenkopf" question="A (heute) oder B. B mit Abstand 24 (Skalenwert); ein Rest-Überlapp mit der 46 px hohen Schalterfläche steht in der Legende.">
           <div className="grid max-w-3xl grid-cols-1 gap-6 md:grid-cols-2">
-            <HeadSample id="a-A-framed" head="a" frame />
-            <HeadSample id="a-B-framed" head="b" frame />
-            <HeadSample id="a-A-flat" head="a" frame={false} />
-            <HeadSample id="a-B-flat" head="b" frame={false} />
-            <HeadSample id="a-B-framed-nooverlap" head="b" frame gap={24} />
+            <HeadSample id="a-A-framed" head="a" frame gap={16} />
+            <HeadSample id="a-B-framed" head="b" frame gap={24} />
+            <HeadSample id="a-A-flat" head="a" frame={false} gap={16} />
+            <HeadSample id="a-B-flat" head="b" frame={false} gap={24} />
           </div>
         </Section>
 
-        <Section id="c" title="Feldstapel" question="Noch offen: Feld bis zum nächsten Label 12 oder 16.">
+        <Section id="c" title="Feldstapel" question="Noch offen: Feld bis zum nächsten Label 12 oder 16 (Kopf → erstes Label gleich).">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {([12, 16] as const).map((step) => (
-              <Stage key={step} id={`c-${step}`} caption={`Feld bis zum nächsten Label ${step} px`}>
-                <SettingsCard title="Character">
+              <Stage key={step} id={`c-${step}`} caption={`Kopf → Label und Feld → nächstes Label ${step} px`}>
+                <SettingsCard title="Teleport" frame head="b" gap={step}>
                   <Block loose={step === 16}>
-                    {['Name', 'Armor Class', 'Speed'].map((label, i) => (
+                    {FIELDS.map(([label, value], i) => (
                       <Block key={label}>
                         <FieldLabel htmlFor={`c${step}-${i}`}>{label}</FieldLabel>
-                        <Input id={`c${step}-${i}`} className={FIELD} defaultValue={['Brann', '16', '30 ft'][i]} />
+                        <Input id={`c${step}-${i}`} className={FIELD} defaultValue={value} />
                       </Block>
                     ))}
                   </Block>
@@ -338,47 +415,20 @@ export default function Pilot() {
 
         <Section id="d" title="Inventar mit Münze D">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <Stage id="d" caption="Münze 24 px, Buchstaben 12 px fett (entschieden), Preisspalte = längster Preis">
-              <SettingsCard title="Inventory" head="b" body="list" gap={16}><ItemRows /></SettingsCard>
-              {/* All five metals, for the centring measurement (mock strip under the card). */}
-              <div data-coins="" className="flex flex-wrap items-center gap-3 pt-3">{COINS.map((c) => <UnitCoin key={c} coin={c} size={24} named />)}</div>
+            <Stage id="d" caption="Münze 24 px, Buchstaben 12 px fett (entschieden), Preisspalte = längster Preis, Härtetest 30.000 gp und 160k gp">
+              <SettingsCard title="Inventory" head="b" body="list" gap={16}><ItemRows items={[...ITEMS, ...STRESS]} /></SettingsCard>
+              {/* All five metals, for the centring measurement: a mock strip, not UI. */}
+              <div data-coins="" className={`legend mt-3 flex flex-wrap items-center gap-3 rounded-lg border-2 border-dashed ${MOCK_LINE} px-3 py-2`}>
+                <span className={`text-sm font-bold ${MOCK_INK}`}>Mock</span>
+                {COINS.map((c) => <UnitCoin key={c} coin={c} size={24} named />)}
+              </div>
             </Stage>
           </div>
         </Section>
 
-        <Section id="e" title="Auswählen">
-          <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
-            <Stage id="e1" caption="4 Pillen, Quellen-Auswahl als Select (geschlossen)" className="md:col-span-2 xl:col-span-3">
-              <SettingsCard title="Casting">
-                <BlockStack>
-                  <Block>
-                    <BlockHeader tone="sub">Range</BlockHeader>
-                    <div className="flex flex-wrap gap-2">
-                      {Object.keys(pills).map((k) => <TogglePill key={k} on={pills[k]} onToggle={() => setPills({ ...pills, [k]: !pills[k] })}>{k}</TogglePill>)}
-                    </div>
-                  </Block>
-                  <BlockRows ruleFirst>
-                    <SettingsRow label="Source" hint="12 books in 3 groups"><SourceSelect look={LOOK_12} /></SettingsRow>
-                  </BlockRows>
-                </BlockStack>
-              </SettingsCard>
-            </Stage>
-            <Stage id="e2" caption="Offen · Suche 12 · Wörterbreite"><OpenMenu id="pilot-menu-12" look={LOOK_12} /></Stage>
-            <Stage id="e3" caption="Offen · Suche 16 · Wörterbreite"><OpenMenu id="pilot-menu-16" look={LOOK_16} /></Stage>
-            <Stage id="e4" caption="Offen · Suche 12 · Zellenbreite"><OpenMenu id="pilot-menu-wide" look={LOOK_WIDE} /></Stage>
-          </div>
-        </Section>
-
-        <Section id="f" title="Touch">
+        <Section id="e" title="Mehrfachauswahl, wenige Optionen">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <Stage id="f" caption="Zeile mit Schalter und Quellen-Auswahl">
-              <SettingsCard title="Preferences">
-                <BlockRows>
-                  <SettingsRow label="Concentration checks" hint="Asked when you take damage"><OnOff label="Concentration checks" checked={conc} onChange={setConc} /></SettingsRow>
-                  <SettingsRow label="Source" hint="Where the list comes from"><SourceSelect look={LOOK_12} /></SettingsRow>
-                </BlockRows>
-              </SettingsCard>
-            </Stage>
+            <Stage id="e1" caption="Zauberkomponenten V / S / M als Pillen, 32 px sichtbar, 44 px Fläche"><ComponentPills /></Stage>
           </div>
         </Section>
 
@@ -403,7 +453,7 @@ export default function Pilot() {
           </div>
         </Section>
 
-        <Section id="i" title="Kleine Bedienelemente (32 px sichtbar, 44 px Fläche, entschieden)" question="Der Kopf folgt Abschnitt a (A/B offen), hier Kopf B.">
+        <Section id="i" title="Kleine Bedienelemente (32 px sichtbar, 44 px Fläche, entschieden)" question="Der Kopf folgt Abschnitt a (A/B offen), hier Kopf B mit Abstand 24.">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Stage id="i" caption="Zeile und Kopf in einer Karte: X und Stift in einer Spalte"><SmallControls /></Stage>
           </div>
