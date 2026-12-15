@@ -23,11 +23,16 @@ import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type Def
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 import { isRaging } from '@/utils/rules/effects/turn';
+import { canEquip } from '@/utils/libraryRows';
+import type { ItemSummary } from '@/types/items';
 
-import { equipConflicts, fifthEditionArmorClass, fifthEditionSpeed, takeOffRows, type EffectiveStat } from '@/utils/rules/fifthEdition';
+import {
+  equipConflicts, equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
+  type EffectiveStat, type EquipPlaces, type EquipTakeOff,
+} from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
-export { spellCostKind, type SpellCostKind, equipConflicts, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
+export { spellCostKind, type SpellCostKind, type EquipPlaces, equipConflicts, equipPlaces, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
 /** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
 export const ATTUNEMENT_MAX = 3;
@@ -134,10 +139,10 @@ export function consumeItem(sheet: Sheet, index: number): Sheet {
   return { ...sheet, inventory: sheet.inventory!.filter((_, i) => i !== index) };
 }
 
-/** The sheet with the item equipped, or taken off. */
+/** The sheet with the item equipped, or taken off; in no hand of its choosing either way (rules/fifthEdition.ts equipPlaces). */
 export function toggleEquip(sheet: Sheet, index: number): Sheet {
   const row = item(sheet, index);
-  return withItem(sheet, index, { ...row, equipped: !row.equipped });
+  return withItem(sheet, index, { ...takenOffRow(row), equipped: !row.equipped });
 }
 
 /** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
@@ -332,17 +337,202 @@ export function equipTakingOff(sheet: Sheet, index: number, name: string): Sheet
   return conflict ? { ...equipped, inventory: takeOffRows(equipped.inventory ?? [], conflict.takeOff) } : equipped;
 }
 
-type EquipConflict = NonNullable<ReturnType<typeof equipConflicts>>;
+/** What an equip or a pick leaves too many of: the rows to take off, and a versatile weapon held in both hands that goes to one (`oneHand`). */
+export interface EquipConflict { reason: string; takeOff: EquipTakeOff[]; oneHand?: EquipTakeOff }
 const names = (conflict: EquipConflict) => {
   const all = conflict.takeOff.map((t) => t.name);
   return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
 };
 
 /** What the Auto rule says it did: "Shield taken off: Greatsword needs both hands". */
-export const takenOffLine = (conflict: EquipConflict) => `${names(conflict)} taken off: ${conflict.reason}`;
+export const takenOffLine = (conflict: EquipConflict) =>
+  `${[conflict.takeOff.length && `${names(conflict)} taken off`, conflict.oneHand && `${conflict.oneHand.name} held in one hand`].filter(Boolean).join(' and ')}: ${conflict.reason}`;
 
 /** What Suggest asks: "Greatsword needs both hands. Take off the Shield?" */
-export const takeOffQuestion = (conflict: EquipConflict) => `${conflict.reason[0].toUpperCase()}${conflict.reason.slice(1)}. Take off the ${names(conflict)}?`;
+export const takeOffQuestion = (conflict: EquipConflict) => {
+  const ask = [conflict.takeOff.length && `take off the ${names(conflict)}`, conflict.oneHand && `hold the ${conflict.oneHand.name} in one hand`].filter(Boolean).join(' and ');
+  const upper = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
+  return `${upper(conflict.reason)}. ${upper(ask)}?`;
+};
+
+// ── The equipment places (Mistwarden, 2026-12-15): what a pick in one of them does. Each sets, never flips: applied again after a 409 it changes nothing more. ──
+
+/** An inventory row as the player saw it; a pick checks both, as `toggleItemStatus` does. */
+export interface ItemRef { index: number; name: string }
+export type Hand = 'main' | 'off';
+/** The item picked for a hand; `grip` is the hands a versatile weapon is held in. */
+export type HandPick = ItemRef & { grip?: 1 | 2 };
+/** `makeRoom`: what no longer fits comes off too (the Auto rule, and Suggest's yes); without it everything stays and equipSlotWarnings says so. */
+export interface PickOptions { makeRoom?: boolean }
+
+/** Neither worn on the body nor held: its place is the attuned or the worn one. */
+const slotless = (row: FifthEditionInventoryItem) => { const use = equipSlotUse(row); return !use.body && use.hands === 0; };
+
+/** An armor place: `pick` on and `from`, what was in it, off; null empties it. With room made, every other body armor comes off too. */
+export function pickArmor(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { makeRoom = false }: PickOptions = {}): Sheet {
+  if (from) itemNamed(sheet, from.index, from.name);
+  if (pick) itemNamed(sheet, pick.index, pick.name);
+  const worn = equipPlaces(sheet.inventory ?? []).armor;
+  return {
+    ...sheet,
+    inventory: (sheet.inventory ?? []).map((row, i) => {
+      if (i === pick?.index) return { ...row, equipped: true };
+      return worn.includes(i) && (i === from?.index || (makeRoom && pick)) ? takenOffRow(row) : row;
+    }),
+  };
+}
+
+/** The inventory with `pick` in the hand and what was there off, the other hand's item stored with its own so it stays there. Nothing else comes off. */
+function withHandPick(inventory: readonly FifthEditionInventoryItem[], asked: Hand, pick: HandPick | null): FifthEditionInventoryItem[] {
+  const places = equipPlaces(inventory);
+  let hand = asked;
+  let picked: FifthEditionInventoryItem | null = null;
+  if (pick) {
+    const row = inventory[pick.index];
+    const weapon = rowWeapon(row);
+    // The off hand holds a versatile weapon in one hand, whatever its grip was.
+    const hands = asked === 'off' && weapon?.versatile ? 1 : (weapon && pick.grip) || row.hands;
+    picked = { ...row, equipped: true, ...(hands && { hands }) };
+    const both = equipSlotUse(picked).hands === 2;
+    // What needs both hands is the main hand's, wherever it was picked.
+    if (both) hand = 'main';
+    const inOther = places[hand === 'main' ? 'off' : 'main'] === pick.index;
+    picked.hand = inOther && !both && (row.quantity ?? 1) >= 2 ? 'each' : hand;
+  }
+  const other = hand === 'main' ? 'off' : 'main';
+  return inventory.map((row, i) => {
+    if (picked && i === pick!.index) return picked;
+    if (i === places[other]) return { ...row, hand: other };
+    if (i === places[hand]) return takenOffRow(row);
+    // Past the hands: no claim on one, so it never takes the hand from the pick.
+    return places.moreHeld.includes(i) ? { ...takenOffRow(row), equipped: true } : row;
+  });
+}
+
+/** Both hands' items stored with the hand they are in, one that slid into a free hand too, so the next pick finds them there. */
+function withHandsKept(inventory: readonly FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
+  const { main, off } = equipPlaces(inventory);
+  return inventory.map((row, i) => (i === main ? { ...row, hand: i === off ? 'each' : 'main' } : i === off ? { ...row, hand: 'off' } : row));
+}
+
+/**
+ * A hand: `pick` in it, and what was there off; null empties it. One item in
+ * the other hand moves, one of two or more (`quantity`) is then in each. The
+ * other hand's item stays in its hand. `from` is what the player saw in the
+ * hand: give it when emptying one, as an item held past the hands takes the
+ * free one and would come off next.
+ */
+export function pickHand(sheet: Sheet, hand: Hand, pick: HandPick | null, { from, makeRoom = false }: PickOptions & { from?: ItemRef | null } = {}): Sheet {
+  const inventory = sheet.inventory ?? [];
+  if (from) itemNamed(sheet, from.index, from.name);
+  if (!pick) {
+    const at = equipPlaces(inventory)[hand];
+    return at === null || (from && from.index !== at) ? sheet : { ...sheet, inventory: withHandsKept(withHandPick(inventory, hand, null)) };
+  }
+  const row = itemNamed(sheet, pick.index, pick.name);
+  if (equipSlotUse(row).hands === 0) throw new Error(`${row.name} is not held in a hand.`);
+  const conflict = makeRoom ? handConflict(inventory, hand, pick) : null;
+  const held = takeOffRows(withHandPick(inventory, hand, pick), conflict?.takeOff ?? []);
+  return { ...sheet, inventory: withHandsKept(held.map((r, i) => (i === conflict?.oneHand?.index ? { ...r, hands: 1 } : r))) };
+}
+
+/**
+ * What a pick in a hand leaves too many of, past the item it replaces: the
+ * other hand's item stays where there is a hand for it, a versatile weapon in
+ * both hands goes to one, and the rest is to come off. Null where it fits.
+ */
+export function handConflict(inventory: readonly FifthEditionInventoryItem[], hand: Hand, pick: HandPick | null): EquipConflict | null {
+  if (!pick || inventory[pick.index]?.name !== pick.name) return null;
+  const held = withHandPick(inventory, hand, pick);
+  const { main, off, moreHeld } = equipPlaces(held);
+  const takes = handsFilled(held[pick.index]);
+  let free = 2 - takes;
+  const takeOff: EquipTakeOff[] = [];
+  let oneHand: EquipTakeOff | undefined;
+  for (const index of new Set([main, off, ...moreHeld])) {
+    if (index === null || index === pick.index) continue;
+    const filled = handsFilled(held[index]);
+    const row = { index, name: rowName(held[index]) };
+    if (filled <= free) free -= filled;
+    else if (free > 0 && rowWeapon(held[index])?.versatile) { oneHand = row; free -= 1; }
+    else takeOff.push(row);
+  }
+  if (!takeOff.length && !oneHand) return null;
+  return { reason: `${rowName(held[pick.index])} needs ${takes === 2 ? 'both hands' : 'a free hand'}`, takeOff, ...(oneHand && { oneHand }) };
+}
+
+/** An item held past the two hands, taken off. */
+export function takeOffHeld(sheet: Sheet, held: ItemRef): Sheet {
+  return withItem(sheet, held.index, takenOffRow(itemNamed(sheet, held.index, held.name)));
+}
+
+/**
+ * An attuned place: `pick` attuned and `from`, what was in it, no longer;
+ * null empties it. An item that is neither armor nor held is put on and taken
+ * off with it. Throws, as `toggleItemStatus` does, for one that needs no attunement.
+ */
+export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+  let out = sheet;
+  if (from) {
+    const row = itemNamed(sheet, from.index, from.name);
+    if (row.attuned && from.index !== pick?.index) out = withItem(out, from.index, { ...(slotless(row) ? takenOffRow(row) : row), attuned: false });
+  }
+  if (pick) {
+    const row = itemNamed(sheet, pick.index, pick.name);
+    if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
+    out = withItem(out, pick.index, { ...row, attuned: true, ...(slotless(row) && { equipped: true }) });
+  }
+  return out;
+}
+
+/** A worn place: `pick` on and `from`, what was in it, off; null empties it. Attunement is not touched. */
+export function pickWorn(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+  let out = sheet;
+  if (from) {
+    const row = itemNamed(sheet, from.index, from.name);
+    if (from.index !== pick?.index && equipPlaces(sheet.inventory ?? []).worn.includes(from.index)) out = withItem(out, from.index, takenOffRow(row));
+  }
+  return pick ? withItem(out, pick.index, { ...itemNamed(sheet, pick.index, pick.name), equipped: true }) : out;
+}
+
+/** One entry of a place's menu; `grip` on a versatile weapon in the main hand, which is there once for each. */
+export type PlaceOption = HandPick;
+
+/**
+ * What a place's menu offers, in inventory order: the rows that fit it and
+ * can be equipped (libraryRows.ts canEquip, which reads the linked library
+ * item of each row and the sheet's attacks), and always what is in it. `own`
+ * is the row in this one of several like places (armor, attuned, worn,
+ * moreHeld); without it, the free place. What another like place holds is
+ * left out; a hand offers the other one's item, which moves.
+ */
+export function placeOptions(
+  inventory: readonly FifthEditionInventoryItem[], place: keyof EquipPlaces,
+  { own = null, linked = [], attacks = [] }: { own?: number | null; linked?: ReadonlyArray<ItemSummary | null | undefined>; attacks?: ReadonlyArray<{ name: string }> } = {},
+): PlaceOption[] {
+  const places = equipPlaces(inventory);
+  const holds = place === 'main' || place === 'off' ? places[place] : own;
+  const key = (name: string) => name.trim().toLowerCase();
+  const equips = (row: FifthEditionInventoryItem, index: number) => canEquip(row, linked[index], attacks.some((a) => key(a.name) === key(row.name)));
+  // Both grips: a versatile weapon, and any other one-handed weapon a sheet holds in two (its row has no other way back to one).
+  const grips = (row: FifthEditionInventoryItem) => { const weapon = rowWeapon(row); return !!weapon && (weapon.versatile || (row.hands === 2 && !weapon.twoHanded)); };
+  const fits = (row: FifthEditionInventoryItem, index: number): boolean => {
+    const use = equipSlotUse(row);
+    switch (place) {
+      case 'armor': return use.body && !places.armor.includes(index) && equips(row, index);
+      case 'main': return use.hands > 0 && !!rowWeapon(row) && equips(row, index);
+      case 'off': return (use.hands === 1 || !!rowWeapon(row)?.versatile) && (index !== places.main || (row.quantity ?? 1) >= 2) && equips(row, index);
+      case 'attuned': return !!row.requiresAttunement && !row.attuned;
+      case 'worn': return slotless(row) && !places.worn.includes(index) && !(row.equipped && row.attuned) && equips(row, index);
+      default: return false;
+    }
+  };
+  return inventory.flatMap((row, index): PlaceOption[] => {
+    if (index !== holds && !fits(row, index)) return [];
+    const option = { index, name: row.name };
+    return place === 'main' && grips(row) ? [{ ...option, grip: 1 }, { ...option, grip: 2 }] : [option];
+  });
+}
 
 /**
  * The spell at `index` set prepared or not, checked to be the one the player

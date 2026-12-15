@@ -26,6 +26,7 @@ import {
   type AbilityKey,
   type BreakdownTerm,
   type RollModeReason,
+  handsFilled,
 } from '../fifthEdition';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
@@ -189,8 +190,8 @@ export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const { body, shield } = fifthEditionWornArmor(data);
   const weapons = rowsInUse(data).flatMap((row) => {
     const stats = rowWeaponStats(row) ?? (typeof row.name === 'string' && typeof row.kind !== 'string' ? srdWeaponByName(row.name) : undefined);
-    // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon.
-    return stats ? [{ ranged: stats.ranged, twoHands: row.hands === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
+    // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon, nor is one of the row in each hand.
+    return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
   });
   const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
   return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
