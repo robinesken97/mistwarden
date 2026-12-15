@@ -35,9 +35,9 @@ import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
-  equipConflicts, equipSlotsMode, equipTakingOff, takenOffLine, followSheet, setItemHands, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
-import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
+import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
@@ -168,7 +168,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The table's effects in force on the character: what the hit point maximum reads (Aid).
   const inForce = tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
-  // The Equipment slots rule: Auto takes off what no longer fits and says so until the next equip.
+  // The Equipment slots rule: Auto takes off what no longer fits and says so until the next pick.
   const equipSlots = equipSlotsMode(automation);
   const [equipNote, setEquipNote] = useState<string | null>(null);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
@@ -458,15 +458,22 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       const by = used - itemChargesUsed(character.data as FifthEditionCharacterData, index);
       void move((sheet) => setItemCharges(sheet, index, name, itemChargesUsed(sheet, index) + by), 'The charges could not be saved.');
     },
-    toggleItemStatus: (index, name, kind) => {
-      if (kind !== 'equip' || equipSlots !== 'auto') { void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'); return; }
+    pickEquipment: (place, from, pick, makeRoom = equipSlots === 'auto') => {
       const inventory = (character.data as FifthEditionCharacterData).inventory ?? [];
-      const conflict = inventory[index]?.name === name ? equipConflicts(inventory, index) : null;
+      const conflict = equipSlots === 'auto' ? pickConflict(inventory, place, from, pick) : null;
       setEquipNote(null);
-      void move((sheet) => equipTakingOff(sheet, index, name), 'The item could not be saved.').then((saved) => { if (saved && conflict) setEquipNote(takenOffLine(conflict)); });
+      void move((sheet) => {
+        switch (place) {
+          case 'armor': return pickArmor(sheet, from, pick, { makeRoom });
+          case 'attuned': return pickAttuned(sheet, from, pick);
+          case 'worn': return pickWorn(sheet, from, pick);
+          // Past the hands: only ever taken off.
+          case 'moreHeld': return from && !pick ? takeOffHeld(sheet, from) : sheet;
+          default: return pickHand(sheet, place, pick, { from, makeRoom });
+        }
+      }, 'The item could not be saved.').then((saved) => { if (saved && conflict) setEquipNote(takenOffLine(conflict)); });
     },
     equipSlots,
-    equipTakingOff: (index, name) => void move((sheet) => equipTakingOff(sheet, index, name), 'The item could not be saved.'),
     equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     makeAttackManual: (attack) => void move((sheet) => addManualAttack(sheet, attack), 'The attack could not be made manual.'),
@@ -474,7 +481,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),
     setItemQuantity: (index, name, quantity) => void move((sheet) => setItemQuantity(sheet, index, name, quantity), 'The quantity could not be saved.'),
-    setItemHands: (index, name, hands) => void move((sheet) => setItemHands(sheet, index, name, hands), 'The item could not be saved.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),

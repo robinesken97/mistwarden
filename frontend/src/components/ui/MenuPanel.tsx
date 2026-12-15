@@ -64,8 +64,10 @@ export interface MenuPanelProps {
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
-  /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows (the inventory sort's "Equipped always stays first"). One column only. */
+  /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows (what a change costs). One column only. */
   note?: string;
+  /** Exactly as wide as its trigger, a whole list row (Select `row`): long names wrap, and no margin to the screen is kept where the row has none. */
+  fit?: boolean;
   /** Opt-in looks under review (pilot page, /dev/pilot); left out, the menu is as above. */
   look?: MenuLook;
 }
@@ -119,7 +121,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, look, ...label },
+  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, fit, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -154,6 +156,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       // As wide as the trigger at least, as wide as its words up to MAX_REM (or the trigger); longer names wrap.
       panel.style.minWidth = `${Math.min(r.width, room)}px`;
       panel.style.maxWidth = `${Math.min(room, Math.max(r.width, MAX_REM * rem))}px`;
+      if (fit) panel.style.minWidth = panel.style.maxWidth = `${r.width}px`;
       // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
       const below = vh - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
@@ -165,7 +168,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       const top = up ? r.top - GAP - height : r.bottom + GAP;
       const width = panel.offsetWidth;
       panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
-      panel.style.left = `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
+      panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
     };
     place();
@@ -177,7 +180,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, items, inline]);
+  }, [anchor, items, inline, fit]);
 
   // The row the keys are on stays in view.
   useLayoutEffect(() => {

@@ -24,6 +24,7 @@ import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { critText } from '@/utils/rollKinds';
 import type { DiceRolledEvent } from '@/types';
+import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
@@ -740,6 +741,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
+          <EquipmentPlaces inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />

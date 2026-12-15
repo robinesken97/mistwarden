@@ -308,9 +308,9 @@ describe('the 5E sheet on a phone', () => {
     await viewOn();
     expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
     const count = document.querySelector('[data-item-qty]')!;
-    // The same slots on a phone as on a desktop (StaticLibraryRow slots: the quantity 64 px, the switch 44 px), no width-dependent track list.
+    // The same slots on a phone as on a desktop (StaticLibraryRow slots: the quantity alone, 40 px under 100), no width-dependent track list.
     const row = count.closest('.library-row-slots') as HTMLElement;
-    expect(row.style.getPropertyValue('--slots')).toBe('4rem 2.75rem');
+    expect(row.style.getPropertyValue('--slots')).toBe('2.5rem');
     expect(classes(row).some((c) => c.startsWith('@min-['))).toBe(false);
   });
 });

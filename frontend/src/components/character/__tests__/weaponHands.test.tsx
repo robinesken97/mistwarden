@@ -1,46 +1,20 @@
 // Added for Mistwarden on 2026-12-14.
 /**
- * Every weapon takes hands, set by the row's Two-handed switch; worn armor without proficiency gives disadvantage on a
- * Dexterity save as the roll is made, and turns the Cast buttons off at Auto, asks at Suggest.
+ * Worn armor without proficiency gives disadvantage on a Dexterity save as the roll is made, and turns the Cast buttons
+ * off at Auto, asks at Suggest; a weapon gives an attack only while it is held.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { applyRollMode } from '@/utils/rollModes';
 import { getCharacterRolls, rollConditionsOf } from '@/utils/characterRolls';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { sheetModifiers } from '@/utils/rules/effects';
-import { setItemHands } from '@/utils/sheetMechanics';
+import { pickHand } from '@/utils/sheetMechanics';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-
-describe('the Two-handed switch', () => {
-  it('is prefilled from the weapon and sets its hands', () => {
-    const live = { equipSlots: 'suggest', toggleItemStatus: vi.fn(), setItemHands: vi.fn() };
-    render(<InventoryList live={live as never} inventory={[{ name: 'Longsword', equipped: true }, { name: 'Greatsword' }, { name: 'Rope' }]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Details of Longsword' }));
-    const longsword = screen.getByRole('switch', { name: 'Longsword: two-handed' });
-    expect(longsword).toHaveAttribute('aria-checked', 'false');
-    expect(longsword).toHaveAccessibleDescription('Versatile: both hands roll 1d10');
-    fireEvent.click(longsword);
-    expect(live.setItemHands).toHaveBeenCalledWith(0, 'Longsword', 2);
-    fireEvent.click(screen.getByRole('button', { name: 'Details of Greatsword' }));
-    expect(screen.getByRole('switch', { name: 'Greatsword: two-handed' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.queryByRole('switch', { name: 'Rope: two-handed' })).toBeNull();
-  });
-  it('stores the hands on the row, and a shield then warns of three hands', () => {
-    const sheet = { inventory: [{ name: 'Shield', equipped: true }, { name: 'Sword of Sharpness', kind: 'weapon', equipped: true }] } as FifthEditionCharacterData;
-    const after = setItemHands(sheet, 1, 'Sword of Sharpness', 2);
-    expect(after.inventory?.[1]).toMatchObject({ hands: 2 });
-    render(<InventoryList live={{ equipSlots: 'manual', toggleItemStatus: vi.fn() } as never} inventory={after.inventory} />);
-    // Said in each row's warning badge (Robin 14.12.), not as a line under the row.
-    expect(screen.getAllByRole('img', { name: 'Three hands in use' })).toHaveLength(2);
-    expect(screen.queryByText('Three hands in use')).toBeNull();
-  });
-});
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const wizard = {
@@ -93,5 +67,14 @@ describe('armor without proficiency', () => {
     expect(screen.getByText('Not proficient with Leather, so no spellcasting. Cast anyway?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cast' }));
     expect(live.cast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a weapon gives an attack only while it is held', () => {
+  const rows = (sheet: FifthEditionCharacterData) => sheetDerivedAttacks(sheet).map((attack) => attack.name);
+  it('an archer has the bow\'s attack alone until the sword is picked, and then the sword\'s alone', () => {
+    const archer = { ...wizard, inventory: [{ name: 'Longbow', equipped: true }, { name: 'Shortsword' }] } as unknown as FifthEditionCharacterData;
+    expect(rows(archer)).toEqual(['Longbow']);
+    expect(rows(pickHand(archer, 'main', { index: 1, name: 'Shortsword' }, { from: { index: 0, name: 'Longbow' } }))).toEqual(['Shortsword']);
   });
 });

@@ -135,8 +135,8 @@ const INVENTORY: FifthEditionInventoryItem[] = [
 const PROFICIENCIES = { armor: 'Light armor', weapons: 'Simple weapons, martial weapons' };
 
 const noop = () => {};
-const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, setItemHands: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop } as unknown as SheetLive;
-const SHEET = ['inventory', 'openrow', 'reader', 'hands'].some((k) => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').has(k));
+const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop } as unknown as SheetLive;
+const SHEET = ['inventory', 'openrow', 'reader'].some((k) => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').has(k));
 
 /** Presses the buttons named, one after another, as each appears: the harness opens a row, picks a bonus, opens a dialog. */
 function usePresses(names: string[]) {
@@ -165,8 +165,6 @@ const PRESSES: string[] = STATE.has('set') ? [...(STATE.get('options') === 'cond
   : STATE.has('picker') ? ['button:Adamantine Armor', 'button:Choose a base armor', 'button:Use Chain Mail', 'css:.library-field']
   : STATE.has('give') ? ['button:Chain Mail', 'radio:+1', 'button:Give to a character']
   : STATE.has('openrow') ? ['button:Details of Wand of Fire', 'button:Change charges of Wand of Fire']
-  // The weapon row's Two-handed switch (Mistwarden, 2026-12-14).
-  : STATE.has('hands') ? ['button:Details of +2 Longsword']
   : STATE.has('raritymenu') ? ['button:Rarity']
   : STATE.get('open') === 'source' ? ['button:Source']
   : STATE.has('spells') || STATE.has('creatures') || STATE.has('options') ? []

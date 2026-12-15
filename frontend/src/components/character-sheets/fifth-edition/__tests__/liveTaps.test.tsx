@@ -3,6 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { chooseOption } from '@/test/select';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
@@ -10,7 +11,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
   concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), setCharges: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
-  toggleItemStatus: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
+  pickEquipment: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const slots = { '1': { total: 2, expended: 1 }, '3': { total: 2, expended: 2 }, '4': { total: 1, expended: 0 } };
 const caster = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
@@ -259,23 +260,19 @@ describe('inventory', () => {
   ];
   const character = () => fifthEditionCharacter({ inventory: items, attacks: [{ name: 'Dagger', attackBonus: 5, damageRoll: '1d4+3' }] });
 
-  it('steps an item through its status, and drinks a potion', async () => {
+  it('picks for a place from the block above the inventory, and drinks a potion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={character()} live={l} />);
-    // The row's Equipped switch (mock itemvar 18), off in the backpack.
-    expect(screen.getByRole('switch', { name: 'Dagger: equipped' })).toHaveAttribute('aria-checked', 'false');
-    await userEvent.click(screen.getByRole('switch', { name: 'Dagger: equipped' }));
-    expect(l.toggleItemStatus).toHaveBeenLastCalledWith(0, 'Dagger', 'equip');
-    // The ring is worn and not attuned: two switches, each showing its own state.
-    expect(screen.getByRole('switch', { name: 'Ring of Warmth: equipped' })).toHaveAttribute('aria-checked', 'true');
-    // Attune waits in the open row: the row's switch is Equipped.
-    expect(screen.queryByRole('switch', { name: 'Ring of Warmth: attuned' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Details of Ring of Warmth' }));
-    expect(screen.getByRole('switch', { name: 'Ring of Warmth: attuned' })).toHaveAttribute('aria-checked', 'false');
-    await userEvent.click(screen.getByRole('switch', { name: 'Ring of Warmth: attuned' }));
-    expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'attune');
-    await userEvent.click(screen.getByRole('switch', { name: 'Ring of Warmth: equipped' }));
-    expect(l.toggleItemStatus).toHaveBeenLastCalledWith(1, 'Ring of Warmth', 'equip');
+    chooseOption(screen.getByRole('combobox', { name: 'Main hand' }), 'Dagger');
+    expect(l.pickEquipment).toHaveBeenLastCalledWith('main', null, { index: 0, name: 'Dagger' }, undefined);
+    // The ring is worn and not attuned: attuning is the Attuned place's, and what was seen in a place goes with the pick.
+    chooseOption(screen.getByRole('combobox', { name: 'Attuned, place 1' }), 'Ring of Warmth');
+    expect(l.pickEquipment).toHaveBeenLastCalledWith('attuned', null, { index: 1, name: 'Ring of Warmth' }, undefined);
+    chooseOption(screen.getByRole('combobox', { name: 'Also worn, place 1' }), 'Nothing');
+    expect(l.pickEquipment).toHaveBeenLastCalledWith('worn', { index: 1, name: 'Ring of Warmth' }, null, undefined);
+    expect(screen.queryByRole('switch', { name: /Dagger|Ring of Warmth/ })).toBeNull();
+    const equipment = screen.getByRole('heading', { name: 'Equipment' });
+    expect(equipment.compareDocumentPosition(screen.getByRole('heading', { name: 'Inventory' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Details of Potion of Healing' }));
     await userEvent.click(screen.getByRole('button', { name: 'Drink Potion of Healing' }));
     expect(l.drinkItem).toHaveBeenCalledWith(2, 'Potion of Healing');
@@ -285,7 +282,7 @@ describe('inventory', () => {
     const onRoll = vi.fn();
     const withDagger = fifthEditionCharacter({ inventory: [{ name: 'Dagger', quantity: 1, equipped: true }], attacks: [{ name: 'Dagger', attackBonus: 5, damageRoll: '1d4+3' }] });
     render(<FifthEditionCharacterView character={withDagger} live={live()} onRoll={onRoll} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Details of Dagger' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Dagger, in use' }));
     await userEvent.click(screen.getByRole('button', { name: 'Attack with Dagger' }));
     expect(onRoll).toHaveBeenCalledWith('1d20+5', 'Dagger Attack');
   });

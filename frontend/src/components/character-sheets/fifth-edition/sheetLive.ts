@@ -5,8 +5,8 @@
  * move saved through useSheetActions' saveSheet. Without `live` the sheet is
  * read-only, as for a player reading another's sheet.
  */
-import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
-import type { HandEffectUntil, SlotAutomation, SlotPool } from '@/utils/sheetMechanics';
+import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
+import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
 
@@ -100,13 +100,14 @@ export interface SheetLive {
   endEffect: (id: string) => void;
   /** Arcane Recovery: one slot back for each level listed, once until the long rest. */
   recoverSlots: (pools: SlotPool[]) => void;
-  /** Equip or attune, each on its own: one tap never changes the other. */
-  toggleItemStatus: (index: number, name: string, kind: 'equip' | 'attune') => void;
-  /** The campaign's Equipment slots rule (sheetMechanics equipSlotsMode); absent, the Equipped switch only flips. Auto takes off what no longer fits on toggleItemStatus. */
+  /**
+   * Puts an item in an equipment place, or empties it (`pick` null). `from` is what the player saw there, given on every
+   * pick. `makeRoom`: what no longer fits comes off too (Suggest's yes); Auto does so by itself, by hand nothing comes off.
+   */
+  pickEquipment: (place: keyof EquipPlaces, from: ItemRef | null, pick: HandPick | null, makeRoom?: boolean) => void;
+  /** The campaign's Equipment slots rule (sheetMechanics equipSlotsMode). */
   equipSlots?: SlotAutomation;
-  /** Equips the item and takes off what no longer fits: Suggest's Take off. */
-  equipTakingOff?: (index: number, name: string) => void;
-  /** What the Auto rule last took off ("Shield taken off: Greatsword needs both hands"), until the next equip. */
+  /** What the Auto rule last took off ("Shield taken off: Greatsword needs both hands"), until the next pick. */
   equipNote?: string | null;
   /** A worked-out attack written into the sheet's attacks as a manual row (utils/sheetAttacks.ts); absent, Make manual is not offered. */
   makeAttackManual?: (attack: DerivedAttack) => void;
@@ -119,8 +120,6 @@ export interface SheetLive {
   useUpItem?: (index: number, name: string) => void;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number) => void;
-  /** A weapon's hands set from its row's Two-handed switch (Mistwarden, 2026-12-14); absent, the switch is not offered. */
-  setItemHands?: (index: number, name: string, hands: 1 | 2) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;
@@ -128,4 +127,13 @@ export interface SheetLive {
   awardXp?: (amount: number) => void;
   /** Death saves at the table; absent where the sheet is read outside one. */
   deathSave?: DeathSaveLive;
+}
+
+/** What a pick in a place leaves too many of, past the item it replaces: what Auto takes off and Suggest asks about. Null where it fits. */
+export function pickConflict(inventory: readonly FifthEditionInventoryItem[], place: keyof EquipPlaces, from: ItemRef | null, pick: HandPick | null): EquipConflict | null {
+  if (place === 'main' || place === 'off') return handConflict(inventory, place, pick);
+  if (place !== 'armor' || !pick) return null;
+  const conflict = equipConflicts(inventory, pick.index);
+  const takeOff = conflict?.takeOff.filter((armor) => armor.index !== from?.index) ?? [];
+  return conflict && takeOff.length ? { ...conflict, takeOff } : null;
 }

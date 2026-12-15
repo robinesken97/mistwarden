@@ -54,6 +54,7 @@ const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Tr
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
 const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/InventorySort')) : null;
 const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
+const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/EquipmentSheet')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -220,6 +221,7 @@ function App() {
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
           {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
           {Terrain && <Route path="/dev/terrain" element={<Terrain />} />}
+          {EquipmentSheet && <Route path="/dev/equipment" element={<EquipmentSheet />} />}
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
 
           {/* Catch-all redirect */}
