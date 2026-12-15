@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
-import { Dices, User, Target } from 'lucide-react';
+import { Dices, EyeOff, PartyPopper, Skull, Target, User } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
 import { DieIcon } from '@/components/ui/DieButton';
+import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useCompactLayout } from '@/contexts/LayoutContext';
@@ -17,6 +18,14 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
   check: { edge: 'border-l-check-ink', text: 'text-check-ink' },
   heal: { edge: 'border-l-success-ink', text: 'text-success-ink' },
 };
+
+/** Words centred on their cap height (text-box; Safari 17 centres the line box). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
+// then the label and the pill 1 px (.0625 rem) up, and the lowercase time .25 px over the name's middle.
+const MID_12 = '[vertical-align:.119em]';
+const UP = 'relative -top-[.0625rem]';
+const TIME_LINE = '[vertical-align:.069em]';
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -106,20 +115,6 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     return 'text-ink';
   };
 
-  const getBorderColor = () => {
-    if (isCriticalSuccess) return 'border-success/30';
-    if (isCriticalFail) return 'border-danger/30';
-    return 'border-ink-muted/20';
-  };
-
-  const getBgColor = () => {
-    if (isCriticalSuccess) return 'bg-success/10';
-    if (isCriticalFail) return 'bg-danger/10';
-    return isCurrentUser
-      ? 'bg-moss-green/10'
-      : 'bg-surface/30';
-  };
-
   // A secret roll's mark. The wording differs because the cases mean
   // different things: yours is hidden from the other players (from the
   // players, when you are the GM, who has no GM to see it), and the one you
@@ -166,69 +161,69 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       .map((group, i) => (group.type === 'modifier' && group.value !== undefined ? modifierText(group.value, operatorList[i]).replace(/^([-+×÷])/, '$1 ') : null))
       .filter(Boolean)
       .join(' ');
+    // The die the roll is made of, in the leading ring: its first group of dice (a flat amount, or a d100, has no solid, so the plain dice).
+    const firstDice = detail.find((r) => r.type === 'dice' && r.sides !== undefined);
+    const face = firstDice?.sides !== undefined ? dieForExpression(`1d${firstDice.sides}`) : null;
     return (
       <motion.div
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
         data-dice-card
-        className={cn(
-          'flex items-start gap-u12 rounded-md border border-l-4 border-ink/15 bg-surface-light',
-          ink ? ink.edge : 'border-l-ink-muted/40',
-          compact ? 'p-u8' : 'p-u12'
-        )}
+        // The app's one row (index.css ROWS): a ring, the text block and the total; the hairline over a row that follows a row is the rows' own.
+        className="row row-lead"
       >
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Line 1: who; the Secret pill in the 20-px line box (align-top). */}
-          <div data-dice-line="name" className="text-base leading-5 font-semibold text-brand-ink [overflow-wrap:anywhere]">
-            {subject}
-            {hiddenMark}
+        <span aria-hidden="true" className="row-ring">
+          <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
+            {face !== null ? <DieIcon face={face} size={24} /> : <Dices className="size-5 text-accent-ink" />}
+          </span>
+        </span>
+        <div className="row-text">
+          {/* Line 1: who in the accent, semibold; the time muted after it. The Secret pill overhangs the capitals by 4 px above and
+              below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
+          <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
+              <span className="font-semibold text-brand-ink">{subject}</span>
+              {hiddenMark}
+              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{formatTimestamp(timestamp)}</span>
+              {attribution && <span className="sr-only"> {attribution}</span>}
+            </span>
             {secret && (
-              <>
-                {' '}
-                <span title={secretTitle} className="inline-block whitespace-nowrap align-top">
-                  <StatusPill tone="brand">
-                    Secret
-                    {secretWhose && <span className="sr-only">{secretWhose}</span>}
-                  </StatusPill>
-                </span>
-              </>
+              <span title={secretTitle} className="flex h-[1cap] shrink-0 items-center">
+                <StatusPill tone="brand">
+                  Secret
+                  {secretWhose && <span className="sr-only">{secretWhose}</span>}
+                </StatusPill>
+              </span>
             )}
-            {attribution && <span className="sr-only"> {attribution}</span>}
           </div>
           {/* Line 2: kind word, label and mode, one run of text. */}
-          <div data-dice-line="what" className="mt-u4 text-sm leading-5 text-ink [overflow-wrap:anywhere]">
+          <div data-dice-line="what" className="row-line [overflow-wrap:anywhere]">
             {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word (one baseline for the line, mock .itx). */}
             {/* A hit with riders names each type ("PIERCING RADIANT"), 8 px apart. */}
             {parts.damageTypes
               ? parts.damageTypes.map((type, i) => (
-                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
-                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
+                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
+                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
                   {damageTypeName(type)}
                 </span>
               ))
-              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
+              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
-            {label && <> <span className="font-bold">{parts.what}</span>{parts.at && <span className="text-ink-muted">{` ${parts.at}`}</span>}{what.reason && <span className="text-ink-muted">{` · ${what.reason}`}</span>}</>}
+            {label && <> <span className={UP}><What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}</span></>}
             {mode && (
               <>
                 {' '}
-                <span
-                  data-dice-mode
-                  className={cn(
-                    'inline-flex h-5 items-center whitespace-nowrap rounded-full px-u8 align-top text-xs font-semibold ring-1 ring-inset',
-                    mode === 'advantage' ? 'text-success-ink ring-success' : 'text-danger-ink ring-danger'
-                  )}
-                >
-                  {mode === 'advantage' ? 'Advantage' : 'Disadvantage'}
+                <span data-dice-mode className={cn('-my-1 inline-flex text-xs', MID_12, UP)}>
+                  <StatusPill tone={mode === 'advantage' ? 'ok' : 'danger'}>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</StatusPill>
                 </span>
               </>
             )}
           </div>
           {/* Line 3 (not on a phone): the expression as written, in one place on every card. */}
-          {!compact && <div data-dice-line="expr" className="mt-u4 font-mono text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]">{displayExpression(expression, breakdown)}</div>}
+          {!compact && <div data-dice-line="expr" className="mt-u8 font-mono text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]">{displayExpression(expression, breakdown)}</div>}
           {/* Line 4: the dice (and, on a phone, the modifier). */}
-          <div className={cn('flex flex-wrap items-center gap-u4 empty:hidden', compact ? 'mt-u4' : 'mt-u8')}>
+          <div className="mt-u8 flex flex-wrap items-center gap-u4 empty:hidden">
             {detail.flatMap((group, g) => {
               if (group.type !== 'dice') return [];
               const kept = keptMarks(group);
@@ -241,9 +236,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                   <span
                     key={`${g}-${i}`}
                     className={cn(
-                      'inline-flex items-center justify-center rounded-[.375rem] bg-surface-dark px-u4 font-mono text-sm text-ink',
-                      !marked && 'border border-ink-muted/30',
-                      compact ? 'h-6 min-w-6' : 'h-7 min-w-7',
+                      'inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-fill px-u4 font-mono text-sm lining-nums text-ink',
+                      !marked && 'border border-ink/20',
                       mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
                       !kept[i] && 'text-ink-muted line-through',
                       isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
@@ -259,32 +253,29 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {/* The expression line already shows the modifier; a phone card has none. */}
             {mods && compact && <span className="ml-u4 font-mono text-sm text-ink-secondary">{mods}</span>}
           </div>
-          {/* The terms the rules added, as chips: a feature's bonus in the brand outline, dice counted at their highest in green. */}
-          {parts.terms.length > 0 && (
-            <div data-dice-terms className="mt-u8 flex flex-wrap gap-1.5">
+          {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
+          {(crit || autoFailed(roll.purpose) || parts.terms.length > 0) && (
+            <div data-dice-terms className="mt-u8 flex flex-wrap gap-u8">
+              {crit && <StatusPill key="crit" size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill>}
+              {autoFailed(roll.purpose) && <span data-dice-autofail className="inline-flex"><StatusPill size="md" tone="danger">Automatic failure</StatusPill></span>}
               {parts.terms.map((term) => {
                 // A rider's die ("Hunter's Mark +1d6") as its die beside the name, not as text (ui rules: rolled extras).
                 const rider = term.text.match(RIDER_TERM);
-                const face = rider ? dieForExpression(rider[2]) : null;
-                return rider && face !== null
-                  ? <StatusPill key={term.text} size="md" tone={term.tone} icon={<DieIcon face={face} size={14} label={rider[2]} className="shrink-0" />}>{rider[1]}</StatusPill>
+                const riderFace = rider ? dieForExpression(rider[2]) : null;
+                return rider && riderFace !== null
+                  ? <StatusPill key={term.text} size="md" tone={term.tone} icon={<DieIcon face={riderFace} size={14} label={rider[2]} className="shrink-0" />}>{rider[1]}</StatusPill>
                   : <StatusPill key={term.text} size="md" tone={term.tone}>{term.text}</StatusPill>;
               })}
             </div>
           )}
         </div>
-        {/* As wide as its widest line, so that line keeps the card's padding from the right edge. */}
-        <div data-dice-right className="flex shrink-0 flex-col items-center gap-u4 text-center">
-          <span className="whitespace-nowrap text-xs leading-4 text-ink-muted">{formatTimestamp(timestamp)}</span>
-          <span className="text-[30px] leading-8 font-extrabold tabular-nums text-ink">
+        {/* The total, one column wide for every row of the log (the list sets --roll-total to its longest): the numbers line up. */}
+        <span data-dice-right className="row-trail">
+          <span className="min-w-[var(--roll-total,2ch)] text-right text-2xl leading-8 font-extrabold lining-nums tabular-nums text-ink">
             <span className="sr-only">= </span>
             {result}
           </span>
-          {crit && (
-            <span className={cn('whitespace-pre-line text-xs leading-4 font-bold', crit.tone === 'success' ? 'text-success-ink' : 'text-danger-ink')}>{crit.text}</span>
-          )}
-          {autoFailed(roll.purpose) && <span data-dice-autofail className="whitespace-pre-line text-xs leading-4 font-bold text-danger-ink">{'Automatic\nfailure'}</span>}
-        </div>
+        </span>
       </motion.div>
     );
   }
@@ -294,7 +285,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       initial={{ opacity: 0, y: -10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className={`rounded-lg border ${getBorderColor()} ${getBgColor()} p-3 mb-2`}
+      // No box of its own: the dialog or the list holding it is the surface.
+      className="py-u12"
     >
       {/* Header: User, Character, Purpose */}
       <div className="flex items-start justify-between mb-2">
@@ -312,11 +304,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               {secret && (
                 <>
                   {'\u00a0'}
-                  <span
-                    className="ml-1 whitespace-nowrap text-xs bg-ink/10 text-ink-muted px-2 py-0.5 rounded-sm"
-                    title={secretTitle}
-                  >
-                    🔒 Secret{secretWhose}
+                  <span title={secretTitle} className="ml-1 inline-block whitespace-nowrap">
+                    <StatusPill tone="brand" icon={EyeOff}>Secret{secretWhose}</StatusPill>
                   </span>
                 </>
               )}
@@ -342,14 +331,15 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       </div>
 
       {/* Expression and Result */}
-      <div className="flex items-center gap-3 mb-2">
-        <div className="flex items-center gap-2">
-          <Dices className="w-5 h-5 text-brand-ink" />
+      {/* The words on one baseline (the die symbol alone centres on the line). */}
+      <div className="flex items-baseline gap-3 mb-2">
+        <div className="flex items-baseline gap-2">
+          <Dices className="size-5 shrink-0 self-center text-brand-ink" aria-hidden="true" />
           <span className="text-sm font-mono text-ink">
             {expression}
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-baseline gap-1">
           <span className="text-xs text-ink-muted">=</span>
           <motion.span
             initial={{ scale: 1.5, opacity: 0 }}
@@ -363,7 +353,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       </div>
 
       {/* Breakdown */}
-      <div className="mt-2 pt-2 border-t">
+      <div className="mt-u12 pt-u12 border-t border-ink/12">
         <div className="text-xs text-ink-secondary space-y-1">
           {/* Formula */}
           {breakdown?.formula && (
@@ -378,7 +368,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {detail.map((roll, idx) => (
               <div key={idx} className="flex items-center gap-1">
                 {roll.type === 'dice' && roll.notation && (
-                  <div className="inline-flex items-center gap-1 bg-ink/5 px-2 py-1 rounded-sm">
+                  <div className="inline-flex items-center gap-1 bg-fill px-2 py-1 rounded-md">
                     <span className="font-mono text-xs">{roll.notation}:</span>
                     <div className="flex gap-1">
                       {roll.results?.map((r, rIdx) => {
@@ -411,7 +401,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 )}
 
                 {roll.type === 'modifier' && roll.value !== undefined && (
-                  <div data-modifier className="inline-flex items-center gap-1 bg-warm-amber/10 px-2 py-1 rounded-sm">
+                  <div data-modifier className="inline-flex items-center gap-1 bg-fill px-2 py-1 rounded-md">
                     <span className="font-mono text-xs">
                       {modifierText(roll.value, operators[idx])}
                     </span>
@@ -430,13 +420,15 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.3, delay: 0.2 }}
           className={`
-            mt-2 pt-2 border-t text-center text-sm font-bold
-            ${isCriticalSuccess ? 'text-success-ink border-success/20' : ''}
-            ${isCriticalFail ? 'text-danger-ink border-danger/20' : ''}
+            mt-u12 pt-u12 border-t border-ink/12 text-center text-sm font-bold
+            ${isCriticalSuccess ? 'text-success-ink' : ''}
+            ${isCriticalFail ? 'text-danger-ink' : ''}
           `}
         >
-          {isCriticalSuccess && '🎉 CRITICAL SUCCESS!'}
-          {isCriticalFail && '💥 CRITICAL FAIL!'}
+          <span className="inline-flex items-center justify-center gap-2">
+            {isCriticalSuccess ? <PartyPopper className="size-4 shrink-0" aria-hidden="true" /> : <Skull className="size-4 shrink-0" aria-hidden="true" />}
+            {isCriticalSuccess ? 'CRITICAL SUCCESS!' : 'CRITICAL FAIL!'}
+          </span>
         </motion.div>
       )}
     </motion.div>
