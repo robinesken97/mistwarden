@@ -65,8 +65,8 @@ function tipFor(values: string[]): ReactNode {
   if (values.length === 0) return null;
   if (values.length === 1) return NAME.get(values[0]) ?? values[0];
   return GROUPS.map(([group, list]) => [group, list.filter((o) => values.includes(o.value))] as const).filter(([, list]) => list.length > 0).map(([group, list], i) => (
-    <span key={group} className={i > 0 ? 'mt-2 block' : 'block'}>
-      <span className="block font-semibold text-brand-ink">{group}</span>
+    <span key={group} className={i > 0 ? 'mt-4 block' : 'block'}>
+      <span className="mb-1 block font-semibold text-brand-ink">{group}</span>
       {list.map((o) => <span key={o.value} className="block">{o.label}</span>)}
     </span>
   ));
