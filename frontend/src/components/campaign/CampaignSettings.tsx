@@ -718,7 +718,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     action={
                       <Button type="button" variant="secondary" onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
                         <RotateCcw className="mr-2 inline-block size-4" aria-hidden="true" />
-                        <span className={CAP}>Reset practice campaign</span>
+                        <span className={CAP}>Reset campaign</span>
                       </Button>
                     }
                   >

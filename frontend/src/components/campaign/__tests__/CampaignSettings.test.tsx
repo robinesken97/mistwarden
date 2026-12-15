@@ -129,7 +129,7 @@ describe('the Delete campaign card', () => {
 // which the server's word to every tab of the campaign brings. The panel
 // hands its answer to the page's handler, which says a notice once.
 describe('resetting a practice campaign', () => {
-  const resetButton = () => screen.queryByRole('button', { name: 'Reset practice campaign' });
+  const resetButton = () => screen.queryByRole('button', { name: 'Reset campaign' });
 
   it('is offered to the GM of a practice campaign only', () => {
     current = campaign();

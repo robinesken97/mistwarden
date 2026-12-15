@@ -1025,8 +1025,8 @@ select:not([multiple], [size]) {
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
 /* The same in a block where some rows stand in a wrapper of their own (Optional rules, Ability scores): over its first row and
    over the row after it. A .row-group has its own break. */
-.card-body > :is(.row, [data-row]) + :not(.row, [data-row], .row-group):has(> .row:first-child) > .row:first-child,
-.card-body > :not(.row, [data-row], .row-group):has(> .row:last-child) + .row { border-top: 1px solid var(--row-rule); }
+.card-body > :is(.row, [data-row]):not(.row-flush) + :not(.row, [data-row], .row-group) > .row:first-child:not(.row-flush),
+.card-body > :not(.row, [data-row], .row-group):has(> .row:last-child:not(.row-flush)) + .row:not(.row-flush) { border-top: 1px solid var(--row-rule); }
 /* A list whose rows are each one select (ui/Select row, the sheet's equipment places). Symbol, text and chevron ink stand on the
    list's lines; the rounded highlight reaches 12 px past them, and the menu is as wide as it. The highlight stands in for the
    hairlines beside it, unless the row holds a question under its select (.select-ask). */
