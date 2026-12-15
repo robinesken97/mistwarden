@@ -23,12 +23,14 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
-import { Row } from '@/components/ui/Row';
+import { Row, RowText } from '@/components/ui/Row';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { BlockHeader } from '@/components/ui/Block';
-import { DieButton } from '@/components/ui/DieButton';
+import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import DiceMacroManager from './DiceMacroManager';
 import JumpToNewest from './JumpToNewest';
+import { ABILITY_SCORE, SavedRollRows, SavedRollsMenu, type SavedRoll } from './SavedRolls';
 import { apiErrorStatus, errorSummary } from '@/utils/errors';
 import { rollLabels, savedRollDetail } from '@/utils/savedRolls';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
@@ -93,10 +95,18 @@ const SPECIAL_ROLLS = [
   { label: '4d6kh3', expression: '4d6kh3' },
 ];
 
+/** The next d20's mode in look B. */
+const MODES = [['normal', 'Normal'], ['adv', 'Advantage'], ['dis', 'Disadvantage']] as const;
+type Mode = (typeof MODES)[number][0];
+const MODE_ROLL = { adv: '2d20kh1', dis: '2d20kl1' } as const;
+
 /**
- * Dice roller component with carousel navigation and secret rolls
+ * Dice roller component with carousel navigation and secret rolls.
+ *
+ * `look`: the controls under review (/dev/rail-dice ?roller=a|b, no page passes it). 'a' shows the saved rolls as rows,
+ * 'b' keeps them in a menu and Character, Purpose and Secret Roll in a folded group; left out, today's buttons.
  */
-export default function DiceRoller() {
+export default function DiceRoller({ look }: { look?: 'a' | 'b' }) {
   const { socket, joinedEpoch, status } = useWebSocket();
   // Joins after the first; see the history load below.
   const rejoins = Math.max(0, joinedEpoch - 1);
@@ -133,6 +143,10 @@ export default function DiceRoller() {
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const wideHeader = panelHeader?.tab === 'dice' ? panelHeader.el : null;
   const [moreOptions, setMoreOptions] = useState(false);
+  // Look B: the d20 button's mode, for one roll, and whether Details is open.
+  const [mode, setMode] = useState<Mode>('normal');
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const expressionRef = useRef<HTMLInputElement>(null);
 
   // Roll history state
   const [rolls, setRolls] = useState<DiceRolledEvent[]>([]);
@@ -399,40 +413,40 @@ export default function DiceRoller() {
   // Roll Handlers
   // ============================================
 
-  /** `saved` is the saved roll whose button was pressed; see rollLabels for what it changes. */
-  const rollDice = (expr: string, saved?: DiceMacro) => {
+  /** `saved` is the saved roll whose button was pressed; see rollLabels for what it changes. Says whether the roll went out. */
+  const rollDice = (expr: string, saved?: SavedRoll): boolean => {
     const { characterName: rollCharacter, purpose: rollPurpose } = rollLabels({ characterName, purpose }, saved);
     if (isSpectator) {
       setError('Spectators watch the dice; they cannot roll.');
-      return;
+      return false;
     }
     // When session is paused, roll entirely client-side — no server, no DB, no GM visibility
     if (isPaused) {
-      if (!user) return;
+      if (!user) return false;
       const validationError = diceExpressionProblem(expr);
-      if (validationError) { setError(validationError); return; }
+      if (validationError) { setError(validationError); return false; }
       setError(null);
       setIsRolling(true);
       const localResult = rollLocally(expr, user, rollCharacter, rollPurpose);
       setRolls((prev) => [localResult, ...prev]);
       clearPendingRoll();
-      return;
+      return true;
     }
 
     // Normal online roll via WebSocket
     if (rateLimitCooldown > 0) {
-      return;
+      return false;
     }
 
     if (!socket?.isConnected()) {
       setError('Not connected to server');
-      return;
+      return false;
     }
 
     const validationError = diceExpressionProblem(expr);
     if (validationError) {
       setError(validationError);
-      return;
+      return false;
     }
 
     setError(null);
@@ -465,6 +479,7 @@ export default function DiceRoller() {
     if (isSecret) {
       setIsSecret(false);
     }
+    return true;
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -472,9 +487,9 @@ export default function DiceRoller() {
     rollDice(expression);
   };
 
-  const handleQuickRoll = (expr: string, saved?: DiceMacro) => {
+  const handleQuickRoll = (expr: string, saved?: SavedRoll) => {
     setExpression(expr);
-    rollDice(expr, saved);
+    return rollDice(expr, saved);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -674,9 +689,15 @@ export default function DiceRoller() {
       key={btn.label}
       expression={btn.expression}
       text={btn.label === 'd100' ? btn.label : undefined}
+      mode={btn.label === 'd20' && mode !== 'normal' ? mode : undefined}
       aria-label={btn.label}
       title={btn.label}
-      onClick={() => handleQuickRoll(btn.expression)}
+      aria-description={btn.label === 'd20' && mode !== 'normal' ? `With ${mode === 'adv' ? 'advantage' : 'disadvantage'}` : undefined}
+      onClick={() => {
+        if (btn.label !== 'd20' || mode === 'normal') handleQuickRoll(btn.expression);
+        // Look B: the mode counts for one d20, then falls back; a roll that did not go out keeps it.
+        else if (handleQuickRoll(MODE_ROLL[mode])) setMode('normal');
+      }}
       disabled={isRolling}
       className="touch-target disabled:cursor-not-allowed disabled:opacity-50"
     />
@@ -738,6 +759,7 @@ export default function DiceRoller() {
 
   const expressionInput = (
     <Input
+      ref={expressionRef}
       id="expression"
       type="text"
       value={expression}
@@ -749,7 +771,7 @@ export default function DiceRoller() {
       // focus to the page after every roll.
       readOnly={isRolling}
       aria-disabled={isRolling}
-      className={cn('h-11 min-w-0 px-3 font-mono text-base read-only:opacity-50 read-only:cursor-not-allowed', compact ? 'flex-1 touch-target' : 'flex-1')}
+      className={cn('h-11 min-w-0 px-3 font-mono text-base read-only:opacity-50 read-only:cursor-not-allowed', compact ? 'flex-1 touch-target' : 'flex-1', look && 'w-full pr-11!')}
     />
   );
 
@@ -790,7 +812,8 @@ export default function DiceRoller() {
   const optionsInUse = [
     ...(characterName.trim() ? ['Character'] : []),
     ...(purpose.trim() ? ['Purpose'] : []),
-    ...(compact && isSecret ? ['Secret'] : []),
+    ...((compact || look === 'a') && isSecret ? ['Secret'] : []),
+    ...(mode === 'adv' ? ['Advantage'] : mode === 'dis' ? ['Disadvantage'] : []),
   ];
   const moreOptionsLabel = !moreOptions && optionsInUse.length > 0 ? `More options: ${optionsInUse.join(', ')}` : 'More options';
 
@@ -825,7 +848,8 @@ export default function DiceRoller() {
         </>
       ) : (
         <>
-          <Send className="size-4 shrink-0" aria-hidden="true" />
+          {/* Looks A and B give its room to the field, which holds the clear button. */}
+          {!look && <Send className="size-4 shrink-0" aria-hidden="true" />}
           <span className={CAP}>Roll</span>
         </>
       )}
@@ -893,6 +917,95 @@ export default function DiceRoller() {
       onClick={handleClearHistory}
       title="Clear all roll history"
     />
+  );
+
+  // ── Looks A and B: one order at every width, the field first; on the compact layout all but that row waits behind More. ──
+  const savedRolls = {
+    rolls: [ABILITY_SCORE, ...macros],
+    onRoll: (roll: SavedRoll) => { handleQuickRoll(roll.expression, roll); },
+    onManage: () => setIsMacroManagerOpen(true),
+    disabled: isRolling,
+  };
+  /** Clears the expression, Character and Purpose, as ever; in the field, and only while there is something to clear. */
+  const fieldWithClear = (
+    <div className="relative min-w-0 flex-1">
+      {expressionInput}
+      {(expression || characterName || purpose || error) && (
+        <IconButton
+          ghost
+          size="box"
+          icon={RotateCcw}
+          label="Clear all fields"
+          title="Clear all fields"
+          onClick={() => { handleClear(); expressionRef.current?.focus(); }}
+          disabled={isRolling}
+          className="absolute right-0 top-0 hover:bg-transparent!"
+        />
+      )}
+    </div>
+  );
+  // pb: the switch's hit area overhangs its row, which made the short controls scroll.
+  const details = <>{characterAndPurpose}<div className="pb-1.5">{secretRoll}</div></>;
+  const detailsSet = [characterName.trim(), purpose.trim(), isSecret && 'Secret'].filter((part): part is string => !!part);
+  const lookControls = look && (
+    <>
+      <div key="expression" className="flex gap-u8">
+        {fieldWithClear}
+        {rollButton}
+        {(compact || look === 'a') && moreOptionsButton}
+      </div>
+      <div
+        key="more"
+        id={compact ? 'dice-more-options' : undefined}
+        hidden={compact && !moreOptions}
+        onFocus={compact ? () => setMoreOptions(true) : undefined}
+        className={cn('[&>*+*]:mt-3', compact && !moreOptions && 'hidden')}
+      >
+        {diceRow}
+        {look === 'a' ? (
+          <>
+            <div className="grid grid-cols-2 gap-u8">
+              {([['Advantage', MODE_ROLL.adv], ['Disadvantage', MODE_ROLL.dis]] as const).map(([label, expr]) => (
+                <Button key={label} type="button" variant="soft" onClick={() => handleQuickRoll(expr)} disabled={isRolling} className="px-2!">
+                  <DieIcon face={20} size={20} />
+                  <span className={CAP}>{label}</span>
+                </Button>
+              ))}
+            </div>
+            <SavedRollRows {...savedRolls} />
+            <div id={compact ? undefined : 'dice-more-options'} hidden={!moreOptions} onFocus={() => setMoreOptions(true)} className={cn('row-group row-group-ruled mt-0! [&>*+*]:mt-3', !moreOptions && 'hidden')}>{details}</div>
+          </>
+        ) : (
+          <>
+            <ChoiceSegments label="Next d20" hideLabel fit value={mode} options={MODES} onChange={setMode} disabled={isRolling} />
+            <SavedRollsMenu {...savedRolls} label="Saved rolls" className="w-full justify-start!">
+              <span className={CAP}>Saved rolls</span>
+              <span className={cn('mr-auto font-normal text-ink-muted', CAP)}>{savedRolls.rolls.length}</span>
+            </SavedRollsMenu>
+            <div className="row-group row-group-ruled mt-u16!">
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                aria-controls="dice-details"
+                onClick={() => setDetailsOpen((open) => !open)}
+                className="select-row -mt-3 items-center rounded-[10px] text-left transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+              >
+                <span className="min-w-0 flex-1">
+                  <RowText
+                    title="Details"
+                    line={detailsSet.length > 0
+                      ? <span className="library-row-parts text-sm">{detailsSet.map((part, i) => <span key={i}>{part}</span>)}</span>
+                      : 'Character, purpose, secret roll'}
+                  />
+                </span>
+                <ChevronDown aria-hidden="true" className={cn('size-5 shrink-0 text-ink-muted transition-transform', detailsOpen && 'rotate-180')} />
+              </button>
+              <div id="dice-details" hidden={!detailsOpen} className={cn('[&>*+*]:mt-3', !detailsOpen && 'hidden')}>{details}</div>
+            </div>
+          </>
+        )}
+      </div>
+    </>
   );
 
   return (
@@ -1001,7 +1114,7 @@ export default function DiceRoller() {
       {/* Input Area: a block of its own under a hairline (the app's ruled group, index.css ROWS), 16 px of ink on each side
           of it. The controls never scroll as they are; only More options open on a very short half sheet can take them
           past four fifths of the panel. Its parts are 12 px apart. */}
-      <div className={cn('row-group row-group-ruled shrink-0', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', '[&>*+*]:mt-3')}>
+      <div className={cn('row-group row-group-ruled shrink-0', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', look && compact && 'overflow-x-hidden', '[&>*+*]:mt-3')}>
         {/* Paused notice: rolls still work, but only in this browser */}
         {isPaused && (
           <p className="text-sm leading-5 text-warning-ink">
@@ -1030,7 +1143,7 @@ export default function DiceRoller() {
 
         {/* On the desktop the seven dice stand over the expression; on the
             compact layout they are the first thing behind More options. */}
-        {!compact && diceRow}
+        {!look && !compact && diceRow}
 
         {/* The expression, Roll and More options, then what More options hides.
             The two arrangements put the same parts in different places; each
@@ -1038,6 +1151,7 @@ export default function DiceRoller() {
             the keyboard (a turned tablet once put the focus from Character on
             Secret Roll). */}
         <form onSubmit={handleSubmit} className="[&>*+*]:mt-3">
+          {lookControls || (<>
           <div key="expression" className="flex gap-u8">
             {expressionInput}
             {rollButton}
@@ -1087,6 +1201,7 @@ export default function DiceRoller() {
               </>
             )}
           </div>
+          </>)}
         </form>
 
         {/* The countdown after too many rolls. */}
