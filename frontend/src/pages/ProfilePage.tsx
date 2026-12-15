@@ -40,7 +40,7 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { Row, ROW_TITLE } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { BLOCK_ROW, BLOCKS, SettingsCard } from '@/components/ui/SettingsBlocks';
 
 /** How long a dragged custom colour has to stay put before it is saved. */
@@ -873,8 +873,7 @@ export default function ProfilePage() {
             <MFASection />
           </div>
 
-          <div className={BLOCK_ROW}>
-            <h3 className={cn(ROW_TITLE, 'font-body')}>Change Password</h3>
+          <RowGroup title="Change Password" className="row-group-ruled">
             <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
@@ -953,7 +952,7 @@ export default function ProfilePage() {
                 {pwSaving ? 'Changing...' : 'Change Password'}
               </Button>
             </form>
-          </div>
+          </RowGroup>
         </SettingsCard>
 
         {/* ── Appearance + Preferences ── */}

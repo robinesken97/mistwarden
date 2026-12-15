@@ -356,32 +356,29 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         // The rows keep 10 px under their last ring: 6 more make the section's 16.
         <Block className={`${SECTION} pb-1.5`}>
           <BlockHeader tone="sub" as="div">Situation</BlockHeader>
-          {/* The rows bring their own 10 px above the ring: 12 px from the header to the ring is 2 more. */}
-          <div className="-mt-2">
-            <RollSituationRows
-              value={situation}
-              onChange={(next) => {
-                const prone = next.targetProne !== situation.targetProne;
-                if (prone) setProneTouched(true);
-                const sunlit = next.context?.includes('inSunlight');
-                setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
-              }}
-              frightened={frightened}
-              sunlight={sunlight}
-              attack={!!situationRows && attack}
-              setByApp={appProne}
-            >
-              {onInspiredAdvantage && modes && (
-                <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
-              )}
-            </RollSituationRows>
-          </div>
+          <RollSituationRows
+            value={situation}
+            onChange={(next) => {
+              const prone = next.targetProne !== situation.targetProne;
+              if (prone) setProneTouched(true);
+              const sunlit = next.context?.includes('inSunlight');
+              setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
+            }}
+            frightened={frightened}
+            sunlight={sunlight}
+            attack={!!situationRows && attack}
+            setByApp={appProne}
+          >
+            {onInspiredAdvantage && modes && (
+              <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
+            )}
+          </RollSituationRows>
         </Block>
       )}
       {dieRows.length > 0 && (
         <Block data-roll-dice className={SECTION}>
           <BlockHeader tone="sub" as="div">Feature dice</BlockHeader>
-          <div className="-my-1">
+          <div className="row-list">
             {dieRows.map((row) => (
               <button
                 key={row.key}

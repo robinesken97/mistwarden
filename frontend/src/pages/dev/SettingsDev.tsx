@@ -33,7 +33,7 @@ const member = (userId: string, displayName: string, role: string, characterIds:
   id: `m-${userId}`, userId, campaignId: 'dev', role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
 });
 const CAMPAIGN = {
-  id: 'dev', name: 'The Keep on the Border', description: 'A practice campaign for the shared blocks.', gameSystem: 'FIFTH_EDITION',
+  id: 'dev', name: 'The Lantern Road', description: 'A practice campaign for the shared blocks.', gameSystem: 'FIFTH_EDITION',
   chatCooldownEnabled: COOLDOWN, chatCooldownSeconds: 5, playersMayUseAi: AI, aiDraftsPerDay: 10,
   isPractice: PRACTICE, ownerId: 'dm', userRole: PLAYER ? 'PLAYER' : 'GM', rules: {}, automation: {},
   memberships: [member('dm', 'Arlo', 'GM'), member('p1', 'Ilse', 'PLAYER', ['c1']), member('p2', 'Tomas', 'PLAYER'), member('s1', 'Mara', 'SPECTATOR')],
