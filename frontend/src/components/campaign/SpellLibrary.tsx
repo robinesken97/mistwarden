@@ -25,9 +25,9 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
-import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
+import { fromSources, LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
@@ -104,8 +104,8 @@ function SpellLibraryContent() {
 
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
-  /** A scope (SpellScopeName), an import's source as stored, or '' for all. */
-  const [source, setSource] = useState('');
+  /** Scopes (SpellScopeName) and imports' sources as stored; none for all. */
+  const [sources, setSources] = useState<string[]>([]);
   /** 'touch', 'ranged', or '' for all (Self spells show only there). */
   const [range, setRange] = useState('');
   const [sort, nextSort] = useLibrarySort('spells');
@@ -126,16 +126,15 @@ function SpellLibraryContent() {
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: [LEVEL_WORDS],
     types: [...new Set([...SCHOOL_WORDS, ...spells.flatMap((s) => spellType(s.school)?.label ?? [])])],
-    sources: [...new Set(spells.map(spellSource).filter((src) => !src.own).map((src) => src.label))],
   });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return sortLibrary(spells.filter((s) =>
       (!wanted || s.name.toLowerCase().includes(wanted))
       && (level === '' || s.level === Number(level))
-      && (source === '' || spellScope(s) === source || s.source === source)
+      && fromSources(s, sources)
       && (range === '' || spellRangeKind(s.range) === range)), sort, (s) => s.level);
-  }, [spells, search, level, source, range, sort]);
+  }, [spells, search, level, sources, range, sort]);
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
   // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
@@ -235,20 +234,16 @@ function SpellLibraryContent() {
 
           <LibraryScroll ref={scrollRef}>
             <LibraryFilterRow>
-              <FilterSelect aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+              <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
               </FilterSelect>
-              <FilterSelect aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+              <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
                 <option value="">All ranges</option>
                 <option value="touch">Touch</option>
                 <option value="ranged">Ranged</option>
               </FilterSelect>
-              <FilterSelect aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="">All sources</option>
-                {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-                <ImportedSourceOptions sources={spells.map((s) => s.source)} />
-              </FilterSelect>
+              <SourceFilter sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
             </LibraryFilterRow>
 
 
@@ -281,6 +276,7 @@ function SpellLibraryContent() {
                           </button>
                         </div>
                       )}
+                      <SourceHint from={s} />
                     </SpellDetails>
                   )}
                 </LibraryRow>

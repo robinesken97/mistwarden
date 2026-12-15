@@ -10,9 +10,10 @@
 // "Search creatures", "New creature", "Import ...".
 //
 // The filter row is the first row of the tab's scrolling list
-// (LibraryScroll): ghost selects (FilterSelect, in LibraryRow.tsx) in equal
-// columns across the full width, the first flush left, the middle centred, the
-// last flush right with its chevron on the edge (index.css .library-filters).
+// (LibraryScroll): ghost selects (FilterSelect, in LibraryRow.tsx) over the
+// full width, the first flush left, the last flush right with its chevron on
+// the edge, a short hairline between two, a full one under the row (index.css
+// .library-filters).
 //
 // A tab's segment switch (Options) is the first thing in its scrolling list:
 // the house's segmented track, each segment as wide as its label (not equal
@@ -22,7 +23,7 @@
 // The empty state is a centred icon with one line (and what to do about it).
 // ============================================
 
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { Children, Fragment, useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -65,19 +66,22 @@ export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, ch
   );
 }
 
-/**
- * Every Library tab's one filter row (Robin 14.12.: Spells and Items drew theirs in two sizes): ghost selects in equal columns over the
- * full width, first flush left, middle centred, last with its chevron on the edge (index.css .library-filters), 4 px under the search row.
- * FilterBar (Items) and LibraryFilterRow with FilterSelect (Spells, Creatures, Options, Tokens) both use these classes.
- */
-export const FILTER_ROW_PAD = 'px-4 pt-1';
-export const FILTER_ROW = 'library-filters grid auto-cols-fr grid-flow-col gap-2';
-/** A filter's closed words: 16 px, as tall as a touch target; set, its value in the accent ink, semibold. */
-export const FILTER_SEGMENT = 'min-h-11 text-base';
+/** A filter's choice, where one is made: the accent ink, semibold. */
 export const FILTER_SET = 'font-semibold text-brand-ink';
 
+/**
+ * Every Library tab's one filter row: its FilterSelects, 4 px under the search row's line and 4 px over its own, which the list
+ * starts under. Between two filters a 28 px hairline, in the middle of the free space between their slots' inks (FilterSelect
+ * `widest`), so it stands at one place whatever is chosen.
+ */
 export function LibraryFilterRow({ children }: { children: ReactNode }) {
-  return <div className={FILTER_ROW_PAD}><div role="group" aria-label="Filters" className={FILTER_ROW}>{children}</div></div>;
+  return (
+    <div className="border-b border-(--row-rule) px-4 py-1">
+      <div role="group" aria-label="Filters" className="library-filters">
+        {Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>)}
+      </div>
+    </div>
+  );
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

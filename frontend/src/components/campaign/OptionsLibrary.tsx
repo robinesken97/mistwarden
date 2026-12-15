@@ -32,9 +32,9 @@ import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS, spellScope } from '@/utils/spells';
+import { FILTER_SCOPES, spellScope } from '@/utils/spells';
 import {
-  SCOPE_WORDS, classPicture, optionSource, shortSourceFilter,
+  classPicture, fromSources, optionSource,
   type OptionKind, type RowLine, type RowSource,
 } from '@/utils/libraryRowContent';
 import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
@@ -42,7 +42,7 @@ import type { CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOpt
 import { groupSpecies, subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
-import LibraryRow, { FilterSelect, ImportedSourceOptions, useLibraryColumns } from './LibraryRow';
+import LibraryRow, { FilterSelect, SourceFilter, SourceHint, useLibraryColumns } from './LibraryRow';
 import OptionIcon from './OptionIcon';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow, LibrarySegments, libraryPanelId } from './LibraryControls';
@@ -141,16 +141,13 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
   }
 }
 
-/** Whether a row's source is what the Source filter says ('' is every source). */
-const fromSource = (from: OptionEntry['from'], source: string) => source === '' || spellScope(from) === source || from.source === source;
-
 /**
  * The Species list: one entry per name, merging only the rows the Source filter lets through (groupSpecies).
  * Its line is size | speed | "N subraces", or its special (darkvision, a swim speed) with none.
  */
-export function speciesEntries(options: CharacterOptions | undefined, source: string): OptionEntry[] {
+export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[]): OptionEntry[] {
   const all = options?.species ?? [];
-  return groupSpecies(all, all.filter((r) => fromSource(r, source))).map((g) => {
+  return groupSpecies(all, all.filter((r) => fromSources(r, sources))).map((g) => {
     const { main, subraces } = g;
     return {
       id: main.id, name: main.name.trim(), from: main, species: main, readable: main.description !== null,
@@ -186,7 +183,7 @@ function OptionsLibraryContent() {
   const id = useId();
   const [segment, setSegment] = useState<OptionSegment>('species');
   const [search, setSearch] = useState('');
-  const [source, setSource] = useState('');
+  const [picks, setPicks] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -204,33 +201,31 @@ function OptionsLibraryContent() {
   const query = segment === 'classes' ? classesQuery : segment === 'conditions' ? null : optionsQuery;
 
   // The filters and the open row belong to the segment they were set on.
-  useEffect(() => { setSource(''); setTypeFilter(''); setOpenId(null); }, [segment]);
+  useEffect(() => { setPicks([]); setTypeFilter(''); setOpenId(null); }, [segment]);
 
   // Every row, for the Source filter's choices; the list itself is one species per name from the rows the filter lets through.
   const rows = useMemo(
     () => optionEntries(segment, optionsQuery.data, classesQuery.data?.classes, campaignId ?? '', readsImported),
     [segment, optionsQuery.data, classesQuery.data, campaignId, readsImported],
   );
-  const entries = useMemo(() => (segment === 'species' ? speciesEntries(optionsQuery.data, source) : rows), [segment, optionsQuery.data, source, rows]);
+  const entries = useMemo(() => (segment === 'species' ? speciesEntries(optionsQuery.data, picks) : rows), [segment, optionsQuery.data, picks, rows]);
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
-    const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source, unreadable: !e.readable })), source).map((e) => e.id));
+    const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source, unreadable: !e.readable })), picks.join()).map((e) => e.id));
     return entries.filter((e) =>
       keep.has(e.id) &&
       (!wanted || e.name.toLowerCase().includes(wanted))
-      && fromSource(e.from, source)
+      && fromSources(e.from, picks)
       && (typeFilter === '' || (typeFilter === 'half') === !!e.halfFeat));
-  }, [entries, search, source, typeFilter]);
+  }, [entries, search, picks, typeFilter]);
 
   const scopes = FILTER_SCOPES.filter((k) => rows.some((e) => spellScope(e.from) === k));
-  // A species' subrace rows have pills of their own, in the same column.
   const sources = [...entries.map(optionSourceOf), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => optionSource(r.row)))];
   const feats = segment === 'feats';
   // Every value the columns may show, so a search leaves them where they are; the last column takes the rest of the line.
   const fixed = Math.max(0, ...entries.map((e) => e.line.facts.length));
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: Array.from({ length: fixed }, (_, i) => [...new Set(entries.map((e) => (i === 0 ? e.line.value : e.line.facts[i - 1] ?? '')))]),
-    sources: [...new Set(sources.filter((src) => !src.own).map((src) => src.label))],
   });
   const { noun, singular, kind } = NOUNS[segment];
   const loading = query?.isLoading ?? false;
@@ -246,16 +241,12 @@ function OptionsLibraryContent() {
         {/* Conditions are core rules with one source: no Source filter. */}
         {segment !== 'conditions' && <LibraryFilterRow>
           {feats && (
-            <FilterSelect aria-label="Type" short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
               <option value="">All types</option>
               {FEAT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </FilterSelect>
           )}
-          <FilterSelect aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">All sources</option>
-            {scopes.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-            <ImportedSourceOptions sources={rows.map((e) => e.from.source)} />
-          </FilterSelect>
+          <SourceFilter scopes={scopes} sources={rows.map((e) => e.from.source)} picks={picks} onPicks={setPicks} />
         </LibraryFilterRow>}
 
         <div
@@ -283,8 +274,12 @@ function OptionsLibraryContent() {
                 onToggle={() => setOpenId(openId === e.id ? null : e.id)}
                 symbol={<OptionIcon kind={kind} name={e.name} picture={e.picture} />}
               >
-                {/* Nothing to read: no details box at all (empty:hidden). */}
-                {openId === e.id && <div className="library-row-details prose-notes text-xs text-ink empty:hidden">{e.text()}</div>}
+                {openId === e.id && (
+                  <div className="library-row-details flex flex-col gap-3">
+                    <div className="prose-notes text-xs text-ink empty:hidden">{e.text()}</div>
+                    {e.kind !== 'condition' && <SourceHint from={e.from} />}
+                  </div>
+                )}
                 {openId === e.id && e.subraces && e.subraces.length > 0 && <SubraceList subraces={e.subraces} species={e.speciesBase} />}
               </LibraryRow>
             ))}
@@ -303,7 +298,7 @@ function OptionsLibraryContent() {
   );
 }
 
-/** A condition is a core rule: no source pill (Robin 14.12.); its row runs to the right edge, as the campaign's own. */
+/** A condition is a core rule: it names no source (Robin 14.12.). */
 const NO_SOURCE: RowSource = { label: '', own: true };
 const optionSourceOf = (e: OptionEntry): RowSource => (e.kind === 'condition' ? NO_SOURCE : optionSource(e.from));
 
@@ -336,8 +331,7 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
 }
 
 /**
- * A species' subraces under its text: a "Subraces" label, then a row each (name, then "+1 DEX · key trait", the book's pill in the species'
- * pill column). The rows share one grid (index.css, .species-subs), so the ability column is as wide as the widest and the dots stand in one
+ * A species' subraces under its text: a "Subraces" label, then a row each (name, then "+1 DEX · key trait"). The rows share one grid (index.css, .species-subs), so the ability column is as wide as the widest and the dots stand in one
  * column. A tap opens that subrace's own texts, one at a time.
  */
 function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: SpeciesRow }) {
@@ -348,7 +342,6 @@ function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: Spe
       <ul className="species-subs">
         {subraces.map((r) => {
           const key = `${r.row.id}:${r.sub.name}`;
-          const source = optionSource(r.row);
           // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
           const plain = !subraceAbilities(r.sub) && !subraceKeyTrait(r.sub);
           const ability = subraceAbilities(subraceTotals(r.sub, species?.data));
@@ -360,9 +353,14 @@ function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: Spe
                 <span className="species-sub-ability text-[13px] leading-[18px]">{ability}</span>
                 <span className="species-sub-dot text-[13px] leading-[18px]" aria-hidden="true">{ability && trait ? '·' : ''}</span>
                 <span className="species-sub-trait text-[13px] leading-[18px]">{trait}</span>
-                {source.own ? <span className="sr-only">{source.label}</span> : <span className="library-row-source text-xs leading-[26px]">{source.label}</span>}
+                <span className="sr-only">{optionSource(r.row).label}</span>
               </button>
-              {open === key && <div className="species-sub-text prose-notes text-xs text-ink empty:hidden"><SubraceText r={r} /></div>}
+              {open === key && (
+                <div className="species-sub-text flex flex-col gap-3">
+                  <div className="prose-notes text-xs text-ink empty:hidden"><SubraceText r={r} /></div>
+                  <SourceHint from={r.row} />
+                </div>
+              )}
             </li>
           );
         })}

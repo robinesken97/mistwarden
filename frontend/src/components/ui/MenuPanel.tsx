@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-13.
 // ============================================
 // MenuPanel: the app's one open menu (Robin 13.12., mock B in
-// .claude/mock-selectcmp, `.xmenu`/`.xmi`), used by Select and by the
-// Library's FilterBar. A rounded panel (radius 12, card surface, 1 px line,
+// .claude/mock-selectcmp, `.xmenu`/`.xmi`), used by Select. A rounded panel (radius 12, card surface, 1 px line,
 // shadow, 6 px inside) 8 px under its trigger, at least as wide as it, at
 // most 20 rem (or the trigger), never past the panel it sits in or the screen
 // less 16 px a side, long names wrapping (balanced); rows of 32 px (44 on a touch screen),
@@ -36,8 +35,6 @@ export interface MenuItem {
   group?: string;
   /** A colour for the row's dot (a rarity's); a menu with any dot gives every row the dot column. */
   color?: string;
-  /** Drawn in the muted ink when not chosen (a filter's "All rarities"). */
-  muted?: boolean;
   /** A short muted word at the row's right, before the check (a book's tag). */
   hint?: string;
   /** In the hint's column instead of words: a symbol and its value, each row's centred in the column (a Select's optionValue). */
@@ -62,8 +59,6 @@ export interface MenuPanelProps {
   'aria-labelledby'?: string;
   /** Several rows may be chosen (Select's `multiple`): only the row under the pointer or the keys is filled, a chosen row shows its check. */
   'aria-multiselectable'?: boolean;
-  /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
-  focusRows?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   /**
    * Two columns (mock ride 10, the damage types): the rows side by side, 4 px inside the panel and 2 px between rows,
@@ -138,7 +133,7 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, fit, look, ...label },
+  { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -233,7 +228,6 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               role="option"
               aria-selected={it.selected}
               aria-disabled={it.disabled || undefined}
-              tabIndex={focusRows ? -1 : undefined}
               onPointerMove={() => !it.disabled && i !== active && onActive(i)}
               onClick={() => !it.disabled && onChoose(i)}
               className={cn(
@@ -335,7 +329,6 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 role="option"
                 aria-selected={it.selected}
                 aria-disabled={it.disabled || undefined}
-                tabIndex={focusRows ? -1 : undefined}
                 // Several chosen: a touch is no hover, so a tapped row is toggled but never left filled.
                 onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
@@ -346,7 +339,6 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
-                  it.muted && !it.selected && 'text-ink-secondary',
                   it.head && 'font-semibold text-brand-ink',
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}

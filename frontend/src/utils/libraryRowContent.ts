@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 // ============================================
 // What a Library row (components/campaign/LibraryRow.tsx) shows on each tab:
-// the source pill, the type pill (a spell's school, an item's rarity), line
+// the source's word, the type pill (a spell's school, an item's rarity), line
 // 2's bold value and facts, and the symbol with its ring. Creatures: CR |
 // size and type. Spells: level | range. Items: kind | price. Tokens: plane |
 // who controls it, hidden. Plus every value a column may show, so its width
@@ -14,12 +14,12 @@ import type { SpellSummary } from '@/types/spells';
 import { ITEM_KINDS, type ItemSummary } from '@/types/items';
 import { CHALLENGE_RATINGS, armorOf } from '@/utils/rules/fifthEdition';
 import { priceInBrief } from '@/utils/itemCost';
-import { levelInWords, spellScope } from '@/utils/spells';
+import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
 import { filledStructure } from '@/utils/rules/effects/itemFields';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import type { DamageType } from '@/utils/rules/effects/model';
 
-/** The source pill: a book's tag in capitals; the campaign's own entry (`own`) has none, its label is for screen readers. */
+/** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
 export interface RowSource {
   label: string;
   own: boolean;
@@ -73,14 +73,50 @@ export function importedSourceOptions(sources: Iterable<string>, titles?: Readon
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Spells' and Creatures' source filter words in a narrow row. */
-export const SCOPE_WORDS: Record<string, string> = { campaign: 'Own', instance: 'Server', srd: 'SRD', imported: 'Imports' };
+/** The source filter's words in the narrow filter row. */
+export const SCOPE_WORDS: Record<string, string> = { campaign: 'Own', instance: 'Server', srd: 'SRD', imported: 'Imports', changed: 'Changed', hidden: 'Hidden' };
 
-/** A source filter's choice as a narrow row's select shows it: "Source" for none, an import's tag, else the tab's own short word. */
+/** A source filter's choice as the closed filter shows it: "Source" for none, an import's tag, else its short word. */
 export function shortSourceFilter(value: string, words: Record<string, string>): string {
   if (!value) return 'Source';
   return value.startsWith(IMPORTED) ? tagOf(value) : (words[value] ?? value);
 }
+
+/** One row of the source filter's menu: its value, its words, the closed filter's short word. */
+export interface SourceChoice { value: string; label: string; short: string }
+/** A group of the source filter's menu; `state` is Items' Changed and Hidden, which are no sources (pickSource). */
+export interface SourceGroup { label: string; choices: SourceChoice[]; state?: boolean }
+
+/**
+ * The source filter's groups: the origins a tab has, then the books among `sources` by edition. A book whose edition is not
+ * known (the campaign's sources not read yet, or not readable) stands under "Books". A group with nothing in it is left out.
+ */
+export function sourceGroups(scopes: readonly SpellScopeName[], sources: Iterable<string>, titles: ReadonlyMap<string, string | null>, editions: ReadonlyMap<string, string>): SourceGroup[] {
+  const books = importedSourceOptions(sources, titles);
+  return [
+    { label: 'Origin', choices: scopes.map((k) => ({ value: k, label: SPELL_SCOPE_LABELS[k], short: SCOPE_WORDS[k] })) },
+    ...['2014', '2024'].map((edition) => ({ label: `${edition} books`, choices: books.filter((b) => editions.get(b.value) === edition) })),
+    { label: 'Books', choices: books.filter((b) => !editions.has(b.value)) },
+  ].filter((group) => group.choices.length > 0);
+}
+
+/** The menu value of a group's head. */
+export const sourceHead = (group: SourceGroup) => `group:${group.label}`;
+
+/**
+ * The source filter's picks after a press on `value` in its menu: a choice is added or taken away; a group's head takes its
+ * whole group along (checks it, or clears it once all of it is checked); '' (All sources) clears the sources, the states stay.
+ */
+export function pickSource(groups: readonly SourceGroup[], picks: readonly string[], value: string): string[] {
+  if (value === '') return picks.filter((v) => groups.some((g) => g.state && g.choices.some((c) => c.value === v)));
+  const group = groups.find((g) => sourceHead(g) === value);
+  const values = group ? group.choices.map((c) => c.value) : [value];
+  return values.every((v) => picks.includes(v)) ? picks.filter((v) => !values.includes(v)) : [...new Set([...picks, ...values])];
+}
+
+/** Whether the picked sources let a row through: none picked is every source, else any of them. */
+export const fromSources = (from: Pick<SpellSummary, 'source' | 'campaignId'>, picks: readonly string[]) =>
+  picks.length === 0 || picks.includes(spellScope(from)) || picks.includes(from.source);
 
 /** A tab's sort: by name A–Z, or by its main value (a spell's level, a creature's CR) lowest or highest first. */
 export type LibrarySort = 'name' | 'up' | 'down';
@@ -252,10 +288,10 @@ export function libraryItemFacts(i: ItemSummary): ItemFacts {
 }
 
 /**
- * Where an item comes from, in full, for the last line of its open row: the campaign's own ("This campaign"), else the title an administrator gave
+ * Where an item (or a spell, a creature, an option) comes from, in full, for the last line of its open row: the campaign's own ("This campaign"), else the title an administrator gave
  * its book (`titles`, by the source as stored), the SRD's own name, the book's tag without one, or "Server". A campaign's changed version keeps its base's source.
  */
-export function itemSourceTitle(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseItemId'>, titles: ReadonlyMap<string, string | null>): string {
+export function itemSourceTitle(i: Pick<ItemSummary, 'source' | 'campaignId'> & Partial<Pick<ItemSummary, 'baseItemId'>>, titles: ReadonlyMap<string, string | null>): string {
   if (i.campaignId !== null && !i.baseItemId) return 'This campaign';
   const title = titles.get(i.source);
   if (title) return title;
