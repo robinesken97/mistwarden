@@ -249,8 +249,8 @@ describe('Select', () => {
       const box = screen.getByRole('combobox', { name: 'Creatures' });
       box.focus();
       await user.keyboard('{Enter}');
-      // Opens on the first chosen row (Bear).
-      await user.keyboard('{ArrowDown}');
+      // Opens with no row active; the first arrow key activates the first chosen row (Bear), the next one Boar.
+      await user.keyboard('{ArrowDown}{ArrowDown}');
       await user.keyboard(' ');
       expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Boar']);
       await user.keyboard('{ArrowDown}{Enter}');
@@ -259,6 +259,35 @@ describe('Select', () => {
       await user.keyboard('{Escape}');
       expect(box).toHaveAttribute('aria-expanded', 'false');
       expect(box).toHaveFocus();
+    });
+
+    it('opens with no row active (nothing filled); the first arrow key, down or up, activates the first chosen row; Enter before it toggles nothing', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      const active = () => document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.textContent;
+      box.focus();
+      await user.keyboard('{Enter}');
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      expect(box).not.toHaveAttribute('aria-activedescendant');
+      await user.keyboard('{Enter}');
+      expect(onPick).not.toHaveBeenCalled();
+      await user.keyboard('{ArrowUp}');
+      expect(active()).toBe('Bear');
+      await user.keyboard('{ArrowUp}');
+      expect(active()).toBe('Bat');
+    });
+
+    it('a touch on a row toggles it but never makes it the active (filled) row; a mouse over it does', () => {
+      render(<Many />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      fireEvent.click(box);
+      const wolf = within(screen.getByRole('listbox')).getByRole('option', { name: 'Wolf' });
+      fireEvent.pointerMove(wolf, { pointerType: 'touch' });
+      expect(box).not.toHaveAttribute('aria-activedescendant');
+      fireEvent.pointerMove(wolf, { pointerType: 'mouse' });
+      expect(box).toHaveAttribute('aria-activedescendant', wolf.id);
     });
 
     it('keeps a space typed in its search field, and Escape there closes the menu', async () => {

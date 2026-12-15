@@ -21,7 +21,7 @@ import { cn } from '@/utils/cn';
 
 export interface TooltipProps {
   /** Tooltip text. Keep it short — this is a label, not documentation. A line break starts a new line (a list of warnings). */
-  content: string;
+  content: React.ReactNode;
   /** Delay before showing, ms. */
   delay?: number;
   /** Placement relative to the wrapped element. */

@@ -3,32 +3,28 @@
 // The source-filter mock: the Library's Source filter choosing SEVERAL sources (Robin 15.12.), for the owner to approve
 // before it is built (dev-only route /dev/source-filter, App.tsx, never in a production build). Built from the real
 // pieces: the Spells tab's search and filter row (LibrarySearchRow, LibraryFilterRow, FilterSelect) in the Library panel's
-// width, the shared Select with its opt-in `multiple`, the shared menu (the pilot's round-2 look plus the one 12 px inset),
-// the Apply effect dialog's removable chip, the Spells tab's rows (LibraryRow, SpellDetails). Nothing in the app changes.
+// width, the shared Select with its opt-in `multiple`, the shared menu (the pilot's round-2 look plus the one 12 px inset,
+// right-aligned to its trigger), the Spells tab's rows (LibraryRow, SpellDetails). Nothing in the app changes.
 // The numbered markers (.mk, magenta) are mock-only; the legend is under each screenshot, outside the page. Book names are
 // invented, other names SRD 5.1.
 //   1  one or more checked in every group, for the open menu; first, so the menu opens below it
 //   2  nothing checked: "Source" (= All sources)
-//   3  one book: its tag
-//   4  twelve checked (not all) and Range = Ranged, variant A: the count, a tooltip lists the names
-//   5  fourteen checked and Range = Ranged, variant B: the count, the tags as removable chips, then the list
-//   6  the list: a row opened (the book's full title as its last line), a tooltip on a source pill
+//   3  one book: its tag, its title in the tooltip
+//   4  all 20 checked and Range = Ranged: "Source 20", the tooltip lists the names in the menu's order and groups
+//   5  the list: a row opened (the book's full title as its last line), a tooltip on a source pill
 // ============================================
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
 import { LibraryFilterRow, LibrarySearchRow } from '@/components/campaign/LibraryControls';
 import LibraryRow, { FilterSelect, LibrarySortButton, useLibraryColumns } from '@/components/campaign/LibraryRow';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { CHIP } from '@/components/campaign/ApplyEffectDialog';
 import { importedSourceOptions, LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine, spellSource, spellSymbol, spellType, withAllSources } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, levelInWords, SPELL_SCOPE_LABELS, spellRangeKind, spellScope } from '@/utils/spells';
 import type { CampaignLibrarySource, LibraryEdition } from '@/types/librarySources';
 import type { SpellSummary } from '@/types/spells';
 
-const CAP = '[text-box:trim-both_cap_alphabetic]';
 const CAMPAIGN = 'dev-source-filter';
 
 // The campaign's sources as getCampaignSources sends them: invented books, one of them not allowed here. 3 origins + 17 books = 20 sources.
@@ -57,17 +53,28 @@ const GROUPS: Array<[string, Array<{ value: string; label: string; short: string
 ];
 const ENTRIES = GROUPS.flatMap(([, list]) => list);
 const NAME = new Map(ENTRIES.map((e) => [e.value, e.label] as const));
-const SHORT = new Map(ENTRIES.map((e) => [e.value, e.short] as const));
 /** A row's source pill names the book in full in its tooltip (the SRD and the server too). */
 const TITLE = (s: SpellSummary) => (s.source === 'srd' ? 'System Reference Document 5.1' : TITLES.get(s.source) ?? 'Server');
 
 /** The closed filter's words: "Source" for none (All sources), the one pick's short word, else "Source" and the count. */
 const closedWords = (values: string[]) => (values.length === 0 ? 'Source' : values.length === 1 ? shortSourceFilter(values[0], SCOPE_WORDS) : `Source ${values.length}`);
 
+/** The tooltip on the closed filter: one pick's full name ("Own" is "Campaign"); several in the menu's order under its group heads. */
+function tipFor(values: string[]): ReactNode {
+  // null, not undefined: FilterSelect keeps its tooltip wrapper, so the first pick does not draw the select anew (its menu stays open).
+  if (values.length === 0) return null;
+  if (values.length === 1) return NAME.get(values[0]) ?? values[0];
+  return GROUPS.map(([group, list]) => [group, list.filter((o) => values.includes(o.value))] as const).filter(([, list]) => list.length > 0).map(([group, list], i) => (
+    <span key={group} className={i > 0 ? 'mt-2 block' : 'block'}>
+      <span className="block font-semibold text-brand-ink">{group}</span>
+      {list.map((o) => <span key={o.value} className="block">{o.label}</span>)}
+    </span>
+  ));
+}
+
 const pick = (...tags: string[]) => tags.map((t) => (t.includes(':') || FILTER_SCOPES.includes(t as never) ? t : `custom:${t}`));
 const EVERY_GROUP = pick('srd', 'tol', 'gwa', 'tnl');
-const TWELVE = pick('campaign', 'srd', 'lrp', 'chv', 'bam', 'cfc', 'gwa', 'tol', 'smg', 'fgt', 'tdb', 'tnl');
-const FOURTEEN = [...TWELVE, ...pick('efg', 'wca')];
+const ALL = ENTRIES.map((e) => e.value);
 
 // Spells for the rows (SRD names, the books invented): what a pick filters.
 const spell = (id: string, name: string, level: number, school: string, range: string, source: string): SpellSummary => ({
@@ -112,12 +119,11 @@ function Rows({ spells, open }: { spells: SpellSummary[]; open?: string }) {
 }
 
 /** The Spells tab's top: search row, then the filter row with Level, Range and the Source filter choosing several. */
-function SpellsPanel({ n, initial, ranged = false, variant, rows, open }: { n: number; initial: string[]; ranged?: boolean; variant?: 'A' | 'B'; rows?: boolean; open?: string }) {
+function SpellsPanel({ n, initial, ranged = false, rows, open }: { n: number; initial: string[]; ranged?: boolean; rows?: boolean; open?: string }) {
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
   const [range, setRange] = useState(ranged ? 'ranged' : '');
   const [source, setSource] = useState<string[]>(initial);
-  const many = source.length > 1;
   return (
     <section data-stage={n} aria-label={`Sample ${n}`} className="relative w-full max-w-md bg-paper-white md:rounded-xl">
       <Marker n={n} />
@@ -137,11 +143,11 @@ function SpellsPanel({ n, initial, ranged = false, variant, rows, open }: { n: n
             aria-label="Source"
             multiple
             short={closedWords(source)}
-            tip={variant === 'A' && many ? source.map((v) => NAME.get(v) ?? v).join('\n') : undefined}
+            tip={tipFor(source)}
             // Nothing picked: the first row, All sources, is the one checked.
             value={source.length === 0 ? [''] : source}
             onChange={(e) => { const next = Array.from(e.target.selectedOptions, (o) => o.value); setSource((prev) => withAllSources(prev, next)); }}
-            menuLook={{ compact: true, apart: true, subGap: 16, inset: 12, search: { label: 'Search sources', air: 12 } }}
+            menuLook={{ compact: true, apart: true, subGap: 16, inset: 12, align: 'end', search: { label: 'Search sources', air: 12 } }}
           >
             <option value="">All sources</option>
             {GROUPS.map(([group, list]) => (
@@ -151,19 +157,6 @@ function SpellsPanel({ n, initial, ranged = false, variant, rows, open }: { n: n
             ))}
           </FilterSelect>
         </LibraryFilterRow>
-        {variant === 'B' && many && (
-          <ul aria-label="Chosen sources" className="flex flex-wrap gap-2 px-4 pt-1 pb-4">
-            {source.map((v) => (
-              <li key={v} className={`${CHIP} pr-1.5 pl-4`}>
-                <span className={CAP}>{SHORT.get(v) ?? v}</span>
-                <button type="button" aria-label={`Remove ${NAME.get(v) ?? v}`} onClick={() => setSource((list) => list.filter((x) => x !== v))}
-                  className="grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
       {rows && <Rows spells={shownSpells(source, range).slice(0, 3)} open={open} />}
     </section>
@@ -177,13 +170,13 @@ export default function SourceFilter() {
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas py-6 text-ink md:px-6">
       <h1 className="sr-only">Source filter: several sources</h1>
-      <div className="grid w-full max-w-[60rem] justify-items-center gap-6 md:grid-cols-2">
+      {/* Two columns only where a card keeps the Library panel's 448 px (at 820 two columns made it 374 px, narrower than the panel). */}
+      <div className="grid w-full max-w-[60rem] justify-items-center gap-6 lg:grid-cols-2">
         <SpellsPanel n={1} initial={EVERY_GROUP} />
         <SpellsPanel n={2} initial={[]} />
         <SpellsPanel n={3} initial={pick('tol')} />
-        <SpellsPanel n={4} initial={TWELVE} ranged variant="A" />
-        <SpellsPanel n={5} initial={FOURTEEN} ranged variant="B" rows />
-        <SpellsPanel n={6} initial={[]} rows open="li" />
+        <SpellsPanel n={4} initial={ALL} ranged />
+        <SpellsPanel n={5} initial={[]} rows open="li" />
       </div>
     </main>
   );

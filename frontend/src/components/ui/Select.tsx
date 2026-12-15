@@ -87,6 +87,9 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
   return from;
 }
 
+/** The row a menu starts on: the (first) chosen one, else the first. */
+const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
+
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
   { className, invalid, children, display, optionIcon, menuColumns, note, menuLook, style, ...rest },
   ref
@@ -128,13 +131,16 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     setRows(list);
     const first = nextEnabled(list, -1, 1);
     const last = nextEnabled(list, list.length, -1);
-    setActive(at === 'first' ? first : at === 'last' ? last : select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : first);
+    // Several chosen: opens with no row active (none filled, also on touch); the first arrow key activates one (startRow).
+    setActive(at === 'first' ? first : at === 'last' ? last : multiple ? -1 : startRow(select, list));
     // Safari does not focus a button on a click; the keys are heard on the button.
     buttonRef.current?.focus({ preventScroll: true });
     setOpen(true);
-  }, [disabled]);
+  }, [disabled, multiple]);
 
   const close = useCallback(() => setOpen(false), []);
+  /** An arrow key: the next row, or, while none is active (a `multiple` menu just opened), the start row. */
+  const step = (dir: 1 | -1) => setActive((i) => (i < 0 && selectRef.current ? startRow(selectRef.current, rows) : nextEnabled(rows, i, dir)));
 
   const choose = (index: number) => {
     const select = selectRef.current;
@@ -231,12 +237,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     switch (key) {
       case 'ArrowDown':
         e.preventDefault();
-        setActive((i) => nextEnabled(rows, i, 1));
+        step(1);
         return;
       case 'ArrowUp':
         e.preventDefault();
         if (e.altKey) { if (multiple) close(); else choose(active); }
-        else setActive((i) => nextEnabled(rows, i, -1));
+        else step(-1);
         return;
       case 'Home':
       case 'PageUp':

@@ -96,6 +96,8 @@ export interface MenuLook {
   subGap?: 16;
   /** One inset (source-filter mock, round 2): the search field, the hairlines and the rows' highlights all 12 px inside the frame (the panel's padding). */
   inset?: 12;
+  /** Opt-in (source-filter mock): the menu's right edge on the trigger's (a filter at a row's right end), still kept inside the screen. */
+  align?: 'end';
 }
 
 /** The search field's air from the frame (the panel's 6 px padding pulled back). */
@@ -130,8 +132,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => panelRef.current as HTMLDivElement);
-  const [query, setQuery] = useState('');
   const inline = look?.inline === true;
+  const end = look?.align === 'end';
+  const [query, setQuery] = useState('');
+  // An end-aligned menu is placed again when the search narrows it (null: never, any other menu).
+  const endQuery = end ? query : null;
 
   // Under the trigger, at least as wide, flipped above where there is no room, on the screen.
   useLayoutEffect(() => {
@@ -171,7 +176,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       const top = up ? r.top - GAP - height : r.bottom + GAP;
       const width = panel.offsetWidth;
       panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
-      panel.style.left = `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
+      const start = end ? r.right - width : r.left;
+      panel.style.left = `${Math.max(Math.min(left, start), Math.min(start, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
     };
     place();
@@ -183,7 +189,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, items, inline]);
+  }, [anchor, items, inline, end, endQuery]);
 
   // The row the keys are on stays in view.
   useLayoutEffect(() => {
@@ -300,7 +306,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 aria-selected={it.selected}
                 aria-disabled={it.disabled || undefined}
                 tabIndex={focusRows ? -1 : undefined}
-                onPointerMove={() => !it.disabled && i !== active && onActive(i)}
+                // Several chosen: a touch is no hover, so a tapped row is toggled but never left filled.
+                onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
                   'col-span-full grid cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',

@@ -274,17 +274,19 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  *
  * Opt-in (the source-filter mock, /dev/source-filter): `tip`, a tooltip on the
  * closed select, its right edge on the select's (the Source filter is the row's
- * last). With `multiple`, a list holding only "" (All sources) or nothing is
- * "nothing chosen".
+ * last), hidden while the select's menu is open. A `tip` given as null keeps the
+ * tooltip's wrapper (no bubble): the select is not drawn anew, and its open menu
+ * stays open, when the first pick brings a tip. With `multiple`, a list holding
+ * only "" (All sources) or nothing is "nothing chosen".
  */
-export function FilterSelect({ short, tip, className, ...props }: SelectProps & { short: string; tip?: string }) {
+export function FilterSelect({ short, tip, className, ...props }: SelectProps & { short: string; tip?: ReactNode }) {
   // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
   const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
   const select = <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />;
   return (
     <div className="relative min-w-0">
       {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
-      {tip ? <Tooltip content={tip} side="bottom" align="end">{select}</Tooltip> : select}
+      {tip !== undefined ? <Tooltip content={tip} side="bottom" align="end" className="[&:has([aria-expanded=true])>[role=tooltip]]:hidden [&>[role=tooltip]:empty]:hidden">{select}</Tooltip> : select}
     </div>
   );
 }
