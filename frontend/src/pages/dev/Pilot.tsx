@@ -11,7 +11,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, ShoppingBag, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -188,7 +188,7 @@ function HeadSet() {
         </div>
         <div data-ctx="2">
           <Flat>
-            <SettingsCard title="Items" icon={Backpack} {...HEAD} body="list"><ItemRows count={2} /></SettingsCard>
+            <SettingsCard title="Items" icon={ShoppingBag} {...HEAD} body="list"><ItemRows count={2} /></SettingsCard>
           </Flat>
         </div>
         <div data-ctx="3"><Flat><FlatSection title="Books in this campaign" icon={BookOpen}><BookGroups /></FlatSection></Flat></div>
@@ -378,7 +378,7 @@ export default function Pilot() {
         <Section id="d" title="Items in der Bibliothek mit Münze D (entschieden: Buchstaben b)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Stage id="d" caption="Münze 24 px, Buchstaben 12 px fett (entschieden), Preisspalte = längster Preis, Härtetest 30k gp und 160k gp">
-              <SettingsCard title="Items" icon={Backpack} {...HEAD} body="list"><ItemRows items={[...ITEMS, ...STRESS]} /></SettingsCard>
+              <SettingsCard title="Items" icon={ShoppingBag} {...HEAD} body="list"><ItemRows items={[...ITEMS, ...STRESS]} /></SettingsCard>
             </Stage>
             <Stage id="coins" caption="Alle fünf Münzen, ganze Tinte der Buchstaben mittig">
               {/* A mock strip for the centring measurement, not UI. */}
