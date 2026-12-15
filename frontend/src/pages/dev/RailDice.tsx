@@ -4,7 +4,9 @@
 // a dev-only route (/dev/rail-dice, App.tsx, never in a production build). The panel is the real DiceRoller, so its socket,
 // its history and its saved rolls are stood in for here: a fake socket that plays the sample rolls to it, and the api's
 // two reads answered locally. ?s= picks the state (see STATES); ?more opens More options (the compact layout's and the
-// wide one's folded part). From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
+// wide one's folded part); ?act= plays what a person would do: macros (the Saved rolls dialog), edit (its first row in
+// edit), secretpop (my own live secret roll: the Secret Roll dialog), error, cooldown (a roll the server refuses),
+// hidden (the eye turned off over a log of secret rolls), jump (scrolled up, a roll arrives). From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
 // tall header, whose slot takes Secret and Clear); below that the sheet's full width. Names are SRD 5.1 or invented.
 // ============================================
 
@@ -21,6 +23,7 @@ import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { PanelHeader } from '@/components/ui';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import DiceRoller from '@/components/campaign/DiceRoller';
+import CustomRollFooter from '@/components/campaign/CustomRollFooter';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 
@@ -76,7 +79,13 @@ const MACROS: DiceMacro[] = [
   ['The Sword of Unreasonably Long Names', '1d20+4'],
 ].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
 
-interface State { role: 'GM' | 'PLAYER' | 'SPECTATOR'; rolls: DiceRolledEvent[]; macros: DiceMacro[]; paused?: boolean }
+interface State {
+  role: 'GM' | 'PLAYER' | 'SPECTATOR'; rolls: DiceRolledEvent[]; macros: DiceMacro[]; paused?: boolean;
+  /** What the server answers a roll made here. */
+  refuse?: string;
+  /** A 5E character of mine holding inspiration, so my newest d20 roll offers Reroll (Inspiration). */
+  inspiration?: boolean;
+}
 
 const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS[i % ROLLS.length], id: `many-${i}`, timestamp: new Date(Date.now() - (60 - i) * 60_000).toISOString() }));
 
@@ -89,12 +98,17 @@ const STATES: Record<string, State> = {
   few: { role: 'PLAYER', rolls: ROLLS.slice(5, 8), macros: [] },
   spectator: { role: 'SPECTATOR', rolls: ROLLS.slice(0, 4), macros: [] },
   paused: { role: 'PLAYER', rolls: ROLLS.slice(5, 8), macros: MACROS.slice(0, 2), paused: true },
+  error: { role: 'PLAYER', rolls: ROLLS.slice(5, 8), macros: MACROS.slice(0, 2), refuse: 'Too many dice. Maximum 100 per expression.' },
+  cooldown: { role: 'PLAYER', rolls: ROLLS.slice(5, 8), macros: MACROS.slice(0, 2), refuse: 'Rate limit exceeded. Slow down.' },
+  reroll: { role: 'PLAYER', rolls: [ROLLS[5], ROLLS[6], ROLLS[7]], macros: MACROS.slice(0, 2), inspiration: true },
+  secretsonly: { role: 'PLAYER', rolls: [MY_SECRET], macros: [] },
+  footer: { role: 'PLAYER', rolls: [], macros: [] },
 };
 
 const noop = () => undefined;
 
 /** A socket that plays the sample rolls to the panel and answers its own rolls from the same parser the server uses. */
-function fakeSocket(rolls: DiceRolledEvent[], role: State['role']) {
+function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: string) {
   let onRolled: ((roll: DiceRolledEvent) => void) | null = null;
   let onSecret: ((roll: DiceRolledEvent) => void) | null = null;
   let onCleared: (() => void) | null = null;
@@ -115,7 +129,10 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role']) {
     off: noop,
     isConnected: () => true,
     clearDiceHistory: async () => { onCleared?.(); return { ok: true }; },
+    /** A roll of mine that arrives live: a secret one opens the Secret Roll dialog. */
+    live(roll: DiceRolledEvent) { onRolled?.(roll); },
     rollDice: async (body: { expression: string; characterName?: string; purpose?: string; secret?: boolean }) => {
+      if (refuse) return { ok: false, error: refuse };
       const breakdown = rollExpression(body.expression);
       onRolled?.({
         id: `live-${Date.now()}`, userId: ME.id, userName: ME.displayName, characterName: body.characterName ?? null, expression: body.expression, result: breakdown.total, breakdown,
@@ -133,16 +150,22 @@ export default function RailDice() {
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
 
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const socket = useMemo(() => fakeSocket(state.rolls, state.role), [state]);
+  const socket = useMemo(() => fakeSocket(state.rolls, state.role, state.refuse), [state]);
   const user = state.role === 'GM' ? DM : ME;
   const campaign = useMemo(() => ({
-    id: 'c', name: 'Sample', status: state.paused ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE, memberships: MEMBERS, characters: [],
+    id: 'c', name: 'Sample', status: state.paused ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE, memberships: MEMBERS, inspirationEffect: 'reroll',
+    characters: state.inspiration ? [{ id: 'ch-brann', userId: ME.id, name: 'Brann', gameSystem: 'FIFTH_EDITION' }] : [],
   }) as unknown as Campaign, [state]);
 
   // The api's two reads, answered here; the panel's own tests do the same.
   useMemo(() => {
     (api as unknown as Record<string, unknown>).getDiceRolls = async () => ({ rolls: state.rolls.filter((r) => r.secret && r.userId === ME.id) });
-    (api as unknown as Record<string, unknown>).listDiceMacros = async () => ({ macros: state.macros });
+    const stub = api as unknown as Record<string, unknown>;
+    stub.listDiceMacros = async () => ({ macros: state.macros });
+    stub.getCharacter = async () => ({ character: { id: 'ch-brann', data: { inspiration: true }, updatedAt: '' } });
+    stub.createDiceMacro = async (_c: string, body: DiceMacro) => ({ macro: { ...body, id: `m${Date.now()}` } });
+    stub.updateDiceMacro = async (_c: string, id: string, body: Partial<DiceMacro>) => ({ macro: { ...(state.macros.find((m) => m.id === id) as DiceMacro), ...body } });
+    stub.deleteDiceMacro = async () => ({});
   }, [state]);
 
   // Where the wide layout's header takes the panel's Secret and Clear.
@@ -153,17 +176,39 @@ export default function RailDice() {
 
   useEffect(() => {
     socket.play();
-    if (params.has('more')) document.querySelector<HTMLButtonElement>('button[aria-controls="dice-more-options"]')?.click();
+    const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
+    if (params.has('more')) click('button[aria-controls="dice-more-options"]');
+    const act = params.get('act');
+    const later = (ms: number, fn: () => void) => window.setTimeout(fn, ms);
+    // A roll typed and sent, as a person would: React reads the input's own value setter.
+    const roll = () => {
+      const box = document.querySelector<HTMLInputElement>('input[aria-label="Dice expression"]');
+      if (!box) return;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, '1d20+3');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      later(100, () => click('form button[type="submit"]'));
+    };
+    if (act === 'macros') later(500, () => click('button[aria-label="Manage saved rolls"]'));
+    if (act === 'edit') { later(500, () => click('button[aria-label="Manage saved rolls"]')); later(1000, () => click('button[aria-label^="Edit "]')); }
+    if (act === 'secretpop') later(500, () => socket.live({ ...MY_SECRET, id: 'live-secret', timestamp: new Date().toISOString() }));
+    if (act === 'error' || act === 'cooldown') later(500, roll);
+    if (act === 'hidden') later(500, () => click('button[aria-pressed][title^="Hide secret rolls"]'));
+    return () => undefined;
     // The rolls arrive once the panel's listeners are bound.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket]);
 
   const { icon: _icon, label } = WIDE_TAB_LOOKS.dice;
   void _icon;
+  // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const panel = (
-    <div className="relative h-[44rem] min-h-0">
+    <div className="relative min-h-0 flex-1">
       <div className={compact ? 'finger-controls absolute inset-0 overflow-hidden px-4 py-2' : 'absolute inset-0 overflow-hidden p-4'}>
-        <DiceRoller />
+        {name === 'footer' ? (
+          <div className="flex h-full flex-col justify-end">
+            <CustomRollFooter onRoll={() => undefined} compact={compact} />
+          </div>
+        ) : <DiceRoller />}
       </div>
     </div>
   );
@@ -175,9 +220,9 @@ export default function RailDice() {
           <LayoutProvider compact={compact}>
             <main className="min-h-page bg-canvas text-ink" data-rail-dice={name}>
               {compact ? (
-                <section aria-label={label} className="bg-surface">{panel}</section>
+                <section aria-label={label} className="flex h-dvh flex-col bg-surface">{panel}</section>
               ) : (
-                <section aria-label={label} className="w-96 border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112">
+                <section aria-label={label} className="flex h-dvh w-96 flex-col border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112">
                   <PanelHeader
                     className="border-b border-ink/10"
                     icon={Dices}
