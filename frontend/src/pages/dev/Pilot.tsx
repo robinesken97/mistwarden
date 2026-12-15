@@ -211,8 +211,8 @@ function FlatSection({ title, icon, children }: { title: string; icon: LucideIco
 // ---- U: sub-header to the first row ---------------------------------------------------------------------------
 
 /** The equipment mock's two states: sword and shield, and a two-handed weapon with empty places. */
-const KNIGHT: Worn = { armor: 'Plate Armor', main: 'Longsword', off: 'Shield', attuned: ['Ring of Protection'] };
-const TWO_HANDED: Worn = { armor: '', main: 'Greatsword', off: '', attuned: [] };
+const KNIGHT: Worn = { armor: 'Plate Armor', main: 'Longsword', off: 'Shield', attuned: ['Ring of Protection'], other: ['Boots of Elvenkind'] };
+const TWO_HANDED: Worn = { armor: '', main: 'Longsword', both: true, off: '', attuned: [], other: [] };
 
 function SubSample() {
   return (
@@ -335,7 +335,7 @@ export default function Pilot() {
         <Section id="A" title="Ausrüstungsplätze (neu, Variante B)" question="Jeder Platz ist ein Auswahlfeld. Passt der Aufbau?">
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
             <Stage id="A1" caption="Schwert und Schild"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} /></FlatSection></Flat></Stage>
-            <Stage id="A2" caption="Zweihänder, sonst leer"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={TWO_HANDED} /></FlatSection></Flat></Stage>
+            <Stage id="A2" caption="Langschwert in beiden Händen, sonst leer"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={TWO_HANDED} /></FlatSection></Flat></Stage>
           </div>
         </Section>
 
