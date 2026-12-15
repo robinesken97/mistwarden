@@ -225,6 +225,7 @@ describe('placeOptions', () => {
     const sword: Row = { name: 'Old sword', kind: 'weapon', properties: ['finesse'], equipped: true, hands: 2 };
     expect(placeOptions([sword], 'main')).toEqual([{ index: 0, name: 'Old sword', grip: 1 }, { index: 0, name: 'Old sword', grip: 2 }]);
     expect(placeOptions([{ ...sword, hands: 1 }], 'main')).toEqual([{ index: 0, name: 'Old sword' }]);
+    expect(placeOptions([{ ...sword, equipped: false }], 'off')).toEqual([]);
   });
   it('the off hand: one-handed weapons and shields, the main hand\'s own only where there are two', () => {
     expect(names(rows, 'off')).toEqual(['Dagger', 'Shield']);
