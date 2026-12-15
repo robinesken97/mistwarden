@@ -184,7 +184,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               {attribution && <span className="sr-only"> {attribution}</span>}
             </span>
             {secret && (
-              <span title={secretTitle} className="-mt-1 flex shrink-0">
+              <span title={secretTitle} className="-my-1 flex shrink-0">
                 <StatusPill tone="brand">
                   Secret
                   {secretWhose && <span className="sr-only">{secretWhose}</span>}
@@ -209,7 +209,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {mode && (
               <>
                 {' '}
-                <span data-dice-mode className="inline-block align-top">
+                <span data-dice-mode className="-my-1 inline-flex align-baseline">
                   <StatusPill tone={mode === 'advantage' ? 'ok' : 'danger'}>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</StatusPill>
                 </span>
               </>
