@@ -256,6 +256,9 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
   );
 }
 
+/** Words centred on their cap height, for each cell of FilterSelect's `widest` grid (the select's own trim does not reach into a grid). */
+const CAP_TRIM = '[text-box:trim-both_cap_alphabetic]';
+
 /**
  * A filter select of a tab's filter row (LibraryFilterRow): a ghost select as
  * wide as its words, placed by the row (first flush left, middle centred, last
@@ -289,8 +292,6 @@ export function FilterSelect({ short, widest, tip, className, ...props }: Select
     </div>
   );
 }
-/** Words centred on their cap height, for each cell of `widest`'s grid (the select's own trim does not reach into a grid). */
-const CAP_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 const NO_CLIENT = new QueryClient();
 
