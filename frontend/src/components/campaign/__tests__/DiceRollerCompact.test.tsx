@@ -88,12 +88,13 @@ it.each([
   ['compact, behind More options', () => { renderCompact(); fireEvent.click(screen.getByRole('button', { name: 'More options' })); }],
   ['desktop', () => render(<DiceRoller />)],
 ])(
-  'puts the seven dice in one row, d20 first, each a share of the width (%s)',
+  'puts the seven dice in one row of squares, d20 first (%s)',
   async (_name, show) => {
     show();
     const row = screen.getByRole('group', { name: 'Dice' });
-    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(DICE);
-    expect(row.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-7']));
+    // Each die is named by its die (the square die button draws the solid, not the word).
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(DICE);
+    expect(row.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-[repeat(7,2.75rem)]', 'justify-between']));
     expect(screen.queryByText('Quick Roll:')).toBeNull();
     expect(screen.queryByText('Press Enter to roll')).toBeNull();
   },
