@@ -154,7 +154,7 @@ function useOpenWand() {
 }
 
 /** A Spell area card as the DM fills it: from `aoe`, or on a line for the Walls group. */
-function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: typeof SPIKE_AOE; line?: boolean; follow?: string | null; strip?: boolean }) {
+export function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: typeof SPIKE_AOE; line?: boolean; follow?: string | null; strip?: boolean }) {
   const choices = useAreaChoices();
   const [config, setConfig] = useState<AoEConfig>(line ? { shape: 'line', sizeFt: 30, widthFt: 5 } : aoe!.config);
   const [snap, setSnap] = useState(true);

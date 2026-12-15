@@ -1070,6 +1070,13 @@ select:not([multiple], [size]) {
 .row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
+/* Pilot (/dev/pilot-blocks): the gap over and under a block with a head of its own reads --card-block-gap, set by that page alone; today's
+   24 px without it. A token card's sections are blocks with or without a head. Groups (.block-group, Apply effect's Control) keep their break. */
+@layer components {
+  .block-stack > * + :has(> [data-block-head], > :first-child > [data-block-head]):not(.block-group, .border-t),
+  .block-stack > :has(> [data-block-head], > :first-child > [data-block-head]):not(.block-group, .border-t) + *,
+  .block-stack[data-card-sections] > * + * { margin-top: calc(var(--card-block-gap, 1.5rem) - 1.5rem); }
+}
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
    whatever the weight (the chosen one is semibold), on one line. .segment-label-clip (a rail card's narrow segments): an
    ellipsis where they do not fit; 2 px over the capitals and 4 under the baseline kept in the padding (given back by the
