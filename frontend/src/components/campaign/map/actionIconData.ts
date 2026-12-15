@@ -15,7 +15,7 @@
 import { STATE_ICON_GLYPHS, type StateIconGlyph } from './stateIconData';
 
 export const ACTION_ICON_GLYPHS = {
-  dash: { x: 0.25, y: 0, parts: [{ d: 'M11 9a1 1 0 0 0 1-1V4.707a.707.707 0 0 1 1.207-.5l6.94 6.94a1.207 1.207 0 0 1 0 1.707l-6.94 6.94a.707.707 0 0 1-1.207-.5V16a1 1 0 0 0-1-1H9a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z' }, { d: 'M4 9v6' }] },
+  dash: { x: 0, y: -0.5, parts: [{ d: 'M13 16a3 3 0 0 1 2.24 5' }, { d: 'M18 12h.01' }, { d: 'M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3' }, { d: 'M20 8.54V4a2 2 0 1 0-4 0v3' }, { d: 'M7.612 12.524a3 3 0 1 0-1.6 4.3' }] },
   disengage: { x: -0.25, y: 0, parts: [{ d: 'M13 9a1 1 0 0 1-1-1V4.707a.707.707 0 0 0-1.207-.5l-6.94 6.94a1.207 1.207 0 0 0 0 1.707l6.94 6.94a.707.707 0 0 0 1.207-.5V16a1 1 0 0 1 1-1h2a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1z' }, { d: 'M20 9v6' }] },
   help: { x: 0, y: 0.06, parts: [{ d: 'm11 17 2 2a1 1 0 1 0 3-3' }, { d: 'm14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4' }, { d: 'm21 3 1 11h-2' }, { d: 'M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3' }, { d: 'M3 4h8' }] },
   hide: { x: 0, y: 0.5, parts: [{ d: 'M18 11c-1.5 0-2.5.5-3 2' }, { d: 'M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z' }, { d: 'M6 11c1.5 0 2.5.5 3 2' }] },
@@ -28,9 +28,14 @@ export const ACTION_ICON_GLYPHS = {
   climb: { x: 0, y: 0, parts: [{ d: 'm8 3 4 8 5-5 5 15H2L8 3z' }, { d: 'M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19' }] },
   swim: { x: 0, y: 0, parts: [{ d: 'M2 12q2.5 2 5 0t5 0 5 0 5 0' }, { d: 'M2 19q2.5 2 5 0t5 0 5 0 5 0' }, { d: 'M2 5q2.5 2 5 0t5 0 5 0 5 0' }] },
   surprised: { x: 0, y: 0, parts: [{ d: 'M7 18v-6a5 5 0 1 1 10 0v6' }, { d: 'M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z' }, { d: 'M21 12h1' }, { d: 'M18.5 4.5 18 5' }, { d: 'M2 12h1' }, { d: 'M12 2v1' }, { d: 'm4.929 4.929.707.707' }, { d: 'M12 12v6' }] },
-  fall: { x: 0, y: 0, parts: [{ d: 'M12 17V3' }, { d: 'm6 11 6 6 6-6' }, { d: 'M19 21H5' }] },
+  fall: { x: 0, y: 0, parts: [{ d: 'm7 6 5 5 5-5' }, { d: 'm7 13 5 5 5-5' }] },
   dodge: STATE_ICON_GLYPHS.dodging,
   fly: STATE_ICON_GLYPHS.wing,
 } satisfies Record<string, StateIconGlyph>;
 
 export type ActionIconName = keyof typeof ACTION_ICON_GLYPHS;
+
+/** Symbol size in the grey ring (px, 20 to 24): a glyph with less ink in its box is drawn larger, so every symbol weighs the same down a column. */
+export const ACTION_ICON_SIZE: Record<ActionIconName, number> = {
+  dash: 21, disengage: 24, help: 21, hide: 24, ready: 20, search: 21, useObject: 20, grapple: 21, shove: 24, standUp: 23, climb: 21, swim: 22, surprised: 20, fall: 24, dodge: 23, fly: 24,
+};

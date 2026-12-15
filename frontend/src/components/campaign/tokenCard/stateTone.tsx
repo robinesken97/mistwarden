@@ -3,7 +3,9 @@ import type { StateKind } from '@/utils/tokenStates';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import StateIcon from '@/components/ui/StateIcon';
 import ActionIcon from '@/components/ui/ActionIcon';
-import type { ActionIconName } from '@/components/campaign/map/actionIconData';
+import { ACTION_ICON_SIZE, type ActionIconName } from '@/components/campaign/map/actionIconData';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { spellSymbol } from '@/utils/libraryRowContent';
 
 /**
  * A state's kind in the DOM, in the theme's colours the map's badges are
@@ -31,7 +33,10 @@ export function StateDisc({ icon, kind }: { icon: StateIconName; kind: StateKind
   return <KindDisc kind={kind}><StateIcon name={icon} size={28} /></KindDisc>;
 }
 
-/** An action's, movement kind's or situation's 40 px symbol (brief S): the same disc in the NEUTRAL kind, since an action is neither harmful nor beneficial. */
+/** The quiet grey ring of a rule's row (the library's no-school spell ring): an action is only offered, colour on a disc means a state in force. */
+const ACTION_RING = spellSymbol(null).ring;
+
+/** An action's, movement kind's or situation's 40 px symbol (brief S2): the grey ring of the standard actions, its symbol at the ink-scaled size of its glyph. */
 export function ActionDisc({ name }: { name: ActionIconName }) {
-  return <KindDisc kind="neutral"><ActionIcon name={name} size={28} /></KindDisc>;
+  return <SymbolDisc ring={ACTION_RING} className="size-10"><ActionIcon name={name} size={ACTION_ICON_SIZE[name]} /></SymbolDisc>;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { ACTION_ICON_GLYPHS } from '@/components/campaign/map/actionIconData';
+import { ACTION_ICON_GLYPHS, ACTION_ICON_SIZE } from '@/components/campaign/map/actionIconData';
 import { STATE_ICON_GLYPHS } from '@/components/campaign/map/stateIconData';
 import { TURN_ROWS } from '@/utils/turnActions';
 import ActionIcon from '../ActionIcon';
@@ -26,5 +26,10 @@ describe('ActionIcon', () => {
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     rerender(<ActionIcon name="dash" label="Dash" />);
     expect(container.querySelector('svg')).toHaveAttribute('aria-label', 'Dash');
+  });
+
+  it('gives every symbol a whole-pixel size of 20 to 24 in the grey ring', () => {
+    expect(Object.keys(ACTION_ICON_SIZE).sort()).toEqual(Object.keys(ACTION_ICON_GLYPHS).sort());
+    for (const [name, size] of Object.entries(ACTION_ICON_SIZE)) expect(Number.isInteger(size) && size >= 20 && size <= 24, name).toBe(true);
   });
 });

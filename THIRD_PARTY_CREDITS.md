@@ -46,7 +46,7 @@ with the track's title in place of *Title*.
 
 ## Icons
 
-UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC License (Copyright (c) Lucide Icons and Contributors). The icons Lucide derives from [Feather](https://github.com/feathericons/feather) are under the MIT License (Copyright (c) 2013-present Cole Bemis). The action symbols (`frontend/src/components/campaign/map/actionIconData.ts`) are Lucide path data (arrow-big-right-dash, arrow-big-left-dash, handshake, venetian-mask, bell-ring, binoculars, package-open, anchor, arrow-right-to-line, mountain-snow, waves-horizontal, siren, arrow-down-to-line) redrawn on the app's glyph grid; Stand up is Mistwarden's own.
+UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC License (Copyright (c) Lucide Icons and Contributors). The icons Lucide derives from [Feather](https://github.com/feathericons/feather) are under the MIT License (Copyright (c) 2013-present Cole Bemis). The action symbols (`frontend/src/components/campaign/map/actionIconData.ts`) are Lucide path data (rabbit, arrow-big-left-dash, handshake, venetian-mask, bell-ring, binoculars, package-open, anchor, arrow-right-to-line, mountain-snow, waves-horizontal, siren, chevrons-down) redrawn on the app's glyph grid; Stand up is Mistwarden's own.
 
 ## Pictures
 
