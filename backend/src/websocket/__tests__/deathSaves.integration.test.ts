@@ -135,8 +135,11 @@ describe('hit point changes', () => {
     await setMode('suggest');
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    // The handler proposes after it answers: wait for that, or it leaks into the next test.
+    const proposed = waitForEvent<Proposals>(gm, 'deathSave.proposals');
     gm.emit('character.hp.update', { characterId, delta: -4 });
     expect((await updated).deathSave).toMatchObject({ proposed: { failures: 1 }, applied: false });
+    await proposed;
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
   });
 
@@ -159,8 +162,10 @@ describe('hit point changes', () => {
     await setMode(mode);
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    const proposed = mode === 'suggest' ? waitForEvent<Proposals>(gm, 'deathSave.proposals') : undefined;
     gm.emit('character.hp.update', { characterId, delta: -2, critical: true });
     expect((await updated).deathSave).toMatchObject({ reason: 'critical', proposed: { failures: 2 }, applied: mode === 'auto', mode });
+    await proposed;
     expect((await stored()).deathSaves).toEqual(saves);
   });
 

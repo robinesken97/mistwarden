@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { isDeepStrictEqual } from 'util';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
@@ -37,6 +38,13 @@ let player: ClientSocket;
 type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: number };
 const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Polls `read` until it gives `want` (or `ms` pass) and returns the last value: the clock runs after the initiative state is sent, so a fixed sleep races it on a slow runner. */
+const until = async <T>(read: () => Promise<T> | T, want: T, ms = 5000): Promise<T> => {
+  const end = Date.now() + ms;
+  let got = await read();
+  while (!isDeepStrictEqual(got, want) && Date.now() < end) { await sleep(50); got = await read(); }
+  return got;
+};
 const effect = (name: string, extra: Record<string, unknown> = {}) => ({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], ...extra });
 const rounds = async (id: string) => (await prisma.activeEffect.findUnique({ where: { id } }))?.remainingRounds;
 const combatant = (tokenId: string, characterId: string | null): CombatantEntry => ({
@@ -109,16 +117,16 @@ describe('the turn clock', () => {
     const id = await apply({ effect: effect('Hold Person', { duration: { rounds: 3 } }), sourceCharacterId: charA });
     expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).clockTokenId).toBe('tokA');
     await start();
-    expect(await rounds(id)).toBe(2);
+    expect(await until(() => rounds(id), 2)).toBe(2);
     await next(); // the goblin
     await next(); // the ogre
-    expect(await rounds(id)).toBe(2);
+    expect(await until(() => rounds(id), 2)).toBe(2);
     await next(); // Aria again, round 2
-    expect(await rounds(id)).toBe(1);
+    expect(await until(() => rounds(id), 1)).toBe(1);
     await next(); await next();
     const gone = waitForEvent<{ effects: unknown[] }>(player, 'effects.state');
     await next(); // Aria, round 3: the third turn start
-    expect(await rounds(id)).toBeUndefined();
+    expect(await until(() => rounds(id), undefined)).toBeUndefined();
     expect((await gone).effects).toEqual([]);
   });
 
@@ -126,12 +134,12 @@ describe('the turn clock', () => {
     const id = await apply({ effect: effect('Bane', { duration: { rounds: 2 } }), clockTokenId: 'bystander' });
     await start();
     await next(); await next();
-    expect(await rounds(id)).toBe(2);
+    expect(await until(() => rounds(id), 2)).toBe(2);
     await next(); // wrap: round 2
-    expect(await rounds(id)).toBe(1);
+    expect(await until(() => rounds(id), 1)).toBe(1);
     await next(); await next();
     await next(); // wrap: round 3
-    expect(await rounds(id)).toBeUndefined();
+    expect(await until(() => rounds(id), undefined)).toBeUndefined();
   });
 
   it('does not count a row that has no round clock, or a proposal waiting for the DM', async () => {
@@ -152,14 +160,19 @@ describe('turn hooks', () => {
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Regeneration', { hooks: [hook('turnStart', { heal: 3 })] }) });
     const updated = waitForEvent<{ characterId: string; hp: { current: number } }>(gm, 'character.hp.updated');
     const told = waitForEvent<{ text: string; characterId: string }>(player, 'effect.hook');
+    const toldGm = waitForEvent(gm, 'effect.hook');
     await start();
     expect((await updated).hp.current).toBe(8);
     expect(await hp()).toBe(8);
     expect((await told).text).toBe('Regeneration: heals 3');
+    await toldGm;
 
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Burning', { hooks: [hook('turnEnd', { damage: { count: 1, sides: 4 }, type: 'fire' })] }) });
+    // The line comes after the change: wait for it, or it leaks into the next test.
+    const burned = [waitForEvent(gm, 'effect.hook'), waitForEvent(player, 'effect.hook')];
     await next(); // Aria's turn ends
+    await Promise.all(burned);
     const left = await hp();
     expect(left).toBeGreaterThanOrEqual(4);
     expect(left).toBeLessThanOrEqual(7);
@@ -271,14 +284,14 @@ describe('save hooks follow the effects automation', () => {
     const rolls = collect<{ purpose: string; label: string; expression: string; result: number; characterName: string }>(player, 'dice.rolled');
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start(); // the sage's turn starts
-    await sleep(300);
+    await until(() => told.got.some((t) => /a success\. It ends\.$/.test(t.text)), true);
     rolls.stop(); told.stop();
     expect(rolls.got).toHaveLength(1);
     expect(rolls.got[0]).toMatchObject({ purpose: 'Wisdom Save (Hold Person)', label: 'Hold Person · DC 13', characterName: 'sage' });
     expect(rolls.got[0].expression).toBe('1d20+30');
     expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 13: \d+, a success\. It ends\.$/));
-    expect(await prisma.activeEffect.findUnique({ where: { id } })).toBeNull();
-    expect(await tokenConditions('sage')).toEqual([]);
+    expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
+    expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
   });
 
   it('auto: a failure keeps the effect; a hidden effect\'s roll is secret, never sent to a player', async () => {
@@ -289,7 +302,7 @@ describe('save hooks follow the effects automation', () => {
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start(); // the sage
     await next(); // the dolt
-    await sleep(300);
+    await until(() => told.got.some((t) => /a failure\.$/.test(t.text)), true);
     toPlayer.stop(); toGm.stop(); told.stop();
     expect(toPlayer.got).toHaveLength(0);
     expect(toGm.got).toHaveLength(1);
@@ -305,7 +318,7 @@ describe('save hooks follow the effects automation', () => {
     const rolls = collect<unknown>(gm, 'dice.rolled');
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start();
-    await sleep(300);
+    await until(() => told.got.some((t) => /the DM may end it\.$/.test(t.text)), true);
     rolls.stop(); told.stop();
     expect(rolls.got).toHaveLength(1);
     expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 13: \d+, a success: the DM may end it\.$/));
@@ -319,7 +332,7 @@ describe('save hooks follow the effects automation', () => {
     const rolls = collect<unknown>(gm, 'dice.rolled');
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start();
-    await sleep(300);
+    await until(() => told.got.some((t) => /A success ends it\.$/.test(t.text)), true);
     rolls.stop(); told.stop();
     expect(rolls.got).toHaveLength(0);
     expect(told.got.map((t) => t.text)).toContain('Hold Person: make a Wisdom saving throw, DC 13. A success ends it.');
@@ -332,7 +345,7 @@ describe('save hooks follow the effects automation', () => {
     await applyTo('gob', 13);
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start();
-    await sleep(300);
+    await until(() => told.got.some((t) => /\(roll it by hand\)$/.test(t.text)), true);
     told.stop();
     expect(told.got.map((t) => t.text)).toContain('Hold Person: make a Wisdom saving throw, DC 13. A success ends it. (roll it by hand)');
   });
@@ -343,8 +356,7 @@ describe('save hooks follow the effects automation', () => {
     await prisma.activeEffect.update({ where: { id }, data: { remainingRounds: 1 } });
     expect(await tokenConditions('sage')).toEqual(['Paralyzed']);
     await start(); // the sage's turn starts: its last round
-    await sleep(200);
-    expect(await prisma.activeEffect.findUnique({ where: { id } })).toBeNull();
-    expect(await tokenConditions('sage')).toEqual([]);
+    expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
+    expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
   });
 });
