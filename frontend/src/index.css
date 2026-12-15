@@ -1064,6 +1064,8 @@ select:not([multiple], [size]) {
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
 .row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }
 .row-list.row-list-ruled { margin-top: 0; }
+/* Under a note (BlockRows afterNote): no line, the first row keeps its air, so the note's ink is 24 px from the first title (head-gap). */
+.row-list.row-list-note { margin-top: 0; }
 /* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
 .row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */

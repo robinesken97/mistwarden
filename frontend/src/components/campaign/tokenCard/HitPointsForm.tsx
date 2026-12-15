@@ -40,7 +40,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { CharacterHpUpdatedBroadcast, Token } from '@/types';
 import type { TokenDamagedEvent } from '@/types/effects';
-import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import NumberField from '@/components/ui/NumberField';
@@ -268,9 +268,11 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         </div>
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
-          <SettingsRow label="Fall" hint="1d6 per 10 ft, at most 20d6. Lands prone" className="min-h-13 py-1!">
-            <OnOff label="Fall" checked={fall} onChange={setFall} />
-          </SettingsRow>
+          <BlockRows>
+            <SettingsRow label="Fall" hint="1d6 per 10 ft, at most 20d6. Lands prone">
+              <OnOff label="Fall" checked={fall} onChange={setFall} />
+            </SettingsRow>
+          </BlockRows>
         )}
       </Block>
       {mode === 'damage' && !falling && (

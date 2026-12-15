@@ -22,7 +22,7 @@ import { Fragment, useState } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockRows, Hint } from '@/components/ui/Block';
 import StatusPill from '@/components/ui/StatusPill';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -105,11 +105,11 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         </div>
       )}
       <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
-      {/* 16 px from the note: a group of its own (mock `.mvb>.srow`). */}
+      {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note (afterNote). */}
+      <BlockRows afterNote>
       <SettingsRow
         label="Dash"
         hint={<Parts parts={['Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}
-        className="mt-1 min-h-11 border-t-0! py-0!"
       >
         <OnOff label="Dash" checked={dashed} disabled={!canDash || busy} onChange={(on) => void setDash(on)} />
       </SettingsRow>
@@ -117,21 +117,21 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         <SettingsRow
           label="Stand up"
           hint={<Parts parts={cannotStand ? [cannotStand] : ['Prone', speed === null ? 'Half speed' : `${standUpCostFt(speed)} ft`]} />}
-          className="min-h-11 py-0!"
         >
           <Button variant="soft" disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>
         </SettingsRow>
       )}
       {(['climb', 'swim'] as const).map((mode) => (
-        <SettingsRow key={mode} label={MOVE_LABEL[mode]} hint={<Parts parts={[`Double cost without a ${MOVE_SPEED[mode]} speed`]} />} className="min-h-11 py-0!">
+        <SettingsRow key={mode} label={MOVE_LABEL[mode]} hint={<Parts parts={[`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}>
           <OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />
         </SettingsRow>
       ))}
       {(gmView || surprised) && (
-        <SettingsRow label="Surprised" hint={<Parts parts={['No move, action or reaction', 'First turn']} />} className="min-h-11 py-0!">
+        <SettingsRow label="Surprised" hint={<Parts parts={['No move, action or reaction', 'First turn']} />}>
           <OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />
         </SettingsRow>
       )}
+      </BlockRows>
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
       <AutomationHint ruleKey="effectClock">Counted by the app.</AutomationHint>
     </Block>
