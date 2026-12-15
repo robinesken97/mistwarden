@@ -312,7 +312,7 @@ describe('the attunement limit', () => {
     show(RINGS);
     expect(screen.getAllByRole('status').map((el) => el.textContent)).toContain('4 of 3 attuned');
     expect(screen.getByText('4 of 3')).toBeInTheDocument();
-    expect(screen.getByText('Past the limit')).toBeInTheDocument();
+    expect(screen.getByText('Limit reached')).toBeInTheDocument();
   });
   it('at three there is none', () => {
     show(RINGS.slice(0, 3));
