@@ -939,17 +939,17 @@ select:not([multiple], [size]) {
    "ROWS – single source"; mock-src/base.css ROWS, approved on mock-overview and mock-libitems). components/ui/Row.tsx
    draws it; SettingsRow, BlockRow, Binary, the library rows and the inventory groups are wrappers of it or read these
    tokens. Text sizes are classes (ui/Row ROW_TITLE, ROW_LINE: 16 and 14 px), which the touch rules can read. Change a value here and every row in the app follows. In rem, so a wide screen's larger root scales them.
-     leading slot (40 px ring or none) | text block (title 16/20 over a second line 14/20 muted, 8 px of ink apart) | trailing slots
-   Ink rhythm: 12 px of ink above and below every row; leading and trailing slots centred on the text block (30 px: the
-   29.2 px ink block, title caps 11.3 + 8 + second line 9.9, on whole pixels). An unfilled trailing control (a switch, a
+     leading slot (40 px ring or none) | text block (title 16/20 over a second line 14/20 muted, 12 px of ink apart) | trailing slots
+   Ink rhythm: 12 px of ink above and below every row; leading and trailing slots centred on the text block (34 px: the
+   33.2 px ink block, title caps 11.3 + 12 + second line 9.9, on whole pixels). An unfilled trailing control (a switch, a
    ghost select) gives its overhang back, so it never sets the row height; a filled box keeps 12 px to the hairline from
    its frame and the row grows. Hairlines: over every row that follows a row, nowhere else. A group after a group: a
    hairline with 16 px of ink on both sides (row air + 4), then the sub-header, then 12 px to the first row's highest ink. */
 :root {
   --row-air: .75rem;
-  --row-l2: .5rem;
+  --row-l2: .75rem;
   --row-l2-lh: 1.25rem;
-  --row-tb: 1.875rem;
+  --row-tb: 2.125rem;
   --row-ring: 2.5rem;
   --row-col-gap: 1rem;
   --row-lead-gap: .75rem;
@@ -958,8 +958,8 @@ select:not([multiple], [size]) {
   --grp-line: calc(var(--row-air) + .25rem);
   /* A sub-header's box: its 11.3 px capitals end .3 px under it, so the first row's air reads 12 px of ink. */
   --row-sub: .6875rem;
-  /* A card's head to its note: 8 px of ink, as title to second line. */
-  --row-note: var(--row-l2);
+  /* A card's head to its note: 8 px of ink. A row's second line has 12 (Robin 15.12.): the hairlines hold a row together, a head has none. */
+  --row-note: .5rem;
   --row-rule: rgb(var(--rgb-ink) / 0.12);
   /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
      filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
@@ -997,7 +997,7 @@ select:not([multiple], [size]) {
    hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
 .card-trail .row > .row-trail { width: var(--trail-slot, 2.75rem); justify-content: center; }
 .card-trail .row > .row-trail > * { position: relative; }
-/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 30, two lines about 29), so it never sets the row height. */
+/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 34, two lines about 33), so it never sets the row height. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
@@ -1113,7 +1113,7 @@ select:not([multiple], [size]) {
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
    draws it: the 40 px circle | the name over line 2 | on Spells and Items
    (.library-rows-typed) the type pill | the source pill. The row primitive's
-   values (ROWS above): name 16/20 and line 2 14/20, 8 px of ink apart, 12 px of
+   values (ROWS above): name 16/20 and line 2 14/20, 12 px of ink apart, 12 px of
    ink above and below; circle and pills are centred on the two, and on a row of
    three lines or more. The pill
    columns and line 2's are as wide as useLibraryColumns measures. The
@@ -1178,7 +1178,7 @@ select:not([multiple], [size]) {
   color: var(--color-ink-muted);
   line-height: var(--row-l2-lh);
 }
-/* Each cell cap-trimmed (8 px of ink under the name); 2 px over its capitals and 4 under its baseline kept in its padding and
+/* Each cell cap-trimmed (12 px of ink under the name); 2 px over its capitals and 4 under its baseline kept in its padding and
    given back by its margin, so a clipping box (the cell's ellipsis, the line's one-line clip) leaves accents and descenders whole. */
 .library-row-l2 > * { text-box: trim-both cap alphabetic; padding-block: .125rem .25rem; margin-block: -.125rem -.25rem; }
 .library-row > .library-row-l2 {
@@ -1236,7 +1236,7 @@ select:not([multiple], [size]) {
 .library-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 .library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text) > .library-row-parts {
-  /* The row's second line (ROWS): 14/20 muted, 8 px of ink under the name; its parts are flex items that wrap whole onto the
+  /* The row's second line (ROWS): 14/20 muted, 12 px of ink under the name; its parts are flex items that wrap whole onto the
      next 20 px line, each cap-trimmed itself, so a part too long for a line wraps inside itself and the row grows downwards (a
      trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
      (given back by the margins) keep accents and descenders inside the clip. */
