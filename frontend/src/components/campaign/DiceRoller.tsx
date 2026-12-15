@@ -95,6 +95,12 @@ const SPECIAL_ROLLS = [
   { label: '4d6kh3', expression: '4d6kh3' },
 ];
 
+/**
+ * Looks A and B on the compact layout: the controls' scroll box reaches 14 px past its parts, the room a row's highlight
+ * and the plus's hit area need, its hairline still drawn over the parts alone.
+ */
+const LOOK_SCROLLER = '-mx-3.5 px-3.5 border-transparent! bg-[linear-gradient(var(--row-rule),var(--row-rule))] bg-origin-border bg-no-repeat bg-[length:calc(100%_-_1.75rem)_1px] bg-[position:.875rem_0]';
+
 /** The next d20's mode in look B. */
 const MODES = [['normal', 'Normal'], ['adv', 'Advantage'], ['dis', 'Disadvantage']] as const;
 type Mode = (typeof MODES)[number][0];
@@ -1000,9 +1006,14 @@ export default function DiceRoller({ look }: { look?: 'a' | 'b' }) {
                 </span>
                 <ChevronDown aria-hidden="true" className={cn('size-5 shrink-0 text-ink-muted transition-transform', detailsOpen && 'rotate-180')} />
               </button>
-              <div id="dice-details" hidden={!detailsOpen} className={cn('[&>*+*]:mt-3', !detailsOpen && 'hidden')}>{details}</div>
+              {/* As More options: a box here with the keyboard stays in sight when a tablet is turned. */}
+              <div id="dice-details" hidden={!detailsOpen} onFocus={() => setMoreOptions(true)} className={cn('[&>*+*]:mt-3', !detailsOpen && 'hidden')}>{details}</div>
             </div>
           </>
+        )}
+        {/* Where no panel header holds them, as today. */}
+        {compact && !wideHeader && (secretRollsToggle || clearHistoryButton) && (
+          <div className="flex items-center justify-end gap-u8">{secretRollsToggle}{clearHistoryButton}</div>
         )}
       </div>
     </>
@@ -1114,7 +1125,7 @@ export default function DiceRoller({ look }: { look?: 'a' | 'b' }) {
       {/* Input Area: a block of its own under a hairline (the app's ruled group, index.css ROWS), 16 px of ink on each side
           of it. The controls never scroll as they are; only More options open on a very short half sheet can take them
           past four fifths of the panel. Its parts are 12 px apart. */}
-      <div className={cn('row-group row-group-ruled shrink-0', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', look && compact && 'overflow-x-hidden', '[&>*+*]:mt-3')}>
+      <div className={cn('row-group row-group-ruled shrink-0', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', look && compact && LOOK_SCROLLER, '[&>*+*]:mt-3')}>
         {/* Paused notice: rolls still work, but only in this browser */}
         {isPaused && (
           <p className="text-sm leading-5 text-warning-ink">

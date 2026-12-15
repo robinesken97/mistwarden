@@ -180,10 +180,10 @@ export function SavedRollRows({ rolls, onRoll, onManage, disabled }: SavedRollsP
   const titleId = useId();
   return (
     <section ref={group} aria-labelledby={titleId} className="row-group row-group-ruled">
-      {/* As high as the sub-header: the two actions' hit areas overhang it. */}
+      {/* As high as the sub-header: the two actions' hit areas overhang it, and reach over the first row (relative). */}
       <div className="flex h-(--row-sub) items-center justify-between">
         <BlockHeader id={titleId} tone="sub" count={rolls.length}>Saved rolls</BlockHeader>
-        <div className="flex items-center gap-u4">
+        <div className="relative flex items-center gap-u4">
           {rolls.length > ROWS_IN_SIGHT && (
             <SavedRollsMenu rolls={rolls} onRoll={onRoll} onManage={onManage} disabled={disabled} label="All saved rolls" anchor={group} className="bg-transparent! px-3! font-normal! text-ink-secondary! hover:bg-fill!">
               <span className="[text-box:trim-both_cap_alphabetic]">All</span>

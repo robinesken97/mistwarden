@@ -8,10 +8,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { DiceRollAck, DiceRollEvent } from '@/types';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 
-const state = vi.hoisted(() => ({ status: 'ACTIVE', macros: [] as unknown[], manager: null as null | { isOpen: boolean; initialExpression?: string } }));
+const state = vi.hoisted(() => ({ status: 'ACTIVE', macros: [] as unknown[], role: 'PLAYER', history: [] as unknown[], manager: null as null | { isOpen: boolean; initialExpression?: string } }));
 
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ userRole: 'PLAYER', campaign: { id: 'campaign-1', status: state.status, memberships: [], characters: [] } }),
+  useCampaign: () => ({ userRole: state.role, campaign: { id: 'campaign-1', status: state.status, memberships: [], characters: [] } }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me' } }) }));
 const rollDice = vi.fn<(roll: DiceRollEvent) => Promise<DiceRollAck>>();
@@ -20,7 +20,7 @@ const socket = {
   isConnected: () => true, rollDice: (roll: DiceRollEvent) => rollDice(roll),
 };
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, status: 'connected', reconnectCount: 0, joinedEpoch: 1 }) }));
-vi.mock('@/services/dice.service', () => ({ getDiceRolls: vi.fn().mockResolvedValue([]) }));
+vi.mock('@/services/dice.service', () => ({ getDiceRolls: vi.fn(async () => state.history) }));
 vi.mock('@/services/api', () => {
   const client = { listDiceMacros: vi.fn(async () => ({ macros: state.macros })) };
   return { api: client, default: client };
@@ -37,6 +37,8 @@ beforeAll(() => {
 beforeEach(() => {
   rollDice.mockReset().mockResolvedValue({ ok: true, id: 'r1' });
   state.status = 'ACTIVE';
+  state.role = 'PLAYER';
+  state.history = [];
   state.macros = [macro(1, 'Longsword'), macro(2, 'Goblin', { characterName: 'Hobgoblin', purpose: 'Longsword attack' }), macro(3, 'Dagger'), macro(4, 'Club')];
 });
 
@@ -160,4 +162,26 @@ it('b: a closed Details says what is set, and a closed More options counts it', 
   expect(screen.getByRole('button', { name: /^Details/ }).textContent).toBe('DetailsBrannSecret');
   press('More options');
   expect(screen.getByRole('button', { name: 'More options: Character, Secret, Advantage' })).toBeTruthy();
+});
+
+it.each(['a', 'b'] as const)('%s: keeps the box being typed in in sight when a tablet is turned', (look) => {
+  const at = (compact: boolean) => <LayoutProvider compact={compact}><DiceRoller look={look} /></LayoutProvider>;
+  const { rerender } = render(at(false));
+  press(look === 'a' ? 'More options' : /^Details/);
+  const box = screen.getByRole('textbox', { name: 'Purpose' });
+  box.focus();
+  rerender(at(true));
+  expect(screen.getByRole('textbox', { name: 'Purpose' })).toBe(box);
+  expect(document.activeElement).toBe(box);
+  rerender(at(false));
+  expect(screen.getByRole('textbox', { name: 'Purpose' })).toBe(box);
+});
+
+it.each(['a', 'b'] as const)("%s: keeps the eye and the GM's Clear behind More options where no header holds them", async (look) => {
+  state.role = 'GM';
+  state.history = [{ id: 's1', userId: 'me', userName: 'Me', characterName: null, expression: '1d20', result: 9, breakdown: { expression: '1d20', total: 9, formula: '', rolls: [] }, purpose: null, timestamp: new Date().toISOString(), secret: true }];
+  render(<LayoutProvider compact><DiceRoller look={look} /></LayoutProvider>);
+  press('More options');
+  expect(await screen.findByRole('button', { name: 'Clear' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Secret' })).toBeTruthy();
 });
