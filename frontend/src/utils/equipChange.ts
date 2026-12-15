@@ -6,7 +6,7 @@
  */
 
 import { equipSlotUse, handsFilled, rowWeapon } from '@/utils/rules/fifthEdition';
-import type { EquipChange } from '@/utils/rules/equipCosts';
+import { equipCost, type EquipChange, type EquipRules } from '@/utils/rules/equipCosts';
 
 const recOf = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {});
 
@@ -48,4 +48,38 @@ export function equipChangeOf(before: readonly unknown[], after: readonly unknow
     }
   }
   return added[0] ?? removed.find((kind) => kind !== 'weapon') ?? null;
+}
+
+/** What putting a row on would be, whether it is on or not: by the slot it takes (a row that takes none is worn). */
+export function equipKindOf(raw: unknown): EquipChange {
+  const use = equipSlotUse(raw);
+  if (use.body) return 'armor';
+  if (use.hands > 0) return rowWeapon(raw) ? 'weapon' : 'shield';
+  return 'worn';
+}
+
+const slotWords = (cost: string) => (cost === 'bonus' ? 'a bonus action' : 'an action');
+
+/**
+ * The foot of an equipment menu, said in a fight: what a change of this kind costs now, from the campaign's rules and
+ * this turn's count of free weapon changes (zero off the creature's own turn: it means nothing there). Undefined where
+ * the change costs nothing. `alone` false: the line stands beside others of other kinds, so it names its own.
+ */
+export function equipFootLine(rules: EquipRules, change: EquipChange, changesSoFar: number, alone = true): string | undefined {
+  const { cost } = equipCost(rules, change, changesSoFar);
+  if (cost === 'none') return undefined;
+  if (change === 'shield') return `In combat, a shield costs ${slotWords(cost)}.`;
+  if (change === 'worn') return `In combat, a worn item costs ${slotWords(cost)}.`;
+  if (change === 'armor') return `In combat, armor costs ${slotWords(cost)}.`;
+  const free = rules.freeWeaponChanges;
+  if (cost === 'free') return `In combat, the first ${free === 1 ? 'weapon change' : 'two weapon changes'} each turn ${free === 1 ? 'is' : 'are'} free, then ${slotWords(rules.equipCostWeapon)}.`;
+  if (free > 0 && alone) return `This change costs ${slotWords(cost)}.`;
+  return free > 0 ? `A weapon change now costs ${slotWords(cost)}.` : `In combat, a weapon change costs ${slotWords(cost)}.`;
+}
+
+/** The foot for a menu whose options are of these kinds: one line for each cost that applies, none where all are free of cost. */
+export function equipFootOf(rules: EquipRules, changes: readonly EquipChange[], changesSoFar: number): string | undefined {
+  const kinds = [...new Set(changes)];
+  const lines = kinds.map((kind) => equipFootLine(rules, kind, changesSoFar, kinds.length === 1)).filter((line): line is string => !!line);
+  return lines.join(' ') || undefined;
 }

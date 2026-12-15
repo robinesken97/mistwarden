@@ -15,6 +15,7 @@
 import type { HitDieRoll } from '@/utils/hitDice';
 import { addManualAttack } from '@/utils/sheetAttacks';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Campaign, Character, InspirationEffect } from '@/types';
 import type { Advancement } from '@/types/librarySources';
@@ -50,6 +51,8 @@ import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
+import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
+import { equipRulesOf } from '@/utils/rules/equipCosts';
 
 
 export interface SheetActionsOptions {
@@ -133,6 +136,11 @@ export interface SheetActions {
 /** How often a save is tried again on what is stored now when another client saved first. */
 const SAVE_RETRIES = 5;
 
+/** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
+function useOptionalToast() {
+  try { return useToast().showToast; } catch { return undefined; }
+}
+
 const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
@@ -171,6 +179,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The Equipment slots rule: Auto takes off what no longer fits and says so until the next pick.
   const equipSlots = equipSlotsMode(automation);
   const [equipNote, setEquipNote] = useState<string | null>(null);
+  // What a change of equipment costs in a fight (the server marks it: economy.equip). Only with a campaign and the table's socket, and only while
+  // this character has a combatant in the fight that has started; the count of free weapon changes means something on its own turn alone.
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
+  const ownTurn = useGameStore((s) => s.combat.active && !!combatant && s.combat.currentTokenId === combatant.tokenId);
+  const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
+  const showToast = useOptionalToast();
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -209,6 +223,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
     saves.current = run.catch(() => undefined);
     return run;
+  };
+
+  // The change is saved first; then the server charges it as the campaign's rules say and marks the turn (no `spend`: the server marks in
+  // Auto and Suggest, where the player taps the chip back, and by hand marks nothing; no cost is ever sent). Its answer is a toast
+  // only when it has a warning; a refused or lost call leaves the sheet saved and says so.
+  const chargeEquipChange = async (fight: { socket: NonNullable<typeof socket>; tokenId: string }, change: ReturnType<typeof equipChangeOf>) => {
+    if (!change) return;
+    const answer = await fight.socket.equipChange({ tokenId: fight.tokenId, change }).catch((): { ok: false; error: string } => ({ ok: false, error: 'No answer from the server' }));
+    if (!answer.ok) showToast?.(`The change is saved, but the turn was not updated: ${answer.error}`, 'error');
+    else if (answer.warning) showToast?.(answer.warning, 'warning');
   };
 
   const setFeatureUses = (index: number, name: string, used: number) => {
@@ -459,10 +483,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       void move((sheet) => setItemCharges(sheet, index, name, itemChargesUsed(sheet, index) + by), 'The charges could not be saved.');
     },
     pickEquipment: (place, from, pick, makeRoom = equipSlots === 'auto') => {
-      const inventory = (character.data as FifthEditionCharacterData).inventory ?? [];
-      const conflict = equipSlots === 'auto' ? pickConflict(inventory, place, from, pick) : null;
+      const before = (character.data as FifthEditionCharacterData).inventory ?? [];
+      const conflict = equipSlots === 'auto' ? pickConflict(before, place, from, pick) : null;
       setEquipNote(null);
-      void move((sheet) => {
+      const apply = (sheet: FifthEditionCharacterData) => {
         switch (place) {
           case 'armor': return pickArmor(sheet, from, pick, { makeRoom });
           case 'attuned': return pickAttuned(sheet, from, pick);
@@ -471,8 +495,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           case 'moreHeld': return from && !pick ? takeOffHeld(sheet, from) : sheet;
           default: return pickHand(sheet, place, pick, { from, makeRoom });
         }
-      }, 'The item could not be saved.').then((saved) => { if (saved && conflict) setEquipNote(takenOffLine(conflict)); });
+      };
+      void move(apply, 'The item could not be saved.').then((saved) => {
+        if (!saved) return;
+        if (conflict) setEquipNote(takenOffLine(conflict));
+        if (equipFight) void chargeEquipChange(equipFight, equipChangeOf(before, apply(character.data as FifthEditionCharacterData).inventory ?? []));
+      });
     },
+    equipFoot: equipFight ? (changes) => equipFootOf(equipRulesOf(rules), changes, ownTurn ? combatant?.economy?.weaponChanges ?? 0 : 0) : undefined,
     equipSlots,
     equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
