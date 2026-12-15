@@ -90,4 +90,10 @@ export interface RuleParams {
   oneSlotPerTurn: boolean;
   heroicInspiration: boolean;
   bloodied: boolean;
+  // House settings, no part of an edition: a preset leaves them as they are (constants/ruleset.ts). Left out, utils/rules/equipCosts.ts has their defaults.
+  equipCostWeapon?: 'none' | 'bonus' | 'action';
+  equipCostShield?: 'none' | 'bonus' | 'action';
+  equipCostWorn?: 'none' | 'bonus' | 'action';
+  freeWeaponChanges?: 0 | 1 | 2;
+  armorInCombat?: boolean;
 }

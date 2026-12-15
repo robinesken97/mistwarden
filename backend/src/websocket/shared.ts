@@ -387,6 +387,7 @@ export const SOCKET_CEILINGS = {
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
   'economy.set': gmEvent('changes to the turn'),
+  'economy.equip': gmEvent('equipment changes'),
   'contest.start': gmEvent('contests'),
   'contest.roll': gmEvent('contest rolls'),
   'reaction.resolve': gmEvent('reaction answers'),
