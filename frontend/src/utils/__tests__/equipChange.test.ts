@@ -75,9 +75,9 @@ describe('equipChangeOf', () => {
     expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }))).toBeNull();
   });
 
-  it('reads a re-grip to two hands that takes the shield off as a shield change: nothing is put on, the shield comes off', () => {
+  it('reads a re-grip to two hands as no change, also when it takes the shield off', () => {
     const rows = [on('Longsword', { hand: 'main', hands: 1 }), on('Shield', { hand: 'off' })];
-    expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }, { from: ref(rows, 0), makeRoom: true }))).toBe('shield');
+    expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }, { from: ref(rows, 0), makeRoom: true }))).toBeNull();
     // Without room made the shield stays and nothing changes.
     expect(kind(rows, (s) => pickHand(s, 'main', { ...ref(rows, 0), grip: 2 }, { from: ref(rows, 0) }))).toBeNull();
   });

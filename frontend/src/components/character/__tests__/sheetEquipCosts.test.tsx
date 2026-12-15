@@ -112,13 +112,12 @@ describe('the call after a saved pick', () => {
     expect(equipChange).toHaveBeenCalledWith({ tokenId: 't1', change: 'weapon' });
   });
 
-  it('a re-grip to two hands that takes the shield off is the shield change, nothing is put on', async () => {
+  it('a re-grip to two hands sends no change, also when it takes the shield off', async () => {
     fight();
     show([{ name: 'Longsword', equipped: true, hand: 'main', hands: 1 }, { name: 'Shield', equipped: true, hand: 'off' }]);
     chooseOption(place('Main hand'), '0:2');
     await saved();
-    await waitFor(() => expect(equipChange).toHaveBeenCalledTimes(1));
-    expect(equipChange).toHaveBeenCalledWith({ tokenId: 't1', change: 'shield' });
+    expect(equipChange).not.toHaveBeenCalled();
   });
 
   it('takes off a shield or armor with a change, a weapon without one', async () => {

@@ -28,12 +28,13 @@ const on = (raw: unknown) => recOf(raw).equipped === true;
  *   row) is a weapon drawn;
  * - with nothing put on, taking off a shield, a worn item or armor is a change,
  *   emptying a hand of a weapon is not (dropping one is free: the Rules card says so);
- * - the grip of the weapon in hand, the hand it is in, and attuning alone are not.
+ * - the grip of the weapon in hand, the hand it is in, and attuning alone are not, nor is the shield a two-handed grip takes off.
  */
 export function equipChangeOf(before: readonly unknown[], after: readonly unknown[]): EquipChange | null {
   const rows = Math.max(before.length, after.length);
   const added: EquipChange[] = [];
   const removed: EquipChange[] = [];
+  let regripped = false;
   for (let i = 0; i < rows; i++) {
     const was = on(before[i]);
     const is = on(after[i]);
@@ -43,11 +44,12 @@ export function equipChangeOf(before: readonly unknown[], after: readonly unknow
     } else if (was && !is) {
       const kind = kindOf(before[i]);
       if (kind) removed.push(kind);
-    } else if (is && was && kindOf(after[i]) === 'weapon' && handsFilled(after[i]) === 2 && equipSlotUse(after[i]).hands === 1 && handsFilled(before[i]) < 2) {
-      added.push('weapon');
+    } else if (is && was && kindOf(after[i]) === 'weapon' && handsFilled(after[i]) === 2 && handsFilled(before[i]) < 2) {
+      if (equipSlotUse(after[i]).hands === 1) added.push('weapon');
+      else regripped = true;
     }
   }
-  return added[0] ?? removed.find((kind) => kind !== 'weapon') ?? null;
+  return added[0] ?? (regripped ? null : removed.find((kind) => kind !== 'weapon')) ?? null;
 }
 
 /** What putting a row on would be, whether it is on or not: by the slot it takes (a row that takes none is worn). */
