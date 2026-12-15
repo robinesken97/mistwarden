@@ -11,7 +11,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, Shield, ShoppingBag, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, Shield, ShoppingBag, Swords, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/Input';
 import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { itemType } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
-import { EquipmentSlots, Inventory, type Worn } from './Equipment';
+import { EquipCosts, EquipmentSlots, Inventory, type Worn } from './Equipment';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
 /** Ink from a sub-header to its first row (Robin 15.12.). */
@@ -336,6 +336,8 @@ export default function Pilot() {
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
             <Stage id="A1" caption="Schwert und Schild"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} /></FlatSection></Flat></Stage>
             <Stage id="A2" caption="Langschwert in beiden Händen, sonst leer"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={TWO_HANDED} /></FlatSection></Flat></Stage>
+            <Stage id="A3" caption="Regelseite: Kosten im Kampf"><Flat><FlatSection title="Changing equipment in combat" icon={Swords}><EquipCosts /></FlatSection></Flat></Stage>
+            <Stage id="A4" caption="Im Kampf: das Menü nennt die Kosten"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} combat /></FlatSection></Flat></Stage>
           </div>
         </Section>
 

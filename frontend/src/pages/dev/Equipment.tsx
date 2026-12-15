@@ -14,7 +14,9 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import Price from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
+import { OnOff, SEG, SettingsRow, SettingsSegRow } from '@/components/ui/SettingsBlocks';
 import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemMeta, itemSymbol, type ItemFacts } from '@/utils/libraryRowContent';
@@ -44,7 +46,7 @@ const NOTHING = '';
 const BOTH = ':both';
 
 /** One slot: the whole row is its select. Its ring and hairline stand on the card's lines, its hover fill reaches 16 px past them, as a library row's. */
-function Slot({ slot, value, options, onPick, note, warning, alike }: { slot: string; alike?: boolean; value: string; options: Array<{ value: string; label: string; hint?: string }>; onPick: (value: string) => void; note?: string; warning?: string }) {
+function Slot({ slot, value, options, onPick, note, warning, alike, cost }: { /** What a change costs in combat, at the menu's foot. */ cost?: string; slot: string; alike?: boolean; value: string; options: Array<{ value: string; label: string; hint?: string }>; onPick: (value: string) => void; note?: string; warning?: string }) {
   const both = value.endsWith(BOTH);
   const item = byName.get(both ? value.slice(0, -BOTH.length) : value);
   const facts: ItemFacts | null = item ? (both ? { ...item.facts, damageDice: item.versatile } : item.facts) : null;
@@ -56,7 +58,7 @@ function Slot({ slot, value, options, onPick, note, warning, alike }: { slot: st
   return (
     <li className="[&+&]:border-t border-(--row-rule)">
       <Select
-        aria-label={slot} value={value} onChange={(e) => onPick(e.target.value)}
+        aria-label={slot} value={value} note={cost} onChange={(e) => onPick(e.target.value)}
         className="-mx-4 w-[calc(100%+2rem)]! gap-x-3! rounded-none! py-(--row-air)! pl-4! pr-[calc(1rem-var(--chevron-ink-in))]! [&>[data-option-icon]]:hidden"
         optionIcon={(name) => {
           const o = byName.get(name.replace(BOTH, ''));
@@ -104,7 +106,11 @@ function Places({ title, count, held, from, onChange }: { title: string; count?:
   );
 }
 
-export function EquipmentSlots({ initial }: { initial: Worn }) {
+/** The costs below as the menus say them in combat. */
+const COST_WEAPON = 'In combat: the first weapon change each turn is free, then an action.';
+const COST_OFF_HAND = 'In combat: a shield costs an action. The first weapon change each turn is free.';
+
+export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: boolean }) {
   const [worn, setWorn] = useState(initial);
   const main = byName.get(worn.main);
   const full = !!main && (main.hands === 2 || !!worn.both);
@@ -124,8 +130,8 @@ export function EquipmentSlots({ initial }: { initial: Worn }) {
       <RowGroup as="div" headAs="h4" title="Worn and held" subSize={16} gap={16}>
         <ul>
           <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} />
-          <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} />
-          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={full && worn.off ? 'Three hands in use' : undefined} />
+          <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} cost={combat ? COST_WEAPON : undefined} />
+          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={full && worn.off ? 'Three hands in use' : undefined} cost={combat ? COST_OFF_HAND : undefined} />
         </ul>
       </RowGroup>
       <Places title="Attuned" count={`${worn.attuned.length} of 3`} held={worn.attuned} from={OWNED.filter((o) => o.attune)} onChange={(attuned) => setWorn({ ...worn, attuned })} />
@@ -167,5 +173,38 @@ export function Inventory({ worn }: { worn: Worn }) {
         );
       })}
     </>
+  );
+}
+
+type Cost = 'none' | 'bonus' | 'action';
+const COSTS = [['none', 'None'], ['bonus', 'Bonus action'], ['action', 'Action']] as const;
+const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
+
+/**
+ * The campaign's Rules tab: what a change of equipment costs in combat, each kind its own choice, the 5E 2014 rules
+ * preset (a shield an action, a weapon the turn's one object interaction; rings and the like by the owner's decision).
+ */
+export function EquipCosts() {
+  const [weapon, setWeapon] = useState<Cost>('action');
+  const [free, setFree] = useState<'0' | '1' | '2'>('1');
+  const [shield, setShield] = useState<Cost>('action');
+  const [worn, setWorn] = useState<Cost>('action');
+  const [armor, setArmor] = useState(false);
+  const cost = (label: string, hint: string, value: Cost, onChange: (cost: Cost) => void) => (
+    <SettingsSegRow label={label} hint={hint}><ChoiceSegments label={label} hideLabel fit value={value} onChange={onChange} options={COSTS} className={SEG} /></SettingsSegRow>
+  );
+  // The first and last row's own air given back, so the head's 24 px and the card's 16 count to the ink.
+  return (
+    <div className="-my-(--row-air)">
+      {cost('Weapons', 'Draw or stow. Dropping one is always free.', weapon, setWeapon)}
+      <SettingsSegRow label="Free weapon changes" hint="Each turn, before a weapon costs anything">
+        <ChoiceSegments label="Free weapon changes" hideLabel value={free} onChange={setFree} options={FREE_CHANGES} className={SEG} />
+      </SettingsSegRow>
+      {cost('Shields', 'Put on or take off', shield, setShield)}
+      {cost('Rings, cloaks and other worn items', 'Put on or take off', worn, setWorn)}
+      <SettingsRow label="Change armor in combat" hint="Takes minutes. When on, an action.">
+        <OnOff label="Change armor in combat" checked={armor} onChange={setArmor} hit44 />
+      </SettingsRow>
+    </div>
   );
 }
