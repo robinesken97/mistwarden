@@ -145,7 +145,7 @@ test('a GM and four players share one table', async ({ browser, playwright }, te
     await expect(gm.locator('.dice-layer > .dice-gl, .dice-layer > .dice-css')).toHaveCount(1, { timeout: 10_000 });
     for (const page of [gm, seats[0].page, seats[1].page, seats[3].page]) {
       await openTab(page, 'Dice');
-      await expect(page.getByRole('log', { name: 'Dice rolls' }).getByText(/1d20\+5/)).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('log', { name: 'Dice rolls' }).getByText(/1d20 \+ 5/)).toBeVisible({ timeout: 15_000 });
     }
   });
 
