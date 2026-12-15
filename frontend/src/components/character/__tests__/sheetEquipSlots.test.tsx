@@ -324,7 +324,7 @@ describe('the attunement limit', () => {
 });
 
 describe('wands, rods and staves in the Attuned group', () => {
-  const WAND: FifthEditionInventoryItem = { name: 'Wand of Magic Missiles', kind: 'wand', requiresAttunement: true, attuned: true, equipped: true, charges: { max: 7, used: 2 } };
+  const WAND: FifthEditionInventoryItem = { name: 'Wand of Magic Missiles', kind: 'wand', requiresAttunement: true, attuned: true, equipped: true, charges: { max: 7, used: 2, recharge: 'long' } };
   it('are in use or not, never worn', () => {
     show([WAND, { name: 'Staff of the Python', kind: 'staff', requiresAttunement: true, attuned: true }, { name: 'Ring of Protection', requiresAttunement: true, attuned: true, equipped: true }]);
     expect(place('Attuned, place 1')).toHaveTextContent(/In use/);
