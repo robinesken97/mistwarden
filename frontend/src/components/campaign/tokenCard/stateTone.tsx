@@ -2,6 +2,8 @@
 import type { StateKind } from '@/utils/tokenStates';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import StateIcon from '@/components/ui/StateIcon';
+import ActionIcon from '@/components/ui/ActionIcon';
+import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 
 /**
  * A state's kind in the DOM, in the theme's colours the map's badges are
@@ -15,15 +17,21 @@ export const STATE_KIND_TONE: Readonly<Record<StateKind, { ring: string; badge: 
   neutral: { ring: 'var(--color-info-ink)', badge: 'bg-info ring-info-ink/70' },
 };
 
+/** The 40 px disc of a kind, ringed as the map's badge: the symbol in white. */
+function KindDisc({ kind, children }: { kind: StateKind; children: React.ReactNode }) {
+  return <span className={`grid size-10 place-items-center rounded-full text-white ring-2 ${STATE_KIND_TONE[kind].badge}`}>{children}</span>;
+}
+
 /**
  * A state's 40 px symbol in an effect row (approved token mock, cards 7 and
  * 8): its 28 px pictogram in white on a disc of its kind's colour, ringed as
  * the map's badge. Fills EffectRow's ring whole.
  */
 export function StateDisc({ icon, kind }: { icon: StateIconName; kind: StateKind }) {
-  return (
-    <span className={`grid size-10 place-items-center rounded-full text-white ring-2 ${STATE_KIND_TONE[kind].badge}`}>
-      <StateIcon name={icon} size={28} />
-    </span>
-  );
+  return <KindDisc kind={kind}><StateIcon name={icon} size={28} /></KindDisc>;
+}
+
+/** An action's, movement kind's or situation's 40 px symbol (brief S): the same disc in the NEUTRAL kind, since an action is neither harmful nor beneficial. */
+export function ActionDisc({ name }: { name: ActionIconName }) {
+  return <KindDisc kind="neutral"><ActionIcon name={name} size={28} /></KindDisc>;
 }

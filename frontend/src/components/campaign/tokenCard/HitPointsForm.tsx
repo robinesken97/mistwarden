@@ -49,6 +49,8 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import LibraryField from '@/components/ui/LibraryField';
 import { FeedLine, What, Who } from '@/components/ui/FeedLine';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Row } from '@/components/ui/Row';
+import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
@@ -269,9 +271,8 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
           <BlockRows>
-            <SettingsRow label="Fall" hint="1d6 per 10 ft, at most 20d6. Lands prone">
-              <OnOff label="Fall" checked={fall} onChange={setFall} />
-            </SettingsRow>
+            <Row lead={<ActionDisc name="fall" />} title="Fall" line="1d6 per 10 ft, at most 20d6. Lands prone"
+              trailing={<OnOff label="Fall" checked={fall} onChange={setFall} />} />
           </BlockRows>
         )}
       </Block>

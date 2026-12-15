@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (action symbols, pilot)
+- Game actions, movement kinds and turn situations get a 40 px symbol in the neutral ring, from a map of their own (`map/actionIconData.ts`, drawn by `ui/ActionIcon`; Dodge and Fly reuse the Dodging and wing glyphs): the ten standard actions on the turn card, and Dash, Stand up, Climb, Swim, Surprised and Fall on the token card. Condition names do not look them up.
+
 ### Changed (settings pages: one rhythm)
 - Campaign settings, its Rules tab and the profile page space their sections alike: 60 px from section to section without a line, 12 px from a heading to its note, 24 px to the first content. Chat and Players are one section, "Chat and players".
 
