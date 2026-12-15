@@ -944,7 +944,7 @@ select:not([multiple], [size]) {
    33.2 px ink block, title caps 11.3 + 12 + second line 9.9, on whole pixels). An unfilled trailing control (a switch, a
    ghost select) gives its overhang back, so it never sets the row height; a filled box keeps 12 px to the hairline from
    its frame and the row grows. Hairlines: over every row that follows a row, nowhere else. A group after a group: a
-   hairline with 16 px of ink on both sides (row air + 4), then the sub-header, then 12 px to the first row's highest ink. */
+   hairline with 16 px of ink on both sides (row air + 4), then the sub-header, then 16 px (--sub-gap) to what it heads. */
 :root {
   --row-air: .75rem;
   --row-l2: .75rem;
@@ -956,8 +956,9 @@ select:not([multiple], [size]) {
   /* Text to a control stacked under it, and between trailing slots. */
   --row-in: .75rem;
   --grp-line: calc(var(--row-air) + .25rem);
-  /* A sub-header's box: its 11.3 px capitals end .3 px under it, so the first row's air reads 12 px of ink. */
+  /* A sub-header's box, about its capitals; and the ink from it to its group's first ink: a row's, a ring's or a control's. */
   --row-sub: .6875rem;
+  --sub-gap: 1rem;
   /* The rhythm of stacked blocks (SettingsCard in a BLOCKS column), ink to ink: a head to its note 12, head or note to the
      first content 24, block to block 60, no hairlines between (Robin 15.12.). */
   --row-note: .75rem;
@@ -1023,10 +1024,6 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
-/* The same in a block where some rows stand in a wrapper of their own (Optional rules, Ability scores): over its first row and
-   over the row after it. A .row-group has its own break. */
-.card-body > :is(.row, [data-row]):not(.row-flush) + :not(.row, [data-row], .row-group) > .row:first-child:not(.row-flush),
-.card-body > :not(.row, [data-row], .row-group):has(> .row:last-child:not(.row-flush)) + .row:not(.row-flush) { border-top: 1px solid var(--row-rule); }
 /* A list whose rows are each one select (ui/Select row, the sheet's equipment places). Symbol, text and chevron ink stand on the
    list's lines; the rounded highlight reaches 12 px past them, and the menu is as wide as it. The highlight stands in for the
    hairlines beside it, unless the row holds a question under its select (.select-ask). */
@@ -1053,13 +1050,26 @@ select:not([multiple], [size]) {
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
 .row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
-.row-group:has(+ .row-group) { padding-bottom: calc(var(--grp-line) - var(--row-air)); }
+.row-group:has(+ .row-group) { padding-bottom: var(--grp-line); }
+/* Its last row brings 12 of the 16. */
+.row-group:has(+ .row-group):has(> :is(.row, [data-row], [data-row-item], .select-rows):last-child, > :last-child > :is(.row, [data-row], [data-row-item]):last-child) { padding-bottom: calc(var(--grp-line) - var(--row-air)); }
 /* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
 .row-group + .row-group.row-group-ruled { margin-top: 0; }
 /* After a row, whose own 12 px of air is below its ink: the rest of the 16 (Automation's first group under Preset). */
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
+/* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
+   a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
+   back). A menu's group head has the menu's row height and stands in none of these. */
+.row-group > .row-sub, .row-group > .card-note { margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.block-col > .row-sub, [data-card-body] > .row-sub { --sub-has: var(--row-in); margin-bottom: calc(var(--sub-gap) - var(--sub-has)); }
+.row-group > :is(.row-sub, .card-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: var(--row-air); }
+.block-col > .row-sub:has(+ :is(.row:not(.row-flush), [data-row], [data-row-item]), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: calc(var(--row-in) + var(--row-air)); }
+/* A group's own note (RowGroup note): 12 px under the sub-header, then the group's gap to its first ink. */
+.row-group > .row-sub:has(+ .card-note) { margin-bottom: 0; }
+/* First under a card's tab line: 16 px of ink under the line. */
+:has(> [role=tablist]) + [data-card-body] > .row-sub:first-child { margin-top: calc(var(--grp-line) - var(--card-pad-top)); }
 /* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
 .row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }

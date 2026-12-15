@@ -45,7 +45,7 @@ export default function CustomRollFooter({ onRoll, compact = false }: CustomRoll
 
   return (
     <div className="shrink-0 border-t border-moss-green/20 bg-parchment/30 px-3 py-2 flex flex-col gap-1.5">
-      <BlockHeader as="div" tone="sub" className="mt-1 mb-1.5">Custom roll</BlockHeader>
+      <BlockHeader as="div" tone="sub" className="mt-1 mb-[calc(var(--sub-gap)-.375rem)]">Custom roll</BlockHeader>
       <div className="flex gap-1.5">
         <input
           type="text"

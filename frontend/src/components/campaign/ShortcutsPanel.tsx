@@ -19,7 +19,7 @@ interface ShortcutsPanelProps {
 function ShortcutTable({ caption, shortcuts }: { caption: string; shortcuts: MapShortcut[] }) {
   return (
     <table className="w-full text-sm">
-      <caption className="mb-3 text-left"><BlockHeader as="div" tone="sub">{caption}</BlockHeader></caption>
+      <caption className="mb-(--sub-gap) text-left"><BlockHeader as="div" tone="sub">{caption}</BlockHeader></caption>
       <thead className="sr-only">
         <tr>
           <th scope="col">Keys</th>
