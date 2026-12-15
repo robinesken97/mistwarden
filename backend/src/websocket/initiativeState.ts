@@ -59,6 +59,8 @@ export interface TurnEconomy {
   readied?: { trigger: string };
   /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts moveIsSlowed). Walking where absent. */
   moving?: 'climb' | 'swim';
+  /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
+  weaponChanges?: number;
 }
 
 /** Nothing spent. */
@@ -67,9 +69,9 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for: the table sees the action spent, not the plan. */
+/** The economy without what a readied action waits for and the count of free weapon changes: the table sees the action spent, not the plan. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
-  const { readied: _readied, ...rest } = economy;
+  const { readied: _readied, weaponChanges: _weaponChanges, ...rest } = economy;
   return rest;
 }
 

@@ -814,7 +814,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.hitdice.spend` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `character.die.grant` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `economy.use`, `economy.set`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire`, `token.teleport` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire`, `token.teleport` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
@@ -1430,6 +1430,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawing:preview` | GM, or a player while **Players may draw** is on and the session is live | One frame of a stroke on its way, or of the laser pointer, from someone who may draw there now; nothing is stored. |
 | `drawing:remove` | GM, or the drawing's player | Erase one drawing: the GM any, a player their own, at any time. |
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
+| `economy.equip` | GM and players | change equipment in a fight (EconomyEquipSchema: `{ tokenId, change: 'weapon' \| 'shield' \| 'worn' \| 'armor', spend? }`); the server reads the cost from the campaign's `equipCost*`, `freeWeaponChanges` and `armorInCombat` rules and marks it on the creature's own turn as `automation.standardActions` says. Answered with `{ ok, economy, cost: 'none' \| 'free' \| 'bonus' \| 'action', spent, warning? }`; a spent slot, a surprised creature or another creature's turn is not refused but answered with `spent: false` and a warning. |
 | `economy.set` | GM and players | change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
 | `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
