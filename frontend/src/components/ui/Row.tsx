@@ -20,7 +20,7 @@
 import { useId, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from './Block';
-import { subIcon } from './headIcons';
+import { subIcon, textMark } from './headIcons';
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   /** The leading slot: a 40 px ring or symbol. With it the title is bold (a list row). */
@@ -52,8 +52,10 @@ export const ROW_LINE = 'row-line text-sm';
 
 /** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, then the second line (a tag first). */
 export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; line?: ReactNode; lineId?: string; tag?: ReactNode; pill?: ReactNode }) {
+  const mark = textMark(title);
   return (
-    <span className="row-text">
+    <span className={mark ? 'row-text relative pl-7' : 'row-text'}>
+      {mark}
       {pill
         // The pill's 20 px box overhangs the capitals by 4 px above and below (-my-1), so the title line keeps its height.
         ? <span className={cn(ROW_TITLE, 'flex items-center gap-2')}><span className="[text-box:trim-both_cap_alphabetic]">{title}</span><span className="-my-1 flex shrink-0">{pill}</span></span>

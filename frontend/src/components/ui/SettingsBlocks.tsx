@@ -171,7 +171,7 @@ const SLOT = 'flex w-[var(--trail-slot,2.75rem)] shrink-0 justify-center';
 
 /** A section: heading, note, then the body. No frame; its body is a column that fills what is left of a tall section. */
 export function SettingsCard({ title, note, noteId, action, tone = 'default', body, frame = false, head, gap, titleSize = 16, titleBold = false, icon: Icon, trail = false, className, children }: SettingsCardProps) {
-  const pilot = Icon ? undefined : headIcon(title);
+  const pilot = Icon ? undefined : headIcon(title, tone === 'danger');
   titleBold = titleBold || !!pilot;
   const titleId = useId();
   const list = body === 'list';
