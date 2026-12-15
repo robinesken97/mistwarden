@@ -592,7 +592,8 @@ export const DAMAGE_HUES = {
   acid: '190 242 100',
   cold: '125 190 240',
   fire: '234 100 16',
-  force: '221 214 254',
+  // Dark red (Robin 15.12.), lightened per theme as far as it must be to read.
+  force: '190 40 45',
   lightning: '234 179 8',
   necrotic: '167 139 250',
   poison: '101 163 13',

@@ -9,11 +9,12 @@
 // ============================================
 
 import { useState } from 'react';
-import { AlertTriangle, Check, Minus, X } from 'lucide-react';
+import { AlertTriangle, Check, Minus, Shield, X } from 'lucide-react';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import Price from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
+import { BlockHeader } from '@/components/ui/Block';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { OnOff, SEG, SettingsRow, SettingsSegRow } from '@/components/ui/SettingsBlocks';
@@ -56,7 +57,7 @@ function optionValue(o: Owned | undefined, both: boolean, wide: boolean) {
     : <span className={TRIM}>{o.gives ?? itemMeta(o.facts).slice(-1)[0]?.text}</span>;
 }
 
-/** One slot: the whole row is its select. Its ring and hairline stand on the card's lines, its hover fill reaches 16 px past them, as a library row's. */
+/** One slot: the whole row is its select. Its ring and hairline stand on the card's lines; its hover fill is a rounded box reaching 12 px past them, which stands in for the hairlines on either side (as a picker's chosen row). */
 function Slot({ slot, value, options, onPick, note, warning, alike, state, cost }: { /** Whether an attuned item is worn or held too, or a worn one still needs attunement: first on the second line. */ state?: string; /** What a change costs in combat, at the menu's foot. */ cost?: string; slot: string; alike?: boolean; value: string; options: Array<{ value: string; label: string }>; onPick: (value: string) => void; note?: string; warning?: string }) {
   const both = value.endsWith(BOTH);
   const item = byName.get(both ? value.slice(0, -BOTH.length) : value);
@@ -68,10 +69,10 @@ function Slot({ slot, value, options, onPick, note, warning, alike, state, cost 
     ...(note && !item ? [note] : item && facts ? (item.gives ? [item.gives] : metaNodes(itemMeta(facts)).slice(-1)) : []),
   ];
   return (
-    <li className="[&+&]:border-t border-(--row-rule)">
+    <li className="[&+&]:border-t border-(--row-rule) has-[button:hover]:border-transparent has-[[aria-expanded=true]]:border-transparent [li:has(button:hover)+&]:border-transparent [li:has([aria-expanded=true])+&]:border-transparent">
       <Select
         aria-label={slot} value={value} note={cost} onChange={(e) => onPick(e.target.value)}
-        className="-mx-4 w-[calc(100%+2rem)]! gap-x-3! rounded-none! py-(--row-air)! pl-4! pr-[calc(1rem-var(--chevron-ink-in))]! [&>[data-option-icon]]:hidden"
+        className="-mx-3 w-[calc(100%+1.5rem)]! gap-x-3! rounded-[10px]! py-(--row-air)! pl-3! pr-[calc(.75rem-var(--chevron-ink-in))]! [&>[data-option-icon]]:hidden"
         optionIcon={(name) => {
           const o = byName.get(name.replace(BOTH, ''));
           return (
@@ -97,7 +98,8 @@ function Slot({ slot, value, options, onPick, note, warning, alike, state, cost 
         )}
       >
         <option value={NOTHING}>Nothing</option>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {/* A to Z, whatever the inventory's own sort. */}
+        {[...options].sort((a, b) => a.label.localeCompare(b.label)).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </Select>
     </li>
   );
@@ -120,10 +122,21 @@ function Places({ title, count, held, from, state, onChange }: { state: (o: Owne
 }
 
 /** The costs below as the menus say them in combat. */
-const COST_WEAPON = 'In combat: the first weapon change each turn is free, then an action.';
-const COST_SHIELD = 'In combat: putting a shield on or taking it off costs an action.';
+const COST_WEAPON = 'In combat, the first weapon change each turn is free, then an action.';
+const COST_SHIELD = 'In combat, a shield costs an action.';
 
-export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: boolean }) {
+/** The warnings beside the card's title: the one there is in its words, several as a count. The row's badge says which item. */
+function WarningPill({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <span role="status" className="-my-2 inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-sm text-warning-ink">
+      <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} />
+      <span className={TRIM}>{warnings.length === 1 ? warnings[0] : `${warnings.length} warnings`}</span>
+    </span>
+  );
+}
+
+export function EquipmentSlots({ initial, combat, unproficient = [] }: { initial: Worn; combat?: boolean; unproficient?: string[] }) {
   const [worn, setWorn] = useState(initial);
   const main = byName.get(worn.main);
   const full = !!main && (main.hands === 2 || !!worn.both);
@@ -138,18 +151,27 @@ export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: bo
   };
   // The other hand: one-handed things, the main hand's own only where there are two of it.
   const offOptions = held.filter((o) => o.hands === 1 && (o.name !== worn.main || (o.quantity ?? 1) > 1)).map(option);
+  const noProficiency = (name: string) => (unproficient.includes(name) ? 'No proficiency' : undefined);
+  const tooMany = full && worn.off ? 'Three hands in use' : undefined;
+  const warnings = [...new Set([noProficiency(worn.armor), noProficiency(worn.main), noProficiency(worn.off), tooMany].filter((w): w is string => !!w))];
   return (
-    <>
+    <section data-head-ctx="flat" className="flex flex-col">
+      <div className="flex items-center gap-3">
+        <BlockHeader size={16} bold icon={Shield}>Equipment</BlockHeader>
+        <WarningPill warnings={warnings} />
+      </div>
+      <div className="mt-6">
       <RowGroup as="div" headAs="h4" title="Worn and held" subSize={16} gap={16}>
         <ul>
-          <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} />
-          <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} cost={combat ? COST_WEAPON : undefined} />
-          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={full && worn.off ? 'Three hands in use' : undefined} cost={combat ? (byName.get(worn.off)?.facts.kind === 'shield' ? COST_SHIELD : COST_WEAPON) : undefined} />
+          <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} warning={noProficiency(worn.armor)} />
+          <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} warning={noProficiency(worn.main)} cost={combat ? COST_WEAPON : undefined} />
+          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={noProficiency(worn.off) ?? tooMany} cost={combat ? (byName.get(worn.off)?.facts.kind === 'shield' ? COST_SHIELD : COST_WEAPON) : undefined} />
         </ul>
       </RowGroup>
       <Places title="Attuned" count={`${worn.attuned.length} of 3`} held={worn.attuned} from={OWNED.filter((o) => o.attune)} state={(o) => (!o.hands ? 'Worn' : [worn.main, worn.off].includes(o.name) ? 'Held' : 'Not held')} onChange={(attuned) => setWorn({ ...worn, attuned })} />
       <Places title="Also worn" held={worn.other} from={OWNED.filter((o) => (o.wear || (o.attune && !o.hands)) && !worn.attuned.includes(o.name))} state={(o) => (o.attune ? 'Not attuned' : undefined)} onChange={(other) => setWorn({ ...worn, other })} />
-    </>
+      </div>
+    </section>
   );
 }
 

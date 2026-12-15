@@ -11,7 +11,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, Shield, ShoppingBag, Swords, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
+import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, ShoppingBag, Swords, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -334,9 +334,10 @@ export default function Pilot() {
 
         <Section id="A" title="Ausrüstungsplätze (neu, Variante B)" question="Jeder Platz ist ein Auswahlfeld. Passt der Aufbau?">
           <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-            <Stage id="A1" caption="Schwert und Schild"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} /></FlatSection></Flat></Stage>
-            <Stage id="A2" caption="Langschwert in beiden Händen, sonst leer"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={TWO_HANDED} /></FlatSection></Flat></Stage>
-            <Stage id="A4" caption="Im Kampf: das Menü nennt die Kosten"><Flat><FlatSection title="Equipment" icon={Shield}><EquipmentSlots initial={KNIGHT} combat /></FlatSection></Flat></Stage>
+            <Stage id="A1" caption="Schwert und Schild"><Flat><EquipmentSlots initial={KNIGHT} /></Flat></Stage>
+            <Stage id="A2" caption="Langschwert in beiden Händen, sonst leer"><Flat><EquipmentSlots initial={TWO_HANDED} /></Flat></Stage>
+            <Stage id="A5" caption="Warnung: keine Übung"><Flat><EquipmentSlots initial={KNIGHT} unproficient={['Plate Armor']} /></Flat></Stage>
+            <Stage id="A4" caption="Im Kampf: das Menü nennt die Kosten"><Flat><EquipmentSlots initial={KNIGHT} combat /></Flat></Stage>
           </div>
           <Stage id="A3" caption="Regelseite: Kosten im Kampf"><Flat><FlatSection title="Changing equipment in combat" icon={Swords}><EquipCosts /></FlatSection></Flat></Stage>
         </Section>
