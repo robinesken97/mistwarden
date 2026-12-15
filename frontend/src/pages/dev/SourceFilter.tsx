@@ -9,12 +9,12 @@
 // invented, other names SRD 5.1.
 //   1  one or more checked in every group, for the open menu; first, so the menu opens below it
 //   2  nothing checked: "Source" (= All sources)
-//   3  one book: its tag, its title in the tooltip
-//   4  all 20 checked and Range = Ranged: "Source 20", the tooltip lists the names in the menu's order and groups
-//   5  the list: a row opened (the book's full title as its last line), a tooltip on a source pill
+//   3  one book: its tag
+//   4  all 20 checked and Range = Ranged: "Source 20", the widest row
+//   5  the list: a row opened (the book's full title as its last line); no source pill (Robin 15.12.: none in any tab)
 // ============================================
 
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { LibraryFilterRow, LibrarySearchRow } from '@/components/campaign/LibraryControls';
 import LibraryRow, { FilterSelect, LibrarySortButton, useLibraryColumns } from '@/components/campaign/LibraryRow';
@@ -52,24 +52,24 @@ const GROUPS: Array<[string, Array<{ value: string; label: string; short: string
   ['2024 books', BOOKS('2024')],
 ];
 const ENTRIES = GROUPS.flatMap(([, list]) => list);
-const NAME = new Map(ENTRIES.map((e) => [e.value, e.label] as const));
-/** A row's source pill names the book in full in its tooltip (the SRD and the server too). */
+/** The opened row names its book in full (the SRD and the server too). */
 const TITLE = (s: SpellSummary) => (s.source === 'srd' ? 'System Reference Document 5.1' : TITLES.get(s.source) ?? 'Server');
 
 /** The closed filter's words: "Source" for none (All sources), the one pick's short word, else "Source" and the count. */
 const closedWords = (values: string[]) => (values.length === 0 ? 'Source' : values.length === 1 ? shortSourceFilter(values[0], SCOPE_WORDS) : `Source ${values.length}`);
 
-/** The tooltip on the closed filter: one pick's full name ("Own" is "Campaign"); several in the menu's order under its group heads. */
-function tipFor(values: string[]): ReactNode {
-  // null, not undefined: FilterSelect keeps its tooltip wrapper, so the first pick does not draw the select anew (its menu stays open).
-  if (values.length === 0) return null;
-  if (values.length === 1) return NAME.get(values[0]) ?? values[0];
-  return GROUPS.map(([group, list]) => [group, list.filter((o) => values.includes(o.value))] as const).filter(([, list]) => list.length > 0).map(([group, list], i) => (
-    <span key={group} className={i > 0 ? 'mt-4 block' : 'block'}>
-      <span className="mb-1.5 block font-semibold text-brand-ink">{group}</span>
-      {list.map((o) => <span key={o.value} className="block">{o.label}</span>)}
-    </span>
-  ));
+// A group's head is a row of its own (Robin 15.12.): it checks or clears its whole group, and is checked while all of it is.
+const headOf = (group: string) => `group:${group}`;
+const fullGroups = (values: string[]) => GROUPS.filter(([, list]) => list.every((o) => values.includes(o.value))).map(([group]) => headOf(group));
+/** The picks after the menu changed `prev` (its full groups' heads checked) into `next`: a head that changed takes its group along. */
+function afterMenu(prev: string[], next: string[]): string[] {
+  const picks = withAllSources(prev, next.filter((v) => !v.startsWith('group:')));
+  const heads = fullGroups(prev);
+  const changed = GROUPS.find(([group]) => next.includes(headOf(group)) !== heads.includes(headOf(group)));
+  if (!changed) return picks;
+  const values = changed[1].map((o) => o.value);
+  const rest = picks.filter((v) => !values.includes(v));
+  return next.includes(headOf(changed[0])) ? [...rest, ...values] : rest;
 }
 
 const pick = (...tags: string[]) => tags.map((t) => (t.includes(':') || FILTER_SCOPES.includes(t as never) ? t : `custom:${t}`));
@@ -101,13 +101,12 @@ function Rows({ spells, open }: { spells: SpellSummary[]; open?: string }) {
   const ref = useLibraryColumns<HTMLDivElement>({
     line2: [LEVEL_WORDS],
     types: SCHOOL_WORDS,
-    sources: [...new Set(SPELLS.map(spellSource).filter((src) => !src.own).map((src) => src.label))],
   });
   return (
-    <div ref={ref} className="library-rows-typed">
+    <div ref={ref} className="library-rows-typed library-rows-nosource">
       <ul>
         {spells.map((s) => (
-          <LibraryRow key={s.id} name={s.name} source={spellSource(s)} sourceTitle={TITLE(s)} type={spellType(s.school)} line={spellLine(s)}
+          <LibraryRow key={s.id} name={s.name} source={{ ...spellSource(s), own: true }} type={spellType(s.school)} line={spellLine(s)}
             expanded={openId === s.id} onToggle={() => setOpenId(openId === s.id ? null : s.id)}
             symbol={<SymbolDisc {...spellSymbol(s.school)} className="size-10" />}>
             {openId === s.id && <SpellDetails campaignId={CAMPAIGN} spell={s} sourceTitle={TITLE(s)} />}
@@ -129,31 +128,32 @@ function SpellsPanel({ n, initial, ranged = false, rows, open }: { n: number; in
       <Marker n={n} />
       <LibrarySearchRow noun="spells" value={search} onChange={setSearch} lead={<LibrarySortButton sort="name" onNext={() => {}} value="level" />} />
       <div className={rows ? undefined : 'pb-4'}>
-        <LibraryFilterRow>
-          <FilterSelect aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+        <LibraryFilterRow lines>
+          <FilterSelect aria-label="Level" widest="Cantrip" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
             <option value="">All levels</option>
             {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
           </FilterSelect>
-          <FilterSelect aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+          <FilterSelect aria-label="Range" widest="Ranged" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
             <option value="">All ranges</option>
             <option value="touch">Touch</option>
             <option value="ranged">Ranged</option>
           </FilterSelect>
           <FilterSelect
             aria-label="Source"
+            widest={`Source ${ENTRIES.length}`}
             multiple
             short={closedWords(source)}
-            tip={tipFor(source)}
             // Nothing picked: the first row, All sources, is the one checked.
-            value={source.length === 0 ? [''] : source}
-            onChange={(e) => { const next = Array.from(e.target.selectedOptions, (o) => o.value); setSource((prev) => withAllSources(prev, next)); }}
-            menuLook={{ compact: true, apart: true, subGap: 16, inset: 12, align: 'end', search: { label: 'Search sources', air: 12 } }}
+            value={source.length === 0 ? [''] : [...source, ...fullGroups(source)]}
+            onChange={(e) => { const next = Array.from(e.target.selectedOptions, (o) => o.value); setSource((prev) => afterMenu(prev, next)); }}
+            menuLook={{ compact: true, apart: true, inset: 12, align: 'end', search: { label: 'Search sources', air: 12 } }}
           >
             <option value="">All sources</option>
             {GROUPS.map(([group, list]) => (
-              <optgroup key={group} label={group}>
+              <Fragment key={group}>
+                <option value={headOf(group)} data-head="">{group}</option>
                 {list.map((o) => <option key={o.value} value={o.value} data-short={o.short}>{o.label}</option>)}
-              </optgroup>
+              </Fragment>
             ))}
           </FilterSelect>
         </LibraryFilterRow>

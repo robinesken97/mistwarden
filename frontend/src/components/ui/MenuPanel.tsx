@@ -44,6 +44,8 @@ export interface MenuItem {
   icon?: React.ReactNode;
   /** Words the search field also finds, never drawn (a book's tag, when the row shows only its title). */
   match?: string;
+  /** Opt-in (source-filter mock): a row that stands for its whole group (the source filter's "2014 books"): drawn as the sub-header, under the group's hairline. */
+  head?: boolean;
 }
 
 export interface MenuPanelProps {
@@ -118,6 +120,9 @@ const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 /** A row right under the search field (no group head between, the source filter's All sources): 12 px of ink from the field's frame to its words. */
 const UNDER_SEARCH = 'mt-[calc(var(--row-air)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--row-air)_-_(2.75rem_-_1cap)_/_2)]';
+
+/** A `head` row's group break: the hairline 16 px of ink under the row above and 16 px over its own words (its own air counts). */
+const HEAD_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 const GAP = 8;
 const EDGE = 16;
@@ -245,7 +250,13 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   const compact = look?.compact === true;
   const search = look?.search && items.length >= 8 ? look.search : undefined;
   const q = query.trim().toLowerCase();
-  const shown = (it: MenuItem) => !q || it.label.toLowerCase().includes(q) || !!it.match?.toLowerCase().includes(q);
+  const matches = (it: MenuItem) => !q || it.label.toLowerCase().includes(q) || !!it.match?.toLowerCase().includes(q);
+  /** A head stays while the search leaves any row of its group (the rows up to the next head). */
+  const shown = (it: MenuItem, i: number) => {
+    if (!it.head) return matches(it);
+    const next = items.findIndex((other, j) => j > i && other.head);
+    return items.slice(i + 1, next < 0 ? undefined : next).some(matches);
+  };
   const inset = look?.inset === 12;
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
@@ -284,7 +295,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           </div>
         )}
         {items.map((it, i) => {
-          if (!shown(it)) return null;
+          if (!shown(it, i)) return null;
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
           return (
@@ -300,6 +311,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
                 </div>
               ))}
+              {it.head && (search || i !== firstShown) && <div aria-hidden="true" className={cn(HEAD_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
               <div
                 id={`${id}-${i}`}
                 role="option"
@@ -314,10 +326,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
                   look?.apart && APART,
-                  search && heading === undefined && i === firstShown && UNDER_SEARCH,
+                  search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
+                  it.head && 'font-semibold text-brand-ink',
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
               >

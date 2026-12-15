@@ -22,7 +22,7 @@
 // The empty state is a centred icon with one line (and what to do about it).
 // ============================================
 
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { Children, Fragment, useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -76,8 +76,18 @@ export const FILTER_ROW = 'library-filters grid auto-cols-fr grid-flow-col gap-2
 export const FILTER_SEGMENT = 'min-h-11 text-base';
 export const FILTER_SET = 'font-semibold text-brand-ink';
 
-export function LibraryFilterRow({ children }: { children: ReactNode }) {
-  return <div className={FILTER_ROW_PAD}><div role="group" aria-label="Filters" className={FILTER_ROW}>{children}</div></div>;
+/**
+ * `lines` (opt-in, the source-filter mock): a 28 px hairline between two filters, in the middle of the free space between
+ * their slots' inks (FilterSelect `widest`), so it never moves and the longest value never runs into it.
+ */
+export function LibraryFilterRow({ children, lines = false }: { children: ReactNode; lines?: boolean }) {
+  return (
+    <div className={FILTER_ROW_PAD}>
+      <div role="group" aria-label="Filters" className={lines ? 'library-filters library-filters-lines' : FILTER_ROW}>
+        {lines ? Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>) : children}
+      </div>
+    </div>
+  );
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

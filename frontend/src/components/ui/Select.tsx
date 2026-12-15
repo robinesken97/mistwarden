@@ -59,6 +59,8 @@ interface Row {
   hint?: string;
   /** The option's data-short (a book's tag): the menu's search finds it too. */
   short?: string;
+  /** The option's data-head: it stands for its whole group (MenuPanel head). */
+  head: boolean;
   /** The option is chosen (with `multiple`, any number of them). */
   selected: boolean;
 }
@@ -77,6 +79,7 @@ function readRows(select: HTMLSelectElement): Row[] {
     group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
     hint: o.dataset.hint,
     short: o.dataset.short,
+    head: o.dataset.head !== undefined,
     selected: o.selected,
   }));
 }
@@ -334,7 +337,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, match: row.short, icon: optionIcon?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, match: row.short, head: row.head, icon: optionIcon?.(row.value) }))}
           aria-multiselectable={multiple || undefined}
           // The focus in the menu's search field: Escape still closes the menu and gives the focus back to the button.
           onKeyDown={(e) => {

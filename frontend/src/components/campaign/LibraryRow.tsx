@@ -54,11 +54,9 @@ export interface LibraryRowProps {
   /** Under the row while it is open. */
   children?: ReactNode;
   className?: string;
-  /** Opt-in (source-filter mock): the book's full title in a tooltip on the source pill, a desktop extra (the open row says it too). */
-  sourceTitle?: string;
 }
 
-export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className, sourceTitle }: LibraryRowProps) {
+export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className }: LibraryRowProps) {
   const cells = [line.value, ...line.facts];
   const lines = separators(cells);
   return (
@@ -68,11 +66,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
         <span className="library-row-name text-base leading-5 font-bold">{name}</span>
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
-        {source.own ? <span className="sr-only">{source.label}</span>
-          // The tooltip's wrapper is the pill itself, a block as the plain pill (block! over its inline-flex), so it stays the row's grid item;
-          // its bubble drops the pill's letter spacing.
-          : sourceTitle ? <Tooltip content={sourceTitle} className={cn(SOURCE_PILL, 'block! [&>[role=tooltip]]:tracking-normal')}>{source.label}</Tooltip>
-          : <span className={SOURCE_PILL}>{source.label}</span>}
+        {source.own ? <span className="sr-only">{source.label}</span> : <span className={SOURCE_PILL}>{source.label}</span>}
         <span className={LINE_2}>
           {cells.map((cell, i) => <span key={i} data-sep={lines[i] || undefined}>{cell}</span>)}
         </span>
@@ -272,21 +266,18 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * The menu, the value a screen reader reads and the aria-label stay the full
  * words.
  *
- * Opt-in (the source-filter mock, /dev/source-filter): `tip`, a tooltip on the
- * closed select, its right edge on the select's (the Source filter is the row's
- * last), hidden while the select's menu is open. A `tip` given as null keeps the
- * tooltip's wrapper (no bubble): the select is not drawn anew, and its open menu
- * stays open, when the first pick brings a tip. With `multiple`, a list holding
- * only "" (All sources) or nothing is "nothing chosen".
+ * `widest` (opt-in, the source-filter mock): the longest closed words it can show. Its slot is always that wide, so the
+ * row's hairlines (LibraryFilterRow `lines`) stay where they are whatever is chosen.
  */
-export function FilterSelect({ short, tip, className, ...props }: SelectProps & { short: string; tip?: ReactNode }) {
+export function FilterSelect({ short, widest, className, ...props }: SelectProps & { short: string; widest?: string }) {
   // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
+  // With `multiple` (opt-in, the source-filter mock) a list holding only "" (All sources) or nothing is "nothing chosen".
   const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
-  const select = <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />;
   return (
-    <div className="relative min-w-0">
+    <div className={widest ? 'library-filter-slot' : 'relative min-w-0'}>
+      {widest && <span aria-hidden="true" className={cn('library-filter-widest text-base', FILTER_SET)}>{widest}</span>}
       {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
-      {tip !== undefined ? <Tooltip content={tip} side="bottom" align="end" className="[&:has([aria-expanded=true])>[role=tooltip]]:hidden [&>[role=tooltip]:empty]:hidden">{select}</Tooltip> : select}
+      <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );
 }

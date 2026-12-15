@@ -1049,6 +1049,16 @@ select:not([multiple], [size]) {
 .library-filters > * { justify-self: center; }
 .library-filters > :first-child { justify-self: start; margin-left: -.75rem; }
 .library-filters > :last-child { justify-self: end; margin-right: calc(-.5rem - var(--chevron-ink-in)); }
+/* LibraryFilterRow lines (opt-in): the filters' slots spread over the row, a hairline centred between their inks (a ghost select has
+   12 px before its words, 8 px and the chevron's inset after its chevron: the difference is given back on the line's left). */
+.library-filters-lines { display: flex; align-items: center; justify-content: space-between; }
+.library-filters-line { flex: none; width: 1px; height: 28px; background-color: var(--row-rule); margin-left: calc(.25rem - var(--chevron-ink-in)); }
+/* A slot as wide as the filter's longest closed words, drawn invisible in the select's own box (12 px, the words, 6 px, the 20 px chevron, 8 px). */
+.library-filter-slot { display: grid; justify-items: center; }
+.library-filter-slot:first-child { justify-items: start; }
+.library-filter-slot:last-child { justify-items: end; }
+.library-filter-slot > * { grid-area: 1 / 1; }
+.library-filter-widest { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; padding: 0 2.125rem 0 .75rem; }
 /* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): muted 14,
    its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. */
 .field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }
@@ -1111,6 +1121,8 @@ select:not([multiple], [size]) {
   transition: background-color 150ms;
 }
 .library-rows-typed .library-row { grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--library-type, auto) var(--library-source, auto); }
+/* Opt-in (the source-filter mock): no source pill, the type pill at the row's right edge. */
+.library-rows-typed.library-rows-nosource .library-row { grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--library-type, auto); }
 .library-row:hover { background-color: rgb(var(--rgb-brand) / 0.05); }
 .library-row:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
 .library-row-symbol { grid-column: 1; grid-row: 1 / -1; align-self: center; width: var(--row-ring); height: var(--row-ring); }

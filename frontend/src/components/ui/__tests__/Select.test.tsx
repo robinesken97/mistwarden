@@ -352,4 +352,32 @@ describe('Select', () => {
     fireEvent.click(box);
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
+
+  it('draws an option with data-head as its group\'s head, a row the keys and a click reach', () => {
+    render(
+      <Select aria-label="Source" multiple value={['a']} onChange={() => undefined}>
+        <option value="group" data-head="">Books</option>
+        <option value="a">Almanac</option>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+    const head = screen.getByRole('option', { name: 'Books' });
+    expect(head).toHaveClass('text-brand-ink');
+    expect(head).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('option', { name: 'Almanac' })).not.toHaveClass('text-brand-ink');
+  });
+
+  it('keeps a head while the search leaves a row of its group, and drops a group without one', () => {
+    render(
+      <Select aria-label="Source" multiple value={[]} onChange={() => undefined} menuLook={{ search: { label: 'Search sources', air: 12 } }}>
+        <option value="g1" data-head="">Old books</option>
+        {['Almanac', 'Bestiary', 'Codex'].map((n) => <option key={n} value={n}>{n}</option>)}
+        <option value="g2" data-head="">New books</option>
+        {['Dossier', 'Epic', 'Fable'].map((n) => <option key={n} value={n}>{n}</option>)}
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search sources' }), { target: { value: 'codex' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Old books', 'Codex']);
+  });
 });
