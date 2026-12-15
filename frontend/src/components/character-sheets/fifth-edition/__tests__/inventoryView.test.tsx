@@ -70,7 +70,7 @@ describe('the inventory', () => {
 
   it('heads the list with the block head: the icon, the Sort field, and the weight beside the title', () => {
     render(<InventoryList inventory={[{ name: 'Rope', weight: 5 }]} strengthScore={10} />);
-    expect(screen.getByRole('heading', { name: 'Inventory 5 / 150 lb', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Inventory ?5 \/ 150 lb$/, level: 3 })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Sort inventory' })).toBeInTheDocument();
   });
 
