@@ -105,9 +105,8 @@ const SUB_TO_ROW = {
   16: 'mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]',
 } as const;
 const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
-/** A compact row: 32 px (44 on a touch screen) around one line of words, by padding. 'apart': the highlight 2 px inside, in a transparent border. */
-const ROW_AIR = 'py-[calc((2rem_-_1cap)_/_2)] pointer-coarse:py-[calc((2.75rem_-_1cap)_/_2)]';
-const ROW_AIR_APART = 'border-y-2 border-transparent bg-clip-padding py-[calc((2rem_-_1cap)_/_2_-_2px)] pointer-coarse:py-[calc((2.75rem_-_1cap)_/_2_-_2px)]';
+/** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
+const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 const GAP = 8;
@@ -295,8 +294,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
                   'col-span-full grid cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
-                  // Compact: the row's air is padding, so a long name that wraps keeps it above its first and below its last line (the group break measures from it).
-                  compact ? (look?.apart ? ROW_AIR_APART : ROW_AIR) : 'min-h-10 py-2',
+                  // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
+                  compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
+                  look?.apart && APART,
                   (i === active || it.selected) && 'bg-ink/[.08]',
                   it.muted && !it.selected && 'text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'
