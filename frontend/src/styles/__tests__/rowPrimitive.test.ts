@@ -98,6 +98,31 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(stale, 'fewer local segments than listed: lower or remove the entry').toEqual([]);
   });
 
+  it('has no Row, SettingsRow or BlockRow that overrides its padding, border or height', () => {
+    // The row owns its 12 / line / 12 and its height; rows that need another rhythm are a BlockRows list of their own, not `py-0!` on the row.
+    const TAG = /<(Row|SettingsRow|BlockRow|SettingsSegRow)\b/g;
+    const OVERRIDE = /(^|[\s:'"`])!?-?(p[ytb]?|min-h|h|border-t|border-b|border)(-[^\s'"`]+)?!?(?=[\s'"`]|$)/;
+    /** The opening tag's attributes: up to the first `>` outside braces, braced values blanked. */
+    const attrsAt = (source: string, from: number) => {
+      let depth = 0;
+      let out = '';
+      for (let i = from; i < source.length; i++) {
+        const c = source[i];
+        if (c === '>' && depth === 0) return out;
+        if (c === '{') depth++;
+        if (depth === 0 || (depth === 1 && /\sclassName=\{$/.test(out) && c !== '{' && c !== '}')) out += c;
+        else if (depth === 1 && c === '{') out += c;
+        if (c === '}') { depth--; if (depth === 0) out += c; }
+      }
+      return '';
+    };
+    const bad = Object.entries(SOURCES).flatMap(([file, source]) => [...source.matchAll(TAG)].flatMap((m) => {
+      const cn = /\sclassName=(?:"([^"]*)"|\{([^{}]*)\})/.exec(attrsAt(source, m.index + m[0].length));
+      return cn && OVERRIDE.test(cn[1] ?? cn[2]) ? [`${file}: <${m[1]} className=${cn[1] ?? cn[2]}>`] : [];
+    }));
+    expect(bad).toEqual([]);
+  });
+
   it('writes no source label in capitals', () => {
     const tsx = Object.entries(SOURCES).flatMap(([file, source]) => source.split('\n')
       .filter((line) => /\buppercase\b/.test(line) && /source/i.test(line)).map((line) => `${file}: ${line.trim().slice(0, 80)}`));
@@ -111,5 +136,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
+  });
+
+  it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
+    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
+    expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
 });

@@ -63,7 +63,7 @@ const map = (id: string, name: string, extra: Partial<CampaignMap> = {}): Campai
 }) as CampaignMap;
 
 const filledMaps = (): CampaignMap[] => [
-  map('keep', 'Keep on the Border', { pinnedAt: '2026-12-02T00:00:00.000Z' }),
+  map('keep', 'Lantern Road', { pinnedAt: '2026-12-02T00:00:00.000Z' }),
   map('cellar', 'Cellar', { pinnedAt: '2026-12-03T00:00:00.000Z', width: 16, height: 12, gridSize: 50 }),
   map('road', 'Old road', { folder: 'Act I' }),
   map('ambush', 'Ambush at the ford', { folder: 'Act I', width: 30, height: 20 }),
@@ -85,7 +85,7 @@ const member = (userId: string, displayName: string, role: CampaignRole, charact
   id: `m-${userId}`, userId, campaignId: CAMPAIGN_ID, role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
 });
 const campaignOf = (status: CampaignStatus): Campaign => ({
-  id: CAMPAIGN_ID, name: 'The Keep on the Border', description: 'A practice campaign for the panels. The party holds a ruined keep against whatever the road sends.',
+  id: CAMPAIGN_ID, name: 'The Lantern Road', description: 'A practice campaign for the panels. The party holds a ruined keep against whatever the road sends.',
   ownerId: 'dm', gameSystem: 'FIFTH_EDITION', status, currentMapId: ACTIVE_MAP?.id ?? null, edition: '2014', requireLevelUpApproval: true, inspirationAsPoints: false,
   createdAt: '2026-11-20T00:00:00.000Z', rules: {}, automation: {},
   memberships: [member('dm', 'Arlo', CampaignRole.GM), member('p1', 'Ilse', CampaignRole.PLAYER, ['char-aria']), member('p2', 'Tomas', CampaignRole.PLAYER, ['char-borin']), member('p3', 'Mara', CampaignRole.PLAYER, ['char-cael'])],

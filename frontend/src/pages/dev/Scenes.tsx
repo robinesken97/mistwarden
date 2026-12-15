@@ -61,7 +61,7 @@ function Copy() {
   return (
     <section className="flex flex-col gap-2">
       <p className="text-sm text-ink-muted">Copy dialog, {kind}{STATE === 'error' ? ', the server refuses' : ''}</p>
-      <SceneCopyDialog kind={kind} sourceName="Crypt" tableName="Keep on the Border" onClose={noop}
+      <SceneCopyDialog kind={kind} sourceName="Crypt" tableName="Lantern Road" onClose={noop}
         onSubmit={async () => (STATE === 'error' ? 'A scene with that name already exists. Choose another name.' : null)} />
     </section>
   );

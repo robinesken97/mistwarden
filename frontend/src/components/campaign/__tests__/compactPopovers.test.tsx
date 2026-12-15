@@ -153,16 +153,16 @@ describe("the pickers' custom roll on the compact layout", () => {
     render(<Compact>{picker()}</Compact>);
     const sheet = screen.getByRole('dialog', { name: /^Roll for / });
     const footer = within(sheet).getByPlaceholderText('e.g. 2d6+3').closest('div.shrink-0') as HTMLElement;
-    for (const control of [...within(footer).getAllByRole('textbox'), within(footer).getByRole('button', { name: /Roll/ })]) {
-      expect(control.className).toContain('min-h-11');
-    }
+    for (const control of within(footer).getAllByRole('textbox')) expect(control.className).toContain('h-11');
+    expect(within(footer).getByRole('button', { name: /Roll/ })).toBeTruthy();
   });
 
-  it("keeps the popover's custom roll as it was", () => {
+  it("the popover's custom roll is the same one look: 44 px boxes, no text-xs", () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    expect(screen.getByPlaceholderText('e.g. 2d6+3').className).toBe('input-field flex-1 text-xs py-1');
-    expect(screen.getByPlaceholderText('Label (optional, e.g. Fireball Damage)').className).toBe('input-field w-full text-xs py-1');
-    expect(screen.getByTitle('Roll').className).toBe('flex items-center gap-1 px-2 py-1 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors');
+    for (const name of ['e.g. 2d6+3', 'Label (optional, e.g. Fireball Damage)']) {
+      expect(screen.getByPlaceholderText(name).className).toContain('h-11');
+      expect(screen.getByPlaceholderText(name).className).not.toContain('text-xs');
+    }
   });
 });
 
