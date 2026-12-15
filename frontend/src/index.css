@@ -756,6 +756,8 @@
   [class~='lg:[&>select+select]:w-[calc(50%-180px)]'] > select + select { width: calc(50% - 11.25rem); }
   [class~='xl:px-[max(24px,calc((100%-1360px)/2))]'] { padding-left: max(1.5rem, calc((100% - 85rem) / 2)); padding-right: max(1.5rem, calc((100% - 85rem) / 2)); }
   [class~='xl:grid-cols-[160px_minmax(0,1fr)_160px]'] { grid-template-columns: 10rem minmax(0, 1fr) 10rem; }
+  /* A touch screen's own value for a class above (ListRow: -top-[3px] pointer-coarse:top-0), last so it wins. */
+  @media (pointer: coarse) { [class~='pointer-coarse:top-0'] { top: 0; } }
 }
 
 /* An important class (text-[13px]!) beats a plain rule outside the layers, and among important declarations the earlier layer wins: so these sit in the base layer, ahead of the utilities. */
