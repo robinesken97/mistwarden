@@ -21,6 +21,9 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
+// Smaller words in a 16 px line, raised by half the difference of the capitals (.71em), so every part has one middle (Robin 15.12.), not one baseline.
+const MID_14 = '[vertical-align:.051em]';
+const MID_12 = '[vertical-align:.119em]';
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -175,16 +178,16 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </span>
         <div className="row-text">
           {/* Line 1: who in the accent, semibold; the time muted after it. The Secret pill overhangs the capitals by 4 px above and
-              below (-my-1), as a Row's own pill does, so the line keeps its height and the pill's centre is the capitals'. */}
+              below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
           <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
               <span className="font-semibold text-brand-ink">{subject}</span>
               {hiddenMark}
-              <span className="ml-2 whitespace-nowrap text-sm font-normal text-ink-muted">{formatTimestamp(timestamp)}</span>
+              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', MID_14)}>{formatTimestamp(timestamp)}</span>
               {attribution && <span className="sr-only"> {attribution}</span>}
             </span>
             {secret && (
-              <span title={secretTitle} className="-my-1 flex shrink-0">
+              <span title={secretTitle} className="flex h-[1cap] shrink-0 items-center">
                 <StatusPill tone="brand">
                   Secret
                   {secretWhose && <span className="sr-only">{secretWhose}</span>}
@@ -198,18 +201,18 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {/* A hit with riders names each type ("PIERCING RADIANT"), 8 px apart. */}
             {parts.damageTypes
               ? parts.damageTypes.map((type, i) => (
-                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
+                <span key={type} className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, i > 0 && 'ml-2', ink ? ink.text : 'text-ink-muted')}>
                   <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
                   {damageTypeName(type)}
                 </span>
               ))
-              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
+              : <span className={cn('text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap', MID_12, ink ? ink.text : 'text-ink-muted')}>{kind ? KIND_WORD[kind] : 'Roll'}</span>}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
             {label && <> <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}</>}
             {mode && (
               <>
                 {' '}
-                <span data-dice-mode className="-my-1 inline-flex align-baseline">
+                <span data-dice-mode className={cn('-my-1 inline-flex text-xs', MID_12)}>
                   <StatusPill tone={mode === 'advantage' ? 'ok' : 'danger'}>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</StatusPill>
                 </span>
               </>
