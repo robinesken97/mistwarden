@@ -17,16 +17,17 @@ import { libraryWeaponStats, rowWeaponStats, srdWeaponByName } from '@/utils/rul
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { Minus, Plus } from 'lucide-react';
+import { AlertTriangle, Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
-import { canEquip, inventoryParts, itemSummary, libraryChanged, noSemicolons, shortParts } from '@/utils/libraryRows';
-import { itemKindWord, itemSymbol } from '@/utils/libraryRowContent';
+import { canEquip, inventoryParts, libraryChanged, noSemicolons } from '@/utils/libraryRows';
+import { itemDisplayName, itemKindWord, itemSymbol } from '@/utils/libraryRowContent';
 import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
-import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
+import { StaticLibraryRow, metaNodes, type RowSlot } from '@/components/campaign/LibraryRow';
+import Tooltip from '@/components/ui/Tooltip';
 import { Block, Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
@@ -166,7 +167,7 @@ const ItemRow: React.FC<{
   dropKind?: string;
   /** What equipping it would take off (Equipment slots); null when it fits. */
   conflict: ReturnType<typeof equipConflicts>;
-  /** Past the slots ("Two armors equipped"): said on the row, never refused. */
+  /** Past the slots ("Two armors equipped"): said in the warning badge's tooltip, never refused. */
   slotWarning?: string;
 }> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, conflict, slotWarning }) => {
   const [open, setOpen] = useState(false);
@@ -182,13 +183,12 @@ const ItemRow: React.FC<{
   const symbol = itemSymbol(linked?.kind ?? '', item.rarity ?? linked?.rarity ?? null);
   const charges = readFeatureUses(item.charges);
   const chargeCount = chargesLine(item);
-  const fullLine = (linked && itemSummary(linked)) || item.notes || '';
   const quantity = item.quantity ?? 1;
   // Equipped without proficiency: said, never refused.
   const proficiency = proficiencies && item.equipped ? equipProficiency(item, linked, proficiencies) : null;
   const unproficient = proficiency && !proficiency.proficient ? proficiency : null;
-  const parts = [chargeCount, item.attuned ? 'Attuned' : null, unproficient ? 'Not proficient' : null, ...inventoryParts(item, linked)]
-    .filter((part): part is string => !!part && part !== dropKind);
+  // The meta line's facts (itemMeta's schema); not proficient is the warning badge on the symbol, not a part.
+  const parts = metaNodes(inventoryParts(item, linked).filter((part) => part.text !== dropKind));
   const details = [
     // Weight only where the campaign tracks encumbrance (mock itemvar 23).
     showWeight && item.weight != null ? `${pounds(item.weight * quantity)} lb` : null,
@@ -197,8 +197,8 @@ const ItemRow: React.FC<{
       : null,
     item.value != null ? `Value ${item.value} gp` : null,
     item.requiresAttunement && !item.attuned ? 'Requires attunement' : null,
-    // The rest of a hand-typed row's line (ammunition, heavy, two-handed); a linked row's is read from the library below.
-    !linked && fullLine && shortParts(fullLine)[0] !== noSemicolons(fullLine.trim()) ? noSemicolons(fullLine) : null,
+    // A hand-typed row's notes (its meta line holds only the facts read from them); a linked row's text is read from the library below.
+    !linked && item.notes?.trim() ? noSemicolons(item.notes.trim()) : null,
     linked && item.notes ? item.notes : null,
   ].filter((part): part is string => !!part);
   const changed = !!linked && libraryChanged(item, linked);
@@ -219,6 +219,22 @@ const ItemRow: React.FC<{
   const opens = details.length > 0 || !!linked || actions || attunes || !!weapon || !!unproficient || changed || (!!areaCampaign && makesArea(item.name));
 
   const disc = <SymbolDisc {...symbol} className="size-10" />;
+  // Every warning the row has (worn without proficiency, past the equipment slots), one line each in the badge's tooltip (Robin 14.12.).
+  const warnings = [unproficient && 'Not proficient', slotWarning && item.equipped && slotWarning].filter((w): w is string => !!w);
+  // A warning badge on the symbol's corner, the same place in every row, its words in a styled tooltip. In the symbol and not in a
+  // trailing slot or a line of its own: the text column is 112 px at 360 px, and a 44 px slot would leave the meta line 56 (Robin 14.12.).
+  const warning = warnings.length > 0 && (
+    // Placed on the row (the symbol cell is not positioned: the open button's cover spans the row), in the ring's lower right corner,
+    // inside its 40 px box, so the row's air is measured from the ring alone (12 above and below by ink). Its tooltip opens under it,
+    // never over the row's own name; each warning one sentence.
+    <span data-proficiency-badge className="absolute flex top-[calc(50%+var(--row-ring)/2-1.125rem)] left-[calc(var(--row-ring)-1.125rem)] z-1">
+      <Tooltip side="bottom" content={warnings.length === 1 && unproficient ? 'Not proficient. Fine if your DM allows it.' : `${warnings.map((w) => `${w}.`).join('\n')}\nFine if your DM allows it.`} tap>
+        <span role="img" aria-label={warnings.join(', ')} className="grid size-[1.125rem] place-items-center rounded-full bg-surface text-warning-ink">
+          <AlertTriangle aria-hidden="true" className="size-3" strokeWidth={2.25} />
+        </span>
+      </Tooltip>
+    </span>
+  );
   const slots: RowSlot[] = [
     {
       width: QUANTITY_SLOT,
@@ -233,7 +249,7 @@ const ItemRow: React.FC<{
           if (!item.equipped && conflict && live!.equipSlots === 'suggest' && live!.equipTakingOff) setAsking(true);
           else { setAsking(false); live!.toggleItemStatus(index, item.name, 'equip'); }
         }}
-          title={unproficient ? 'Not proficient. Fine if your DM allows it.' : undefined} />
+          />
       ),
     },
   ];
@@ -243,11 +259,11 @@ const ItemRow: React.FC<{
       data-item-row
       // The open button covers the row (its ::after); the slots' controls sit above it.
       className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
-      symbol={opens ? (
+      symbol={<>{opens ? (
         <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`Details of ${item.name}`} onClick={() => setOpen(!open)}
           className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">{disc}</button>
-      ) : disc}
-      name={item.name}
+      ) : disc}{warning}</>}
+      name={itemDisplayName(item.name)}
       parts={parts}
       slots={slots}
     >
@@ -258,7 +274,6 @@ const ItemRow: React.FC<{
           <Button variant="soft" onClick={() => setAsking(false)}>Cancel</Button>
         </div>
       )}
-      {slotWarning && item.equipped && <Hint className="mt-0 mb-1.5 pl-13 text-warning-ink">{slotWarning}</Hint>}
       {open && (
         // In the text column: the 40 px symbol and its 12 px gap.
         <Block id={panelId} className="pb-2.5 pl-13">

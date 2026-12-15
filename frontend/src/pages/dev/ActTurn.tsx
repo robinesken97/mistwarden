@@ -100,7 +100,8 @@ export default function ActTurn() {
       <main className="min-h-page bg-canvas p-4 text-ink" style={sheetAccentVariables(undefined)}>
         <h1 className="mb-4 text-xl font-semibold">Act (dev): turn card, contest, reaction, automation</h1>
         <div className="grid items-start gap-6 min-[820px]:grid-cols-2 min-[1440px]:grid-cols-3">
-          <div className={card} data-act="turn">
+          {/* The sheet's column (FifthEditionCharacterView COLUMN): its sections 16 px apart. */}
+          <div className={`${card} flex flex-col gap-4`} data-act="turn">
             <AttacksList attacks={SHEET.attacks ?? []} turn={{ data: SHEET, characterId: 'char-brann', target: { tokenId: 'fanatic', name: 'Cult Fanatic' } }} />
           </div>
           <div className="flex flex-col gap-6">

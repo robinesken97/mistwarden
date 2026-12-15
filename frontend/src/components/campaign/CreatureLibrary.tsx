@@ -10,7 +10,7 @@
  */
 
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
-import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
 import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
@@ -1300,29 +1300,13 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
       {/* Disposition */}
       <div>
-        <label className="text-xs text-stone-gray block mb-0.5">Disposition</label>
-        <div className={CHOICE_ROW}>
-          {([
-            { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
-            { d: TokenDisposition.NEUTRAL, label: 'Neutral', color: 'amber' },
-            { d: TokenDisposition.HOSTILE, label: 'Hostile', color: 'red' },
-          ]).map(({ d, label, color }) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDisposition(d)}
-              className={`${CHOICE_BTN} ${
-                disposition === d
-                  ? color === 'teal'  ? DISPOSITION_PICKED.friendly
-                  : color === 'amber' ? DISPOSITION_PICKED.neutral
-                  :                    DISPOSITION_PICKED.hostile
-                  : CHOICE_OFF
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <ChoiceSegments
+          label="Disposition"
+          value={disposition}
+          options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+          onChange={setDisposition}
+          chosenClass={DISPOSITION_PICKED}
+        />
       </div>
 
       {/* ── Advanced Stats (collapsible) ── */}

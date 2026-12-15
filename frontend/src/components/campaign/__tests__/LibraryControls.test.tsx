@@ -55,14 +55,15 @@ describe('LibrarySearchRow', () => {
 });
 
 describe('LibraryFilterRow and FilterSelect', () => {
-  it('lays the selects in equal columns, 8 px apart, whatever their number', () => {
+  it('lays the selects in equal columns, 8 px apart, whatever their number, in the one filter row FilterBar draws', () => {
     const { container } = render(
       <LibraryFilterRow>
         <FilterSelect short="CR" aria-label="Challenge rating"><option>All CRs</option></FilterSelect>
         <FilterSelect short="Source" aria-label="Source"><option>All sources</option></FilterSelect>
       </LibraryFilterRow>,
     );
-    expect(container.firstElementChild).toHaveClass('grid', 'auto-cols-fr', 'grid-flow-col', 'gap-2', 'px-4', 'py-3');
+    expect(container.firstElementChild).toHaveClass('px-4', 'pt-1');
+    expect(screen.getByRole('group', { name: 'Filters' })).toHaveClass('library-filters', 'grid', 'auto-cols-fr', 'grid-flow-col', 'gap-2');
   });
 
   it('shows the short label as wide as its words, the select keeping its words', () => {

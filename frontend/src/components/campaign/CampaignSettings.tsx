@@ -3,6 +3,8 @@
 // instead of a slide-over; the table's switches moved to the Rules tab, Export got its own tab.
 // Modified for Mistwarden on 2026-12-12: two tabs, Campaign and Rules; Campaign holds General, Chat, Export, Members,
 // Invitations and Delete in cards; everything saves at once; built from the shared settings blocks.
+// Modified for Mistwarden on 2026-12-14: a row that depends on a switch shows only while it is on, AI help without a server is
+// words; Members and Invitations on the row slots (a ghost role picker, pills, one action column); Invite is the list's last row.
 // ============================================
 // CampaignSettings
 // The campaign settings page's body. Tab Campaign: General, Chat and Export,
@@ -12,7 +14,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { X, Crown, Download, Ellipsis, RotateCcw, Trash2, UserMinus } from 'lucide-react';
+import { X, Crown, Download, Ellipsis, RotateCcw, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,6 +26,7 @@ import { CampaignRole } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
+import { Row, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { CAP, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
@@ -60,10 +63,18 @@ const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const sati
 const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_CHOICES.find((role) => role === value);
 
 const MAX_COOLDOWN = 300;
-/** An icon slot's button: 44 px, no outline. */
-const SLOT_BUTTON = 'size-11! pointer-coarse:size-11! border-transparent!';
-/** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot. */
-const MORE_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+/** A number box at a row's end: 44 px high, as wide as three figures (300 seconds, 100 drafts), never stretched. */
+const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-canvas! px-2! text-center text-base [font-variant-numeric:lining-nums_tabular-nums] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+/** A member's and an invitation's trailing slots, in px: the role (a ghost picker or a pill), then one 44 px action. */
+const ROLE_SLOT = 64;
+const PILL_SLOT = 44;
+const ACTION_SLOT = 44;
+/** An icon slot's button: 44 px, no outline; 8 px of it given back above and below (an unfilled control never sets the row height). */
+const SLOT_BUTTON = '-my-2 size-11! pointer-coarse:size-11! border-transparent!';
+/** The role picker in its slot: a ghost select as wide as the slot, its words 8 px in (as a pill's beside it), 44 px high. */
+const ROLE_PICKER = 'min-h-11! w-16 pl-2! text-base aria-disabled:opacity-60';
+/** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot, its overhang given back as SLOT_BUTTON's. */
+const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 /** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {
@@ -254,6 +265,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   commitGeneralRef.current = commitGeneral;
 
   const chatCooldownEnabled = shown.chatCooldownEnabled ?? campaign.chatCooldownEnabled;
+  const playersMayUseAi = aiOnServer && (shown.playersMayUseAi ?? campaign.playersMayUseAi ?? false);
   const chatCooldownSeconds = shown.chatCooldownSeconds ?? campaign.chatCooldownSeconds;
 
   /** The seconds, one to 300, saved when the box is left or Enter is pressed. */
@@ -439,17 +451,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   // A tab the viewer lost (the GM seat handed over) falls back to Campaign.
   const tab: SettingsTabId = tabs.some((t) => t.id === activeTab) ? activeTab : 'campaign';
 
-  const inviteButton = (
-    <Button
-      ref={inviteButtonRef}
-      type="button"
-      variant="secondary"
-      onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}
-      className="h-11 px-4 text-sm"
-    >
-      <span className={CAP}>Invite player</span>
-    </Button>
-  );
+  // Whether the viewer may do anything with a member (the GM, or an owner who may take the seat back): else no action column.
+  const mayActOnMembers = isGmViewer || isOwner;
 
   return (
     <>
@@ -506,56 +509,59 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         onChange={(on) => void save({ chatCooldownEnabled: on }, 'Failed to save chat settings', 'Chat settings saved')}
                       />
                     </SettingsRow>
-                    <div className={cn(ROW, !chatCooldownEnabled && 'opacity-50')}>
-                      <RowLabel label={<label htmlFor="cs-cooldown-seconds">Seconds between messages</label>} />
-                      <Input
-                        id="cs-cooldown-seconds"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={MAX_COOLDOWN}
-                        value={secondsText}
-                        disabled={!chatCooldownEnabled}
-                        onChange={(e) => setSecondsText(e.target.value)}
-                        onBlur={commitSeconds}
-                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                        className="min-h-11 w-22! shrink-0 bg-canvas! px-2! text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                      />
-                    </div>
+                    {/* Depends on the switch: shown only while the cooldown is on, never a greyed box. */}
+                    {chatCooldownEnabled && (
+                      <div className={ROW}>
+                        <RowLabel label={<label htmlFor="cs-cooldown-seconds">Seconds between messages</label>} />
+                        <Input
+                          id="cs-cooldown-seconds"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={MAX_COOLDOWN}
+                          value={secondsText}
+                          onChange={(e) => setSecondsText(e.target.value)}
+                          onBlur={commitSeconds}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          className={NUMBER_BOX}
+                        />
+                      </div>
+                    )}
                   </SettingsCard>
 
                   {/* ════ PLAYERS ════ */}
                   {/* The note explains the whole card: under its title, not as a line after the last row (ROWS: no other hairlines). */}
                   <SettingsCard title="Players" note="You see every player draft under Drafts in the Notes panel.">
+                    {/* Without AI on the server there is nothing to switch: the switch stays in its slot, off and disabled, the reason on the second line (Robin 14.12.). */}
                     <SettingsRow
                       label="Players may use AI writing help"
                       hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider." : 'Not set up on this server.'}
-                      tag={aiOnServer ? 'Server' : undefined}
                     >
                       <OnOff
                         label="Players may use AI writing help"
-                        checked={aiOnServer && (shown.playersMayUseAi ?? campaign.playersMayUseAi ?? false)}
+                        checked={playersMayUseAi}
                         disabled={!aiOnServer}
                         onChange={(on) => void save({ playersMayUseAi: on }, 'Failed to save the AI setting', 'AI setting saved')}
                       />
                     </SettingsRow>
-                    <div className={cn(ROW, !aiOnServer && 'opacity-50')}>
-                      <RowLabel label="Drafts per player per day" hint="Resets at midnight UTC." />
-                      <Input
-                        id="cs-ai-drafts"
-                        aria-label="Drafts per player per day"
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={100}
-                        value={draftsText}
-                        disabled={!aiOnServer}
-                        onChange={(e) => setDraftsText(e.target.value)}
-                        onBlur={commitDrafts}
-                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                        className="min-h-11 w-22! shrink-0 bg-canvas! px-2! text-center text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                      />
-                    </div>
+                    {/* Depends on the switch: shown only while players may use the AI help. */}
+                    {playersMayUseAi && (
+                      <div className={ROW}>
+                        <RowLabel label={<label htmlFor="cs-ai-drafts">Drafts per player per day</label>} hint="Resets at midnight UTC." />
+                        <Input
+                          id="cs-ai-drafts"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={100}
+                          value={draftsText}
+                          onChange={(e) => setDraftsText(e.target.value)}
+                          onBlur={commitDrafts}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          className={NUMBER_BOX}
+                        />
+                      </div>
+                    )}
                   </SettingsCard>
 
                   {/* ════ EXPORT ════ */}
@@ -578,7 +584,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
             )}
 
             {/* ════ MEMBERS ════ */}
-            <SettingsCard title="Members" body="list" action={isGmViewer ? inviteButton : undefined} className={cn(!isGmViewer && 'md:col-span-2')}>
+            {/* Rows with fixed trailing slots: the role (a ghost picker, or a pill where it cannot be changed), then one action; a slot nobody fills stays empty, so each kind keeps its column. */}
+            <SettingsCard title="Members" className={cn(!isGmViewer && 'md:col-span-2')}>
               <ul ref={memberListRef}>
                 {memberships.map((membership) => {
                   const isSelf = membership.userId === user?.id;
@@ -586,66 +593,89 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                   const isRemoving = removingMemberId === membership.userId;
                   const pendingRole = pendingRoles[membership.userId];
                   const memberName = membership.user?.displayName ?? 'this member';
+                  const line = memberLine(membership, isSelf);
+                  const items = menuItems(membership);
+                  // Role: a picker for the GM beside everyone but the GM, the campaign's owner included; otherwise the same words without a chevron.
+                  const role = isGmViewer && !isGm ? (
+                    // Left enabled while busy: a browser moves the focus off a
+                    // control disabled under it, and a change from the keyboard
+                    // is sent at once. A change made meanwhile is ignored, and
+                    // the controlled value puts the choice back.
+                    <Select
+                      aria-label={`Role of ${memberName}`}
+                      title={ROLE_FULL[pendingRole ?? membership.role]}
+                      value={pendingRole ?? membership.role}
+                      aria-busy={pendingRole !== undefined || undefined}
+                      aria-disabled={pendingRole !== undefined || isRemoving || undefined}
+                      onChange={(e) => {
+                        if (pendingRole !== undefined || isRemoving) return;
+                        const next = roleChoice(e.target.value);
+                        if (next) void handleChangeRole(membership, next);
+                      }}
+                      // The closed picker shows the short form; its menu reads the full words.
+                      display={ROLE_SHORT[pendingRole ?? membership.role]}
+                      className={ROLE_PICKER}
+                    >
+                      {ROLE_CHOICES.map((choice) => (
+                        <option key={choice} value={choice}>{ROLE_FULL[choice]}</option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <RowPill full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
+                  );
                   return (
                     <StaticLibraryRow
                       key={membership.userId}
                       data-member-row={membership.userId}
                       symbol={<Avatar name={membership.user?.displayName ?? '?'} />}
                       name={membership.user?.displayName ?? 'Unknown'}
-                      line={memberLine(membership, isSelf)}
-                      // Role: a picker for the GM beside everyone but the GM, the campaign's owner included; a pill otherwise.
-                      pill={isGmViewer && !isGm ? (
-                        // Left enabled while busy: a browser moves the focus off a
-                        // control disabled under it, and a change from the keyboard
-                        // is sent at once. A change made meanwhile is ignored, and
-                        // the controlled value puts the choice back.
-                        <div className="library-row-role relative">
-                          <Select
-                            aria-label={`Role of ${memberName}`}
-                            title={ROLE_FULL[pendingRole ?? membership.role]}
-                            value={pendingRole ?? membership.role}
-                            aria-busy={pendingRole !== undefined || undefined}
-                            aria-disabled={pendingRole !== undefined || isRemoving || undefined}
-                            onChange={(e) => {
-                              if (pendingRole !== undefined || isRemoving) return;
-                              const role = roleChoice(e.target.value);
-                              if (role) void handleChangeRole(membership, role);
-                            }}
-                            // The closed picker shows the short form; its menu reads the full words.
-                            display={ROLE_SHORT[pendingRole ?? membership.role]}
-                            className="library-row-pill h-11! w-full rounded-full border border-ink-muted/30 text-center! text-sm aria-disabled:opacity-60"
-                          >
-                            {ROLE_CHOICES.map((role) => (
-                              <option key={role} value={role}>{ROLE_FULL[role]}</option>
-                            ))}
-                          </Select>
-                        </div>
-                      ) : (
-                        <RowPill role on={isGm} full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
-                      )}
-                      // One ⋯ menu: Make DM (anyone who is not the DM yet, a spectator included, to the DM or the owner) and Remove (not yourself, the GM or the owner).
-                      action={menuItems(membership).length > 0 ? (
-                        <ScenesMenu
-                          label={`More for ${memberName}`}
-                          sheetTitle={memberName}
-                          title="More"
-                          items={menuItems(membership)}
-                          buttonClassName={MORE_BUTTON}
-                        >
-                          <Ellipsis className="size-5" aria-hidden="true" />
-                        </ScenesMenu>
-                      ) : undefined}
+                      parts={line ? [line] : []}
+                      slots={[
+                        // A viewer with no picker anywhere sees pills only: the slot as wide as the widest pill, so they end at the row's edge.
+                        { width: isGmViewer ? ROLE_SLOT : PILL_SLOT, node: role },
+                        // One ⋯ menu: Make DM (anyone who is not the DM yet, a spectator included, to the DM or the owner) and Remove (not yourself, the GM or the owner).
+                        // A viewer who may do nothing with anyone (a player) has no action column.
+                        ...(mayActOnMembers ? [{
+                          width: ACTION_SLOT,
+                          node: items.length > 0 && (
+                            <ScenesMenu
+                              label={`More for ${memberName}`}
+                              sheetTitle={memberName}
+                              title="More"
+                              items={items}
+                              buttonClassName={MORE_BUTTON}
+                            >
+                              <Ellipsis className="size-5" aria-hidden="true" />
+                            </ScenesMenu>
+                          ),
+                        }] : []),
+                      ]}
                     />
                   );
                 })}
+                {/* Invite: the list's last row, so it sits in the rows' rhythm instead of beside the title. */}
+                {isGmViewer && (
+                  <li data-row-item="">
+                    <button
+                      ref={inviteButtonRef}
+                      type="button"
+                      onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}
+                      className="row row-lead w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                    >
+                      <span className="row-ring"><span className="grid size-full place-items-center rounded-full bg-fill text-ink-secondary"><UserPlus className="size-5" aria-hidden="true" /></span></span>
+                      <RowText title="Invite player" line="They join once they accept" />
+                    </button>
+                  </li>
+                )}
               </ul>
             </SettingsCard>
 
             {/* ════ INVITATIONS: who has been asked, and since when ════ */}
+            {/* The members' slots: the role slot stays empty, so Withdraw sits in the column of the ⋯ menus. */}
             {isGmViewer && (
-              <SettingsCard title="Invitations" body="list">
+              <SettingsCard title="Invitations">
                 {invitations.length === 0 ? (
-                  <div className="py-2.5"><p className="flex h-11 items-center text-sm text-ink-muted">No open invitations</p></div>
+                  <Row title="No open invitations" off />
                 ) : (
                   <ul>
                     {invitations.map((invitation) => (
@@ -653,20 +683,25 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         key={invitation.id}
                         symbol={<Avatar name={invitation.user.displayName} />}
                         name={invitation.user.displayName}
-                        line={formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}
+                        parts={[`Invited ${formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}`]}
                         title={invitation.expiresAt ? `Until ${new Date(invitation.expiresAt).toLocaleDateString()}` : undefined}
-                        pill={<RowPill>Invited</RowPill>}
-                        action={
-                          <IconButton
-                            icon={X}
-                            tone="danger"
-                            label={`Withdraw the invitation to ${invitation.user.displayName}`}
-                            title="Withdraw the invitation"
-                            onClick={() => handleWithdrawInvitation(invitation)}
-                            disabled={withdrawingId === invitation.id}
-                            className={SLOT_BUTTON}
-                          />
-                        }
+                        slots={[
+                          { width: ROLE_SLOT },
+                          {
+                            width: ACTION_SLOT,
+                            node: (
+                              <IconButton
+                                icon={X}
+                                tone="danger"
+                                label={`Withdraw the invitation to ${invitation.user.displayName}`}
+                                title="Withdraw the invitation"
+                                onClick={() => handleWithdrawInvitation(invitation)}
+                                disabled={withdrawingId === invitation.id}
+                                className={SLOT_BUTTON}
+                              />
+                            ),
+                          },
+                        ]}
                       />
                     ))}
                   </ul>

@@ -70,7 +70,7 @@ export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = 
         parts={chosen && parts ? parts : about ? [levelInWords(about.level), ...about.parts] : []}
         onClick={() => setPicking(true)}
       />
-      <Hint id={hintId}>{trigger ? 'Opens the spell picker. The spell fills the damage and the save' : 'The spell fills shape, size, label, duration and what the area does'}</Hint>
+      <Hint id={hintId}>{trigger ? 'Opens the spell picker. The spell fills the damage and the save.' : 'The spell fills shape, size, label, duration and what the area does.'}</Hint>
       {picking && <SpellDialog campaignId={campaignId} chosenId={chosen?.spellId ?? undefined} anySpell={trigger} onPick={(aoe) => { onPick(aoe); setPicking(false); }} onClose={() => setPicking(false)} />}
     </Block>
   );

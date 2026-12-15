@@ -18,6 +18,8 @@ import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
 import type { MapArea } from '@/types/areas';
 import { useGameStore } from '@/stores/gameStore';
+import { api } from '@/services/api';
+import { GameSystem } from '@/types/gameSystem';
 import { Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
 import { RailPopover } from '@/components/campaign/map/MapRail';
 import { GRID_SWATCHES, GRID_WIDTHS } from '@/components/campaign/map/mapControlItems';
@@ -34,6 +36,7 @@ import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { AoEConfig } from '@/components/campaign/map/layers/drawOverlays';
 import { spellAoE } from '@/utils/spells';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const token = (id: string, name: string, x: number, y: number, type = TokenType.PLAYER, disposition = TokenDisposition.FRIENDLY): Token => ({
@@ -41,9 +44,14 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
   type, disposition, conditions: [], rotation: 0, controlledBy: null, characterId: null,
 }) as unknown as Token;
 
+// Ilse's sheet for the Save row's caster DC (SpellAreaCard useCasterDc): the harness has no server. A 5th-level cleric, Wisdom 18: DC 15.
+const ILSE_SHEET = { level: 5, proficiencyBonus: 3, classes: [{ name: 'Cleric', level: 5 }], stats: { wisdom: { score: 18 } }, spellcasting: { ability: 'wisdom' } };
+const serverCharacter = api.getCharacter.bind(api);
+api.getCharacter = async (id: string) => (id === 'c-ilse' ? { character: { id, gameSystem: GameSystem.FIFTH_EDITION, data: ILSE_SHEET } as never } : serverCharacter(id));
+
 // Positions in squares, the token's top-left corner (the mock's stage: 12 by 9 squares).
 const TOKENS: Token[] = [
-  token('ilse', 'Ilse', 3, 2.7),
+  { ...token('ilse', 'Ilse', 3, 2.7), characterId: 'c-ilse' } as Token,
   token('tamsin', 'Tamsin', 6, 4),
   token('brann', 'Brann', 5, 4),
   token('fanatic', 'Cult Fanatic', 1, 5, TokenType.NPC, TokenDisposition.HOSTILE),
@@ -122,7 +130,7 @@ function SampleMap() {
       for (const [i, c] of centres.entries()) {
         ctx.beginPath();
         ctx.arc(c.x, c.y, c.r * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = TOKENS[i].type === TokenType.NPC ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';

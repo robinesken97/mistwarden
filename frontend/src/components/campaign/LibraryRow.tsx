@@ -21,13 +21,15 @@ import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { importedSourceOptions, itemSymbol, itemType, LIBRARY_SORTS, type LibrarySort, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import { importedSourceOptions, itemSymbol, itemType, LIBRARY_SORTS, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType } from '@/utils/libraryRowContent';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
 import Tooltip from '@/components/ui/Tooltip';
 import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { LIBRARY_SQUARE } from './LibraryScroll';
+import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
@@ -77,8 +79,8 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
 export interface ItemRowProps {
   symbol: ReactNode;
   name: string;
-  /** Line 2 as whole parts, the kind first (itemMeta). */
-  parts: string[];
+  /** Line 2 as whole parts (itemMeta, drawn by metaNodes). */
+  parts: ReactNode[];
   /** The rarity's word, for a screen reader only: the ring shows it. */
   rarity: string;
   /** The price as plain text, or a <Price>; empty leaves the slot empty. */
@@ -114,12 +116,31 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
         <span className="sr-only">{rarity}</span>
         <span className="library-row-price text-base">{price}</span>
         <span className="library-row-parts text-sm">
-          {parts.map((part) => <span key={part}>{part}</span>)}
+          {parts.map((part, i) => <span key={i}>{part}</span>)}
         </span>
       </button>
       {children}
     </li>
   );
+}
+
+/** A symbol inline in 14/20 text, on its cap band (as AttacksList's damage types). */
+export const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+
+/**
+ * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: a weapon's die with its damage type's symbol
+ * before it, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
+ */
+export function metaNodes(parts: readonly MetaPart[]): ReactNode[] {
+  return parts.map((part) => (part.damageType ? (
+    <span className="whitespace-nowrap">
+      {/* Named by role and label, not by hidden text: no text node but the die's sits on the line. */}
+      <Tooltip content={damageTypeName(part.damageType)} className={INLINE_SYMBOL}>
+        <span role="img" aria-label={damageTypeName(part.damageType)}><DamageTypeIcon type={part.damageType} size={14} /></span>
+      </Tooltip>
+      {part.text}
+    </span>
+  ) : part.text));
 }
 
 /** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */
@@ -137,7 +158,7 @@ export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLL
   line?: string;
   /** Line 2 as whole parts with short hairlines between them (the key facts); a part that does not fit wraps whole. Instead of `line`. A part may be a node (an accent word, a damage type's symbol before its dice). */
   parts?: ReactNode[];
-  /** The role slot: a RowPill or a Select (class `library-row-pill`). */
+  /** The role slot: a node carrying the class `library-row-pill` or `library-row-role` (index.css places it). */
   pill?: ReactNode;
   /** The one 44 px action slot at the right (a ⋯ menu or an icon button); empty when nobody fills it, so the slot stays in its column. */
   action?: ReactNode;
@@ -188,10 +209,13 @@ export function Avatar({ name }: { name: string }) {
   );
 }
 
-/** A role or state in the role slot: 28 px, grey, or tinted in the brand colour when `on`; the words centred, on their cap height. */
-export function RowPill({ on, full, role, children }: { on?: boolean; /** The words in full, for a tooltip and a screen reader, when the pill shows a short form. */ full?: string; /** A role's short form: drawn in the size of the role picker's words. */ role?: boolean; children: ReactNode }) {
+/**
+ * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): the closed ghost role picker's words without its
+ * chevron, 16 px, 8 px in, 28 px high as the ghost picker counts in a row (never the row's height), on their cap height, so they stand on the picker's text line and column.
+ */
+export function RowPill({ full, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; children: ReactNode }) {
   return (
-    <span title={full} className={cn('library-row-source library-row-pill grid h-7 items-center', role ? 'library-row-pill-role text-sm pointer-coarse:text-base' : 'text-xs font-medium', on && 'library-row-pill-on')}>
+    <span title={full} className="mr-auto inline-flex h-7 shrink-0 items-center pl-2 text-base text-ink">
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>
@@ -241,9 +265,12 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * words.
  */
 export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
+  // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
+  const set = props.value !== undefined && props.value !== '';
   return (
     <div className="relative min-w-0">
-      <Select {...props} display={short} className={cn('w-auto text-sm', className)} />
+      {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
+      <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );
 }

@@ -39,6 +39,7 @@ import { itemAreaAoE } from '@/utils/itemAreas';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SpellAreaCampaign, spellAoE } from '@/utils/spells';
 import { cellCentre } from '@/utils/tokenCentre';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const W = 9;
@@ -114,7 +115,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, FRAME);
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
