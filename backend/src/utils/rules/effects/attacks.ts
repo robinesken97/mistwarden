@@ -29,7 +29,7 @@ import {
 } from '../fifthEdition';
 import { rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget } from './model';
+import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type EffectSource, type Formula, type StatTarget } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -264,6 +264,8 @@ export interface AttackRider {
   damage: RiderDamage | { problem: string };
   /** The effect that carries it (its name; the caller maps it to the table's row, `effectId`). */
   effectName: string;
+  /** What gives it: a spell, a feature or an item (the effect's source, as stored); not set on an option's flat rider (optionRider). */
+  source?: EffectSource;
   /** Whether its dice are in the damage by default (attackDamage). */
   on: boolean;
   reasonOff?: string;
@@ -295,7 +297,7 @@ export interface DerivedAttack {
   /** What the bonus to hit is made of. */
   toHit: Breakdown;
   /** Dice an effect adds to the roll (Bless); shown, never a number in the bonus. */
-  toHitDice: Array<{ label: string; dice: string }>;
+  toHitDice: Array<{ label: string; dice: string; source: EffectSource }>;
   damageRoll: string;
   damageType: string;
   /** What the flat damage is made of. */
@@ -376,7 +378,7 @@ const bestAbility = (data: unknown, keys: readonly AbilityKey[]): AbilityKey =>
   keys.reduce((best, key) => (abilityKeyModifier(data, key) > abilityKeyModifier(data, best) ? key : best));
 
 /** The dice effects add to or take off the targets (Bless: 1d4, Bane: -1d4), labelled by source (evaluate.ts rollDiceTerms). */
-const bonusDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> => rollDiceTerms(targets, mods, data);
+const bonusDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string; source: EffectSource }> => rollDiceTerms(targets, mods, data);
 
 export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
 export const RIDER_OFF_NO_TARGET = 'Off: pick the marked target';
@@ -397,6 +399,7 @@ export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target
       name: source.name,
       damage,
       effectName,
+      source,
       on: spell && !reasonOff && 'expression' in damage,
       ...(reasonOff && { reasonOff }),
       type: r.type ?? null,

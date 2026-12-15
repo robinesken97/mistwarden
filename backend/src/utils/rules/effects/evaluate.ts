@@ -220,11 +220,11 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
  * source: Bless "1d4", Bane "-1d4". Rolled with the d20, never a number on
  * the sheet; a count of 0 or less adds nothing.
  */
-export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> {
+export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string; source: EffectSource }> {
   return mods.flatMap(({ source, modifier: m }) => {
     if ((m.kind !== 'bonus' && m.kind !== 'minusDice') || !targets.includes(m.target) || !m.dice) return [];
     const count = formulaValue(m.dice.count, data);
-    return count > 0 ? [{ label: source.name, dice: `${m.kind === 'minusDice' ? '-' : ''}${count}d${m.dice.sides}` }] : [];
+    return count > 0 ? [{ label: source.name, dice: `${m.kind === 'minusDice' ? '-' : ''}${count}d${m.dice.sides}`, source }] : [];
   });
 }
 

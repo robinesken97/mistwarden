@@ -102,7 +102,7 @@ describe('deriveAttacks', () => {
     const [row] = derive(sheet([equipped('Longsword')]), effects);
     expect(row.attackBonus).toBe(7);
     expect(row.toHit.terms).toEqual([{ label: 'Strength', amount: 3 }, { label: 'Proficiency', amount: 3 }, { label: 'Sharp', amount: 1 }]);
-    expect(row.toHitDice).toEqual([{ label: 'Bless', dice: '1d4' }]);
+    expect(row.toHitDice).toEqual([{ label: 'Bless', dice: '1d4', source: { kind: 'spell', name: 'Bless' } }]);
     expect(row.damageRoll).toBe('1d8+5');
   });
 
@@ -110,7 +110,7 @@ describe('deriveAttacks', () => {
     const rage: Effect = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'rider', rider: { bonus: 2 } }] };
     const [row] = derive(sheet([equipped('Greataxe')]), [rage]);
     expect(row.damageRoll).toBe('1d12+3');
-    expect(row.riders).toEqual([{ name: 'Rage', effectName: 'Rage', on: false, type: null, damage: expect.objectContaining({ expression: '+2', bonus: 2 }) }]);
+    expect(row.riders).toEqual([{ name: 'Rage', effectName: 'Rage', source: { kind: 'feature', name: 'Rage' }, on: false, type: null, damage: expect.objectContaining({ expression: '+2', bonus: 2 }) }]);
   });
 
   it('skips a weapon put away, or not attuned where it asks', () => {

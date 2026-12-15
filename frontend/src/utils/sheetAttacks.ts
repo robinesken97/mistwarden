@@ -11,8 +11,8 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { formatModifier } from '@/utils/rules/fifthEdition';
 import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DerivedAttack } from '@/utils/rules/effects';
+import { attackLineText, derivedAttackParts } from '@/utils/attackParts';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
 
@@ -97,17 +97,5 @@ export function addManualAttack(sheet: FifthEditionCharacterData, attack: Derive
   return { ...sheet, attacks: [...attacks, manualAttackRow(attack) as FifthEditionAttack] };
 }
 
-/** What a worked-out attack's numbers are made of, one line each, for its "Auto" tag. */
-export function derivedAttackLines(attack: DerivedAttack): string[] {
-  const terms = (list: DerivedAttack['toHit']['terms']) => list.map((t) => `${t.label} ${formatModifier(t.amount)}`).join(' + ');
-  const dice = attack.damageRoll.match(/^\d*d\d+/)?.[0];
-  const source = attack.source === 'library' ? 'Item Library' : attack.source === 'srd' ? 'SRD weapon table' : attack.derivedFrom.feature ?? 'Feature';
-  return [
-    `To hit ${formatModifier(attack.attackBonus)} = ${terms(attack.toHit.terms)}`,
-    `Damage ${attack.damageRoll} = ${dice ? `${dice} + ` : ''}${terms(attack.damage.terms)}`,
-    `Dice from ${source}`,
-    ...(attack.proficient ? [] : ['Not proficient, so no proficiency bonus']),
-    ...attack.toHitDice.map((d) => (d.dice.startsWith('-') ? `${d.label} takes ${d.dice.slice(1)} off the roll, not off this number` : `${d.label} adds ${d.dice} to the roll, not to this number`)),
-    ...attack.riders.map((r) => ('expression' in r.damage ? `${r.name} ${r.damage.expression} ${r.on ? 'is added on a hit' : 'is not included'}` : `${r.name} is not included`)),
-  ];
-}
+/** What a worked-out attack's numbers are made of, one line each, for its "Auto" tag (derivedAttackParts as text). */
+export const derivedAttackLines = (attack: DerivedAttack): string[] => derivedAttackParts(attack).map(attackLineText);
