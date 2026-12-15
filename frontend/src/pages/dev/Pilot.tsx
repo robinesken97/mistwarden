@@ -28,9 +28,6 @@ import { cn } from '@/utils/cn';
 import { EquipCosts, EquipmentSlots, Inventory, type Worn } from './Equipment';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
-/** Ink from a sub-header to its first row (Robin 15.12.). */
-const SUB = 16;
-
 const ring = (icon: StateIconName) => (
   <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
     <StateIcon name={icon} size={20} />
@@ -159,13 +156,13 @@ function BookRow({ name, line, kind, on, hit44 }: { name: string; line: string; 
 function BookGroups() {
   return (
     <>
-      <RowGroup as="div" title="2014 books" count="2 of 2 allowed" subSize={16} gap={SUB}>
+      <RowGroup as="div" title="2014 books" count="2 of 2 allowed">
         <ul>
           <BookRow name="SRD 5.1" line="Built in" kind="builtIn" on hit44 />
           <BookRow name="Tome of Lanterns" line="TOL" kind="imported" on hit44 />
         </ul>
       </RowGroup>
-      <RowGroup as="div" title="2024 books" count="0 of 1 allowed" subSize={16} gap={SUB}>
+      <RowGroup as="div" title="2024 books" count="0 of 1 allowed">
         <ul><BookRow name="The Drowned Bell" line="TDB" kind="next" on={false} hit44 /></ul>
       </RowGroup>
     </>

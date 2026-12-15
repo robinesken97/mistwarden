@@ -359,7 +359,7 @@ export default function CharacterRollPicker({
         {rulesCount && !loading && (frightened || attacks || sunlight) && (
           <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
             <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
-            <div className="mt-0.5">
+            <div className="mt-[calc(var(--sub-gap)-var(--row-air))]">
               <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
             </div>
           </div>
@@ -431,7 +431,6 @@ export default function CharacterRollPicker({
           their name, and there is nothing to file it under until then. */}
       {!loading && !error && character && (
         <CustomRollFooter
-          compact={compact}
           onRoll={(expression, purpose) => { onRoll(expression, purpose, publicName ?? character.name); onClose(); }}
         />
       )}

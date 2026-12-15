@@ -14,7 +14,7 @@ import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BLOCK_ROW, OnOff, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, BLOCKS, OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
@@ -190,10 +190,9 @@ export default function RulesSettings() {
 
   return (
     <>
-      <div className="flex flex-col gap-6">
         {/* Two columns from 1280 px, each its own flow, so a wrapped note in one never moves a row in the other. */}
-        <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
-        <div className="flex flex-col gap-6">
+        <div className={cn(BLOCKS, 'xl:grid xl:grid-cols-2 xl:items-start')}>
+        <div className={BLOCKS}>
         {is5e && (
           <SettingsCard
             title="Ruleset"
@@ -233,16 +232,6 @@ export default function RulesSettings() {
             <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
               v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>
-          {is5e && (
-            <div role="group" aria-label="Optional rules">
-              <div className={BLOCK_ROW}><RowLabel label="Optional rules" hint="Rules the 2014 books leave to the DM" /></div>
-              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
-                <SettingsRow key={rule} label={label} hint={hint} className="pl-4">
-                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
-                </SettingsRow>
-              ))}
-            </div>
-          )}
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
               v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
@@ -251,17 +240,19 @@ export default function RulesSettings() {
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses',
               v ? 'Players see creature defenses now' : 'Only you see creature defenses now')} />
           </SettingsRow>
+          {/* Last in its section: no row after it may read as its member. */}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM" className="row-group-ruled">
+              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
+                <SettingsRow key={rule} label={label} hint={hint}>
+                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
+                </SettingsRow>
+              ))}
+            </RowGroup>
+          )}
         </SettingsCard>
 
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
-          <div role="group" aria-label="Ability scores">
-            <div className={BLOCK_ROW}><RowLabel label="Ability scores" hint="Ways players may choose from" /></div>
-            {ABILITY_METHODS.map(([m, label, hint]) => (
-              <SettingsRow key={m} label={label} hint={hint} className="pl-4">
-                <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
-              </SettingsRow>
-            ))}
-          </div>
           <SettingsSegRow label="Leveling">
             <ChoiceSegments
               label="Leveling"
@@ -277,6 +268,13 @@ export default function RulesSettings() {
             <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
               v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
           </SettingsRow>
+          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from" className="row-group-ruled">
+            {ABILITY_METHODS.map(([m, label, hint]) => (
+              <SettingsRow key={m} label={label} hint={hint}>
+                <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
+              </SettingsRow>
+            ))}
+          </RowGroup>
         </SettingsCard>
 
         {is5e && (
@@ -286,31 +284,28 @@ export default function RulesSettings() {
         )}
 
         {is5e && (
-          <SettingsCard title="Changing equipment in combat" icon={Swords} head="b" gap={24} titleBold>
-            {/* The first and last row's own air given back, so the head's 24 px and the card's 16 count to the ink. */}
-            <div className="-my-(--row-air)">
-              {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
-              <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
-                <ChoiceSegments
-                  label="Free weapon changes"
-                  hideLabel
-                  value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
-                  onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
-                  options={FREE_CHANGES}
-                  className={SEG}
-                />
-              </SettingsSegRow>
-              {costRow('equipCostShield', 'Shields', 'Put on or take off')}
-              {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
-              <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
-                <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
-              </SettingsRow>
-            </div>
+          <SettingsCard title="Changing equipment in combat" icon={Swords} titleBold>
+            {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
+            <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
+              <ChoiceSegments
+                label="Free weapon changes"
+                hideLabel
+                value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
+                onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
+                options={FREE_CHANGES}
+                className={SEG}
+              />
+            </SettingsSegRow>
+            {costRow('equipCostShield', 'Shields', 'Put on or take off')}
+            {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
+            <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
+              <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
+            </SettingsRow>
           </SettingsCard>
         )}
 
         </div>
-        <div className="flex flex-col gap-6">
+        <div className={BLOCKS}>
         <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
@@ -337,8 +332,6 @@ export default function RulesSettings() {
         )}
         </div>
         </div>
-
-      </div>
 
       <ConfirmDialog
         isOpen={confirm.open}

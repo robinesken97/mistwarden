@@ -100,7 +100,7 @@ describe('a box with the keyboard, as the arrangement changes', () => {
 
       expect(box(name)).toBe(typed);
       expect(document.activeElement).toBe(typed);
-      expect(document.activeElement).not.toBe(document.getElementById('secretRoll'));
+      expect(document.activeElement).not.toBe(screen.getByRole('switch', { name: 'Secret Roll', hidden: true }));
     });
   }
 });

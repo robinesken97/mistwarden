@@ -59,9 +59,9 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
   );
 }
 
-/** One block: its parts 12 px apart, ink to ink. `loose` (pilot, rules [C] field step): 16 px. */
+/** One block: its parts 12 px apart, ink to ink, 16 under a sub-header (index.css .block-col). `loose` (pilot, rules [C] field step): 16 px. */
 export function Block({ children, className, loose = false, ...rest }: React.HTMLAttributes<HTMLDivElement> & { loose?: boolean }) {
-  return <div className={cn('flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
+  return <div className={cn('block-col flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
 /** Blocks 24 px apart, ink to ink. */
@@ -86,12 +86,12 @@ export function BlockRow({ label, hint, hintId, children, className }: { label: 
 /**
  * Settings rows one after another (BlockRows) in a column with a 12 px gap (a Block, a BlockStack, a rail card's body):
  * the hairline rule of every row list (a line over every row after a row), and the first and last rows' air given back,
- * so the column's gap spaces the list like any other part (12 px of ink from a sub-header to the first row). `ruleFirst`:
- * a line above the first row too, as under a note or a control. `underTabs`: first in a card under its tab line.
+ * so the column's gap spaces the list like any other part; a sub-header above adds its own (index.css --sub-gap). `ruleFirst`:
+ * a line above the first row too, as under a control. `afterNote`: under a note, no line, 24 px of ink from it (the row's own air kept). `underTabs`: first in a card under its tab line.
  */
-export function BlockRows({ children, ruleFirst = false, underTabs = false, className }: { children: ReactNode; ruleFirst?: boolean; underTabs?: boolean; className?: string }) {
+export function BlockRows({ children, ruleFirst = false, underTabs = false, afterNote = false, className }: { children: ReactNode; ruleFirst?: boolean; underTabs?: boolean; afterNote?: boolean; className?: string }) {
   return (
-    <div className={cn('row-list', ruleFirst && 'row-list-ruled', underTabs && 'row-list-tabs', className)}>
+    <div className={cn('row-list', ruleFirst && 'row-list-ruled', underTabs && 'row-list-tabs', afterNote && 'row-list-note', className)}>
       {children}
     </div>
   );

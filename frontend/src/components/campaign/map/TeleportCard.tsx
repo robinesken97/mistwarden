@@ -110,7 +110,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
       <Block>
         <BlockHeader tone="sub" as="div">Take along</BlockHeader>
         {near.length > 0 && (
-          <ul aria-label="Take along" className="-mt-1.5">
+          <ul aria-label="Take along">
             {near.map((t) => {
               const on = teleport.takeAlong.includes(t.id);
               return (

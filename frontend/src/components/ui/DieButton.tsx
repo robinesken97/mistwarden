@@ -33,6 +33,8 @@ interface DieButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, '
   expression: string;
   /** With advantage or disadvantage: two d20 side by side, as the approved roll popup draws it (mock ctx 8). */
   mode?: 'adv' | 'dis';
+  /** A die with no solid (d100): its words in the same square, centred on their capitals, instead of the glyph. */
+  text?: string;
 }
 
 const MODE_WORDS = { adv: 'with advantage', dis: 'with disadvantage' } as const;
@@ -42,10 +44,10 @@ const MODE_WORDS = { adv: 'with advantage', dis: 'with disadvantage' } as const;
  * in outline, 44 px, left of the formula. Pressing it rolls, as the entry's own roll control does. Draws nothing for a
  * formula without dice. Anything else a roll control carries (role, the sheet's roll attributes) is passed on.
  */
-export function DieButton({ expression, mode, className, ...props }: DieButtonProps) {
+export function DieButton({ expression, mode, text, className, ...props }: DieButtonProps) {
   const face = dieForExpression(expression);
-  if (face === null) return null;
-  const two = mode !== undefined && face === 20;
+  if (face === null && text === undefined) return null;
+  const two = text === undefined && mode !== undefined && face === 20;
   return (
     <button
       type="button"
@@ -53,13 +55,16 @@ export function DieButton({ expression, mode, className, ...props }: DieButtonPr
       {...props}
       className={cn(
         'inline-grid size-11 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/45 transition-colors hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+        text !== undefined && 'text-sm font-semibold',
         two && 'grid-flow-col',
         className,
       )}
     >
-      {two
+      {text !== undefined
+        ? <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
+        : two
         ? <><GlyphIcon glyph={DIE_GLYPHS[20]} size={20} /><GlyphIcon glyph={DIE_GLYPHS[20]} size={20} /></>
-        : <GlyphIcon glyph={DIE_GLYPHS[face]} size={28} strokeWidth={1.5} />}
+        : <GlyphIcon glyph={DIE_GLYPHS[face as DieFace]} size={28} strokeWidth={1.5} />}
     </button>
   );
 }

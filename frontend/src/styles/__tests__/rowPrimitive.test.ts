@@ -48,7 +48,7 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
   '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
-  '/src/pages/ProfilePage.tsx': [2, 'profile form footers: Wave 3 (profile and MFA)'],
+  '/src/pages/ProfilePage.tsx': [1, 'the profile form footer: Wave 3 (profile and MFA)'],
   '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
 };
 
@@ -68,6 +68,17 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
   '/src/components/documents/NewDocumentDialog.tsx': [2, 'document kind and template cards (radiogroups of cards)'],
+};
+
+/** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */
+const SUB_HEADER_BY_HAND = [
+  /<BlockHeader\b(?=[^>]*\btone="sub")[^>]*className="[^"]*(?<![\w])-?m[by]?-\d/g,
+  /<BlockHeader\b(?=[^>]*\btone="sub")[^>]*>[^\n]*<\/BlockHeader>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?(?:\{[^\n]*\(\s*)?<\w+\b[^>]*className="[^"]*(?<![\w])-?m[ty]-\d/g,
+  /className="[^"]*\bborder-t\b[^"]*\bpt-[^4"][^"]*"[^>]*>\s*<(?:BlockHeader\b[^>]*\btone="sub"|GroupHeading)/g,
+];
+const SUB_HEADERS: Record<string, [number, string]> = {
+  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx': [1, 'the sheet\'s Notes panel: the sheet wave'],
+  '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx': [1, 'the sheet\'s own skills: the sheet wave'],
 };
 
 function audit(match: (file: string, source: string) => number, allowed: Record<string, [number, string]>) {
@@ -98,6 +109,47 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(stale, 'fewer local segments than listed: lower or remove the entry').toEqual([]);
   });
 
+  it('leaves the gap under a sub-header to its group (index.css --sub-gap)', () => {
+    const hits = (source: string) => SUB_HEADER_BY_HAND.reduce((n, re) => n + count(re, source), 0);
+    expect(hits('<BlockHeader tone="sub" className="mb-3">Light</BlockHeader>')).toBe(1);
+    expect(hits('<BlockHeader tone="sub" as="div">Effects</BlockHeader>\n  <ul aria-label="Effects" className="-mt-2.5">')).toBe(1);
+    expect(hits('<div className="mt-3 border-t border-ink/12 pt-3">\n  <BlockHeader tone="sub">Standard actions</BlockHeader>')).toBe(1);
+    expect(hits('<BlockHeader tone="sub" className="mb-(--sub-gap)">Light</BlockHeader>')).toBe(0);
+    const { fresh, stale } = audit((_, source) => hits(source), SUB_HEADERS);
+    expect(fresh, 'a sub-header with its own margin: use RowGroup, a Block or mb-(--sub-gap)').toEqual([]);
+    expect(stale, 'fewer than listed: lower or remove the entry').toEqual([]);
+  });
+
+  it('has no row with a hint as a group title: that is a RowGroup with a note', () => {
+    const hits = Object.entries(SOURCES).filter(([, source]) => /role="group"[^>]*>\s*<div className=\{BLOCK_ROW\}><RowLabel/.test(source)).map(([file]) => file);
+    expect(hits).toEqual([]);
+  });
+
+  it('has no Row, SettingsRow or BlockRow that overrides its padding, border or height', () => {
+    // The row owns its 12 / line / 12 and its height; rows that need another rhythm are a BlockRows list of their own, not `py-0!` on the row.
+    const TAG = /<(Row|SettingsRow|BlockRow|SettingsSegRow)\b/g;
+    const OVERRIDE = /(^|[\s:'"`])!?-?(p[ytb]?|min-h|h|border-t|border-b|border)(-[^\s'"`]+)?!?(?=[\s'"`]|$)/;
+    /** The opening tag's attributes: up to the first `>` outside braces, braced values blanked. */
+    const attrsAt = (source: string, from: number) => {
+      let depth = 0;
+      let out = '';
+      for (let i = from; i < source.length; i++) {
+        const c = source[i];
+        if (c === '>' && depth === 0) return out;
+        if (c === '{') depth++;
+        if (depth === 0 || (depth === 1 && /\sclassName=\{$/.test(out) && c !== '{' && c !== '}')) out += c;
+        else if (depth === 1 && c === '{') out += c;
+        if (c === '}') { depth--; if (depth === 0) out += c; }
+      }
+      return '';
+    };
+    const bad = Object.entries(SOURCES).flatMap(([file, source]) => [...source.matchAll(TAG)].flatMap((m) => {
+      const cn = /\sclassName=(?:"([^"]*)"|\{([^{}]*)\})/.exec(attrsAt(source, m.index + m[0].length));
+      return cn && OVERRIDE.test(cn[1] ?? cn[2]) ? [`${file}: <${m[1]} className=${cn[1] ?? cn[2]}>`] : [];
+    }));
+    expect(bad).toEqual([]);
+  });
+
   it('writes no source label in capitals', () => {
     const tsx = Object.entries(SOURCES).flatMap(([file, source]) => source.split('\n')
       .filter((line) => /\buppercase\b/.test(line) && /source/i.test(line)).map((line) => `${file}: ${line.trim().slice(0, 80)}`));
@@ -108,8 +160,13 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--row-note', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
+  });
+
+  it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
+    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
+    expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
 });

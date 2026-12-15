@@ -10,10 +10,10 @@ const PILL = 'inline-flex h-9 shrink-0 items-center justify-center whitespace-no
 const ON = 'border-brand bg-brand/15 font-semibold text-brand-ink';
 const OFF = 'border-ink/20 font-medium text-ink-muted hover:text-ink';
 
-/** The pill's classes for a control that is not a TogglePill itself (a menu's button): on or off, same size and colours. */
 /** Pilot (/dev/pilot e1): 32 px drawn at every pointer, a 44 px hit area overhanging it (hit-44), as CheckChip chip="hit". */
 const PILL_HIT = 'hit-44 inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
+/** The pill's classes for a control that is not a TogglePill itself (a menu's button): on or off, same size and colours. */
 export const togglePillClass = (on: boolean) => `${PILL} ${on ? ON : OFF}`;
 
 export default function TogglePill({ on, onToggle, title, hit = false, 'aria-label': label, className, children, ...data }: {

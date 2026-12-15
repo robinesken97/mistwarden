@@ -28,7 +28,7 @@ export default function ConditionsSection({ token }: TokenCardSlotProps) {
   return (
     <Block>
       <BlockHeader tone="sub" as="div" count={conditions.length}>Conditions</BlockHeader>
-      <ul aria-label="Conditions" className="-mt-2.5">
+      <ul aria-label="Conditions">
         {conditions.map((condition) => {
           const state = conditionState(condition, hidden.has(conditionKey(condition)));
           const summary = SUMMARIES.get(conditionKey(condition));
