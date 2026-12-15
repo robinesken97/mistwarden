@@ -418,9 +418,9 @@ function withHandsKept(inventory: readonly FifthEditionInventoryItem[]): FifthEd
 /**
  * A hand: `pick` in it, and what was there off; null empties it. One item in
  * the other hand moves, one of two or more (`quantity`) is then in each. The
- * other hand's item stays in its hand. `from` is what
- * the player saw in the hand: give it when emptying one, as an item held past
- * the hands takes the free one and would come off next.
+ * other hand's item stays in its hand. `from` is what the player saw in the
+ * hand: give it when emptying one, as an item held past the hands takes the
+ * free one and would come off next.
  */
 export function pickHand(sheet: Sheet, hand: Hand, pick: HandPick | null, { from, makeRoom = false }: PickOptions & { from?: ItemRef | null } = {}): Sheet {
   const inventory = sheet.inventory ?? [];
