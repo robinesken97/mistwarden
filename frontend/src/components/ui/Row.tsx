@@ -31,6 +31,8 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   lineId?: string;
   /** A status word ("Coming") at the start of the second line, a short hairline before the rest: no box over the capitals. */
   tag?: ReactNode;
+  /** Pilot (rules "Small status tags", the open pill): a muted pill beside the title, overhanging its capitals as a BlockHeader's icon does. */
+  pill?: ReactNode;
   /** The trailing slots: controls, a value, a status icon. */
   trailing?: ReactNode;
   /** The control under the text, 12 px of ink below it: 'always', or 'phone' (beside it from the tablet up). */
@@ -48,16 +50,19 @@ export const ROW_TITLE = 'row-title text-base';
 export const ROW_LINE = 'row-line text-sm';
 
 /** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, then the second line (a tag first). */
-export function RowText({ title, line, lineId, tag }: { title: ReactNode; line?: ReactNode; lineId?: string; tag?: ReactNode }) {
+export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; line?: ReactNode; lineId?: string; tag?: ReactNode; pill?: ReactNode }) {
   return (
     <span className="row-text">
-      <span className={ROW_TITLE}>{title}</span>
+      {pill
+        // The pill's 20 px box overhangs the capitals by 4 px above and below (-my-1), so the title line keeps its height.
+        ? <span className={cn(ROW_TITLE, 'flex items-center gap-2')}><span className="[text-box:trim-both_cap_alphabetic]">{title}</span><span className="-my-1 flex shrink-0">{pill}</span></span>
+        : <span className={ROW_TITLE}>{title}</span>}
       {(line || tag) && <span id={lineId} className={ROW_LINE}>{tag && <span className={line ? 'row-line-tag row-line-tag-sep' : 'row-line-tag'}>{tag}</span>}{line}</span>}
     </span>
   );
 }
 
-export function Row({ lead, title, line, lineId, tag, trailing, stack, flush, off, as: Tag = 'div', htmlFor, className, children, ...rest }: RowProps) {
+export function Row({ lead, title, line, lineId, tag, pill, trailing, stack, flush, off, as: Tag = 'div', htmlFor, className, children, ...rest }: RowProps) {
   return (
     <Tag
       {...rest}
@@ -65,7 +70,7 @@ export function Row({ lead, title, line, lineId, tag, trailing, stack, flush, of
       className={cn('row', lead !== undefined && 'row-lead', stack === 'always' && 'row-stack', stack === 'phone' && 'row-stack-phone', flush && 'row-flush', off && 'row-off', className)}
     >
       {lead !== undefined && <span className="row-ring">{lead}</span>}
-      <RowText title={title} line={line} lineId={lineId} tag={tag} />
+      <RowText title={title} line={line} lineId={lineId} tag={tag} pill={pill} />
       {trailing !== undefined && trailing !== null && trailing !== false && <span className="row-trail">{trailing}</span>}
       {children}
     </Tag>
@@ -76,14 +81,21 @@ export function Row({ lead, title, line, lineId, tag, trailing, stack, flush, of
  * A group of rows under a sub-header (accent 16/600, its count beside it). A group after a group starts with a hairline,
  * 16 px of ink on both sides of it; the first row comes 12 px of ink under the sub-header. No hairline over that row.
  */
-export function RowGroup({ title, count, as = 'section', headAs = 'h3', className, children, ...rest }: {
+/** Pilot (headings H): the sub-header's margin for an ink gap to the first row, whose own 12 px of air is above its ink. */
+const SUB_GAP = { 12: '', 16: 'mb-1', 20: 'mb-2', 24: 'mb-3' } as const;
+
+export function RowGroup({ title, count, as = 'section', headAs = 'h3', subSize, gap, className, children, ...rest }: {
   title?: ReactNode; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
+  /** Pilot (headings H): the sub-header's size, its box its capitals (BlockHeader size). */
+  subSize?: 16 | 18 | 20;
+  /** Pilot (headings H): ink from the sub-header's baseline to the first row; left out, 12. */
+  gap?: keyof typeof SUB_GAP;
 } & HTMLAttributes<HTMLElement>) {
   const titleId = useId();
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} className="row-sub">{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={subSize} className={cn('row-sub', gap && SUB_GAP[gap])}>{title}</BlockHeader>}
       {children}
     </Tag>
   );

@@ -35,6 +35,7 @@ import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
+import { Hint } from '@/components/ui/Block';
 
 interface SpellLibraryProps {
   isOpen: boolean;
@@ -302,7 +303,7 @@ function SpellLibraryContent() {
 }
 
 /** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
-export function SpellDetails({ campaignId, spell, children, withoutHigherLevelText = false }: { campaignId: string | null; spell: SpellSummary; children?: ReactNode; /** A sheet that says the higher levels in a line of its own leaves the description's paragraph out. */ withoutHigherLevelText?: boolean }) {
+export function SpellDetails({ campaignId, spell, children, withoutHigherLevelText = false, sourceTitle }: { campaignId: string | null; spell: SpellSummary; children?: ReactNode; /** A sheet that says the higher levels in a line of its own leaves the description's paragraph out. */ withoutHigherLevelText?: boolean; /** Opt-in (source-filter mock): the book's full title as the last line, as an open Items row's. */ sourceTitle?: string }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
   const facts: Array<[string, string | null]> = [
     ['Casting time', spell.castingTime], ['Range', spell.range], ['Components', spell.components], ['Duration', spell.duration],
@@ -322,6 +323,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
       {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
+      {sourceTitle && <Hint>Source: <b className="font-semibold text-ink-secondary">{sourceTitle}</b></Hint>}
     </div>
   );
 }

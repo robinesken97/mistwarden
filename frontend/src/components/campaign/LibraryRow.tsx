@@ -148,6 +148,8 @@ export interface RowSlot {
   /** In px. */
   width: number;
   node?: ReactNode;
+  /** Pilot (owner 15.12.): the control centred in its slot (one column with a head's action), not at its right end. */
+  center?: boolean;
 }
 
 export interface StaticLibraryRowProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'children'> {
@@ -192,7 +194,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
           : <span className={LINE_2}><span>{line}</span></span>}
         {slots && extra && <span className="library-row-extra">{extra}</span>}
         {slots
-          ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3 }}>{slot.node}</span>)
+          ? slots.map((slot, i) => <span key={i} className="library-row-cell" style={{ gridColumn: i + 3, justifyContent: slot.center ? 'center' : undefined }}>{slot.node}</span>)
           : <>{pill}{action && <span className="library-row-slot">{action}</span>}</>}
       </div>
       {children}
@@ -263,12 +265,17 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * made ("Lv 3") in the same words.
  * The menu, the value a screen reader reads and the aria-label stay the full
  * words.
+ *
+ * `widest` (opt-in, the source-filter mock): the longest closed words it can show. Its slot is always that wide, so the
+ * row's hairlines (LibraryFilterRow `lines`) stay where they are whatever is chosen.
  */
-export function FilterSelect({ short, className, ...props }: SelectProps & { short: string }) {
+export function FilterSelect({ short, widest, className, ...props }: SelectProps & { short: string; widest?: string }) {
   // The words and box of FilterBar's segments (LibraryControls FILTER_SEGMENT): 16 px, 44 px tall; a choice made in the accent ink.
-  const set = props.value !== undefined && props.value !== '';
+  // With `multiple` (opt-in, the source-filter mock) a list holding only "" (All sources) or nothing is "nothing chosen".
+  const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
   return (
-    <div className="relative min-w-0">
+    <div className={widest ? 'library-filter-slot' : 'relative min-w-0'}>
+      {widest && <span aria-hidden="true" className={cn('library-filter-widest text-base', FILTER_SET)}>{widest}</span>}
       {/* Never wraps: a long value reaches into its neighbour's free space, as FilterBar's segments. */}
       <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>

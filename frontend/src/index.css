@@ -399,6 +399,21 @@
   }
 }
 
+@utility hit-44 {
+  /* touch-hit at every pointer (pilot page, canvas C10/C11): a 44 by 44 area centred on a smaller drawn box takes the
+     press and overhangs its row without changing its height. */
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+
 @utility touch-target {
   /* A control a finger can hit: at least 44 by 44 CSS px where the primary
      pointer is coarse (a phone or a tablet); a mouse keeps the control's own
@@ -977,6 +992,11 @@ select:not([multiple], [size]) {
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
+/* Pilot (/dev/pilot, owner 15.12., SettingsCard trail): one trailing column per card, its controls centred in it as the head's
+   action is; as wide as the widest of them (the page measures it into --trail-slot), else 44 px. Where a head button's 44 px
+   hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
+.card-trail .row > .row-trail { width: var(--trail-slot, 2.75rem); justify-content: center; }
+.card-trail .row > .row-trail > * { position: relative; }
 /* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 30, two lines about 29), so it never sets the row height. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
@@ -1029,6 +1049,16 @@ select:not([multiple], [size]) {
 .library-filters > * { justify-self: center; }
 .library-filters > :first-child { justify-self: start; margin-left: -.75rem; }
 .library-filters > :last-child { justify-self: end; margin-right: calc(-.5rem - var(--chevron-ink-in)); }
+/* LibraryFilterRow lines (opt-in): the filters' slots spread over the row, a hairline centred between their inks (a ghost select has
+   12 px before its words, 8 px and the chevron's inset after its chevron: the difference is given back on the line's left). */
+.library-filters-lines { display: flex; align-items: center; justify-content: space-between; }
+.library-filters-line { flex: none; width: 1px; height: 28px; background-color: var(--row-rule); margin-left: calc(.25rem - var(--chevron-ink-in)); }
+/* A slot as wide as the filter's longest closed words, drawn invisible in the select's own box (12 px, the words, 6 px, the 20 px chevron, 8 px). */
+.library-filter-slot { display: grid; justify-items: center; }
+.library-filter-slot:first-child { justify-items: start; }
+.library-filter-slot:last-child { justify-items: end; }
+.library-filter-slot > * { grid-area: 1 / 1; }
+.library-filter-widest { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; padding: 0 2.125rem 0 .75rem; }
 /* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): muted 14,
    its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. */
 .field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }
@@ -1091,6 +1121,8 @@ select:not([multiple], [size]) {
   transition: background-color 150ms;
 }
 .library-rows-typed .library-row { grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--library-type, auto) var(--library-source, auto); }
+/* Opt-in (the source-filter mock): no source pill, the type pill at the row's right edge. */
+.library-rows-typed.library-rows-nosource .library-row { grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--library-type, auto); }
 .library-row:hover { background-color: rgb(var(--rgb-brand) / 0.05); }
 .library-row:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
 .library-row-symbol { grid-column: 1; grid-row: 1 / -1; align-self: center; width: var(--row-ring); height: var(--row-ring); }

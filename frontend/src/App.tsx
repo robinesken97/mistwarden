@@ -40,6 +40,8 @@ const ProfilePage      = lazy(() => import('@/pages/ProfilePage'));
 const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 // The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
+const Pilot            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pilot')) : null;
+const SourceFilter     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SourceFilter')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
 const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
 const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
@@ -205,6 +207,8 @@ function App() {
 
           {/* Dev builds only: the shared blocks for ui-check, no sign-in (publicRoutes.ts needs no entry, the 401 redirect never runs there). */}
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
+          {Pilot && <Route path="/dev/pilot" element={<Pilot />} />}
+          {SourceFilter && <Route path="/dev/source-filter" element={<SourceFilter />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
