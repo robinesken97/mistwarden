@@ -130,7 +130,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
   return (
     // 16 px under the last row, as above the next section's heading: the hairline between them has equal air.
     <div className="pb-4">
-      <div className="px-3 pb-(--sub-gap) pt-4"><BlockHeader tone="sub" as="h4">{title}</BlockHeader></div>
+      <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">{title}</BlockHeader></div>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
         const row = (
@@ -381,7 +381,7 @@ export default function CharacterRollPicker({
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
           <div className="border-b border-moss-green/10 pb-4">
-            <div className="px-3 pb-(--sub-gap) pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
+            <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}

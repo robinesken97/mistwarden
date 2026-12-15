@@ -64,7 +64,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false
   if (rolls.length === 0) return null;
   return (
     <div>
-      <div className="px-3 pt-4 pb-(--sub-gap)"><BlockHeader as="h4" tone="sub">{title}</BlockHeader></div>
+      <div className="px-3 pt-4 pb-3"><BlockHeader as="h4" tone="sub">{title}</BlockHeader></div>
       {rolls.map((opt, i) => (
         <button
           key={i}

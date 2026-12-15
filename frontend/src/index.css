@@ -1062,12 +1062,13 @@ select:not([multiple], [size]) {
 /* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
    a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
    back). A menu's group head has the menu's row height and stands in none of these. */
-.row-group > .row-sub, .row-group > .card-note { margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.row-group > .row-sub, .row-group > .group-note { margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
 .block-col > .row-sub, [data-card-body] > .row-sub { --sub-has: var(--row-in); margin-bottom: calc(var(--sub-gap) - var(--sub-has)); }
-.row-group > :is(.row-sub, .card-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: var(--row-air); }
+.row-group > :is(.row-sub, .group-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: var(--row-air); }
 .block-col > .row-sub:has(+ :is(.row:not(.row-flush), [data-row], [data-row-item]), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: calc(var(--row-in) + var(--row-air)); }
 /* A group's own note (RowGroup note): 12 px under the sub-header, then the group's gap to its first ink. */
-.row-group > .row-sub:has(+ .card-note) { margin-bottom: 0; }
+.row-group > .row-sub:has(+ .group-note) { margin-bottom: 0; }
+.group-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
 /* First under a card's tab line: 16 px of ink under the line. */
 :has(> [role=tablist]) + [data-card-body] > .row-sub:first-child { margin-top: calc(var(--grp-line) - var(--card-pad-top)); }
 /* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any

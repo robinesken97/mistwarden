@@ -92,7 +92,7 @@ export function RowGroup({ title, count, note, as = 'section', headAs = 'h3', cl
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
       {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16}>{title}</BlockHeader>}
-      {note && <p className="card-note text-sm text-ink-muted">{note}</p>}
+      {note && <p className="group-note text-sm text-ink-muted">{note}</p>}
       {children}
     </Tag>
   );
