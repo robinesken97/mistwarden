@@ -69,8 +69,9 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         {source.own ? <span className="sr-only">{source.label}</span>
-          // The tooltip's wrapper is the pill itself, a block as the plain pill (block! over its inline-flex), so it stays the row's grid item.
-          : sourceTitle ? <Tooltip content={sourceTitle} className={cn(SOURCE_PILL, 'block!')}>{source.label}</Tooltip>
+          // The tooltip's wrapper is the pill itself, a block as the plain pill (block! over its inline-flex), so it stays the row's grid item;
+          // its bubble drops the pill's letter spacing.
+          : sourceTitle ? <Tooltip content={sourceTitle} className={cn(SOURCE_PILL, 'block! [&>[role=tooltip]]:tracking-normal')}>{source.label}</Tooltip>
           : <span className={SOURCE_PILL}>{source.label}</span>}
         <span className={LINE_2}>
           {cells.map((cell, i) => <span key={i} data-sep={lines[i] || undefined}>{cell}</span>)}

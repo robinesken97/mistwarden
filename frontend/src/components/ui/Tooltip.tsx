@@ -98,7 +98,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', align = 'c
             'pointer-events-none absolute z-70',
             align === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2',
             side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
-            'w-max max-w-[16.25rem] whitespace-pre-line rounded-lg tracking-normal border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
+            'w-max max-w-[16.25rem] whitespace-pre-line rounded-lg border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
             'shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in'
           )}
         >
