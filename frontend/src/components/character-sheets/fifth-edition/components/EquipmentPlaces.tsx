@@ -214,7 +214,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     const inBoth = !!item && equipSlotUse(item).hands === 2;
     const fact = item ? placeFact(item, itemLinked, inBoth) : undefined;
     const parts: ReactNode[] = [
-      ...(row.says ? [<span key="place" className="text-ink-secondary">{row.says}</span>] : item ? [] : [<span key="free" className="text-ink-secondary">Free place</span>]),
+      ...(row.says ? [<span key="place" className="text-ink-secondary">{row.says}</span>] : item ? [] : [<span key="free" className="text-ink-secondary">{row.place === 'attuned' && places.attuned.length >= attunementMax ? 'Past the limit' : 'Free place'}</span>]),
       ...(item ? [stateOf(row.place, item, itemLinked)] : [row.place === 'off' && bothHands && 'Both hands in use']).filter(Boolean),
       ...metaNodes(fact ? [fact] : []),
     ];
