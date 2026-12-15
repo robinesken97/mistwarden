@@ -8,7 +8,9 @@
 // edit), secretpop (my own live secret roll: the Secret Roll dialog), error, cooldown (a roll the server refuses),
 // hidden (the eye turned off over a log of secret rolls). ?flow lays the panel out at its full height with no scroll
 // area, so every roll can be shot and measured. From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
-// tall header, whose slot takes Secret and Clear); below that the sheet's full width. Names are SRD 5.1 or invented.
+// tall header, whose slot takes Secret and Clear); below that as its dock: the same header, a phone's full height less the
+// tab row, a tablet's 40 % (?tall: 60 %). ?roller=a|b draws the controls' two looks under review, ?saved=N N saved rolls.
+// Names are SRD 5.1 or invented.
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react';
@@ -20,7 +22,7 @@ import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
+import { COMPACT_LAYOUT_QUERY, PHONE_QUERY } from '@/constants/layout';
 import { PanelHeader } from '@/components/ui';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import DiceRoller from '@/components/campaign/DiceRoller';
@@ -77,9 +79,15 @@ const ROLLS: DiceRolledEvent[] = [
 const MY_SECRET = sample('r14', ME, 0.05, '1d100', [{ sides: 100, results: [64] }], null, 64, { secret: true });
 
 const MACROS: DiceMacro[] = [
-  ['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball (8d6, DC 15)', '8d6'], ['Hit Die', '1d10+2'], ['Stat roll', '4d6kh3'],
+  ['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball (8d6, DC 15)', '8d6'], ['Hit Die', '1d10+2'],
   ['The Sword of Unreasonably Long Names', '1d20+4'],
 ].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
+
+/** ?saved=N: the first N, repeated with a number. */
+const savedRolls = (n: number): DiceMacro[] => Array.from({ length: n }, (_, i) => {
+  const round = Math.floor(i / MACROS.length);
+  return { ...MACROS[i % MACROS.length], id: `s${i}`, name: `${MACROS[i % MACROS.length].name}${round ? ` ${round + 1}` : ''}` };
+});
 
 interface State {
   role: 'GM' | 'PLAYER' | 'SPECTATOR'; rolls: DiceRolledEvent[]; macros: DiceMacro[]; paused?: boolean;
@@ -148,8 +156,15 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: stri
 export default function RailDice() {
   const params = new URLSearchParams(window.location.search);
   const name = params.get('s') ?? 'busy';
-  const state = STATES[name] ?? STATES.busy;
+  const saved = params.get('saved');
+  const state = useMemo(() => {
+    const base = STATES[name] ?? STATES.busy;
+    return saved === null ? base : { ...base, macros: savedRolls(Number(saved)) };
+  }, [name, saved]);
+  const roller = params.get('roller');
+  const look = roller === 'a' || roller === 'b' ? roller : undefined;
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
+  const phone = useMediaQuery(PHONE_QUERY);
 
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const socket = useMemo(() => fakeSocket(state.rolls, state.role, state.refuse), [state]);
@@ -172,9 +187,9 @@ export default function RailDice() {
 
   // Where the wide layout's header takes the panel's Secret and Clear.
   useEffect(() => {
-    useTableChrome.setState({ panelHeader: slot && !compact ? { tab: 'dice', el: slot } : null });
+    useTableChrome.setState({ panelHeader: slot ? { tab: 'dice', el: slot } : null });
     return () => useTableChrome.setState({ panelHeader: null });
-  }, [slot, compact]);
+  }, [slot]);
 
   useEffect(() => {
     socket.play();
@@ -213,7 +228,7 @@ export default function RailDice() {
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller />}
+        ) : <DiceRoller look={look} />}
       </div>
     </div>
   );
@@ -224,20 +239,21 @@ export default function RailDice() {
         <WebSocketContext.Provider value={{ socket, status: 'connected', reconnectCount: 0, joinedEpoch: 1 } as never}>
           <LayoutProvider compact={compact}>
             <main className="min-h-page bg-canvas text-ink" data-rail-dice={name}>
-              {compact ? (
-                <section aria-label={label} className={cn('flex flex-col bg-surface', !flow && 'h-dvh')}>{panel}</section>
-              ) : (
-                <section aria-label={label} className={cn('flex w-96 flex-col border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112', !flow && 'h-dvh')}>
-                  <PanelHeader
-                    className="border-b border-ink/10"
-                    icon={Dices}
-                    title={label}
-                    subtitle={wideTabSubtitle('dice', state.role === 'GM')}
-                    actions={<div ref={setSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />}
-                  />
-                  {panel}
-                </section>
-              )}
+              <section
+                aria-label={label}
+                // The dock of a phone or a tablet (DesktopTable dockStyle, less its 57 or 53 px tab row), or the wide layout's panel.
+                style={compact && !flow ? { height: phone ? 'calc(100dvh - 57px)' : `calc(${params.has('tall') ? 60 : 40}dvh - 53px)` } : undefined}
+                className={cn('flex flex-col', compact ? 'bg-surface' : 'w-96 border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112', !compact && !flow && 'h-dvh')}
+              >
+                <PanelHeader
+                  className="border-b border-ink/10"
+                  icon={Dices}
+                  title={label}
+                  subtitle={wideTabSubtitle('dice', state.role === 'GM')}
+                  actions={<div ref={setSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />}
+                />
+                {panel}
+              </section>
             </main>
           </LayoutProvider>
         </WebSocketContext.Provider>

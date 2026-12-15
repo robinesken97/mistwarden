@@ -56,7 +56,8 @@ export function DieButton({ expression, mode, text, className, ...props }: DieBu
       className={cn(
         'inline-grid size-11 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/45 transition-colors hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
         text !== undefined && 'text-sm font-semibold',
-        two && 'grid-flow-col',
+        // The two 20 px boxes side by side, centred as one: 4.1 px of ink (stroke included) to the frame on both sides.
+        two && 'grid-flow-col auto-cols-min place-content-center',
         className,
       )}
     >
