@@ -45,7 +45,7 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   // A block of its own under a hairline: 16 px of ink under the line, its parts 12 px apart (ui rules, Tokens).
   return (
     <div className="shrink-0 border-t border-ink/12 px-4 py-4 flex flex-col gap-3">
-      <BlockHeader as="div" tone="sub">Custom roll</BlockHeader>
+      <BlockHeader as="div" tone="sub" className="mb-[calc(var(--sub-gap)-.75rem)]">Custom roll</BlockHeader>
       <div className="flex gap-u8">
         <Input
           type="text"

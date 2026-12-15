@@ -1006,9 +1006,7 @@ export default function InitiativeTracker() {
                 )}
 
                 {/* Time outside a fight: counts the rounds of the table's effects */}
-                <div className="border-t border-moss-green/10 pt-3">
-                  <PassTime />
-                </div>
+                <PassTime />
               </div>
             )}
 

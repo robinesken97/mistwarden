@@ -71,7 +71,8 @@ export interface TypedRoll {
  * part, and the amounts must add up to the result.
  */
 export function damageByType(roll: TypedRoll): HitPart[] | null {
-  const { breakdown, result } = roll;
+  const { breakdown, result, kind } = roll;
+  if (kind && kind !== 'damage') return null;
   if (breakdown?.parts == null) return typeOfOldRoll(roll);
   const { rolls, formula, expression } = breakdown;
   if (!Array.isArray(rolls) || typeof formula !== 'string' || typeof expression !== 'string') return null;
@@ -107,8 +108,7 @@ export function damageByType(roll: TypedRoll): HitPart[] | null {
  * Damage (slashing)"). Null where it names several, or a rider's or
  * feature's term ("Divine Favor +1d4"), or anything was added after.
  */
-function typeOfOldRoll({ result, kind, purpose }: TypedRoll): HitPart[] | null {
-  if (kind && kind !== 'damage') return null;
+function typeOfOldRoll({ result, purpose }: TypedRoll): HitPart[] | null {
   const line = /\bdamage\s*\(([^()]*)\)$/i.exec((purpose ?? '').trim())?.[1];
   if (!line) return null;
   const words = line.split(',').map((word) => word.trim().toLowerCase());

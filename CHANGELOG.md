@@ -6,6 +6,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (5E: which part of a damage roll is which type)
 - `dice.roll` takes `damageParts: [{ expression, type }]`, a damage roll's parts in the order of its expression (`type` null where it is not known). Sound parts (at most 8, known types, joined with `+` the expression rolled) are stored as `breakdown.parts` and come with the roll live and in the history; any others are dropped and the roll is made all the same. The 5E sheet and the Roll... picker send them with weapon damage (riders, two-handed, off-hand, critical) and spell damage. Nothing shows them yet.
+- A further damage line whose label names a damage type ("Fire") and has none of its own is of that type, not the weapon's. A critical hit doubles dice typed with a capital D ("1D12+2"). A damage roll of a weapon named like "Power Strike (Greatsword)" is logged as damage, not as an attack.
+
+### Changed (groups under a sub-header: one rhythm)
+- A sub-header stands 16 px over its first row or control and 16 px under its line, its note 12 px under it.
+- Campaign settings, Rules: "Optional rules" and "Ability scores" are groups of their own at the end of their section. On the profile page "Change Password", "Color Theme" and "Font Family" are sub-headers too.
 
 ### Changed (settings pages: one rhythm)
 - Campaign settings, its Rules tab and the profile page space their sections alike: 60 px from section to section without a line, 12 px from a heading to its note, 24 px to the first content. Chat and Players are one section, "Chat and players".

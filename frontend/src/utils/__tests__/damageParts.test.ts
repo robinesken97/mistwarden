@@ -50,6 +50,12 @@ describe('damageByType', () => {
     expect(damageByType({ breakdown, result: breakdown.total, kind: 'damage' })).toEqual([{ type: 'slashing', amount: 8 }, { type: 'radiant', amount: 2 }]);
   });
 
+  it('is no damage where its kind says so, parts or not', () => {
+    const roll = stored([part('1d8+4', 'piercing')], showing([7, 8]));
+    expect(damageByType(roll)).not.toBeNull();
+    expect(damageByType({ ...roll, kind: 'attack' })).toBeNull();
+  });
+
   it('gives null where a type falls below 0: no defense reads that', () => {
     expect(damageByType(stored([part('1d4-3', 'piercing'), part('1d6', 'cold')], showing([1, 4], [5, 6])))).toBeNull();
     expect(damageByType(stored([part('1d4-3', 'piercing'), part('1d6', 'cold')], showing([4, 4], [5, 6])))).toEqual([{ type: 'piercing', amount: 1 }, { type: 'cold', amount: 5 }]);

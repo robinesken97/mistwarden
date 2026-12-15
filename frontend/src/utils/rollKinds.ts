@@ -26,10 +26,11 @@ const reasonOf = (purpose: string) => purpose.match(RULED_SUFFIX)?.[1].trim();
 // Old rows (and other clients) carry only the purpose: read its kind word,
 // which ends it or comes before a variant ("(Two-handed)", " 2").
 const SUFFIXES: Array<[RegExp, RollKind]> = [
+  // First: a weapon's own name may hold the others ("Power Strike (Greatsword) Damage (slashing)").
+  [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
   [/^(.+?)\s+(?:Attack|Strike)(\s*\(.*\)|\s+\d+)?$/, 'attack'],
   [/^(.+?)\s+(?:Saving Throw|Save)(\s*\(.*\)|\s+\d+)?$/, 'save'],
   [/^(.+?)\s+Check(\s*\(.*\)|\s+\d+)?$/, 'check'],
-  [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
   // Only a healing spell's cast (healPurpose with its line: a slot level or a term), so an item named "Potion of Healing" stays a plain roll.
   [/^(.+?)\s+Healing(\s*\((?:\d+(?:st|nd|rd|th) level|[^()]*\s[+-]\d)[^()]*\))$/, 'heal'],
   [/^(.+?)\s+Initiative()$/, 'initiative'],

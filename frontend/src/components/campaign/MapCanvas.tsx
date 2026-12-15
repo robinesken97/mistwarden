@@ -5495,7 +5495,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   const gridLook = currentMap ? gridLookOf(currentMap) : null;
   const gridPopover = (
-    <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
+    <div data-card-body="" className="flex flex-col p-4">
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>

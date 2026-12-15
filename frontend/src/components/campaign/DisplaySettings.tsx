@@ -20,7 +20,7 @@ import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, 
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
 import { areaShow, setAreaShow, type AreaShow } from './map/areaDisplay';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -120,20 +120,16 @@ export function DisplaySettings() {
           <OnOff label="Animate spell areas" checked={animate} onChange={(v) => { setAnimate(v); setAnimateAreas(v); }} describedBy={`${areasId}-help`} />
         </SettingsRow>
       </div>
-      {/* A new group starts larger than a row (Robin 14.12.): the hairline, then 24 px to the sub-header's capitals. */}
-      <div role="group" aria-labelledby={showId} className="flex flex-col gap-3 border-t border-ink/10 pt-6">
-        <BlockHeader tone="sub" as="h3" id={showId}>Show on map</BlockHeader>
-        <Hint>Only on your screen. Hides the drawing, the effects still apply.</Hint>
-        <div className="flex flex-col gap-3">
+      <div>
+        <RowGroup as="div" role="group" aria-label="Show on map" title="Show on map" note="Only on your screen. Hides the drawing, the effects still apply." className="row-group-ruled">
           {AREA_SWITCHES.map(({ key, label, hint }) => (
-            <SettingsRow key={key} bare label={label} hint={hint} hintId={`${showId}-${key}`}>
+            <SettingsRow key={key} label={label} hint={hint} hintId={`${showId}-${key}`}>
               <OnOff label={label} checked={shown[key]} onChange={(v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }} describedBy={`${showId}-${key}`} />
             </SettingsRow>
           ))}
-        </div>
-      </div>
-      {/* Out of the Show on map group: a hairline 12 px under its last row and 12 over this, 24 between the groups. */}
-      <div className="border-t border-ink/10 pt-3">
+        </RowGroup>
+        {/* Out of the Show on map group: a group of its own, so the group break parts them. */}
+        <RowGroup as="div">
         <ChoiceSegments
           label="Large map pictures"
           value={light ? 'light' : 'full'}
@@ -142,6 +138,7 @@ export function DisplaySettings() {
           describedBy={`${detailId}-help`}
         />
         <p id={`${detailId}-help`} className="mt-1 text-xs text-ink-muted">A large map loads a smaller copy first and a sharper one as you zoom in. Light keeps the smaller copy, for a device that struggles. A sharper copy already loaded stays until the map is opened again.</p>
+        </RowGroup>
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { BlockHeader } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
@@ -118,11 +118,8 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
   const speed = typeof data.speed === 'number' ? data.speed : null;
   const name = combatant.name;
   return (
-    <div data-turn-actions className="mt-3 border-t border-ink/12 pt-3">
-      <BlockHeader tone="sub">Standard actions</BlockHeader>
-      {/* 12 px ink to ink: a 14/20 line brings 4 px of air over its capitals. */}
-      <p className="mt-2 text-sm leading-5 text-ink-muted">What {name} still has this turn. Green is ready, yellow is used.</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+    <RowGroup data-turn-actions="" as="div" title="Standard actions" note={`What ${name} still has this turn. Green is ready, yellow is used.`} className="row-group-ruled">
+      <div className="grid grid-cols-2 gap-2">
         <SlotChip slot="action" spent={economy.action} onToggle={() => set({ action: !economy.action })} />
         <SlotChip slot="bonus" spent={economy.bonus} onToggle={() => set({ bonus: !economy.bonus })} />
         <SlotChip slot="reaction" spent={economy.reaction} onToggle={() => set({ reaction: !economy.reaction })} />
@@ -179,6 +176,6 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
           {mode === 'manual' ? 'Use does not mark the action. Tap a chip to mark it by hand.' : 'Use marks the action as used above. Tap a yellow chip to undo it by hand.'}
         </AutomationHint>
       </div>
-    </div>
+    </RowGroup>
   );
 }

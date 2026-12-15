@@ -44,12 +44,13 @@ import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { itemDisplayName } from '@/utils/libraryRowContent';
+import { RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
 import { SHEET_CHIP, SHEET_LINE, SHEET_TITLE, SHEET_TITLE_TEXT, CAP } from '../sheetStyle';
@@ -354,27 +355,25 @@ const AttackEntry: React.FC<{
         </div>
       )}
       {offers.length > 0 && (
-        // The rows keep 10 px under their last ring: taken back, so the next block or separator measures from the ring.
-        <div className="mt-4 -mb-2.5">
-          <BlockHeader as="h4">Options</BlockHeader>
+        // Last, its rows give their air back, so the next block or separator measures from the ring.
+        <RowGroup as="div" headAs="h4" title="Options" className={cn('mt-4', shown.length === 0 && '-mb-(--row-air)')}>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (
               <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name} refused={o.reckless ? reckless!.refused : null}
                 onChange={(next) => (o.reckless ? reckless!.set(next) : setOptionOn({ ...optionOn, [o.name]: next }))} />
             ))}
           </ul>
-        </div>
+        </RowGroup>
       )}
       {shown.length > 0 && (
-        <div className="mt-4">
-          <BlockHeader tone="sub" as="h4">Riders</BlockHeader>
+        <RowGroup as="div" headAs="h4" title="Riders" className={cn(offers.length === 0 && 'mt-4')}>
           <ul aria-label={`Riders on ${attack.name}`}>
             {shown.map((r) => (
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
             ))}
           </ul>
           {showRiderHint && <Hint className="mt-1">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits.</Hint>}
-        </div>
+        </RowGroup>
       )}
     </div>
   );
