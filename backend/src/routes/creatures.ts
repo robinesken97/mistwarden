@@ -176,16 +176,20 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     }
     // The Library's source filter, as its rows name the source (libraryRowContent.ts
     // creatureSource): the campaign's own, the server's, every import; else one source as stored.
-    if (source === 'campaign') {
-      where.campaignId = campaignId;
-    } else if (source === 'instance') {
-      where.campaignId = null;
-      where.NOT = [{ source: 'srd' }, { source: { startsWith: IMPORT_SOURCE_PREFIX } }];
-    } else if (source === 'imported') {
-      where.campaignId = null;
-      where.source = { startsWith: IMPORT_SOURCE_PREFIX };
-    } else if (source) {
-      where.source = source;
+    // Several, comma-separated, match any of them.
+    if (source) {
+      const wanted = [...new Set(source.split(',').map((s) => s.trim()))];
+      const bad = wanted.find((s) => !SOURCE_FILTER.test(s));
+      if (bad !== undefined) {
+        return res.status(400).json({ error: 'Validation Error', message: `source must be campaign, instance, imported, srd, custom or custom:<tag>, one or several separated by commas (got "${bad}")` });
+      }
+      const clauses = wanted.map((s): Prisma.CreatureTemplateWhereInput => {
+        if (s === 'campaign') return { campaignId };
+        if (s === 'instance') return { campaignId: null, NOT: [{ source: 'srd' }, { source: { startsWith: IMPORT_SOURCE_PREFIX } }] };
+        if (s === 'imported') return { campaignId: null, source: { startsWith: IMPORT_SOURCE_PREFIX } };
+        return { source: s };
+      });
+      where.AND = [...scopes, { OR: clauses }];
     }
     if (cr) {
       where.challengeRating = cr;
@@ -232,6 +236,8 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
   }
 });
 
+// One source filter value: a scope, a stored source, or an import's tag (SourceTagSchema in services/creatureImport.ts).
+const SOURCE_FILTER = /^(campaign|instance|imported|srd|custom|custom:[a-z0-9][a-z0-9-]{0,31})$/;
 const CREATURE_SORTS = ['name', 'cr', '-cr'] as const;
 
 /**
