@@ -531,7 +531,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     {/* Without AI on the server there is nothing to switch: the switch stays in its slot, off and disabled, the reason on the second line (Robin 14.12.). */}
                     <SettingsRow
                       label="Players may use AI writing help"
-                      hint={`You see every draft in the Notes panel.${aiOnServer ? '' : ' Not set up on this server.'}`}
+                      hint={aiOnServer ? "Uses the DM's AI access on this server. Sends the player's text to the AI provider. You see every draft in the Notes panel." : 'You see every draft in the Notes panel. Not set up on this server.'}
                     >
                       <OnOff
                         label="Players may use AI writing help"

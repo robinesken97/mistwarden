@@ -786,7 +786,7 @@ describe('the member rows', () => {
     expect(block.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Message cooldown', 'Players may use AI writing help']);
     expect(block.getByLabelText('Seconds between messages')).toHaveAttribute('id', 'cs-cooldown-seconds');
     expect(block.getByLabelText('Drafts per player per day')).toHaveAttribute('id', 'cs-ai-drafts');
-    expect(block.getByText('You see every draft in the Notes panel.')).toBeTruthy();
+    expect(block.getByText(/Sends the player's text to the AI provider. You see every draft in the Notes panel./)).toBeTruthy();
   });
 
   it("turns the players' AI help on and saves the drafts a day, one to 100", async () => {
