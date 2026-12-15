@@ -39,7 +39,7 @@ describe('the inventory', () => {
         ]}
       />
     );
-    expect(screen.getByText('9 lb', { selector: 'p' })).toBeInTheDocument();
+    expect(within(screen.getByRole('heading', { name: /^Inventory/ })).getByText('9 lb')).toBeInTheDocument();
     // By name (all are Other): Bedroll, Rope, Torch.
     expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '1', '2']);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
@@ -68,11 +68,10 @@ describe('the inventory', () => {
     expect(screen.queryByText('Fine if your DM allows it')).toBeNull();
   });
 
-  it('heads the list with the block head: the icon, the Sort field, and the weight 8 px under it', () => {
+  it('heads the list with the block head: the icon, the Sort field, and the weight beside the title', () => {
     render(<InventoryList inventory={[{ name: 'Rope', weight: 5 }]} strengthScore={10} />);
-    expect(screen.getByRole('heading', { name: 'Inventory', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Inventory 5 / 150 lb', level: 3 })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Sort inventory' })).toBeInTheDocument();
-    expect(screen.getByText('5 / 150 lb')).toBeInTheDocument();
   });
 
   it('shows the count in a slot of its own at every width, and no weight for an item without one', () => {

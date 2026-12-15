@@ -289,24 +289,25 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
   const shown = rows.map((item, index) => ({ item, index, linked: linked[index] }));
   const groups = groupInventory(shown, sort, showWeight);
 
+  // Beside the title like a count ("Attuned 2 of 3").
+  const weightNote = showWeight ? (
+    <span className="whitespace-nowrap lining-nums" title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
+      {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
+    </span>
+  ) : undefined;
+
   return (
     <section data-head-ctx="flat">
       {/* The head of the equipment block (BlockHeader 16 bold, an icon in the accent): the Sort field, a ghost select, at its right with its 44 px hit area over the line (a head never grows with a control). */}
       <div className="flex items-center justify-between gap-x-3">
-        <BlockHeader size={16} bold icon={Backpack}>Inventory</BlockHeader>
+        <BlockHeader size={16} bold icon={Backpack} count={weightNote}>Inventory</BlockHeader>
         <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
           display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>}
           className="-my-4 -mr-3 min-h-11! w-auto gap-1.5 py-0! pr-2! pl-3! text-base">
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
       </div>
-      {/* Its note: 8 px of ink under the head (the cap-trimmed line). The attunement count is the equipment block's. */}
-      {showWeight && (
-        <p className={cn('mt-2 text-sm text-ink-muted lining-nums', CAP)} title={capacity ? `Push, drag or lift ${capacity.pushDragLift} lb` : undefined}>
-          {pounds(totalWeight)}{capacity ? ` / ${capacity.carry}` : ''} lb
-        </p>
-      )}
-      {currency && <div className={showWeight ? 'mt-3' : 'mt-6'}><Coins currency={currency} live={live} /></div>}
+      {currency && <div className="mt-6"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
