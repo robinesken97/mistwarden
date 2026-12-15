@@ -264,8 +264,8 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
         </div>
         {conflict && (
           // In the text column, under the place it asks about.
-          <div role="group" aria-label={`${row.name}: ${itemDisplayName(asking!.pick.name)}`} data-equip-confirm="" className="select-ask flex flex-wrap items-center gap-2 pb-3 pl-13">
-            <p role="alert" className="mr-auto text-sm text-ink">{takeOffQuestion(conflict)}</p>
+          <div role="group" aria-label={`${row.name}: ${itemDisplayName(asking!.pick.name)}`} data-equip-confirm="" className="select-ask flex flex-wrap items-center gap-x-2 gap-y-3 pb-3 pl-13">
+            <p role="alert" className={cn('mr-auto text-sm text-ink', CAP)}>{takeOffQuestion(conflict)}</p>
             <Button variant="soft" onClick={() => answer(true)}>{conflict.takeOff.length ? 'Take off' : 'One hand'}</Button>
             <Button variant="soft" onClick={() => answer(false)}>Cancel</Button>
           </div>
@@ -280,8 +280,8 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
         <BlockHeader size={16} bold icon={Shield}>Equipment</BlockHeader>
         <WarningPill warnings={warnings} />
       </div>
-      {/* What the Auto rule last took off, until the next pick: under the title, 8 px of ink. */}
-      <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-2 ${CAP}`)}>{live?.equipNote}</p>
+      {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title. */}
+      <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-3 ${CAP}`)}>{live?.equipNote}</p>
       <div className="mt-6">
         {groups.map(({ title, rows }) => (
           <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined} subSize={16} gap={16}>
