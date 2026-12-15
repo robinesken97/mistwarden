@@ -169,6 +169,7 @@ import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
@@ -4609,8 +4610,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * names the token it is for, so the server names the roll by it and keeps
    * a hidden token's roll secret; otherwise `secret` is left to the server.
    */
-  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string) =>
-    tableRoll({ expression, purpose, characterName, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
+  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) =>
+    tableRoll({ expression, purpose, characterName, damageParts, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
 
   /**
    * The GM's way into a token's stat block (the token card, a double-click,

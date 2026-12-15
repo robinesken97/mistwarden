@@ -27,7 +27,7 @@ import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
+  type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -67,7 +67,7 @@ interface AttacksListProps {
    */
   onRollAttack?: (expression: string, purpose: string) => void;
   /** Rolls a damage line as written. */
-  onRollDamage?: (expression: string, purpose: string) => void;
+  onRollDamage?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void;
   /** The attacks worked out from the sheet, shown live after the stored ones. */
   derived?: DerivedAttack[];
   /** Writes a worked-out attack into the sheet's attacks as a manual row; absent, it is not offered. */
@@ -245,7 +245,7 @@ const AttackEntry: React.FC<{
     return attackDamageRoll(withRiders, { on, critical: crit, critDice, label });
   };
   const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>) => {
-    onRollDamage!(rolled.expression, rolled.purpose);
+    onRollDamage!(rolled.expression, rolled.purpose, rolled.damageParts);
     // A one-hit rider (Branding Smite) is spent on the hit this damage is for: its effect ends.
     for (const r of rolled.spent) if (r.effectId) socket?.emitEffectEnd(r.effectId);
   };

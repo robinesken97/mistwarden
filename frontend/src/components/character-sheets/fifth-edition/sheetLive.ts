@@ -9,7 +9,7 @@ import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/typ
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
-import type { DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
+import type { DamageRollPart, DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
 
 export interface CastRequest {
   name: string;
@@ -21,7 +21,7 @@ export interface CastRequest {
   /** Whether the slot is spent: auto always, suggest when the player said yes, manual never. */
   spend: boolean;
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
-  damage?: { expression: string; purpose: string };
+  damage?: { expression: string; purpose: string; damageParts?: DamageRollPart[] };
   /**
    * Healing rolled with the cast (utils/spellHeal.ts): the spell's dice plus the ability modifier plus Disciple of Life, dice at their highest
    * with Supreme Healing (`maximizedBy`). `selfTerms` is what Blessed Healer heals the caster when the target is another creature; the sheet

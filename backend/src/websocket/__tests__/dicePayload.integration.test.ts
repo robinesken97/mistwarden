@@ -107,6 +107,20 @@ describe('dice.roll', () => {
     player.disconnect();
   });
 
+  it('keeps the typed parts of a damage roll in the stored breakdown, and rolls without ones that do not fit', async () => {
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    const damageParts = [{ expression: '1d8+3', type: 'slashing' }, { expression: '1d4', type: 'radiant' }];
+    for (const [sent, kept] of [[damageParts, damageParts], [damageParts.slice(1), undefined]]) {
+      const rolled = waitForEvent<{ id: string; breakdown: { parts?: unknown } }>(player, 'dice.rolled');
+      player.emit('dice.roll', { expression: '1d8+3+1d4', purpose: 'Longsword Damage', kind: 'damage', damageParts: sent });
+      const roll = await rolled;
+      expect(roll.breakdown.parts).toEqual(kept);
+      const row = await prisma.diceRoll.findUniqueOrThrow({ where: { id: roll.id } });
+      expect((row.breakdown as { parts?: unknown }).parts).toEqual(kept);
+    }
+    player.disconnect();
+  });
+
   it('still treats a missing name, purpose and flag as none', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const rolled = waitForEvent<{ purpose: string | null; characterName: string | null; secret: boolean }>(player, 'dice.rolled');

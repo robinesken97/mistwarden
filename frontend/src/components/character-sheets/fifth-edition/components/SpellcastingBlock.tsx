@@ -23,7 +23,7 @@ import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concent
 import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
-import { sheetModifiers, spellTermText, withSpellDamageMods, type SourcedModifier } from '@/utils/rules/effects';
+import { readDamageType, sheetModifiers, spellTermText, withSpellDamageMods, type DamageRollPart, type SourcedModifier } from '@/utils/rules/effects';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import { AutomationHint, Block, BlockHeader, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, StatusPill, damageTypeName, type StatusPillTone } from '@/components/ui';
@@ -247,7 +247,7 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
           )}
           {shown.damage.map((part) => (
             <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} at={level !== null ? `at ${levelName(level)}` : undefined}
-              label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose))} dieAttrs={sheetRoll}>
+              label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll}>
               <DamageTypeName type={part.type} />
             </RollEntry>
           ))}
@@ -314,7 +314,7 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet,
         return (
           <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)}
             label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
-            onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined)))} dieAttrs={sheetRoll}>
+            onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined), typedPart(part)))} dieAttrs={sheetRoll}>
             <DamageTypeName type={part.type} />{added && <span className="text-ink-muted">{` (${added})`}</span>}
           </RollEntry>
         );
@@ -322,6 +322,9 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet,
     </div>
   );
 }
+
+/** A spell's damage roll as the typed part it carries: each damage entry is a roll of its own. */
+const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): DamageRollPart[] => [{ expression: part.expression, type: readDamageType(part.type) }];
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
 function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
@@ -428,7 +431,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
         expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
         purpose: healed.purpose, ...(healsOther && healed.selfTerms.length ? { healsOther: true } : {}),
       } } : {}), ritual: slotLevel === null && spell.level > 0, spend,
-      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')) } } : {}),
+      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')), damageParts: typedPart(grown) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
     };
   };

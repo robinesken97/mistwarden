@@ -6,7 +6,7 @@ import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './h
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
 import { attackDamageRoll, listedAttacks } from './sheetAttacks';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
 
 // Re-exported so the many callers that reach for it here keep working.
@@ -75,6 +75,8 @@ export interface RollOption {
   ability?: FifthEditionAbilityName;
   /** A skill's check: its key, for what features give that skill (Reliable Talent, Supreme Sneak). */
   skill?: string;
+  /** A 5E weapon's damage roll: its typed parts, sent with the roll. */
+  damageParts?: DamageRollPart[];
 }
 
 export interface CharacterRolls {
@@ -281,6 +283,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
           label:             `${atk.name} (Damage ${damage.expression})`,
           expression:        damage.expression,
           purpose:           damage.purpose,
+          damageParts:       damage.damageParts,
           supportsAdvantage: false,
         });
       }
@@ -297,6 +300,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
           label:             `${atk.name} — ${label} (${damage.expression})`,
           expression:        damage.expression,
           purpose:           damage.purpose,
+          damageParts:       damage.damageParts,
           supportsAdvantage: false,
         });
       }
