@@ -1,40 +1,33 @@
 // Added for Mistwarden on 2026-12-15.
 // ============================================
-// The pilot page: the last open UI values side by side, for the owner to pick, built only from the shared components
-// (dev-only route /dev/pilot, App.tsx, never in a production build). Every variant is an opt-in prop of a shared
+// The pilot page: the UI values the owner decided on 15.12., together in one look, built only from the shared components
+// (dev-only route /dev/pilot, App.tsx, never in a production build). Every value is an opt-in prop of a shared
 // component, so the app itself is unchanged. data-pilot marks each sample (its id is the screenshot's name); the legend
 // lives outside the page (the capture script's compose step); the section banners and captions are mock-only (magenta,
 // dashed, German) and sit above the samples, never inside one. Book names are invented, other names SRD 5.1.
-// Round 4 (owner 15.12.): gaps are measured to the ink (a ringed row: its ring), as rules and checker measure.
-//   H    today's live heads, and head candidates K1-K3 at a 24 px gap in the same three contexts (head B)
-//   U    sub-header to the first row 12 or 16, over clickable inventory rows (one hovered)
-//   c    a stack of three fields, field to the next label 12 or 16 px (still open)
-//   d    inventory rows with the decided coin, list prices from 10.000 short (30k, 160k); the coin letters' two trims
+//   H  the head (K3) in three contexts;  U  16 px under a sub-header, over clickable inventory rows
+//   c  a stack of three fields, 12 px;  d  the Library's item rows and the coins, list prices from 10.000 short (30k, 160k)
 //   e1 choosing several of few options: pills;  g  theme D's inks;  h  the "Local only" pill;  i  small controls
 // ============================================
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Backpack, Crown, Ellipsis, Pencil, Sparkles, UserMinus, UserPlus, WandSparkles, X, Book } from 'lucide-react';
-import Button from '@/components/ui/Button';
+import { Backpack, Book, BookOpen, ListFilter, MapPin, Monitor, Palette, Pencil, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import CheckChip from '@/components/ui/CheckChip';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import StateIcon from '@/components/ui/StateIcon';
 import TogglePill from '@/components/ui/TogglePill';
-import { Row, RowGroup, RowText } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, BlockRows, BlockStack } from '@/components/ui/Block';
 import { CAP, FIELD, FieldLabel, OnOff, SettingsCard, SettingsRow, Tag } from '@/components/ui/SettingsBlocks';
-import { Input, Select } from '@/components/ui/Input';
-import { Avatar, ItemRow, RowPill, StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import ScenesMenu from '@/components/campaign/ScenesMenu';
-import type { MenuItem } from '@/components/ui/menu';
-import { CampaignRole } from '@/types';
-import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT } from '@/utils/campaignRoles';
+import { Input } from '@/components/ui/Input';
+import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { itemType } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
-type Gap = 12 | 16 | 20 | 24;
+/** Ink from a sub-header to its first row (Robin 15.12.). */
+const SUB = 16;
 
 const ring = (icon: StateIconName) => (
   <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
@@ -91,9 +84,9 @@ function Stage({ id, caption, children, className }: { id: string; caption: stri
   );
 }
 
-/** A flat sample has no card edge: a mock-only dashed frame (12 px air) sets it apart from the caption. */
+/** A flat sample has no card edge: a mock-only dashed frame (16 px air) sets it apart from the caption. */
 function Flat({ children }: { children: React.ReactNode }) {
-  return <div data-mock-frame="" className={`flex flex-1 flex-col rounded-lg border-2 border-dashed ${MOCK_LINE} p-3`}>{children}</div>;
+  return <div data-mock-frame="" className={`flex flex-1 flex-col rounded-lg border-2 border-dashed ${MOCK_LINE} p-4`}>{children}</div>;
 }
 
 /** The one head button of head B: a ghost pencil, 32 px drawn, 44 px hit area (i1). */
@@ -103,18 +96,16 @@ function GhostEdit({ label }: { label: string }) {
 
 // ---- shared sample bodies --------------------------------------------------------------------------------------
 
-/** Two settings rows (switch and second line). `hit44`: the switch's hit area exactly 44 px high (OnOff opt-in; today 46). */
-function SampleRows({ hit44 = false, bare = false }: { hit44?: boolean; bare?: boolean }) {
+/** Two settings rows (switch and second line), the switch's hit area exactly 44 px high (OnOff opt-in; today 46). */
+function SampleRows() {
   const [a, setA] = useState(true);
   const [b, setB] = useState(false);
-  const rows = (
-    <>
-      <SettingsRow label="Concentration checks" hint="Asked when you take damage"><OnOff label="Concentration checks" checked={a} onChange={setA} hit44={hit44} /></SettingsRow>
-      <SettingsRow label="Spell slots on the sheet" hint="Shown as pips"><OnOff label="Spell slots on the sheet" checked={b} onChange={setB} hit44={hit44} /></SettingsRow>
-    </>
+  return (
+    <BlockRows>
+      <SettingsRow label="Concentration checks" hint="Asked when you take damage"><OnOff label="Concentration checks" checked={a} onChange={setA} hit44 /></SettingsRow>
+      <SettingsRow label="Spell slots on the sheet" hint="Shown as pips"><OnOff label="Spell slots on the sheet" checked={b} onChange={setB} hit44 /></SettingsRow>
+    </BlockRows>
   );
-  // bare: the rows straight in the card, as the live cards hold them (CampaignSettings Chat, Export).
-  return bare ? rows : <BlockRows>{rows}</BlockRows>;
 }
 
 const COINS: Coin[] = ['gp', 'sp', 'cp', 'pp', 'ep'];
@@ -132,11 +123,17 @@ const STRESS: Item[] = [
   { name: 'Diamond hoard', parts: ['Treasure', '1 lb'], cost: 16_000_000, icon: 'glyph' },
 ];
 
-/** Inventory rows with the decided coin (d2: 24 px, 12 px letters), the price slot sized for the card's longest price. */
+/**
+ * A clickable library row carries 16 px inside its hover fill: given back here, so ring and price stand on the head's lines and the
+ * fill reaches 16 px past them. The hairline (the row's top border) stops at those lines, as under every other card's rows.
+ */
+const FLUSH = '-mx-4 [&_.library-row]:[border-image:linear-gradient(to_right,transparent_1rem,var(--row-rule)_1rem,var(--row-rule)_calc(100%_-_1rem),transparent_calc(100%_-_1rem))_1]';
+
+/** The Library's item rows (Items tab: the catalogue with prices, no quantity) with the decided coin (d2: 24 px, 12 px letters), the price slot sized for the card's longest price. */
 function ItemRows({ items = ITEMS, count = items.length, className }: { items?: Item[]; count?: number; className?: string }) {
   const ref = useWidest<HTMLUListElement>('.library-row-price > *', '--item-price');
   return (
-    <ul ref={ref} className={cn('@container library-rows-item', className)}>
+    <ul ref={ref} className={cn('@container library-rows-item', FLUSH, className)}>
       {items.slice(0, count).map((it) => (
         <ItemRow key={it.name} symbol={ring(it.icon)} name={it.name} parts={it.parts} rarity={itemType('common').label}
           price={<Price costCp={it.cost} around={24} />} expanded={false} onToggle={() => {}} />
@@ -156,19 +153,18 @@ function BookRow({ name, line, kind, on, hit44 }: { name: string; line: string; 
   );
 }
 
-/** The two book groups (RulesSettings BookGroup). `candidate`: sub-headers sized to their capitals (ink-exact) and the 44 px switch. */
-function BookGroups({ candidate = false }: { candidate?: boolean }) {
-  const sub = candidate ? 16 : undefined;
+/** The two book groups (RulesSettings BookGroup): sub-headers sized to their capitals (ink-exact), 16 px to the first ring, the 44 px switch. */
+function BookGroups() {
   return (
     <>
-      <RowGroup as="div" title="2014 books" count="2 of 2 allowed" subSize={sub}>
+      <RowGroup as="div" title="2014 books" count="2 of 2 allowed" subSize={16} gap={SUB}>
         <ul>
-          <BookRow name="SRD 5.1" line="Built in" kind="builtIn" on hit44={candidate} />
-          <BookRow name="Tome of Lanterns" line="TOL" kind="imported" on hit44={candidate} />
+          <BookRow name="SRD 5.1" line="Built in" kind="builtIn" on hit44 />
+          <BookRow name="Tome of Lanterns" line="TOL" kind="imported" on hit44 />
         </ul>
       </RowGroup>
-      <RowGroup as="div" title="2024 books" count="0 of 1 allowed" subSize={sub}>
-        <ul><BookRow name="Lantern Rules Primer" line="LRP" kind="next" on={false} hit44={candidate} /></ul>
+      <RowGroup as="div" title="2024 books" count="0 of 1 allowed" subSize={16} gap={SUB}>
+        <ul><BookRow name="The Drowned Bell" line="TDB" kind="next" on={false} hit44 /></ul>
       </RowGroup>
     </>
   );
@@ -176,138 +172,38 @@ function BookGroups({ candidate = false }: { candidate?: boolean }) {
 
 // ---- H: heads --------------------------------------------------------------------------------------------------
 
-/** A head candidate: size, weight, a 20 px accent icon 8 px before the words. */
-interface HeadLook { size: 16 | 20; bold?: boolean; icon?: boolean }
-const LOOKS = {
-  K1: { size: 20 },
-  K2: { size: 20, bold: true },
-  K3: { size: 16, bold: true, icon: true },
-} as const satisfies Record<string, HeadLook>;
-type LookId = keyof typeof LOOKS;
-/** The candidate shown in the sub-header pair, the touch image and the c stacks. */
-const STRONG: LookId = 'K2';
-const GAP_MT: Record<Gap, string> = { 12: 'mt-3', 16: 'mt-4', 20: 'mt-5', 24: 'mt-6' };
-const GAP: Gap = 24;
+/** The decided head (K3, Robin 15.12.): 16 px bold, a 20 px accent icon 8 px before the words, head B, 24 px to the first ink. */
+const HEAD = { head: 'b', gap: 24, titleBold: true } as const;
 
-/** The three contexts in one candidate's look, head B: a framed card (switch rows, the ghost pencil), a list card over ringed item rows, a flat section with sub-headers. */
-function HeadSet({ id, look, gap = GAP, caption }: { id: string; look: HeadLook; gap?: Gap; caption: string }) {
+/** The decided head in its three contexts: a framed card (switch rows, the ghost pencil), a list card over the Library's ringed item rows, a flat section with sub-headers. */
+function HeadSet() {
   const trail = useWidest<HTMLDivElement>(TRAIL, '--trail-slot');
-  const { size, bold, icon } = look;
   return (
-    <Stage id={id} caption={caption}>
+    <Stage id="K3" caption="16 / 700 mit 20-px-Akzentsymbol, Kopf B, Abstand 24">
       <div className="flex flex-col gap-6">
         <div data-ctx="1" ref={trail}>
-          <SettingsCard title="Spellcasting" frame head="b" gap={gap} titleSize={size} titleBold={bold} icon={icon ? WandSparkles : undefined} trail
-            action={<GhostEdit label="Edit spellcasting" />}>
-            <SampleRows hit44 />
+          <SettingsCard title="Spellcasting" icon={WandSparkles} frame {...HEAD} trail action={<GhostEdit label="Edit spellcasting" />}>
+            <SampleRows />
           </SettingsCard>
         </div>
         <div data-ctx="2">
           <Flat>
-            <SettingsCard title="Inventory" head="b" body="list" gap={gap} titleSize={size} titleBold={bold} icon={icon ? Backpack : undefined}>
-              <ItemRows count={2} />
-            </SettingsCard>
+            <SettingsCard title="Items" icon={Backpack} {...HEAD} body="list"><ItemRows count={2} /></SettingsCard>
           </Flat>
         </div>
-        <div data-ctx="3">
-          <Flat>
-            <section data-head-ctx="flat" className="flex flex-col">
-              <BlockHeader size={size} bold={bold} icon={icon ? Sparkles : undefined}>Books in this campaign</BlockHeader>
-              <div className={GAP_MT[gap]}><BookGroups candidate /></div>
-            </section>
-          </Flat>
-        </div>
+        <div data-ctx="3"><Flat><FlatSection title="Books in this campaign" icon={BookOpen}><BookGroups /></FlatSection></Flat></div>
       </div>
     </Stage>
   );
 }
 
-// The live members list (CampaignSettings MEMBERS, as /dev/settings shows it to its GM): copied markup, sample members.
-const ROLE_SLOT = 64;
-const ACTION_SLOT = 44;
-const ROLE_PICKER = 'min-h-11! w-16 pl-2! text-base aria-disabled:opacity-60';
-const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
-const ROLE_CHOICES = [CampaignRole.PLAYER, CampaignRole.SPECTATOR] as const;
-const MEMBERS: { id: string; name: string; role: CampaignRole; sheets: number }[] = [
-  { id: 'dm', name: 'Arlo', role: CampaignRole.GM, sheets: 0 },
-  { id: 'p1', name: 'Ilse', role: CampaignRole.PLAYER, sheets: 1 },
-  { id: 'p2', name: 'Tomas', role: CampaignRole.PLAYER, sheets: 0 },
-  { id: 's1', name: 'Mara', role: CampaignRole.SPECTATOR, sheets: 0 },
-];
-
-function MembersCard() {
-  const [roles, setRoles] = useState<Record<string, CampaignRole>>({});
+/** A flat section under the decided head. */
+function FlatSection({ title, icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
   return (
-    <SettingsCard title="Members">
-      <ul>
-        {MEMBERS.map((m) => {
-          const isGm = m.role === CampaignRole.GM;
-          const current = roles[m.id] ?? m.role;
-          const line = isGm ? '' : m.sheets === 0 ? 'No sheet' : m.sheets === 1 ? '1 sheet' : `${m.sheets} sheets`;
-          const items: MenuItem[] = isGm ? [] : [
-            { kind: 'command', id: 'make-dm', label: 'Make DM', icon: Crown, title: `Make ${m.name} the DM`, run: () => {} },
-            { kind: 'command', id: 'remove', label: 'Remove', icon: UserMinus, tone: 'danger', title: 'Remove from campaign', run: () => {} },
-          ];
-          const role = !isGm ? (
-            <Select aria-label={`Role of ${m.name}`} title={ROLE_FULL[current]} value={current}
-              onChange={(e) => { const next = ROLE_CHOICES.find((r) => r === e.target.value); if (next) setRoles({ ...roles, [m.id]: next }); }}
-              display={ROLE_SHORT[current]} className={ROLE_PICKER}>
-              {ROLE_CHOICES.map((choice) => <option key={choice} value={choice}>{ROLE_FULL[choice]}</option>)}
-            </Select>
-          ) : (
-            <RowPill full={ROLE_FULL[m.role]}>{ROLE_SHORT[m.role]}</RowPill>
-          );
-          return (
-            <StaticLibraryRow key={m.id} data-member-row={m.id} symbol={<Avatar name={m.name} />} name={m.name} parts={line ? [line] : []}
-              slots={[
-                { width: ROLE_SLOT, node: role },
-                { width: ACTION_SLOT, node: items.length > 0 && (
-                  <ScenesMenu label={`More for ${m.name}`} sheetTitle={m.name} title="More" items={items} buttonClassName={MORE_BUTTON}>
-                    <Ellipsis className="size-5" aria-hidden="true" />
-                  </ScenesMenu>
-                ) },
-              ]} />
-          );
-        })}
-        <li data-row-item="">
-          <button type="button" onClick={() => {}} className="row row-lead w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-            <span className="row-ring"><span className="grid size-full place-items-center rounded-full bg-fill text-ink-secondary"><UserPlus className="size-5" aria-hidden="true" /></span></span>
-            <RowText title="Invite player" line="They join once they accept" />
-          </button>
-        </li>
-      </ul>
-    </SettingsCard>
-  );
-}
-
-/** Today's live heads: a default SettingsCard with ProfilePage's head action, the live members list, BlockHeader over the book groups. */
-function HeadToday() {
-  return (
-    <Stage id="heute" caption="live: SettingsCard mit Kopf-Knopf (wie ProfilePage), Mitgliederliste (/dev/settings), BlockHeader über Gruppen">
-      <div className="flex flex-col gap-6">
-        <div data-ctx="1">
-          <Flat>
-            {/* ProfilePage "Profile Information": its head action, as called there. */}
-            <SettingsCard title="Spellcasting" action={(
-              <Button onClick={() => {}} variant="secondary" className="text-sm py-1.5 px-3">
-                Edit
-              </Button>
-            )}>
-              <SampleRows bare />
-            </SettingsCard>
-          </Flat>
-        </div>
-        <div data-ctx="2"><Flat><MembersCard /></Flat></div>
-        <div data-ctx="3">
-          <Flat>
-            <Block data-head-ctx="flat">
-              <BlockHeader>Books in this campaign</BlockHeader>
-              <div><BookGroups /></div>
-            </Block>
-          </Flat>
-        </div>
-      </div>
-    </Stage>
+    <section data-head-ctx="flat" className="flex flex-col">
+      <BlockHeader size={16} bold icon={icon}>{title}</BlockHeader>
+      <div className="mt-6">{children}</div>
+    </section>
   );
 }
 
@@ -319,12 +215,12 @@ const GROUPS: { label: string; items: Item[] }[] = [
   { label: 'Weapons', items: [bare(ITEMS[0])] },
   { label: 'Adventuring gear', items: [bare(ITEMS[1]), bare(ITEMS[2])] },
 ];
-function InventoryGroups({ subGap }: { subGap: 12 | 16 }) {
+function InventoryGroups() {
   const [on, setOn] = useState<Record<string, boolean>>({ Longsword: true });
   return (
     <>
       {GROUPS.map((g) => (
-        <RowGroup key={g.label} as="div" headAs="h4" title={g.label} count={g.items.length} subSize={16} gap={subGap}>
+        <RowGroup key={g.label} as="div" headAs="h4" title={g.label} count={g.items.length} subSize={16} gap={SUB}>
           <ul>
             {g.items.map((it) => (
               <StaticLibraryRow key={it.name} data-item-row=""
@@ -344,16 +240,10 @@ function InventoryGroups({ subGap }: { subGap: 12 | 16 }) {
   );
 }
 
-function SubSample({ subGap }: { subGap: 12 | 16 }) {
-  const look: HeadLook = LOOKS[STRONG];
+function SubSample() {
   return (
-    <Stage id={`sub-${subGap}`} caption={`Unter-Überschrift → erste Zeile ${subGap} (Ring), Kopf ${STRONG}, Abstand ${GAP}`}>
-      <Flat>
-        <section data-head-ctx="flat" className="flex flex-col">
-          <BlockHeader size={look.size} bold={look.bold}>Inventory</BlockHeader>
-          <div className={GAP_MT[GAP]}><InventoryGroups subGap={subGap} /></div>
-        </section>
-      </Flat>
+    <Stage id="sub-16" caption="Unter-Überschrift → erste Zeile 16 (Ring)">
+      <Flat><FlatSection title="Inventory" icon={Backpack}><InventoryGroups /></FlatSection></Flat>
     </Stage>
   );
 }
@@ -401,7 +291,7 @@ function SmallControls() {
   // The X's slot is 44 px (its hit area), the head's column by default (SettingsCard trail): no measuring.
   return (
     <div>
-      <SettingsCard title="Effects" frame head="b" body="list" gap={GAP} trail action={<GhostEdit label="Edit effects" />}>
+      <SettingsCard title="Effects" icon={Sparkles} frame {...HEAD} body="list" trail action={<GhostEdit label="Edit effects" />}>
         <ul>
           <StaticLibraryRow symbol={ring('bless')} name="Bless" parts={['1 min']}
             slots={[
@@ -422,7 +312,7 @@ function ComponentPills() {
   const [on, setOn] = useState<Record<string, boolean>>({ V: true, S: true, M: false });
   const [ritual, setRitual] = useState(false);
   return (
-    <SettingsCard title="Spell filter" frame head="b" gap={GAP}>
+    <SettingsCard title="Spell filter" icon={ListFilter} frame {...HEAD}>
       <BlockStack>
         <Block loose>
           <BlockHeader tone="sub" size={16}>Components</BlockHeader>
@@ -460,56 +350,40 @@ export default function Pilot() {
       <div className="flex w-full max-w-[85rem] flex-col gap-12">
         <h1 className="sr-only">Pilot: open values</h1>
 
-        <Section id="H" title="Überschriften" question="Kopf B bestätigen (Titelzeile, Ghost-Stift über der Schalterspalte), und welcher Kopf: K1, K2 oder K3. Abstand Kopf → erste Tinte 24.">
-          {/* Two columns at most: a list card narrower than a phone would wrap its weights onto a third line. */}
-          <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-            <HeadToday />
-            <HeadSet id="K1" look={LOOKS.K1} caption="20 / 600 Tinte, Kopf B, Abstand 24" />
-            <HeadSet id="K2" look={LOOKS.K2} caption="20 / 700 Tinte, Kopf B, Abstand 24" />
-            <HeadSet id="K3" look={LOOKS.K3} caption="16 / 700 mit 20-px-Akzentsymbol, Kopf B, Abstand 24" />
-          </div>
+        <Section id="H" title="Überschriften (entschieden: K3)">
+          <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2"><HeadSet /></div>
         </Section>
 
-        <Section id="U" title="Unter-Überschrift → erste Zeile" question="12 (Regel heute) oder 16, bis zum Ring der ersten Zeile.">
+        <Section id="U" title="Unter-Überschrift → erste Zeile (entschieden: 16)">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2"><SubSample /></div>
+        </Section>
+
+        <Section id="c" title="Feldstapel (entschieden: 12)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <SubSample subGap={12} />
-            <SubSample subGap={16} />
+            <Stage id="c-12" caption="Feld → nächstes Label 12 px">
+              <SettingsCard title="Teleport" icon={MapPin} frame {...HEAD}>
+                <Block>
+                  {FIELDS.map(([label, value], i) => (
+                    <Block key={label}>
+                      <FieldLabel htmlFor={`c12-${i}`}>{label}</FieldLabel>
+                      <Input id={`c12-${i}`} className={FIELD} defaultValue={value} />
+                    </Block>
+                  ))}
+                </Block>
+              </SettingsCard>
+            </Stage>
           </div>
         </Section>
 
-        <Section id="c" title="Feldstapel" question="Noch offen: Feld bis zum nächsten Label 12 oder 16 (Kopf → erstes Label 24 in beiden).">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {([12, 16] as const).map((step) => (
-              <Stage key={step} id={`c-${step}`} caption={`Feld → nächstes Label ${step} px`}>
-                <SettingsCard title="Teleport" frame head="b" gap={GAP}>
-                  <Block loose={step === 16}>
-                    {FIELDS.map(([label, value], i) => (
-                      <Block key={label}>
-                        <FieldLabel htmlFor={`c${step}-${i}`}>{label}</FieldLabel>
-                        <Input id={`c${step}-${i}`} className={FIELD} defaultValue={value} />
-                      </Block>
-                    ))}
-                  </Block>
-                </SettingsCard>
-              </Stage>
-            ))}
-          </div>
-        </Section>
-
-        <Section id="d" title="Inventar mit Münze D" question="Münzbuchstaben: (a) x-Band mittig (heute) oder (b) ganze Tinte mittig.">
+        <Section id="d" title="Items in der Bibliothek mit Münze D (entschieden: Buchstaben b)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Stage id="d" caption="Münze 24 px, Buchstaben 12 px fett (entschieden), Preisspalte = längster Preis, Härtetest 30k gp und 160k gp">
-              <SettingsCard title="Inventory" head="b" body="list" gap={GAP}><ItemRows items={[...ITEMS, ...STRESS]} /></SettingsCard>
+              <SettingsCard title="Items" icon={Backpack} {...HEAD} body="list"><ItemRows items={[...ITEMS, ...STRESS]} /></SettingsCard>
             </Stage>
-            <Stage id="coins" caption="Alle fünf Münzen: (a) x-Band mittig, heute · (b) ganze Tinte mittig (text-box-edge: ex text)">
-              {/* Mock strips for the centring measurement, not UI. */}
-              <div className="flex flex-col gap-3">
-                {([['a', false], ['b', true]] as const).map(([k, ink]) => (
-                  <div key={k} data-coins={k} className={`legend flex flex-wrap items-center gap-3 rounded-lg border-2 border-dashed ${MOCK_LINE} px-3 py-2`}>
-                    <span className={`w-6 text-sm font-bold ${MOCK_INK}`}>({k})</span>
-                    {COINS.map((c) => <UnitCoin key={c} coin={c} size={24} named ink={ink} />)}
-                  </div>
-                ))}
+            <Stage id="coins" caption="Alle fünf Münzen, ganze Tinte der Buchstaben mittig">
+              {/* A mock strip for the centring measurement, not UI. */}
+              <div data-coins="b" className={`legend flex flex-wrap items-center gap-3 rounded-lg border-2 border-dashed ${MOCK_LINE} px-3 py-2`}>
+                {COINS.map((c) => <UnitCoin key={c} coin={c} size={24} named />)}
               </div>
             </Stage>
           </div>
@@ -524,7 +398,7 @@ export default function Pilot() {
         <Section id="g" title="Farben (Theme D, entschieden)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Stage id="g" caption="Theme D, Text auf der Kartenfläche">
-              <SettingsCard title="Inks" frame head="b" gap={GAP}><BlockRows><InkRows /></BlockRows></SettingsCard>
+              <SettingsCard title="Inks" icon={Palette} frame {...HEAD}><BlockRows><InkRows /></BlockRows></SettingsCard>
             </Stage>
           </div>
         </Section>
@@ -532,7 +406,7 @@ export default function Pilot() {
         <Section id="h" title="Status „Local only“ (entschieden)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Stage id="h" caption="Gedämpfte Pille neben dem Titel">
-              <SettingsCard title="Display">
+              <SettingsCard title="Display" icon={Monitor} frame {...HEAD}>
                 <BlockRows>
                   <Row title="Reduce motion" pill={<Tag>Local only</Tag>} line="Calmer motion"
                     trailing={<OnOff label="Reduce motion" checked={motion} onChange={setMotion} />} />
@@ -542,7 +416,7 @@ export default function Pilot() {
           </div>
         </Section>
 
-        <Section id="i" title="Kleine Bedienelemente (32 px sichtbar, 44 px Fläche, entschieden)" question="Kopf B mit Abstand 24 wie in H.">
+        <Section id="i" title="Kleine Bedienelemente (32 px sichtbar, 44 px Fläche, entschieden)">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Stage id="i" caption="Zeile und Kopf in einer Karte: X und Stift in einer Spalte"><SmallControls /></Stage>
           </div>
