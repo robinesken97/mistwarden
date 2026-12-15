@@ -599,7 +599,8 @@ export const DAMAGE_HUES = {
   poison: '101 163 13',
   psychic: '236 72 153',
   radiant: '254 249 195',
-  thunder: '150 143 138',
+  // Dark pink (Robin 15.12.), well under psychic's bright one.
+  thunder: '160 40 100',
 } as const;
 
 /** A coin's metal (ui/Price), the same in every theme: gold, silver, copper, electrum, platinum. */
