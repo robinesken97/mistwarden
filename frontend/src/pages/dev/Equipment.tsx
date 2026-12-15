@@ -121,7 +121,7 @@ function Places({ title, count, held, from, state, onChange }: { state: (o: Owne
 
 /** The costs below as the menus say them in combat. */
 const COST_WEAPON = 'In combat: the first weapon change each turn is free, then an action.';
-const COST_OFF_HAND = 'In combat: a shield costs an action. The first weapon change each turn is free.';
+const COST_SHIELD = 'In combat: putting a shield on or taking it off costs an action.';
 
 export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: boolean }) {
   const [worn, setWorn] = useState(initial);
@@ -144,7 +144,7 @@ export function EquipmentSlots({ initial, combat }: { initial: Worn; combat?: bo
         <ul>
           <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} />
           <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} cost={combat ? COST_WEAPON : undefined} />
-          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={full && worn.off ? 'Three hands in use' : undefined} cost={combat ? COST_OFF_HAND : undefined} />
+          <Slot slot="Off hand" value={worn.off} options={offOptions} onPick={(off) => setWorn({ ...worn, off })} note={full ? 'Both hands in use' : undefined} warning={full && worn.off ? 'Three hands in use' : undefined} cost={combat ? (byName.get(worn.off)?.facts.kind === 'shield' ? COST_SHIELD : COST_WEAPON) : undefined} />
         </ul>
       </RowGroup>
       <Places title="Attuned" count={`${worn.attuned.length} of 3`} held={worn.attuned} from={OWNED.filter((o) => o.attune)} state={(o) => (!o.hands ? 'Worn' : [worn.main, worn.off].includes(o.name) ? 'Held' : 'Not held')} onChange={(attuned) => setWorn({ ...worn, attuned })} />
@@ -209,13 +209,13 @@ export function EquipCosts() {
   // The first and last row's own air given back, so the head's 24 px and the card's 16 count to the ink.
   return (
     <div className="-my-(--row-air)">
-      {cost('Weapons', 'Draw or stow. Dropping one is always free.', weapon, setWeapon)}
-      <SettingsSegRow label="Free weapon changes" hint="Each turn, before a weapon costs anything">
+      {cost('Weapons', 'Draw or stow, dropping one is always free', weapon, setWeapon)}
+      <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
         <ChoiceSegments label="Free weapon changes" hideLabel value={free} onChange={setFree} options={FREE_CHANGES} className={SEG} />
       </SettingsSegRow>
       {cost('Shields', 'Put on or take off', shield, setShield)}
       {cost('Rings, cloaks and other worn items', 'Put on or take off', worn, setWorn)}
-      <SettingsRow label="Change armor in combat" hint="Takes minutes. When on, an action.">
+      <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
         <OnOff label="Change armor in combat" checked={armor} onChange={setArmor} hit44 />
       </SettingsRow>
     </div>

@@ -5,7 +5,8 @@
  * glyph's bounding box in the middle of its badge. Drawn with a 1.75 px
  * stroke whatever the size (map/stateBadges.ts).
  */
-export interface StateIconPart { d: string; fill?: true; dash?: number[] }
+/** `solid`: a filled shape without a stroke, its holes cut out (even-odd); `w`: a stroke in the glyph's own units, so it thins with the size. Both only where ui/GlyphIcon draws it, not on the map. */
+export interface StateIconPart { d: string; fill?: true; dash?: number[]; solid?: true; w?: number }
 export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[] }
 
 export const STATE_ICON_GLYPHS = {
