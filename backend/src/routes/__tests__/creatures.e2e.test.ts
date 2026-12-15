@@ -424,6 +424,20 @@ describe('Creature template routes', () => {
       expect(await names('custom')).toEqual(['Source Test Own', 'Source Test Server']);
     });
 
+    it('matches any of several comma-separated sources', async () => {
+      expect(await names('srd')).toEqual(['Source Test Srd']);
+      expect(await names('campaign,instance')).toEqual(['Source Test Own', 'Source Test Server']);
+      expect(await names(`srd,${tagA}`)).toEqual(['Source Test Import A', 'Source Test Srd']);
+      expect(await names(`campaign, ${tagA},${tagA}`)).toEqual(['Source Test Import A', 'Source Test Own']);
+    });
+
+    it('refuses a source value it does not know, alone or in a list', async () => {
+      for (const source of ['bogus', 'srd,bogus', 'srd,', 'custom:Bad Tag', `${tagA}'; DROP TABLE x`]) {
+        const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ source });
+        expect(res.status).toBe(400);
+      }
+    });
+
     it('names every import\'s source whatever the page, search or filter', async () => {
       const { importedSources } = await list('campaign');
       expect(importedSources).toEqual(expect.arrayContaining([tagA, tagB]));

@@ -12514,8 +12514,11 @@ paths:
           in: query
           schema:
             type: string
-            enum: [srd, custom]
-          description: Filter by source. Any other value matches nothing.
+          description: |
+            Filter by source: `campaign` (the campaign's own), `instance` (the server's own),
+            `imported` (every import), `srd`, `custom` (the campaign's and the server's own),
+            or `custom:<tag>` (one import). Several, separated by commas
+            (`srd,custom:my-book`), match any of them. A value outside these answers 400.
         - name: cr
           in: query
           schema:
