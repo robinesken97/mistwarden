@@ -176,6 +176,18 @@ describe('Library › Options', () => {
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
   });
 
+  it('shows the SRD’s row of a shared name beside the book’s once both are picked', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, backgrounds: [row({ id: 'a', name: 'Acolyte' }), row({ id: 'b', name: 'Acolyte', source: 'custom:xyz' })] });
+    renderLibrary();
+    await go('Backgrounds');
+    expect(await screen.findAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
+    const source = screen.getByRole('combobox', { name: 'Source' });
+    chooseOption(source, 'custom:xyz');
+    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
+    chooseOption(source, 'srd');
+    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(2);
+  });
+
   it('clears the picked sources with the segment they were picked on', async () => {
     renderLibrary();
     await screen.findByRole('button', { name: /^Dwarf/ });
