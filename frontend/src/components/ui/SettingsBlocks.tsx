@@ -136,7 +136,8 @@ interface SettingsCardProps {
   frame?: boolean;
   /**
    * Pilot head variants. 'a': a 44 px head box, the action inside it. 'b': the head is the title line (its capitals),
-   * the action centred on it without height of its own (a ghost icon button's 44 px overhangs), 12 px of ink to the
+   * the action centred on it without height of its own (a ghost icon button's 44 px overhangs, 14 px past the content edge so
+   * its 16 px glyph's ink sits on the card's 16 px inset), 12 px of ink to the
    * first row. Left out: the 24 px head with the action overhanging 10 px. 'b' takes no note.
    */
   head?: 'a' | 'b';
@@ -153,7 +154,7 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
         {/* The heading itself cap-trimmed, so the head's flex centres its capitals exactly (a trimmed span inside a 24 px line box sat on the rounded baseline: 9.5 for 10 px of ink to the note at 1920). */}
         <h2 id={titleId} className={cn('font-body text-base font-semibold leading-6', CAP, tone === 'danger' ? 'text-danger-ink' : 'text-ink')}>{title}</h2>
         {/* 44 px around a 24 px head: the title stays on the line of the titles beside it. */}
-        {action && (head === 'a' ? action : head === 'b' ? <div className="flex h-0 items-center">{action}</div> : <div className="-my-2.5">{action}</div>)}
+        {action && (head === 'a' ? action : head === 'b' ? <div className="-mr-3.5 flex h-0 items-center">{action}</div> : <div className="-my-2.5">{action}</div>)}
       </div>
       {note && head !== 'b' && <p id={noteId} className={cn(CARD_SUB, 'card-note')}>{note}</p>}
       {/* Under a note, 12 px of ink to the body (index.css .card-note + *: a first row brings its own 12); under a bare head, 8 (head 'b': 12 from the title's ink). */}

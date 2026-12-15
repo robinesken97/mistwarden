@@ -3,7 +3,8 @@
 // The pilot page: the last open UI values side by side, for the owner to pick, built only from the shared components
 // (dev-only route /dev/pilot, App.tsx, never in a production build). Every variant is an opt-in prop of a shared
 // component, so the app itself is unchanged. data-pilot marks each variant for the screenshot script's markers;
-// the legend lives outside the page. Book names are invented, other names SRD 5.1.
+// the legend lives outside the page (compose.py); the section banners, captions and numbered markers are mock-only
+// (magenta, dashed, German) and sit above the samples, never inside one. Book names are invented, other names SRD 5.1.
 //   a  card and section heads, A (a 44 px head box) and B (the title line, a ghost icon button overhanging)
 //   b  a block break with a hairline, 16 / line / 16
 //   c  a stack of three fields, field to the next label 12 or 16 px
@@ -52,16 +53,59 @@ function SampleRows() {
   );
 }
 
+// ---- mock-only pieces -----------------------------------------------------------------------------------------
+// Magenta, dashed, German: nothing here is app UI (rules §8). Marker, caption and section banner are outside every sample.
+
+const MOCK_INK = 'text-[rgb(247,110,224)]';
+const MOCK_LINE = 'border-[rgb(232,40,200)]';
+
+/** The section title and, optionally, the question the section asks the owner. */
+function Banner({ id, title, question }: { id: string; title: string; question?: string }) {
+  return (
+    <div className={`legend flex flex-col gap-1 rounded-lg border-2 border-dashed ${MOCK_LINE} bg-[rgb(232,40,200)]/10 px-4 py-3 text-sm ${MOCK_INK}`}>
+      <p className="font-bold uppercase tracking-wide">Abschnitt {id} · {title}</p>
+      {question && <p>{question}</p>}
+    </div>
+  );
+}
+
+/** A numbered marker over a caption, above (never inside) the sample's own head; data-pilot is the sample's box. */
+function Stage({ id, caption, children, className }: { id: string; caption: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`flex flex-col gap-2 ${className ?? ''}`}>
+      <p className={`legend flex items-center gap-2 text-sm ${MOCK_INK}`}>
+        <span className="mk grid size-6 shrink-0 place-items-center rounded-full bg-[rgb(232,40,200)] font-bold text-white">{id}</span>
+        <span>{caption}</span>
+      </p>
+      <div data-pilot={id} className="flex flex-1 flex-col">{children}</div>
+    </div>
+  );
+}
+
+/** One A/B pair of heads, set apart from the next pair by a dashed line. */
+function Pair({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className={`flex flex-col gap-4 border-t-2 border-dashed ${MOCK_LINE} pt-10 first:border-t-0 first:pt-0`}>
+      <p className={`legend text-sm font-bold ${MOCK_INK}`}>{title}</p>
+      <div className="grid gap-6 md:grid-cols-2">{children}</div>
+    </div>
+  );
+}
+
+/** The one head button of variant B: a borderless ghost pencil, 44 px hit area. */
+function GhostEdit({ label }: { label: string }) {
+  return <Button variant="soft-ghost" iconOnly icon={Pencil} aria-label={label} />;
+}
+
 function HeadSample({ id, head, frame, button }: { id: string; head: 'a' | 'b'; frame: boolean; button: boolean }) {
   // A today: a filled control in the head (as ProfilePage's Edit); framed, PromptCard's 44 px head box, flat, the untouched
   // SettingsCard head (24 px, the action overhanging). B: a ghost icon button on the title line.
-  const action = !button ? undefined : head === 'a'
-    ? <Button variant="soft">Edit</Button>
-    : <Button variant="soft-ghost" iconOnly icon={Pencil} aria-label="Edit spellcasting" />;
+  const action = !button ? undefined : head === 'a' ? <Button variant="soft">Edit</Button> : <GhostEdit label="Edit spellcasting" />;
+  const caption = `${head === 'a' ? 'Kopf A heute' : 'Kopf B Entwurf'} · ${frame ? 'gerahmt' : 'flach'} · ${button ? 'mit Button' : 'ohne Button'}`;
   return (
-    <div data-pilot={id}>
+    <Stage id={id} caption={caption}>
       <SettingsCard title="Spellcasting" head={head === 'b' ? 'b' : frame ? 'a' : undefined} frame={frame} action={action}><SampleRows /></SettingsCard>
-    </div>
+    </Stage>
   );
 }
 
@@ -174,6 +218,13 @@ function CoinRows({ size }: { size: 20 | 24 }) {
   );
 }
 
+const Section = ({ id, title, question, children }: { id: string; title: string; question?: string; children: React.ReactNode }) => (
+  <section data-pilot-section={id} className="flex flex-col gap-4">
+    <Banner id={id} title={title} question={question} />
+    {children}
+  </section>
+);
+
 export default function Pilot() {
   const [pills, setPills] = useState<Record<string, boolean>>({ Self: true, Touch: false, '30 ft': false, '60 ft': false });
   const [conc, setConc] = useState(true);
@@ -181,24 +232,34 @@ export default function Pilot() {
   const [mark2, setMark2] = useState(true);
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
-      <div className="w-full max-w-[85rem]">
-        <h1 className="font-heading text-xl font-semibold">Pilot: open values</h1>
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
+      <div className="flex w-full max-w-[85rem] flex-col gap-12">
+        <h1 className="sr-only">Pilot: open values</h1>
 
-          <section data-pilot-section="a" className="grid gap-6 md:col-span-2 md:grid-cols-2 xl:grid-cols-4">
-            <HeadSample id="a1" head="a" frame button />
-            <HeadSample id="a2" head="b" frame button />
-            <HeadSample id="a3" head="a" frame={false} button />
-            <HeadSample id="a4" head="b" frame={false} button />
-            <HeadSample id="a5" head="a" frame button={false} />
-            <HeadSample id="a6" head="b" frame button={false} />
-            <HeadSample id="a7" head="a" frame={false} button={false} />
-            <HeadSample id="a8" head="b" frame={false} button={false} />
-          </section>
+        <Section id="a" title="Kartenkopf">
+          <div className="flex max-w-3xl flex-col gap-10">
+            <Pair title="Paar 1 · gerahmt, mit Button">
+              <HeadSample id="a1" head="a" frame button />
+              <HeadSample id="a2" head="b" frame button />
+            </Pair>
+            <Pair title="Paar 2 · flach, mit Button">
+              <HeadSample id="a3" head="a" frame={false} button />
+              <HeadSample id="a4" head="b" frame={false} button />
+            </Pair>
+            <Pair title="Paar 3 · gerahmt, ohne Button">
+              <HeadSample id="a5" head="a" frame button={false} />
+              <HeadSample id="a6" head="b" frame button={false} />
+            </Pair>
+            <Pair title="Paar 4 · flach, ohne Button">
+              <HeadSample id="a7" head="a" frame={false} button={false} />
+              <HeadSample id="a8" head="b" frame={false} button={false} />
+            </Pair>
+          </div>
+        </Section>
 
-          <div data-pilot-section="b">
-            <SettingsCard title="Block break">
-              <div data-pilot="b1">
+        <Section id="b" title="Blocktrennung" question="Zählt das Icon der Überschrift als Tinte? Heute 12,7 zum Icon, 16 zur Schrift.">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Stage id="b1" caption="Haarlinie zwischen zwei Blöcken">
+              <div className="rounded-xl border border-ink/12 bg-surface p-4">
                 <BlockStack>
                   <Block>
                     <BlockHeader icon={Wand2}>Spell</BlockHeader>
@@ -210,13 +271,15 @@ export default function Pilot() {
                   </Block>
                 </BlockStack>
               </div>
-            </SettingsCard>
+            </Stage>
           </div>
+        </Section>
 
-          <div data-pilot-section="c" className="grid gap-6 md:grid-cols-2">
+        <Section id="c" title="Feldstapel">
+          <div className="grid gap-6 md:grid-cols-2">
             {[false, true].map((loose) => (
-              <div key={String(loose)} data-pilot={loose ? 'c2' : 'c1'}>
-                <SettingsCard title={loose ? 'Fields, 16 apart' : 'Fields, 12 apart'}>
+              <Stage key={String(loose)} id={loose ? 'c2' : 'c1'} caption={`Feld bis zum nächsten Label ${loose ? 16 : 12} px`}>
+                <SettingsCard title="Character">
                   <Block loose={loose}>
                     {['Name', 'Armor Class', 'Speed'].map((label, i) => (
                       <Block key={label}>
@@ -226,94 +289,118 @@ export default function Pilot() {
                     ))}
                   </Block>
                 </SettingsCard>
-              </div>
+              </Stage>
             ))}
           </div>
+        </Section>
 
-          {([20, 24] as const).map((size, n) => (
-            <div key={size} data-pilot-section={n === 0 ? 'd' : undefined} data-pilot={`d${n + 1}`}>
-              <SettingsCard title={`Coin ${size} px`} body="list">
-                <CoinRows size={size} />
-                <div className="flex flex-wrap items-center gap-3 pt-3">{COINS.map((c) => <UnitCoin key={c} coin={c} size={size} named />)}</div>
+        <Section id="d" title="Münze Variante D">
+          <div className="grid gap-6 md:grid-cols-2">
+            {([20, 24] as const).map((size, n) => (
+              <Stage key={size} id={`d${n + 1}`} caption={`Münze ${size} px, Buchstaben ${n === 0 ? 11 : 12} px fett`}>
+                <SettingsCard title="Inventory" body="list">
+                  <CoinRows size={size} />
+                  <div className="flex flex-wrap items-center gap-3 pt-3">{COINS.map((c) => <UnitCoin key={c} coin={c} size={size} named />)}</div>
+                </SettingsCard>
+              </Stage>
+            ))}
+          </div>
+        </Section>
+
+        <Section id="e" title="Auswählen">
+          <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+            <Stage id="e1" caption="4 Pillen, Quellen-Auswahl als Select" className="md:col-span-2 xl:col-span-3">
+              <SettingsCard title="Casting">
+                <BlockStack>
+                  <Block>
+                    <BlockHeader tone="sub">Range</BlockHeader>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.keys(pills).map((k) => <TogglePill key={k} on={pills[k]} onToggle={() => setPills({ ...pills, [k]: !pills[k] })}>{k}</TogglePill>)}
+                    </div>
+                  </Block>
+                  <BlockRows ruleFirst>
+                    <SettingsRow label="Source" hint="12 books in 3 groups"><SourceSelect look={LOOK_12} /></SettingsRow>
+                  </BlockRows>
+                </BlockStack>
               </SettingsCard>
-            </div>
-          ))}
+            </Stage>
+            <Stage id="e2" caption="Offen · Suche 12 · Wörterbreite"><OpenMenu id="pilot-menu-12" look={LOOK_12} /></Stage>
+            <Stage id="e3" caption="Offen · Suche 16 · Wörterbreite"><OpenMenu id="pilot-menu-16" look={LOOK_16} /></Stage>
+            <Stage id="e4" caption="Offen · Suche 12 · Zellenbreite"><OpenMenu id="pilot-menu-wide" look={LOOK_WIDE} /></Stage>
+          </div>
+        </Section>
 
-          <div data-pilot-section="e" data-pilot="e1">
-            <SettingsCard title="Choosing">
-              <BlockStack>
-                <Block>
-                  <BlockHeader tone="sub">Range</BlockHeader>
-                  <div className="flex flex-wrap gap-2">
-                    {Object.keys(pills).map((k) => <TogglePill key={k} on={pills[k]} onToggle={() => setPills({ ...pills, [k]: !pills[k] })}>{k}</TogglePill>)}
-                  </div>
-                </Block>
-                <BlockRows ruleFirst>
-                  <SettingsRow label="Source" hint="12 books in 3 groups"><SourceSelect look={LOOK_12} /></SettingsRow>
+        <Section id="f" title="Touch">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Stage id="f1" caption="Zeile mit Schalter und Quellen-Auswahl">
+              <SettingsCard title="Preferences">
+                <BlockRows>
+                  <SettingsRow label="Concentration checks" hint="Asked when you take damage"><OnOff label="Concentration checks" checked={conc} onChange={setConc} /></SettingsRow>
+                  <SettingsRow label="Source" hint="Where the list comes from"><SourceSelect look={LOOK_12} /></SettingsRow>
                 </BlockRows>
-              </BlockStack>
-            </SettingsCard>
+              </SettingsCard>
+            </Stage>
           </div>
+        </Section>
 
-          <div className="grid items-start gap-6 md:col-span-2 md:grid-cols-2 xl:grid-cols-3">
-            <div data-pilot="e2"><OpenMenu id="pilot-menu-12" look={LOOK_12} /></div>
-            <div data-pilot="e3"><OpenMenu id="pilot-menu-16" look={LOOK_16} /></div>
-            <div data-pilot="e4"><OpenMenu id="pilot-menu-wide" look={LOOK_WIDE} /></div>
-          </div>
-
-          <div data-pilot-section="f" data-pilot="f1">
-            <SettingsCard title="Touch">
-              <BlockRows>
-                <SettingsRow label="Concentration checks" hint="Asked when you take damage"><OnOff label="Concentration checks" checked={conc} onChange={setConc} /></SettingsRow>
-                <SettingsRow label="Source" hint="Where the list comes from"><SourceSelect look={LOOK_12} /></SettingsRow>
-              </BlockRows>
-            </SettingsCard>
-          </div>
-
-          <div data-pilot-section="g" className="grid gap-6 md:col-span-2 md:grid-cols-2">
+        <Section id="g" title="Farben">
+          <div className="grid gap-6 md:grid-cols-2">
             {[false, true].map((old) => (
-              <div key={String(old)} data-pilot={old ? 'g2' : 'g1'}>
-                <SettingsCard title={old ? 'Old inks' : 'Theme D inks'} frame head="b">
+              <Stage key={String(old)} id={old ? 'g2' : 'g1'} caption={old ? 'Alte Tinten (origin/dev 8e7ea5e4)' : 'Theme D (neu)'}>
+                <SettingsCard title="Inks" frame head="b">
                   <BlockRows><InkRows old={old} /></BlockRows>
                 </SettingsCard>
-              </div>
+              </Stage>
             ))}
           </div>
+        </Section>
 
-          <div data-pilot-section="h">
-            <SettingsCard title="Status tag">
-              <BlockRows>
-                <Row data-pilot="h1" title="Reduce motion" pill={<Tag>Local only</Tag>} line="Calmer motion"
-                  trailing={<OnOff label="Reduce motion" checked={mark1} onChange={setMark1} />} />
-                <Row data-pilot="h2" title="Reduce motion" tag="Local only" line="Calmer motion"
-                  trailing={<OnOff label="Reduce motion (status word)" checked={mark2} onChange={setMark2} />} />
-              </BlockRows>
-            </SettingsCard>
+        <Section id="h" title="Status „Local only“">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Stage id="h1" caption="Gedämpfte Pille neben dem Titel">
+              <SettingsCard title="Display">
+                <BlockRows>
+                  <Row title="Reduce motion" pill={<Tag>Local only</Tag>} line="Calmer motion"
+                    trailing={<OnOff label="Reduce motion" checked={mark1} onChange={setMark1} />} />
+                </BlockRows>
+              </SettingsCard>
+            </Stage>
+            <Stage id="h2" caption="Statuswort am Anfang der zweiten Zeile">
+              <SettingsCard title="Display">
+                <BlockRows>
+                  <Row title="Reduce motion" tag="Local only" line="Calmer motion"
+                    trailing={<OnOff label="Reduce motion (status word)" checked={mark2} onChange={setMark2} />} />
+                </BlockRows>
+              </SettingsCard>
+            </Stage>
           </div>
+        </Section>
 
-          <div data-pilot-section="i" className="grid gap-6 md:col-span-2 md:grid-cols-2">
+        <Section id="i" title="Kleine Bedienelemente">
+          <div className="grid gap-6 md:grid-cols-2">
             {[true, false].map((small) => (
-              <div key={String(small)} data-pilot={small ? 'i1' : 'i2'} className="flex flex-col gap-6">
-                <SettingsCard title={small ? 'Drawn 32, hit 44' : 'Drawn 44'} body="list">
-                  <ul>
-                    <StaticLibraryRow symbol={ring('bless')} name="Bless" parts={['1 min']}
-                      slots={[
-                        { width: 96, node: <CheckChip chip={small ? 'hit' : 'box'} defaultChecked data-pilot-hit={small ? 'chip-small' : 'chip-box'}>Hidden</CheckChip> },
-                        { width: 44, node: <IconButton icon={X} size={small ? 'hit' : 'box'} label={small ? 'End Bless' : 'End Bless (44)'} data-pilot-hit={small ? 'row-small' : 'row-box'} /> },
-                      ]} />
-                  </ul>
-                </SettingsCard>
-                <SettingsCard title="Bless" frame head={small ? 'b' : 'a'}
-                  action={<IconButton icon={Pencil} size={small ? 'hit' : 'box'} label={small ? 'Edit Bless' : 'Edit Bless (44)'} data-pilot-hit={small ? 'head-small' : 'head-box'} />}>
-                  <BlockRows>
-                    <Row title="Concentration" line="1 minute" />
-                  </BlockRows>
-                </SettingsCard>
-              </div>
+              <Stage key={String(small)} id={small ? 'i1' : 'i2'} caption={small ? '32 px sichtbar, 44 px Fläche · Kopf B' : '44 px sichtbar · Kopf A'}>
+                <div className="flex flex-col gap-6">
+                  <SettingsCard title="Effects" body="list">
+                    <ul>
+                      <StaticLibraryRow symbol={ring('bless')} name="Bless" parts={['1 min']}
+                        slots={[
+                          { width: 96, node: <CheckChip chip={small ? 'hit' : 'box'} defaultChecked data-pilot-hit={small ? 'chip-small' : 'chip-box'}>Hidden</CheckChip> },
+                          { width: 44, node: <IconButton icon={X} size={small ? 'hit' : 'box'} label={small ? 'End Bless' : 'End Bless (44)'} data-pilot-hit={small ? 'row-small' : 'row-box'} /> },
+                        ]} />
+                    </ul>
+                  </SettingsCard>
+                  <SettingsCard title="Bless" frame head={small ? 'b' : 'a'}
+                    action={small ? <GhostEdit label="Edit Bless" /> : <IconButton icon={Pencil} size="box" label="Edit Bless (44)" data-pilot-hit="head-box" />}>
+                    <BlockRows>
+                      <Row title="Concentration" line="1 minute" />
+                    </BlockRows>
+                  </SettingsCard>
+                </div>
+              </Stage>
             ))}
           </div>
-
-        </div>
+        </Section>
       </div>
     </main>
   );
