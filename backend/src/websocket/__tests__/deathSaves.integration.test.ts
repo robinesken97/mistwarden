@@ -135,8 +135,11 @@ describe('hit point changes', () => {
     await setMode('suggest');
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    // The handler proposes after it answers: wait for that, or it leaks into the next test.
+    const proposed = waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000);
     gm.emit('character.hp.update', { characterId, delta: -4 });
     expect((await updated).deathSave).toMatchObject({ proposed: { failures: 1 }, applied: false });
+    await proposed;
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
   });
 
@@ -159,8 +162,10 @@ describe('hit point changes', () => {
     await setMode(mode);
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    const proposed = mode === 'suggest' ? waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000) : undefined;
     gm.emit('character.hp.update', { characterId, delta: -2, critical: true });
     expect((await updated).deathSave).toMatchObject({ reason: 'critical', proposed: { failures: 2 }, applied: mode === 'auto', mode });
+    await proposed;
     expect((await stored()).deathSaves).toEqual(saves);
   });
 
@@ -250,7 +255,7 @@ describe('deathSave.roll', () => {
   it('suggest: the failure a hit at 0 proposes can be accepted too, and the accepted one is gone for everyone told', async () => {
     await setMode('suggest');
     const gm = await connect('gm');
-    const proposals = waitForEvent<Proposals>(gm, 'deathSave.proposals');
+    const proposals = waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000);
     gm.emit('character.hp.update', { characterId, delta: -3 });
     const proposalId = (await proposals).proposals[0].id;
     const owner = await connect('owner');
@@ -325,7 +330,7 @@ describe('deathSave.roll', () => {
     owner.emit('deathSave.roll', { characterId, result: 3 });
     const proposalId = (await proposals).proposals[0].id;
     const gm = await connect('gm');
-    const emptied = waitForEvent<Proposals>(gm, 'deathSave.proposals');
+    const emptied = waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000);
     owner.emit('deathSave.dismiss', { characterId, proposalId });
     expect((await emptied).proposals).toEqual([]);
     expect(await prisma.deathSaveProposal.count({ where: { id: proposalId } })).toBe(0);
