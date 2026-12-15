@@ -13,10 +13,12 @@
 // namePlates.ts does (a canvas cannot read a CSS class).
 // ============================================
 
+import { themeRgb } from './themeRgb';
+
 export type MapTipTone = 'neutral' | 'accent' | 'ok' | 'danger';
 
-/** The default theme's raised surface (--rgb-bg-surface-light), nearly opaque. */
-const TIP_FILL = 'rgba(58, 58, 55, 0.96)';
+/** The theme's raised surface (--rgb-bg-surface-light, read live), nearly opaque. */
+const tipFill = (): string => themeRgb('bg-surface-light', '40 40 38', 0.96);
 // A drop without shadowBlur, which costs a slow iPad on every frame an area moves.
 const TIP_DROP = 'rgba(0, 0, 0, 0.3)';
 const TIP_INK = 'rgb(236, 235, 232)';
@@ -71,7 +73,7 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   ctx.fillStyle = TIP_DROP;
   ctx.fill();
   box(0);
-  ctx.fillStyle = TIP_FILL;
+  ctx.fillStyle = tipFill();
   ctx.fill();
   ctx.strokeStyle = options.edge ?? TIP_EDGE[options.tone ?? 'neutral'];
   ctx.lineWidth = unit;

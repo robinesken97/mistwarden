@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, shortParts, inventoryParts,
+  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, inventoryParts,
 } from '../libraryRows';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
@@ -145,38 +145,32 @@ describe('canEquip: only what is worn or wielded offers Equip', () => {
   });
 });
 
-describe('shortParts: damage and range, or AC, no semicolon', () => {
-  it('keeps damage and range of a weapon, and an armor\'s AC, as whole parts', () => {
-    expect(shortParts('1d8 piercing; Ammunition (range 150/600), heavy, two-handed')).toEqual(['1d8 piercing', '150/600 ft']);
-    expect(shortParts('1d6 bludgeoning; Versatile (1d8)')).toEqual(['1d6 bludgeoning']);
-    expect(shortParts('AC 11 + Dex modifier')).toEqual(['AC 11 + Dex modifier']);
-    expect(shortParts('AC 14')).toEqual(['AC 14']);
-  });
-  it('gives other text back as one part, its semicolons turned to commas', () => {
-    expect(shortParts('Bought in the market; a gift')).toEqual(['Bought in the market, a gift']);
-    expect(shortParts('')).toEqual([]);
-  });
-});
-
 // Mistwarden, 2026-12-14 (p12): an inventory row's meta line, its own values and not its link's.
 describe('inventoryParts: the key values of an inventory row', () => {
   const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', damage: null, properties: [] });
   const sword = item({ id: 'sword', name: 'Longsword', kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'] });
+  const texts = (row: Parameters<typeof inventoryParts>[0], linked: Parameters<typeof inventoryParts>[1]) => inventoryParts(row, linked).map((p) => p.text);
   it('reads an armor variant\'s AC with its bonus, and a shield\'s as a bonus', () => {
-    expect(inventoryParts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16, bonus: 1 }, libraryBonus: 1 }, chain)).toEqual(['Heavy', 'AC 17']);
-    expect(inventoryParts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14 + Dex']);
-    expect(inventoryParts({ name: 'Shield', armor: { kind: 'shield', base: 2 } }, null)).toEqual(['AC +2']);
+    expect(texts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16, bonus: 1 }, libraryBonus: 1 }, chain)).toEqual(['Heavy', 'AC 17']);
+    expect(texts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14']);
+    expect(texts({ name: 'Shield', armor: { kind: 'shield', base: 2 } }, null)).toEqual(['AC +2']);
     // Named by hand, no bonus of its own: the name's, as the sheet's AC counts it; never twice.
-    expect(inventoryParts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16 } }, null)).toEqual(['Heavy', 'AC 17']);
+    expect(texts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16 } }, null)).toEqual(['Heavy', 'AC 17']);
   });
-  it('gives a weapon its kind and its to-hit bonus, else its damage', () => {
-    expect(inventoryParts({ name: '+2 Longsword', libraryBonus: 2 }, sword)).toEqual(['Martial', '+2 to hit']);
-    expect(inventoryParts({ name: 'Longsword' }, sword)).toEqual(['Martial', '1d8 slashing']);
-    expect(inventoryParts({ name: 'Longbow', notes: '1d8 piercing; Ammunition (range 150/600)' }, null)).toEqual(['1d8 piercing', '150/600 ft']);
+  it('gives a weapon its category and its die with the damage type; the bonus is in its shown name', () => {
+    expect(inventoryParts({ name: '+2 Longsword', libraryBonus: 2 }, sword)).toEqual([{ text: 'Martial' }, { text: '1d8', damageType: 'slashing' }]);
+    expect(inventoryParts({ name: 'Longsword', kind: 'weapon', subtype: 'Simple melee weapons', damage: '1d6 bludgeoning' }, sword)).toEqual([{ text: 'Simple' }, { text: '1d6', damageType: 'bludgeoning' }]);
+    // Typed by hand: the damage its notes name; the rest of the notes is in the open row.
+    expect(inventoryParts({ name: 'Longbow', notes: '1d8 piercing; Ammunition (range 150/600)' }, null)).toEqual([{ text: '1d8', damageType: 'piercing' }]);
+    expect(texts({ name: 'Keepsake', notes: 'A gift from home' }, null)).toEqual([]);
   });
-  it('gives anything else the library\'s kind and the dice it rolls', () => {
+  it('gives anything else the facts of its kind: a potion its roll, a wand its charges left, a ring its attunement', () => {
     const potion = item({ id: 'p', name: 'Potion of Healing', kind: 'potion', subtype: null, damage: null, properties: [] });
-    expect(inventoryParts({ name: 'Potion of Healing', useRoll: '2d4+2' }, potion)).toEqual(['Potion', '2d4+2']);
+    expect(texts({ name: 'Potion of Healing', useRoll: '2d4+2' }, potion)).toEqual(['2d4+2']);
+    expect(texts({ name: 'Wand of Fire', charges: { max: 7, used: 2, recharge: 'dawn' } }, null)).toEqual(['5 / 7 charges']);
+    const ring = item({ id: 'r', name: 'Ring of Protection', kind: 'ring', requiresAttunement: true });
+    expect(texts({ name: 'Ring of Protection', attuned: true }, ring)).toEqual(['Attuned']);
+    expect(texts({ name: 'Ring of Protection' }, ring)).toEqual(['Attunement']);
   });
 });
 

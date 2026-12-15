@@ -92,6 +92,21 @@ describe('Library › Items', () => {
     expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
   });
 
+  it('opens a row with nothing to read on its actions alone: no placeholder, no empty details block', async () => {
+    const bare = item({ weightLb: null });
+    api.listCampaignItems.mockResolvedValue([bare]);
+    api.getCampaignItem.mockResolvedValue({ ...bare, description: '' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ItemLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
+    await open('Tin Whistle');
+    await waitFor(() => expect(api.getCampaignItem).toHaveBeenCalled());
+    const details = (await screen.findByRole('button', { name: 'Give to a character' })).closest('.library-row-details')!;
+    await waitFor(() => expect(screen.queryByText('Loading description')).not.toBeInTheDocument());
+    expect(screen.queryByText(/No description/)).not.toBeInTheDocument();
+    // No fact the row lacks (its price is the row's) and no description: the actions' block comes first.
+    expect(details.firstElementChild).toContainElement(screen.getByRole('button', { name: 'Give to a character' }));
+  });
+
   it("says in the open row that the campaign changed a server item", async () => {
     renderLibrary([OVERRIDE]);
     const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
@@ -237,13 +252,14 @@ describe('Library › Items', () => {
     const plus2 = await screen.findByRole('radio', { name: '+2' });
     expect(screen.getByRole('radio', { name: 'Base' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(plus2);
-    expect(screen.getByText('+2 Chain Mail').parentElement).toHaveTextContent('+2 Chain Mail AC 18');
+    // The bonus after the name, as every item name is shown (Robin 14.12.); the request names the stored item.
+    expect(screen.getByText('Chain Mail +2').parentElement).toHaveTextContent('Chain Mail +2 AC 18');
     fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Give +2 Chain Mail' });
+    const dialog = await screen.findByRole('dialog', { name: 'Give Chain Mail +2' });
     await within(dialog).findByLabelText('Character');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'chain', quantity: 1, bonus: 2 }));
-    expect(await screen.findByText('Gave 1 × +2 Chain Mail to Wren.')).toBeInTheDocument();
+    expect(await screen.findByText('Gave 1 × Chain Mail +2 to Wren.')).toBeInTheDocument();
   });
 
   it('gives a base-dependent entry on a base picked from the items that fit it, with no bonus', async () => {

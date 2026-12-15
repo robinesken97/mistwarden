@@ -8,7 +8,7 @@
 // - Visibility + remove quick actions
 // ============================================
 
-import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import HpStepper, { HpBar } from '@/components/ui/HpField';
 import { DISPOSITION_PICKED, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -1041,26 +1041,14 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {isNpc && (
           <section>
             <BlockHeader tone="sub" className="mb-3">Disposition</BlockHeader>
-            <div className={CHOICE_ROW}>
-              {([
-                { d: TokenDisposition.FRIENDLY, label: 'Friendly', activeClass: DISPOSITION_PICKED.friendly },
-                { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  activeClass: DISPOSITION_PICKED.neutral },
-                { d: TokenDisposition.HOSTILE,  label: 'Hostile',  activeClass: DISPOSITION_PICKED.hostile },
-              ] as const).map(({ d, label, activeClass }) => (
-                <button
-                  key={d}
-                  onClick={() => setTokenDisposition(d)}
-                  aria-pressed={disposition === d}
-                  className={`${CHOICE_BTN} ${
-                    disposition === d
-                      ? activeClass
-                      : CHOICE_OFF
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <ChoiceSegments
+              label="Disposition"
+              hideLabel
+              value={disposition}
+              options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+              onChange={setTokenDisposition}
+              chosenClass={DISPOSITION_PICKED}
+            />
           </section>
         )}
 

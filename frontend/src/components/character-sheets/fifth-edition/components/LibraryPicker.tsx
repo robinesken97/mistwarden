@@ -27,8 +27,9 @@ import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords, spellOnClassList } from '@/utils/spells';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { itemSymbol, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
-import { priceInBrief } from '@/utils/itemCost';
+import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { metaNodes } from '@/components/campaign/LibraryRow';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -42,8 +43,8 @@ interface Row {
   name: string;
   /** The key facts as one part; `parts` instead for several. */
   meta?: string;
-  /** The key facts, whole, with short hairlines between them. */
-  parts?: string[];
+  /** The key facts, whole, with short hairlines between them; a node for a die with its damage type's symbol (metaNodes). */
+  parts?: React.ReactNode[];
   /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
@@ -80,6 +81,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** `title`, `action`, `chosenId` and the first `kind` for a field that takes one item (the hand damage's Weapon: "Use", weapons first). */
 export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from library', action, chosenId, kind: firstKind = '' }: PickerProps<ItemSummary> & { title?: string; action?: string; chosenId?: string; kind?: string }) {
   const query = useCampaignItemsQuery(campaignId, true);
+  const trackEncumbrance = useOptionalCampaign()?.trackEncumbrance ?? false;
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState(firstKind);
   const [rarity, setRarity] = useState('');
@@ -88,10 +90,10 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
   const rarities = useMemo(() => [...new Set(items.flatMap((i) => (i.rarity ? [i.rarity] : [])))], [items]);
   // By kind, then name: the picker lists them under their kind.
   const shown = items.filter((i) =>
-    contains(i.name, search)
+    (contains(i.name, search) || contains(itemDisplayName(i.name), search))
     && (kind === '' || i.kind === kind)
     && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)))
-    .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+    .sort((a, b) => a.kind.localeCompare(b.kind) || itemDisplayName(a.name).localeCompare(itemDisplayName(b.name)));
   return (
     <PickerDialog
       campaignId={campaignId}
@@ -114,8 +116,9 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
       total={items.length}
       rows={shown.map((i) => ({
         id: i.id,
-        name: i.name,
-        parts: [i.subtype ?? capital(i.kind), i.rarity && capital(i.rarity), priceInBrief(i.costCp)].filter((p): p is string => !!p),
+        name: itemDisplayName(i.name),
+        // The Library row's meta line (the ring is the rarity). No price: with it the line does not fit the 360 px dialog beside Add.
+        parts: metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance })),
         group: capital(i.kind),
         symbol: itemSymbol(i.kind, i.rarity),
       }))}
@@ -228,27 +231,30 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
         )}
         {grouped(shownRows).map(({ group, rows: list }, g, groups) => (
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
-          <section key={group ?? ''} aria-label={group} className={cn('relative border-t first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
-              // 24 px from the group's hairline to its capitals, 12 to the first row: a new group reads larger than a row (Robin 14.12.).
+              // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 12 from the
+              // sub-header's baseline to the first row's ink (that row's own air). flow-root: the first group's margin stays inside it, under its count.
               // The count muted 16/400 on the header's baseline, outside the heading so the heading names the group alone.
               <>
-                <BlockHeader tone="sub" as="h3" className="mt-6 mb-2.5 pr-11">{group}</BlockHeader>
-                <span className="absolute top-6 right-0 flex h-3 items-center text-base leading-5 text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span></span>
+                <BlockHeader tone="sub" as="h3" className="row-sub mt-(--grp-line) mb-0 pr-11">{group}</BlockHeader>
+                <span className="absolute top-(--grp-line) right-0 flex h-(--row-sub) items-center text-base leading-5 text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span></span>
               </>
             )}
-            <ul className={cn(!group && '[&>li:first-child]:border-t-0')}>
+            {/* No hairline over the first row, under a sub-header or not (ROWS). */}
+            <ul className="[&>li:first-child]:border-t-0">
               {list.map((r, i) => {
                 const chosen = r.id === chosenId;
                 const parts = r.parts ?? (r.meta ? [r.meta] : []);
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
                   <li key={r.id} className={cn('border-t', chosen || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
-                    <div className={cn('grid items-center gap-x-3 rounded-lg py-2.5', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
+                    {/* ROWS: the row air (12 px of ink, the 44 px button's frame included), the name cap-trimmed so the meta sits 8 px under it and the symbol and button centre on the text block. */}
+                    <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
-                        <span className="block text-base leading-5 font-bold text-ink [overflow-wrap:break-word]">{r.name}</span>
-                        {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part) => <span key={part}>{part}</span>)}</span>}
+                        <span className="row-title block text-base font-bold text-ink">{r.name}</span>
+                        {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
                         <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}

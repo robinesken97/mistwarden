@@ -20,7 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/utils/cn';
 
 export interface TooltipProps {
-  /** Tooltip text. Keep it short — this is a label, not documentation. */
+  /** Tooltip text. Keep it short — this is a label, not documentation. A line break starts a new line (a list of warnings). */
   content: string;
   /** Delay before showing, ms. */
   delay?: number;
@@ -28,10 +28,12 @@ export interface TooltipProps {
   side?: 'top' | 'bottom';
   /** A tap or click toggles it (a symbol that is no control); the wrapper takes the focus. */
   tap?: boolean;
+  /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
+  className?: string;
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', tap = false, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
@@ -70,7 +72,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
   return (
     <span
       ref={wrapRef}
-      className="relative inline-flex"
+      className={cn('relative inline-flex', className)}
       onMouseEnter={show}
       onMouseLeave={hide}
       onFocus={show}
@@ -93,7 +95,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
           className={cn(
             'pointer-events-none absolute left-1/2 -translate-x-1/2 z-70',
             side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
-            'w-max max-w-[16.25rem] rounded-lg border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
+            'w-max max-w-[16.25rem] whitespace-pre-line rounded-lg border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
             'shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in'
           )}
         >

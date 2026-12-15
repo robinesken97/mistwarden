@@ -29,6 +29,7 @@ import { drawMapTip } from '../mapTip';
 import { drawStateGlyph } from '../stateBadges';
 import { areaDrawn, type AreaShow } from '../areaDisplay';
 import type { Viewport } from './types';
+import { themeRgb } from '../themeRgb';
 
 interface ElementStyle {
   /** The chip's name in the AoE panel. */
@@ -144,7 +145,7 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
 }
 
 /** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
-const DOT_RIM = 'rgb(38, 38, 36)';
+const dotRim = (): string => themeRgb('bg-base', '20 20 19');
 
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
@@ -240,7 +241,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
         ctx.arc(t.x + t.r * 0.9 - (colours.length - 1 - i) * (d + 2 / zoom), t.y - t.r * 0.9, d / 2, 0, TAU);
         ctx.fillStyle = colour;
         ctx.fill();
-        ctx.strokeStyle = DOT_RIM;
+        ctx.strokeStyle = dotRim();
         ctx.lineWidth = 1.5 / zoom;
         ctx.stroke();
       });

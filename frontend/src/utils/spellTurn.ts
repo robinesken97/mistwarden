@@ -65,6 +65,8 @@ export const forgetCasts = (): void => { casts.clear(); dispelCasts.clear(); };
  * shortcut: held in this browser like the turn's casts; a Dispel pressed on another device spends again.
  */
 export const DISPEL_CAST_MS = 60_000;
+/** The spell whose cast from the list the effect row's Dispel takes over, and that the sheet needs for Dispel at all (ActiveEffects). */
+export const DISPEL_MAGIC = 'Dispel Magic';
 const dispelCasts = new Map<string, { level: number; at: number }>();
 
 /** Note a Dispel Magic the sheet cast with a slot of `level`. */

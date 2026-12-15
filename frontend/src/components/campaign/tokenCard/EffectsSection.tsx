@@ -83,7 +83,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
   ];
   return (
     <Block>
-      <BlockHeader tone="sub" as="div" count={effects.length} className="justify-between">Effects</BlockHeader>
+      <BlockHeader tone="sub" as="div" count={effects.length}>Effects</BlockHeader>
       {/* The first row 12 px of ink under the sub-header: its 10 px padding given back. */}
       <ul aria-label="Effects" className="-mt-2.5">
         {shown.map((view) => {

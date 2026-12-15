@@ -65,9 +65,19 @@ export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, ch
   );
 }
 
-/** A tab's filters: equal columns, one flush row, 8 px between, 12 px above and below. */
+/**
+ * Every Library tab's one filter row (Robin 14.12.: Spells and Items drew theirs in two sizes): ghost selects in equal columns over the
+ * full width, first flush left, middle centred, last with its chevron on the edge (index.css .library-filters), 4 px under the search row.
+ * FilterBar (Items) and LibraryFilterRow with FilterSelect (Spells, Creatures, Options, Tokens) both use these classes.
+ */
+export const FILTER_ROW_PAD = 'px-4 pt-1';
+export const FILTER_ROW = 'library-filters grid auto-cols-fr grid-flow-col gap-2';
+/** A filter's closed words: 16 px, as tall as a touch target; set, its value in the accent ink, semibold. */
+export const FILTER_SEGMENT = 'min-h-11 text-base';
+export const FILTER_SET = 'font-semibold text-brand-ink';
+
 export function LibraryFilterRow({ children }: { children: ReactNode }) {
-  return <div className="library-filters grid auto-cols-fr grid-flow-col gap-2 px-4 py-3">{children}</div>;
+  return <div className={FILTER_ROW_PAD}><div role="group" aria-label="Filters" className={FILTER_ROW}>{children}</div></div>;
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

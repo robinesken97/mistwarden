@@ -14,7 +14,7 @@ import LibraryRow, { RarityRing, useLibraryColumns } from '@/components/campaign
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
-import { KIND_WORDS, LEVEL_WORDS, SCHOOL_WORDS, itemLine, itemSymbol, itemType, spellLine, spellSymbol, spellType, type RowLine } from '@/utils/libraryRowContent';
+import { KIND_WORDS, LEVEL_WORDS, SCHOOL_WORDS, itemDisplayName, itemLine, itemSymbol, itemType, spellLine, spellSymbol, spellType, type RowLine } from '@/utils/libraryRowContent';
 import { levelInWords } from '@/utils/spells';
 import { cn } from '@/utils/cn';
 import type { ItemSummary } from '@/types/items';
@@ -52,7 +52,7 @@ function Entry({ origin, children, action, ...row }: Omit<React.ComponentProps<t
   const [open, setOpen] = useState(false);
   return (
     <LibraryRow {...row} source={NO_SOURCE} expanded={open} onToggle={() => setOpen(!open)} className={cn('border-l-[3px]', ACCENT[origin])}>
-      {open && <div className="space-y-2 px-4 pb-3 text-[13px] text-ink-muted">{children}{action}</div>}
+      {open && <div className="space-y-2 px-4 pb-3 text-[13px] text-ink-muted empty:hidden">{children}{action}</div>}
     </LibraryRow>
   );
 }
@@ -61,7 +61,7 @@ function Entry({ origin, children, action, ...row }: Omit<React.ComponentProps<t
 export function ItemEntry({ campaignId, name, origin, showWeight = true }: { campaignId: string | null; name: string; origin: Origin; showWeight?: boolean }) {
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
-    <Entry origin={origin} name={name}
+    <Entry origin={origin} name={itemDisplayName(name)}
       symbol={item ? <RarityRing kind={item.kind} rarity={item.rarity} /> : <SymbolDisc {...itemSymbol('', null)} className="size-10" />}
       typeLabel={item ? itemType(item.rarity).label : undefined} line={item ? itemLine(item) : NO_LINE}>
       {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : 'Not in the Item Library.'}
@@ -85,7 +85,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
         className="flex w-full items-center gap-3 p-3 pb-2 text-left hover:bg-brand/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
         {row ? <RarityRing kind={row.kind} rarity={row.rarity} className="size-10 shrink-0" /> : <SymbolDisc {...itemSymbol('', null)} className="size-10 shrink-0" />}
         <span className="min-w-0 flex-1">
-          <span className="block text-[1rem] leading-5 font-semibold wrap-anywhere text-ink">{item.name}</span>
+          <span className="block text-[1rem] leading-5 font-semibold wrap-anywhere text-ink">{itemDisplayName(item.name)}</span>
           {row && <span className="sr-only">{itemType(row.rarity).label}</span>}
           {line && (
             <span className="mt-0.5 flex items-center gap-2 text-[13px] leading-[18px] text-ink-muted">
@@ -107,7 +107,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
           <Trash2 className="size-[18px]" aria-hidden="true" />
         </button>
       </div>
-      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted">{row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : 'Not in the Item Library.'}</div>}
+      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted empty:hidden">{row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : 'Not in the Item Library.'}</div>}
     </li>
   );
 }

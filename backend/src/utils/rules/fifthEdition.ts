@@ -23,7 +23,7 @@
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
-import { magicNameBonus, srdWeaponByName } from './effects/attacks';
+import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
 // Abilities
@@ -1648,8 +1648,9 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const dex = sheetAbilityModifier(data, 'dexterity');
   const terms: BreakdownTerm[] = [];
   if (body) {
-    terms.push({ label: body.name, amount: body.value });
-    if (body.magic) terms.push({ label: `${body.name} (magic)`, amount: body.magic });
+    // The names as the sheet shows them, the bonus after the name ("Chain Mail +1").
+    terms.push({ label: itemDisplayName(body.name), amount: body.value });
+    if (body.magic) terms.push({ label: `${itemDisplayName(body.name)} (magic)`, amount: body.magic });
     if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
     else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
   } else {
@@ -1660,7 +1661,7 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: shield.name, amount: shield.value }, ...(shield.magic ? [{ label: `${shield.name} (magic)`, amount: shield.magic }] : []));
+  if (shield) terms.push({ label: itemDisplayName(shield.name), amount: shield.value }, ...(shield.magic ? [{ label: `${itemDisplayName(shield.name)} (magic)`, amount: shield.magic }] : []));
   terms.push(...statTerms(['ac'], mods, data));
   // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
   const floor = acFloor(mods, data);

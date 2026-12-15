@@ -106,8 +106,9 @@ const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: str
 };
 
 export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, onRoll }) => (
-  // The list is the container: two columns where it has room for them.
-  <div className="@container">
+  // The list is the container: two columns where it has room for them. Under a sheet title's line (whose 12 px this replaces):
+  // the first row keeps 8.5 px of air over its pip (30 px, 4 px padding, the 1 px rule under it), 4 more make 12.5 of ink.
+  <div className="@container mt-1">
     <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
       {/* Alphabetical, whatever order the sheet stores them in. */}
       {Object.keys(SKILL_NAMES).filter((key) => skills[key]).map((key) => (

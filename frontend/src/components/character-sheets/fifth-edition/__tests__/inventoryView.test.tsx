@@ -8,7 +8,7 @@
  * stat block writes them.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { InventoryList } from '../components/InventoryList';
 import { chooseOption } from '@/test/select';
 import { AttacksList } from '../components/AttacksList';
@@ -19,8 +19,9 @@ describe('the inventory: equipped without proficiency', () => {
     render(<InventoryList live={{ toggleItemStatus: vi.fn() } as never} proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Longbow', equipped: true }, { name: 'Dagger', equipped: true }]} />);
     const ring = screen.getByRole('switch', { name: 'Ring mail: equipped, not proficient' });
     expect(ring).toHaveAttribute('aria-checked', 'true');
-    expect(ring).toHaveAttribute('title', 'Not proficient. Fine if your DM allows it.');
-    expect(screen.getByText('Ring mail').closest('li')).toHaveTextContent('Not proficient');
+    // A warning badge on the symbol (Robin 14.12.: not a part of the meta line), named to a screen reader, its words in a styled tooltip.
+    expect(within(screen.getByText('Ring mail').closest('li')!.querySelector<HTMLElement>('[data-proficiency-badge]')!).getByRole('img', { name: 'Not proficient' })).toBeInTheDocument();
+    expect(screen.getByText('Ring mail').closest('li')!.querySelector('.library-row-parts')?.textContent ?? '').not.toContain('Not proficient');
     expect(screen.getByRole('switch', { name: 'Longbow: equipped, not proficient' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Dagger: equipped' })).toBeInTheDocument();
     expect(screen.queryByText(/Fine if your DM allows it/)).toBeNull();
@@ -99,10 +100,11 @@ describe('the inventory', () => {
     expect(counts[0]).toHaveClass('tabular-nums', 'lining-nums');
   });
 
-  it('puts the weapon damage and range on the grey line and the other properties in the open row, with no semicolon', () => {
+  it('puts the weapon damage on the grey line (its type as a symbol) and the rest of the notes in the open row, with no semicolon', () => {
     render(<InventoryList inventory={[{ name: 'Longbow', quantity: 1, notes: '1d8 piercing; Ammunition (range 150/600), heavy, two-handed' }]} />);
-    expect(screen.getByText('1d8 piercing')).toBeInTheDocument();
-    expect(screen.getByText('150/600 ft')).toBeInTheDocument();
+    const line = screen.getByText('Longbow').closest('li')!.querySelector('.library-row-parts')!;
+    expect(line).toHaveTextContent(/^1d8$/);
+    expect(within(line as HTMLElement).getByRole('img', { name: 'Piercing' })).toBeInTheDocument();
     expect(screen.queryByText(/;/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Longbow' }));
     expect(screen.getByText(/Ammunition \(range 150\/600\), heavy, two-handed/)).toBeInTheDocument();

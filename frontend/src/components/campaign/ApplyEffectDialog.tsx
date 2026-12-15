@@ -277,7 +277,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         )}
 
         <Block>
-          <BlockHeader tone="sub" as="div" count={targets.length} className="justify-between">Targets</BlockHeader>
+          <BlockHeader tone="sub" as="div" count={targets.length}>Targets</BlockHeader>
           <ul aria-label="Targets" className="flex flex-wrap gap-2">
             {targets.map((t) => (
               <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>

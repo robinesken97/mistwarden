@@ -48,11 +48,9 @@ import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
-import { castsThisTurn, castTurnKey, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
+import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 
-/** The spell whose cast from the list the effect row's Dispel takes over (ActiveEffects). */
-const DISPEL_MAGIC = 'Dispel Magic';
 
 export interface SheetActionsOptions {
   character: Character;

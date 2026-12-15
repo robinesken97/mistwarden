@@ -38,18 +38,17 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 
 /** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
 const HAND_ROWS: Record<string, [number, string]> = {
-  '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 2 (admin dashboard rows onto SettingsRow)'],
+  '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
   '/src/components/campaign/ConfigureVibeModal.tsx': [1, 'the dialog footer (actions), not a row'],
   '/src/components/campaign/GmCharacterOverviewModal.tsx': [1, 'the overview card footer (actions), not a row'],
-  '/src/components/campaign/RulesSettings.tsx': [1, 'the book rows (ring | name | switch): Wave 2 (onto StaticLibraryRow, audit item 9)'],
   '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
-  '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 2'],
+  '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
-  '/src/pages/ProfilePage.tsx': [2, 'profile form footers: Wave 2 (profile and MFA)'],
+  '/src/pages/ProfilePage.tsx': [2, 'profile form footers: Wave 3 (profile and MFA)'],
   '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
 };
 
@@ -60,9 +59,9 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
   '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
-  '/src/components/campaign/InvitePlayerModal.tsx': [1, 'role cards (a radiogroup of cards): Wave 2 (onto ChoiceSegments)'],
+  '/src/components/campaign/InvitePlayerModal.tsx': [1, 'the people who match a search (native radios in a list of names), not segments; the dialog has no role choice'],
   '/src/components/campaign/ItemEditor.tsx': [2, 'the type tiles and the material rows (a radiogroup of shared rows)'],
-  '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 2 (audit item 8, PaintControls/PaintStrip)'],
+  '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 3 (audit item 8, PaintControls/PaintStrip)'],
   '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'level-up choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],

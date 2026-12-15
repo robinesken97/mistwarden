@@ -57,6 +57,7 @@ import {
   FIFTH_EDITION_ABILITY_NAMES,
   FIFTH_EDITION_SKILLS,
   breakdown,
+  fifthEditionPreparedMax,
   type EffectiveStat,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
@@ -86,6 +87,7 @@ import {
   LINE_LABEL,
   PIP,
   SHEET_TITLE,
+  SHEET_TITLE_TEXT,
   SHEET_CHIP,
   SHEET_PILL,
   SHEET_PILL_OFF,
@@ -734,7 +736,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={COLUMN}>
           {skills && (
             <section>
-              <h3 className={cn(SHEET_TITLE, 'mb-2.5')}><span className="flex min-h-11 items-center">All Skills</span></h3>
+              <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
@@ -748,8 +750,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
-            <h3 className={cn(SHEET_TITLE, 'mb-2.5')}>
-              <span className="flex min-h-11 items-center">Proficiencies &amp; Senses</span>
+            <h3 className={SHEET_TITLE}>
+              <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
               {/* The section's one action sits in its header, at the right. */}
               {live && (
                 <button type="button" className={cn(SHEET_CHIP, 'shrink-0 font-body', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
@@ -786,7 +788,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} schoolOf={(name) => sheetSpellSchool(data, name)} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} schoolOf={(name) => sheetSpellSchool(data, name)} />
         </div>
       </div>
     );

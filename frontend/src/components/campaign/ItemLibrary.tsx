@@ -30,20 +30,20 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { ItemRow, RarityRing, useLibraryColumns } from './LibraryRow';
+import { ItemRow, RarityRing, metaNodes, useLibraryColumns } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
 import FilterBar from './FilterBar';
-import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType } from '@/utils/libraryRowContent';
+import { importedSourceOptions, itemDisplayName, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { armorOf } from '@/utils/rules/fifthEdition';
-import { armorClassPart, armorParts } from '@/utils/libraryRows';
+import { armorClassPart } from '@/utils/libraryRows';
 import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, type VariantBonus } from '@/utils/rules/effects/itemVariants';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
@@ -126,7 +126,8 @@ function ItemLibraryContent() {
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return items.filter((i) =>
-      (!wanted || i.name.toLowerCase().includes(wanted))
+      // The stored name or the shown one ("+2 Longsword", "Longsword +2").
+      (!wanted || i.name.toLowerCase().includes(wanted) || itemDisplayName(i.name).toLowerCase().includes(wanted))
       && (origin === '' || (origin === 'hidden' ? i.hidden : origin === 'imported' ? i.source.startsWith('custom:') : itemOrigin(i) === origin || i.source === origin))
       && (kind === '' || i.kind === kind)
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
@@ -236,8 +237,8 @@ function ItemLibraryContent() {
             return (
               <ItemRow
                 key={i.id}
-                name={i.name}
-                parts={itemMeta(i)}
+                name={itemDisplayName(i.name)}
+                parts={metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance }))}
                 rarity={itemType(i.rarity).label}
                 price={<Price costCp={i.costCp} />}
                 expanded={open}
@@ -245,8 +246,8 @@ function ItemLibraryContent() {
                 symbol={<RarityRing kind={i.kind} rarity={i.rarity} />}
               >
                 {open && campaignId && (
-                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
-                  <div className="px-4 pt-0.5 pb-2.5"><BlockStack className="ml-13">
+                  // In the text column, 12 px of ink under the row (index.css .library-row-details). Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
+                  <BlockStack className="library-row-details">
                     <ItemDescription campaignId={campaignId} item={i} inRow showWeight={trackEncumbrance} />
                     <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
                     <Block>
@@ -270,7 +271,7 @@ function ItemLibraryContent() {
                     </Block>
                     {/* The source only here, as the open row's last line (mock itemvar 7). */}
                     <Hint>Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></Hint>
-                  </BlockStack></div>
+                  </BlockStack>
                 )}
               </ItemRow>
             );
@@ -362,13 +363,14 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
     showWeight && item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
+  // Nothing to say (no fact the row lacks, no description): nothing at all, no placeholder.
+  if (extra.length === 0 && !full.isLoading && !full.data?.description) return null;
   return (
     <Block>
       {extra.map((part) => <Hint key={part}>{part}</Hint>)}
       {full.isLoading && <Hint>Loading description</Hint>}
       {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
       {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
-      {full.data && !full.data.description && <Hint>No description.</Hint>}
     </Block>
   );
 }
@@ -380,13 +382,13 @@ function variantValue(base: ItemSummary, bonus: number): string | null {
   return bonus ? `+${bonus} to hit and damage` : base.damage;
 }
 
-/** A base's key values in brief, as the inventory row of its copy reads them (mock itemvar 10, 12): "Heavy", "AC 16"; else the Library's meta line. */
-const baseParts = (base: ItemSummary): string[] => armorParts(armorOf(base)) ?? itemMeta(base);
+/** A base's meta line (itemMeta), as its row in the Library reads it: "Heavy | AC 16". */
+const baseParts = (base: ItemSummary) => metaNodes(itemMeta(libraryItemFacts(base)));
 
-/** The name a give writes (services/itemGive.ts): "+1 Breastplate", "Adamantine Armor (Breastplate)", or the item's own. */
+/** The name a give writes (services/itemGive.ts), as it is shown: "Breastplate +1", "Adamantine Armor (Breastplate)", or the item's own. */
 function givenName({ item, variant }: Giving): string {
-  if (variant.bonus) return variantName(item.name, variant.bonus);
-  return variant.base ? dependentName(item.name, variant.base.name) : item.name;
+  if (variant.bonus) return itemDisplayName(variantName(item.name, variant.bonus));
+  return itemDisplayName(variant.base ? dependentName(item.name, variant.base.name) : item.name);
 }
 
 const BONUS_CHOICES = [['0', 'Base'], ['1', '+1'], ['2', '+2'], ['3', '+3']] as const;
@@ -417,7 +419,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
         <Block>
           <BlockHeader as="div">Base {noun}</BlockHeader>
           <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
-            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base?.name} parts={base ? baseParts(base) : []} />
+            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base ? itemDisplayName(base.name) : undefined} parts={base ? baseParts(base) : []} />
           <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC' : 'The base gives the damage'}</Hint>
         </Block>
       )}
@@ -440,7 +442,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState('');
   const groupOf = (i: ItemSummary) => (i.subtype ? capital(i.subtype) : capital(i.kind));
-  const fitting = useMemo(() => items.filter((i) => baseFits(entry, i)).sort((a, b) => groupOf(a).localeCompare(groupOf(b)) || a.name.localeCompare(b.name)), [items, entry]);
+  const fitting = useMemo(() => items.filter((i) => baseFits(entry, i)).sort((a, b) => groupOf(a).localeCompare(groupOf(b)) || itemDisplayName(a.name).localeCompare(itemDisplayName(b.name))), [items, entry]);
   const groups = [...new Set(fitting.map(groupOf))];
   const noun = entry.kind === 'weapon' ? 'weapon' : 'armor';
   const shown = fitting.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()) && (group === '' || groupOf(i) === group));
@@ -459,7 +461,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       }
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
-      rows={shown.map((i) => ({ id: i.id, name: i.name, parts: [...baseParts(i).slice(-1), priceInBrief(i.costCp)].filter((p): p is string => !!p), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
+      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), priceInBrief(i.costCp)].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}

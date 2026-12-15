@@ -12,6 +12,7 @@ import { roundsInWords } from '@/utils/spells';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { areaSizeLabel } from './layers/drawOverlays';
+import { INLINE_SYMBOL } from '../LibraryRow';
 
 const damageType = (type: string | null): DamageType | null => ((DAMAGE_TYPES as readonly string[]).includes(type ?? '') ? type as DamageType : null);
 
@@ -50,8 +51,9 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
   return [
     (area.followTokenId || !area.damage) && area.effect !== 'protection' && areaSizeLabel(area),
     !area.followTokenId && area.damage && (
-      <span className="inline-flex items-center gap-1">
-        {type && <DamageTypeIcon type={type} size={14} named />}
+      // The symbol sits on the dice's cap band, the dice on the line's baseline beside the other parts (LibraryRow metaNodes).
+      <span className="whitespace-nowrap">
+        {type && <span className={INLINE_SYMBOL}><DamageTypeIcon type={type} size={14} named /></span>}
         {area.damage}
       </span>
     ),
@@ -65,8 +67,8 @@ export function triggerParts(dice: string | null, type: string | null, save: { a
   const known = damageType(type);
   return [
     dice && (
-      <span className="inline-flex items-center gap-1">
-        {known && <DamageTypeIcon type={known} size={14} named={named} />}
+      <span className="whitespace-nowrap">
+        {known && <span className={INLINE_SYMBOL}><DamageTypeIcon type={known} size={14} named={named} /></span>}
         {dice}
       </span>
     ),

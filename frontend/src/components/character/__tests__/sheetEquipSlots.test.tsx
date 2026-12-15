@@ -68,10 +68,13 @@ describe('Equipment slots at Suggest', () => {
 });
 
 describe('Equipment slots by hand', () => {
-  it('refuses nothing and warns on the rows', () => {
+  it('refuses nothing and warns in the badge on each row (no line of its own)', () => {
     const live = { equipSlots: 'manual', toggleItemStatus: vi.fn(), equipTakingOff: vi.fn() };
     render(<InventoryList live={live as never} inventory={[{ name: 'Leather', equipped: true }, { name: 'Chain Mail', equipped: true }, { name: 'Shield', equipped: true }, { name: 'Greatsword' }]} />);
-    expect(screen.getAllByText('Two armors equipped')).toHaveLength(2);
+    expect(screen.getAllByRole('img', { name: 'Two armors equipped' })).toHaveLength(2);
+    expect(screen.queryByText('Two armors equipped')).toBeNull();
+    fireEvent.click(screen.getAllByRole('img', { name: 'Two armors equipped' })[0]);
+    expect(screen.getByRole('tooltip').textContent).toBe('Two armors equipped.\nFine if your DM allows it.');
     fireEvent.click(screen.getByRole('switch', { name: 'Greatsword: equipped' }));
     expect(live.toggleItemStatus).toHaveBeenCalledWith(3, 'Greatsword', 'equip');
     expect(screen.queryByRole('button', { name: 'Take off' })).toBeNull();

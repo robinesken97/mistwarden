@@ -643,8 +643,8 @@ describe('the Role picker under Members', () => {
       screen.getByRole('button', { name: 'More for Pia' }),
       await screen.findByRole('button', { name: 'Withdraw the invitation to Gwen' }),
     ];
-    // 44 px boxes: the picker's own rule (index.css) and the icon buttons' size-11.
-    expect(controls[0].className.split(/\s+/)).toContain('h-11!');
+    // 44 px boxes: the picker's min-h-11 and the icon buttons' size-11.
+    expect(controls[0].className.split(/\s+/)).toContain('min-h-11!');
     for (const control of controls.slice(1)) expect(control.className).toMatch(/(^|\s)size-11!?(\s|$)/);
   });
 });
@@ -713,11 +713,11 @@ describe('the Campaign tab saves at once', () => {
     expect(showToast).toHaveBeenCalledWith('That name is taken', 'error');
   });
 
-  it('saves the message cooldown pill and the seconds, kept between 1 and 300', async () => {
+  it('saves the message cooldown switch and the seconds, kept between 1 and 300, shown only while the cooldown is on', async () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     refreshCampaign.mockImplementation(async () => { current = { ...current, chatCooldownEnabled: true }; });
-    expect(screen.getByLabelText('Seconds between messages')).toBeDisabled();
+    expect(screen.queryByLabelText('Seconds between messages')).toBeNull();
     fireEvent.click(pill('Message cooldown'));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { chatCooldownEnabled: true }));
     const seconds = await screen.findByLabelText('Seconds between messages');
@@ -768,23 +768,28 @@ describe('the member rows', () => {
     expect(screen.getByRole('button', { name: 'Delete campaign' })).not.toBeDisabled();
   });
 
-  it("locks the players' AI help with a reason while the server has no AI", () => {
+  it("keeps the players' AI help switch in its slot, off and disabled, with the reason, while the server has no AI", () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    expect(screen.getByRole('switch', { name: 'Players may use AI writing help' })).toBeDisabled();
+    const toggle = screen.getByRole('switch', { name: 'Players may use AI writing help' });
+    expect(toggle).toBeDisabled();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Not set up on this server.')).toBeTruthy();
-    expect(screen.getByLabelText('Drafts per player per day')).toBeDisabled();
+    expect(screen.queryByLabelText('Drafts per player per day')).toBeNull();
   });
 
   it("turns the players' AI help on and saves the drafts a day, one to 100", async () => {
     serverConfig.data = { ai: { enabled: true } };
     current = { ...campaign(), playersMayUseAi: false, aiDraftsPerDay: 10 } as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    refreshCampaign.mockImplementation(async () => { current = { ...current, playersMayUseAi: true } as Campaign; });
     const sw = screen.getByRole('switch', { name: 'Players may use AI writing help' });
     expect(sw).toHaveAttribute('aria-checked', 'false');
+    // The drafts a day belong to the switch: shown only once it is on.
+    expect(screen.queryByLabelText('Drafts per player per day')).toBeNull();
     fireEvent.click(sw);
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersMayUseAi: true }));
-    const drafts = screen.getByLabelText('Drafts per player per day');
+    const drafts = await screen.findByLabelText('Drafts per player per day');
     expect(drafts).toHaveValue(10);
     fireEvent.change(drafts, { target: { value: '500' } });
     fireEvent.blur(drafts);
