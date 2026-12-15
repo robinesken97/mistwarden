@@ -238,8 +238,8 @@ export async function equipItem(io: Server, actor: EconomyActor, data: EconomyEq
       changed = next !== null;
       return next;
     };
-    if (!ownTurn) { warnings.push("It is not this creature's turn, so nothing is marked"); return finish(null); }
     if (cost === 'none') return finish(null);
+    if (!ownTurn) { warnings.push("It is not this creature's turn, so nothing is marked"); return finish(null); }
     const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
     if (surprised) { warnings.push(surprised); return finish(null); }
     if (cost === 'free') return finish(mode === 'manual' ? null : { ...e, weaponChanges: (e.weaponChanges ?? 0) + 1 });

@@ -196,6 +196,14 @@ describe('the automation', () => {
 });
 
 describe('what is warned, not refused', () => {
+  it('says nothing off the own turn where the change costs nothing', async () => {
+    await rules({ equipCostWorn: 'none' });
+    await start();
+    const off = await equip('worn', {}, gm, 'cultist');
+    expect(off).toMatchObject({ ok: true, cost: 'none', spent: false });
+    expect(off.warning).toBeUndefined();
+  });
+
   it('marks and counts nothing off the creature\'s own turn', async () => {
     await start();
     const off = await equip('weapon', {}, gm, 'cultist');
