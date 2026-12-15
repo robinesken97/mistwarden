@@ -320,6 +320,11 @@ model Campaign {
   // (validators/campaigns.ts). A parameter left out has its 2014 value.
   // `exhaustion` is read by the roll rules (utils/rules/fifthEdition.ts);
   // the others are stored and shown only so far.
+  // Mistwarden, 2026-12-15: five house settings for changing equipment in a
+  // fight sit in the same map, flat and outside the ruleset presets:
+  // equipCostWeapon, equipCostShield, equipCostWorn ("none", "bonus" or
+  // "action"), freeWeaponChanges (0, 1 or 2) and armorInCombat (true or false).
+  // A key left out has its default (utils/rules/equipCosts.ts equipRulesOf).
   rules Json @default("{}")
 
   // Mistwarden, 2026-12-14: the optional and variant rules a campaign plays
