@@ -431,6 +431,18 @@ describe('Creature template routes', () => {
       expect(await names(`campaign, ${tagA},${tagA}`)).toEqual(['Source Test Import A', 'Source Test Own']);
     });
 
+    it('never lists a book the campaign does not allow, whatever the source list names', async () => {
+      await prisma.librarySource.create({ data: { tag: tagB, edition: '2014' } });
+      try {
+        await prisma.campaignSource.create({ data: { campaignId, tag: tagB, allowed: false } });
+        expect(await names(`campaign,${tagB}`)).toEqual(['Source Test Own']);
+        expect(await names(`${tagA},${tagB}`)).toEqual(['Source Test Import A']);
+        expect(await names(tagB)).toEqual([]);
+      } finally {
+        await prisma.librarySource.deleteMany({ where: { tag: tagB } });
+      }
+    });
+
     it('refuses a source value it does not know, alone or in a list', async () => {
       for (const source of ['bogus', 'srd,bogus', 'srd,', 'custom:Bad Tag', `${tagA}'; DROP TABLE x`]) {
         const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ source });
