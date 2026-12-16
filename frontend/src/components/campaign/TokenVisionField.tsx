@@ -89,12 +89,6 @@ interface TokenVisionFieldProps {
    * it on their own sheet, and only the GM may put it on the token.
    */
   sheetFeet?: number;
-  /**
-   * In a form of small grey labels (the Token Manager's place form): the
-   * label, its gap and the note in that form's style. Otherwise a block under
-   * a section header (round 7b): the label muted 14, subordinate to the header.
-   */
-  form?: boolean;
 }
 
 /** A whole number of squares within the bounds, or null for nonsense. */
@@ -107,7 +101,7 @@ function squaresFrom(raw: string): number | null {
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet, form = false }: TokenVisionFieldProps) {
+export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet }: TokenVisionFieldProps) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
   const id = useId();
@@ -176,15 +170,6 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
     </div>
   );
 
-  if (form) {
-    return (
-      <div>
-        <label htmlFor={id} className="text-xs text-stone-gray font-medium block mb-u4">{text.label} (squares)</label>
-        {row}
-        <p className="text-xs text-stone-gray mt-1">{note}</p>
-      </div>
-    );
-  }
   return (
     <Block>
       <FieldLabel htmlFor={id}>{text.label} (squares)</FieldLabel>

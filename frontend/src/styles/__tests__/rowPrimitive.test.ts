@@ -41,7 +41,6 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
   '/src/components/campaign/ConfigureVibeModal.tsx': [1, 'the dialog footer (actions), not a row'],
-  '/src/components/campaign/GmCharacterOverviewModal.tsx': [1, 'the overview card footer (actions), not a row'],
   '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
@@ -247,6 +246,42 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
+
+  it('keeps the character dialogs on the shared blocks (rows, groups, notes, the footer)', () => {
+    const files = ['Assign', 'Delete', 'Import', 'New'].map((n) => `/${n}CharacterModal.tsx`).concat('/StaleSaveDialog.tsx');
+    for (const [file, source] of Object.entries(SOURCES).filter(([f]) => files.some((n) => f.endsWith(n)))) {
+      expect(source, `${file}: a framed panel by hand`).not.toMatch(/glass-panel|bg-parchment/);
+      expect(source, `${file}: a radio card by hand, use RadioRow`).not.toMatch(/RADIO_MARK|border-2 cursor-pointer/);
+      expect(source, `${file}: the action row by hand, use the Modal footer`).not.toMatch(/DIALOG_ACTIONS/);
+      expect(source, `${file}: a note by hand, use Hint or a group note`).not.toMatch(/mt-1 text-xs text-ink-muted/);
+    }
+  });
+
+  it('keeps RadioRow a filled row (the menu\'s chosen fill), never a ring or a frame round the row', () => {
+    const radio = Object.entries(SOURCES).find(([file]) => file.endsWith('/character/RadioRow.tsx'))?.[1] ?? '';
+    expect(radio).toMatch(/has-\[:checked\]:before:bg-ink\/\[\.08\]/);
+    // The empty circle of a row that is not chosen is the one border.
+    expect(radio.replace(/border-t-transparent|size-5 rounded-full border border-ink\/40/g, '')).not.toMatch(/\bring-|\bborder/);
+  });
+
+  it('draws the combat and session panels from the shared blocks (no hand hairline, sub-header, head or note)', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
+    expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
+    expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
+    // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
+    expect(src('InitiativeTracker.tsx')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
+    expect(src('GmToolPanelContainer.tsx')).not.toMatch(/uppercase tracking-wider/);
+    for (const file of ['VibeTracker.tsx', 'SessionControls.tsx']) {
+      expect(src(file)).not.toMatch(/text-sm font-semibold text-brand-ink|text-xs text-warm-gray|italic|bg-parchment\/60/);
+    }
+  });
+
+  it("gives a row's actions a line of their own on a touch screen, and draws its fill inside the two hairlines", () => {
+    const css = STYLESHEETS['/src/index.css'];
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.row > \.row-acts \{ grid-column: 1 \/ -1; justify-self: end;/);
+    expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
+  });
+
   it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
     const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');
@@ -263,5 +298,15 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('SceneCopyDialog')).not.toMatch(/leading-\[18px\]|h-10 pointer-coarse:h-11 w-full/);
     expect(src('MapGridShapeFields')).not.toMatch(/text-xs text-stone-gray mt-1/);
     expect(src('GridAlign')).not.toMatch(/min-h-5 text-sm|truncate text-xs|border-brand bg-brand\/15 font-semibold text-brand-ink' : 'border-ink\/20 text-ink-muted',\n\s*\)\}\n\s*>\n\s*<Cap>\{v\}/);
+  });
+
+  it('keeps the session history, Campaign info, token roster and token fields on the shared blocks (no hand row, group head, note, divider, middle dot or label over one control)', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
+    expect(src('SessionHistory')).not.toMatch(/border-warm-amber|border-moss-green|text-\[11px\]|text-xs|italic|` · `/);
+    expect(src('CampaignInfo')).not.toMatch(/pt-2 border-t|border-b border-moss-green|text-xs text-warm-gray|text-stone-gray font-medium/);
+    expect(src('TokenRoster')).not.toMatch(/pl-\[2\.125rem\]|border-t border-moss-green|text-xs font-semibold|\(hidden\)|\(obscured\)/);
+    expect(src('TokenRotationField')).not.toMatch(/<label|text-xs text-stone-gray/);
+    expect(src('TokenManager')).not.toMatch(/<label[^>]*text-xs text-stone-gray font-medium block mb-u4/);
+    expect(src('TokenVisionField')).not.toMatch(/text-xs text-stone-gray|text-xs medium|mt-u4|mt-1/);
   });
 });

@@ -63,8 +63,9 @@ describe("the roster's groups", () => {
       t('Wolf', TokenType.NPC, TokenDisposition.HOSTILE), t('Crate', TokenType.OBJECT, null), goblin,
     ], 'map-1');
     render(<TokenRoster />);
-    const headings = screen.getAllByRole('button').map((b) => b.textContent ?? '').filter((x) => /\(\d+\)$/.test(x) && !x.startsWith('Token Roster'));
-    expect(headings).toEqual(['Players (1)', 'Allies (1)', 'NPCs (2)', 'Enemies (1)', 'Objects (1)']);
+    // A group's sub-header is the folding button and its count beside it.
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Players1', 'Allies1', 'NPCs2', 'Enemies1', 'Objects1']);
   });
 });
 
@@ -128,7 +129,7 @@ describe('the roster row actions', () => {
     render(<TokenRoster onEditToken={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
     const more = screen.getByRole('button', { name: 'Actions for Goblin' });
-    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'touch-hit']));
+    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'size-11']));
     await userEvent.click(more);
     const menu = await screen.findByRole('menu', { name: 'Actions for Goblin' });
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
@@ -147,7 +148,7 @@ describe('the roster row actions', () => {
       render(<TokenRoster onEditToken={() => undefined} />);
       expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
       const more = screen.getByRole('button', { name: 'Actions for Goblin' });
-      expect(more.className.split(/\s+/)).toContain('pointer-coarse:size-9');
+      expect(more.className.split(/\s+/)).toContain('size-11');
       await userEvent.click(more);
       const sheet = await screen.findByRole('dialog', { name: 'Goblin' });
       for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']) {
