@@ -123,7 +123,7 @@ const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-in
 const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-3' : '@min-[45rem]:pb-6');
 // 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
 // container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
-const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
+const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
 /** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
 const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
 // The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
@@ -580,7 +580,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <div data-tile-label className={VITAL_LABEL}>Hit Dice</div>
             <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
-              <div data-tile-value className={cn(VITAL_VALUE, 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
+              <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[7.67rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
                 <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
                 {faces.length > 0 && (
                   // Beside the count the symbols hang out of the line (-my-1: a 28 px box in a 22 px line), so they never make the tile taller than the figures.
@@ -616,7 +616,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     );
 
     return (
-      <div className="@container">
+      <div className="@container/sheet">
         <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
             const cls = cn(VITAL_TILE, vitalAir(t), spanOf(t));
