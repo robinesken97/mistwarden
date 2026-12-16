@@ -260,7 +260,7 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(tiles)).toContain('grid-cols-6');
     followsItsContainer(tiles, '@min-[45rem]:grid-cols-7');
     expect(classes(hp)).toEqual(expect.arrayContaining(['order-first', 'col-span-6', '@min-[45rem]:col-span-2']));
-    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('div.min-h-24, button.min-h-24')).find((c) => /^col-span-\d$/.test(c)));
+    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('[class*="col-span-"]')).find((c) => /^col-span-\d$/.test(c)));
     expect(spans).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
   });
 
