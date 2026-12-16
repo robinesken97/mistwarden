@@ -5,7 +5,7 @@
 // Actions: Edit (NPC/Object), Duplicate, Remove
 // ============================================
 
-import { hpTier, tokenKind, type TokenKind } from '@/utils/tokenColours';
+import { HP_HUES, hpTier, hueColour, tokenKind, type TokenKind } from '@/utils/tokenColours';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { useState, useCallback } from 'react';
 import {
@@ -59,11 +59,16 @@ function getEffectiveType(token: Token): TokenType {
   return token.characterId ? TokenType.PLAYER : TokenType.NPC;
 }
 
-function hpLabel(token: Token): string {
-  if (!token.hp || token.hp.max === 0) return '';
-  const pct = token.hp.current / token.hp.max;
-  const color = { full: '🟢', good: '🟡', low: '🟠', critical: '🔴' }[hpTier(pct)];
-  return `${color} ${token.hp.current}/${token.hp.max}`;
+/** The hit points with their tier's dot, in the colours of the map's bars; the dot is as tall as the digits, so it does not pull the row's text block down. */
+function hpLabel(token: Token): React.ReactNode {
+  if (!token.hp || token.hp.max === 0) return null;
+  const hue = HP_HUES[hpTier(token.hp.current / token.hp.max)];
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: hueColour(hue) }} />
+      <span className="[text-box:trim-both_cap_alphabetic]">{token.hp.current}/{token.hp.max}</span>
+    </span>
+  );
 }
 
 // ============================================
@@ -159,7 +164,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
   ];
 
   // What the row says under the name: the hit points, and who cannot see the token (the hide and obscure flags).
-  const parts = [hp, !token.visible && 'Hidden', token.obscured && 'Obscured'].filter(Boolean) as string[];
+  const parts = [hp, !token.visible && 'Hidden', token.obscured && 'Obscured'].filter(Boolean) as React.ReactNode[];
 
   return (
     <StaticLibraryRow

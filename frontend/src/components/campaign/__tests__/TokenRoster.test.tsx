@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event';
 import TokenRoster from '../TokenRoster';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
+import { HP_HUES, hueColour } from '@/utils/tokenColours';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 
 const showToast = vi.fn();
@@ -70,6 +71,16 @@ describe("the roster's groups", () => {
 });
 
 // The map draws a condition in two letters; a GM had to ask what PO and PR meant.
+describe('The hit points in a row', () => {
+  it('stand beside a dot in the bar\'s colour, not an emoji taller than the digits', () => {
+    useGameStore.getState().setTokens([{ ...goblin, hp: { current: 3, max: 30, temp: 0 } }], 'map-1');
+    render(<TokenRoster />);
+    const dot = screen.getByText('3/30').previousElementSibling as HTMLElement;
+    expect(dot).toHaveClass('size-2.5', 'rounded-full');
+    expect(dot).toHaveStyle({ backgroundColor: hueColour(HP_HUES.critical) });
+  });
+});
+
 describe("a row's conditions", () => {
   it('are written out in full under the name, a typed one as typed', () => {
     useGameStore.getState().setTokens([{ ...goblin, conditions: ['Poisoned', 'Prone', 'marked by the hag'] }], 'map-1');
