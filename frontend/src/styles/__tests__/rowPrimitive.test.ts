@@ -57,6 +57,8 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/ui/ChoiceSegments.tsx': [1, 'the house segmented control'],
   '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
+  '/src/components/character/AssignCharacterModal.tsx': [1, 'the campaigns (a radiogroup of shared rows), not segments'],
+  '/src/components/character/NewCharacterModal.tsx': [1, 'the templates (a radiogroup of shared rows), not segments'],
   '/src/components/character/RadioRow.tsx': [1, 'a choice in a list of rows with descriptions (a native radio over the shared row), not segments'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
   '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
