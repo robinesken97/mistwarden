@@ -62,7 +62,7 @@ it('keeps your own message, a system message and the DM\'s told apart', () => {
 
   const gm = draw(<ChatMessage message={message({ id: 'm2', type: MessageType.GM, content: 'Roll for initiative.' })} sentByGM />);
   expect(classes(gm)).toContain('bg-warning/10');
-  expect(classes(within(gm).getByText('Mara'))).toContain('text-brand-ink');
+  expect(classes(within(gm).getByText('Mara'))).toContain('text-warning-ink');
   expect(gm.querySelector('p svg')).not.toBeNull();
 });
 

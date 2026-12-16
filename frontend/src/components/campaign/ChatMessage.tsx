@@ -9,7 +9,6 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { Bot, Lock, Shield } from 'lucide-react';
 import type { Message, MessageType } from '@/types';
 import { formatRelativeTime } from '@/utils/format';
-import { Who } from '@/components/ui/FeedLine';
 import { CAP } from '@/components/ui/SettingsBlocks';
 
 interface ChatMessageProps {
@@ -106,7 +105,8 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
 
   const compact = useCompactLayout();
 
-    const onlyYou = `Only you and ${whisperPeer} can see this.`;
+  const nameColor = isGM ? 'text-warning-ink' : isSystem || isCurrentUser ? 'text-brand-ink' : 'text-ink-muted';
+  const onlyYou = `Only you and ${whisperPeer} can see this.`;
   const sentAt = message.createdAt ? new Date(message.createdAt).toLocaleString() : 'Unknown time';
 
   const notSentRow = notSentReason && (
@@ -196,11 +196,9 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
               <span className="sr-only">{onlyYou}</span>
             </>
           ) : (
-            <span className="text-xs">
-              <Who>
-                {displayName}
-                {isCurrentUser && !isSystem && ' (You)'}
-              </Who>
+            <span className={`text-xs font-semibold ${nameColor}`}>
+              {displayName}
+              {isCurrentUser && !isSystem && ' (You)'}
             </span>
           )}
           {/* The text keeps its own spaces and line breaks, so one space each. */}
@@ -235,13 +233,14 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
       {/* Message Header */}
       <div className="flex items-center gap-2">
         {/* Icon for special message types */}
-        {isSystem && <Bot className="w-3.5 h-3.5 text-brand-ink" />}
+        {/* 14 px beside 12 px words: the icons overhang the line, so every message head is as tall as its capitals. */}
+        {isSystem && <Bot className="-my-1 w-3.5 h-3.5 text-brand-ink" />}
         {isWhisper && (
-          <span title={onlyYou} className="inline-flex shrink-0">
+          <span title={onlyYou} className="-my-1 inline-flex shrink-0">
             <Lock className="w-3.5 h-3.5 text-accent-ink" aria-hidden="true" />
           </span>
         )}
-        {showShield && <Shield className="w-3.5 h-3.5 shrink-0 text-warning-ink" />}
+        {showShield && <Shield className="-my-1 w-3.5 h-3.5 shrink-0 text-warning-ink" />}
 
         {isWhisper ? (
           <>
@@ -250,22 +249,20 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
                 type="button"
                 onClick={() => onWhisperBack(message)}
                 title={`Whisper to ${whisperPeer}`}
-                className="touch-hit min-w-0 text-left text-xs font-semibold text-accent-ink underline-offset-2 hover:underline"
+                className={`touch-hit min-w-0 text-left text-xs font-semibold text-accent-ink underline-offset-2 hover:underline ${CAP}`}
               >
                 {whisperLabel}
               </button>
             ) : (
-              <span className="min-w-0 text-left text-xs font-semibold text-accent-ink">{whisperLabel}</span>
+              <span className={`min-w-0 text-left text-xs font-semibold text-accent-ink ${CAP}`}>{whisperLabel}</span>
             )}
             <span className="sr-only">{onlyYou}</span>
           </>
         ) : (
         /* Username */
-        <span className={`text-xs ${CAP}`}>
-          <Who>
-            {displayName}
-            {isCurrentUser && !isSystem && ' (You)'}
-          </Who>
+        <span className={`text-xs font-semibold ${nameColor} ${CAP}`}>
+          {displayName}
+          {isCurrentUser && !isSystem && ' (You)'}
         </span>
         )}
 

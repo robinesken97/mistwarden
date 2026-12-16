@@ -10,6 +10,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { KIND_INK } from '@/components/campaign/DiceResult';
 import { Row } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
 import { Who, What } from '@/components/ui/FeedLine';
@@ -63,12 +64,23 @@ function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: str
   const mode = rollMode(roll.breakdown);
   const who = roll.characterName || roll.userName || 'A deleted account';
   const name = splitReason(rollName(roll), roll.purpose);
+  const { kind } = rollKindLabel(roll);
+  const word = kind && kind !== 'custom' && name.what.startsWith(KIND_WORD[kind]) ? KIND_WORD[kind] : '';
+  const what = name.what.slice(word.length).trim();
   const by = roll.userId === userId ? null : roll.userId !== null && gmUserIds?.has(roll.userId) ? 'GM' : roll.userName;
   return (
     <Row
       as="li"
-      title={<><Who>{who}</Who>{by && by !== who && <span className="text-ink-muted">{` · ${by}`}</span>}</>}
-      line={<><What>{name.what}</What>{name.reason && ` · ${name.reason}`}{mode && (mode === 'advantage' ? ' · Advantage' : ' · Disadvantage')}</>}
+      title={<Who>{who}</Who>}
+      line={
+        <span className="library-row-parts">
+          {/* The kind's word in the kind's colour, as in the dice log. */}
+          <span>{word && <b className={cn('font-bold', KIND_INK[kind!]?.text ?? 'text-ink')}>{word}</b>}{word && what && ' '}{what && <What>{what}</What>}</span>
+          {name.reason && <span>{name.reason}</span>}
+          {mode && <span>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</span>}
+          {by && by !== who && <span>{by}</span>}
+        </span>
+      }
       trailing={<span className={cn('w-12 text-right text-xl font-bold leading-none text-ink [font-variant-numeric:lining-nums_tabular-nums]', CAP)}>{roll.result}</span>}
     />
   );
