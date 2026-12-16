@@ -97,7 +97,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           aria-modal="true"
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-3 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',
+            'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',
             phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
           )}
         >
@@ -145,7 +145,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
             <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} />
             <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
-            <Hint id={helpId}>{help}</Hint>
+            {/* The labels' line boxes bring the rest of the 12 px; the note has none of its own. */}
+            <Hint id={helpId} className="mt-0">{help}</Hint>
             {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
             <div className={DIALOG_ACTIONS}>
               <button type="button" onClick={onClose} disabled={busy} className={SCENE_BUTTON_SECONDARY}>Cancel</button>
