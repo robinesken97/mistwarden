@@ -8,6 +8,8 @@
 //   c=new      state: (none) | campaign (from a campaign) | error
 //   c=import   state: (none: drop area) | preview | conflict | notice | error; ?mode=template
 //   c=stale    state: (none: carried changes and two conflicts) | nothing | picture | template
+//   c=campaign state: (none: Create Campaign) | error
+//   c=invitation  state: (none) | long (a long campaign name) | empty (no characters to bring)
 // Names are invented.
 // ============================================
 
@@ -20,19 +22,23 @@ import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
 import ImportCharacterModal from '@/components/character/ImportCharacterModal';
 import NewCharacterModal from '@/components/character/NewCharacterModal';
 import { StaleSaveDialog } from '@/components/character/StaleSaveDialog';
+import CreateCampaignModal from '@/components/CreateCampaignModal';
+import InvitationModal from '@/components/campaign/InvitationModal';
+import campaignService from '@/services/campaign.service';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const WHICH = QUERY.get('c') ?? 'assign';
 const STATE = QUERY.get('state') ?? '';
 const TEMPLATE = QUERY.get('mode') === 'template';
 
-const campaign = (id: string, name: string, gameSystem: string | null, status: string, description?: string) =>
-  ({ id, name, gameSystem, status, description }) as unknown as Campaign;
+// A campaign as the list returns it: the DM is the member with the GM role. Harbour of Glass has neither a DM nor a description.
+const campaign = (id: string, name: string, gameSystem: string | null, status: string, description?: string, dm?: string) =>
+  ({ id, name, gameSystem, status, description, memberships: dm ? [{ id: `m-${id}`, userId: `u-${id}`, campaignId: id, role: 'GM', characterIds: [], joinedAt: '', user: { id: `u-${id}`, displayName: dm } }] : [] }) as unknown as Campaign;
 const CAMPAIGNS = [
-  campaign('c1', 'The Lantern Road', 'FIFTH_EDITION', 'ACTIVE', 'A practice campaign for the shared blocks, with a long description that wraps onto a second line at the narrow widths.'),
+  campaign('c1', 'The Lantern Road', 'FIFTH_EDITION', 'ACTIVE', 'A practice campaign for the shared blocks, with a long description that wraps onto a second line at the narrow widths.', 'Arlo'),
   campaign('c2', 'Harbour of Glass', 'FIFTH_EDITION', 'PREPARATION'),
-  campaign('c3', 'Salt and Ember', 'FANTASY_D20', 'ACTIVE', 'Another system.'),
-  campaign('c4', 'An Unusually Long Campaign Name That Has To Wrap Somewhere In The Row', 'FIFTH_EDITION', 'PAUSED', 'Short.'),
+  campaign('c3', 'Salt and Ember', 'FANTASY_D20', 'ACTIVE', 'Another system.', 'Mirel Dawn'),
+  campaign('c4', 'An Unusually Long Campaign Name That Has To Wrap Somewhere In The Row', 'FIFTH_EDITION', 'PAUSED', 'Short.', 'Thessaly Underbough-Marchbanks'),
 ];
 const CHARACTER = { id: 'ch1', name: 'Aria Moonshadow', gameSystem: 'FIFTH_EDITION', tokenImageUrl: null } as unknown as CharacterSummary;
 
@@ -45,6 +51,8 @@ stub.listCampaigns = async () => {
   if (STATE === 'error') throw new Error('The campaign list could not be loaded.');
   return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : STATE === 'long' || STATE === 'refused' ? Array.from({ length: 12 }, (_, i) => ({ ...CAMPAIGNS[i % 2], id: `l${i}`, name: `${CAMPAIGNS[i % 2].name} ${i + 1}` })) : CAMPAIGNS };
 };
+stub.listCharacters = async () => ({ characters: STATE === 'empty' ? [] : [CHARACTER, { ...CHARACTER, id: 'ch2', name: 'Rowan Vale' }, { ...CHARACTER, id: 'ch3', name: 'Tamsin of the Long Road, Keeper of the Lantern Gate' }] });
+(campaignService as unknown as Record<string, unknown>).createCampaign = async () => { throw new Error('The campaign could not be created.'); };
 stub.getStarterSheet = async () => ({ data: {} });
 stub.createCharacter = async () => { throw new Error('Character name is already taken.'); };
 
@@ -89,6 +97,11 @@ export default function CharacterDialogs() {
     return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} />;
   }
   if (WHICH === 'import') return <Import />;
+  if (WHICH === 'campaign') return <CreateCampaignModal isOpen onClose={noop} onSuccess={noop} />;
+  if (WHICH === 'invitation') {
+    const invitation = { id: 'i1', campaignId: 'c1', userId: 'u1', status: 'PENDING', createdAt: '', expiresAt: null, campaign: { ...CAMPAIGNS[0], name: STATE === 'long' ? CAMPAIGNS[3].name : CAMPAIGNS[0].name, gm: { displayName: 'Arlo' } } };
+    return <InvitationModal invitation={invitation as never} onClose={noop} onAccept={noop} onDecline={noop} />;
+  }
   if (WHICH === 'stale') {
     return <StaleSaveDialog result={STALE as never} withNewPicture={STATE === 'picture'} subject={STATE === 'template' ? 'template' : 'character'} onSave={noop} onKeepEditing={noop} />;
   }
