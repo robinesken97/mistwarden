@@ -9,7 +9,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { ScrollText } from 'lucide-react';
+import { ChevronDown, ScrollText } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
@@ -80,6 +80,7 @@ export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointe
       <button type="button" className={cn(HEAD_GHOST, 'text-sm text-ink-secondary pointer-coarse:text-base')} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
         <ScrollText className="-my-1 size-4" aria-hidden="true" />
         <span className={CAP}>{kind}</span>
+        <ChevronDown className={cn('-my-1 size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
       </button>
     )
     : <span className={GROUP_NOTE}>{kind}</span>;

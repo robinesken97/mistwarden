@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (5E sheet: one rhythm)
 - The sheet's sections stand 40 px apart without lines, in both columns and where they stack; groups inside a section have 16 px on both sides of their line. A note on a card or a group stands 24 px over the first row.
-- The buttons in the sheet's headings are plain symbols without a frame (the pencil for Edit), so every heading is as tall as its words. The inventory's Sort field has a line of its own under the heading.
+- The buttons in the sheet's headings are plain symbols without a frame (the pencil for Edit), so every heading is as tall as its words. The inventory's Sort field shows a symbol and its value. "Class" and "Species" carry an arrow that shows they open.
 
 ### Changed (symbols on the sheet and in the libraries)
 - The six abilities and Hit Dice carry their symbol on the 5E sheet, Concentration and Hidden theirs in "Apply effect". The library tabs and the phone's library tiles show one set of symbols.
