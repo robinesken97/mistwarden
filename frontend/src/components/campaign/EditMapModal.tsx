@@ -24,7 +24,8 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 
@@ -384,7 +385,8 @@ export default function EditMapModal({
               />
 
               <AssetPicker
-                label="Spirit Layer Image (optional)"
+                label="Spirit Layer Image"
+                optional
                 type={AssetType.MAP}
                 allowUpload={false}
                 searchPlaceholder="Search maps..."
@@ -395,7 +397,8 @@ export default function EditMapModal({
 
               <div>
                 <AssetPicker
-                  label="Night Picture (optional)"
+                  label="Night Picture"
+                  optional
                   type={AssetType.MAP}
                   allowUpload={false}
                   searchPlaceholder="Search maps..."
@@ -406,11 +409,10 @@ export default function EditMapModal({
                 <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-stone-gray mb-1.5">
-                  Map Name <span className="text-danger-ink">*</span>
-                </label>
+              <Block>
+                <FieldLabel htmlFor="map-name">Map Name <span className="text-danger-ink">*</span></FieldLabel>
                 <input
+                  id="map-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -418,7 +420,7 @@ export default function EditMapModal({
                   className="input-field"
                   maxLength={100}
                 />
-              </div>
+              </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
@@ -428,8 +430,8 @@ export default function EditMapModal({
 
                   {/* Map Dimensions */}
                   <div>
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink mb-4">Map Dimensions</h3>
-                    <div className="space-y-3">
+                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
+                    <div className="space-y-6">
                       <MapDimensionField
                         label="Width (grid squares)"
                         value={width}
@@ -459,8 +461,8 @@ export default function EditMapModal({
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="space-y-4">
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
+                  <div ref={gridSection} className="flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
 
                     <div>
                       <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
@@ -485,8 +487,8 @@ export default function EditMapModal({
                     </div>
 
                     {/* Grid Scale */}
-                    <div>
-                      <label className="block text-sm font-medium text-stone-gray mb-1.5">Grid Scale</label>
+                    <Block>
+                      <FieldLabel as="div">Grid Scale</FieldLabel>
                       <div className="flex gap-2 items-center">
                         <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
                           {(['5', '10', 'custom'] as const).map((v) => (
@@ -513,12 +515,12 @@ export default function EditMapModal({
                           />
                         )}
                       </div>
-                      <p className="text-xs text-stone-gray mt-1">How many feet each grid square represents.</p>
-                    </div>
+                      <Hint>How many feet each grid square represents.</Hint>
+                    </Block>
 
                     {/* Diagonal Movement: hexes have no diagonals */}
                     {gridType === 'square' && (
-                    <div>
+                    <Block>
                       {/* Two short choices in a filled segment (style B); the hint names both, the costs at the Grid Scale chosen. */}
                       <ChoiceSegments
                         label="Diagonal Movement"
@@ -527,10 +529,10 @@ export default function EditMapModal({
                         onChange={setDiagonalRule}
                         describedBy="diagonal-note-edit"
                       />
-                      <p id="diagonal-note-edit" className="text-xs text-stone-gray mt-1">
+                      <Hint id="diagonal-note-edit">
                         Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
-                      </p>
-                    </div>
+                      </Hint>
+                    </Block>
                     )}
 
                     {/* Tokens snap to grid: a hex map always snaps */}
@@ -550,7 +552,7 @@ export default function EditMapModal({
                 {/* ── Right: Grid Preview + Zoom ── */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="block text-sm font-medium text-stone-gray">Grid Preview</label>
+                    <FieldLabel as="div">Grid Preview</FieldLabel>
                     <div className="flex items-center gap-2">
                       {isDetecting && (
                         <span className="flex items-center gap-1 text-xs text-stone-gray">

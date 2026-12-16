@@ -40,7 +40,7 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { Block } from '@/components/ui/Block';
+import { Block, BlockStack } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { BLOCK_ROW, BLOCKS, CAP, FieldLabel, SettingsCard } from '@/components/ui/SettingsBlocks';
 
@@ -785,7 +785,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Fields */}
-            <Block className="flex-1">
+            <BlockStack className="flex-1">
               {/* Display name */}
               <Block>
                 <FieldLabel htmlFor="profile-display-name">Display Name</FieldLabel>
@@ -831,7 +831,7 @@ export default function ProfilePage() {
 
               {/* Bio */}
               <Block>
-                <FieldLabel>Bio (optional)</FieldLabel>
+                <FieldLabel>Bio <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                 {editingProfile ? (
                   <>
                     <textarea
@@ -861,7 +861,7 @@ export default function ProfilePage() {
                   error={profileError}
                 />
               )}
-            </Block>
+            </BlockStack>
           </div>
         </SettingsCard>
 
@@ -873,7 +873,7 @@ export default function ProfilePage() {
           </div>
 
           <RowGroup title="Change Password" className="row-group-ruled">
-            <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
+            <form onSubmit={handleChangePassword} className="space-y-6 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
               )}

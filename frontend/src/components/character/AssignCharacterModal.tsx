@@ -5,7 +5,8 @@
 
 import { useState, useEffect } from 'react';
 import { Loader2, Link2, AlertCircle } from 'lucide-react';
-import type { CharacterSummary, Campaign } from '@/types';
+import { CampaignRole, type CharacterSummary, type Campaign } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import api from '@/services/api';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { Button, Modal } from '@/components/ui';
@@ -16,6 +17,13 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
+
+/** A campaign row's second line: who runs it, then what it is about; nothing for a campaign with neither. */
+function campaignParts(campaign: Campaign) {
+  const dm = campaign.memberships?.find((m) => m.role === CampaignRole.GM)?.user?.displayName;
+  const parts = [dm && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${dm}`, campaign.description].filter(Boolean);
+  return parts.length > 0 ? <span className="library-row-parts">{parts.map((part) => <span key={part}>{part}</span>)}</span> : undefined;
+}
 
 interface AssignCharacterModalProps {
   isOpen: boolean;
@@ -181,7 +189,7 @@ export default function AssignCharacterModal({
                 onChange={() => setSelectedCampaignId(campaign.id)}
                 disabled={loading}
                 title={campaign.name}
-                line={campaign.description || undefined}
+                line={campaignParts(campaign)}
                 trailing={<GameSystemBadge gameSystem={campaign.gameSystem} size="sm" />}
               />
             ))}

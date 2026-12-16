@@ -204,29 +204,30 @@ export default function Modal({
                 </div>
               ) : (
               <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
-                <div className="flex items-start gap-u12 min-w-0">
+                <div data-modal-head="" className="flex items-start gap-u12 min-w-0">
+                  {/* The decorative chip is left out below sm: the title has the room, and wraps without a chip beside it. */}
                   {Icon && (
-                    <div className="p-2 rounded-lg bg-fill shrink-0" aria-hidden="true">
+                    <div data-modal-chip="" className="p-2 rounded-lg bg-fill shrink-0 max-sm:hidden" aria-hidden="true">
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
-                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon ? 'mt-1' : 'mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
+                  <h2 data-modal-title="" id={titleId} className={cn('min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'mt-2 sm:mt-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>
-                      {/* As tall as the title's 32-px line, so the icon sits on its middle. */}
-                      <span aria-hidden="true" className="flex h-8 shrink-0 items-center">{titleIcon}</span>
+                      {/* As tall as the title's first line, so the icon sits on its middle. */}
+                      <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
                       <span className="min-w-0">{title}</span>
                     </>) : title}
                   </h2>
                 </div>
 
-                {/* 44 px for every pointer, its middle on the icon chip or on the title's first 32 px line. Without an icon the head is one
-                    44 px row from the padding edge (spacing rules: the head's control sits P from the top and the side), the title's first
-                    line 6 px down on the X's middle (Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
+                {/* 44 px for every pointer, its middle on the title's first line: below sm a 28 px line 8 px down, with no chip; from sm up the icon chip's
+                    middle or the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
+                  data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
+                  className={cn(CLOSE_BUTTON, Icon && 'sm:-my-0.5')}
                   aria-label="Close dialog"
                 >
                   <X className="size-[1.125rem] text-ink" aria-hidden="true" />
