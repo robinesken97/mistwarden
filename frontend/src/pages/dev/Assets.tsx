@@ -8,7 +8,8 @@
 // drawn here as data addresses. Names are invented.
 //
 //   ?c=page[&state=grid|list|empty|error|long]       the library page
-//   ?c=page&open=detail | token | audio | avatar | readonly | move | delete | framing
+//   ?c=page&open=detail | token | audio | avatar | readonly | delete | framing
+//   ?c=page&open=moveone | move | move2 | move2on | moveok | moveerr   the Move choice: one scope offered, one chosen, two offered, one of two chosen, done, refused
 //   ?c=picker[&state=empty|filled][&open=browse]     the picker in a form
 //   ?c=framing                                       the framing dialog alone
 // ============================================
@@ -98,7 +99,10 @@ const adapter: AxiosAdapter = (config) => {
     return answer({ framings: Object.fromEntries(ids.flatMap((id) => { const a = ASSETS.find((x) => x.id === id && x.zoom); return a ? [[id, { focusX: a.focusX, focusY: a.focusY, zoom: a.zoom }]] : []; })) });
   }
   if (url === '/api/campaigns' && method === 'get') return answer({ campaigns: CAMPAIGNS });
-  if (/\/api\/assets\/[^/]+\/scope$/.test(url)) return answer({ message: 'ok', asset: { ...ASSETS[0], scope: AssetScope.CAMPAIGN } });
+  if (/\/api\/assets\/[^/]+\/scope$/.test(url)) {
+    if (OPEN === 'moveerr') return fail(403, 'Only the asset owner or campaign DM can move this asset');
+    return answer({ message: 'ok', asset: { ...(ASSETS.find((a) => url.includes(a.id)) ?? ASSETS[0]), scope: AssetScope.USER } });
+  }
   if (method !== 'get') return answer({ message: 'ok' });
   return answer({});
 };
@@ -107,13 +111,18 @@ client.defaults.adapter = adapter;
 // ── The states ─────────────────────────────────────────────────────────────
 
 /** What a state presses once the page has drawn: a button by its name. */
-const STEPS: Record<string, Array<{ name: string }>> = {
+const STEPS: Record<string, Array<{ name: string; in?: string }>> = {
   detail: [{ name: 'View Lantern Road crossing' }],
   readonly: [{ name: 'View Market square' }],
   token: [{ name: 'View Wolf' }],
   audio: [{ name: 'View Rain on the keep' }],
   avatar: [{ name: 'View My portrait' }],
-  move: [{ name: 'View Cellar' }, { name: 'Campaign' }],
+  moveone: [{ name: 'View Cellar' }],
+  move: [{ name: 'View Cellar' }, { name: 'Campaign', in: '[role=dialog]' }],
+  move2: [{ name: 'View Cellar' }],
+  move2on: [{ name: 'View Cellar' }, { name: 'Global', in: '[role=dialog]' }],
+  moveok: [{ name: 'View The abandoned watchtower above the three rivers, lower level' }, { name: 'Personal', in: '[role=dialog]' }, { name: 'Move to Personal', in: '[role=dialog]' }],
+  moveerr: [{ name: 'View The abandoned watchtower above the three rivers, lower level' }, { name: 'Personal', in: '[role=dialog]' }, { name: 'Move to Personal', in: '[role=dialog]' }],
   delete: [{ name: 'Delete Cellar' }],
   framing: [{ name: 'View Wandering merchant' }, { name: 'Adjust framing' }],
 };
@@ -137,13 +146,13 @@ function Picker() {
 const INDEX: Array<[string, string]> = [
   ['library, grid', '?c=page'], ['library, list', '?c=page&state=list'], ['library, empty', '?c=page&state=empty'], ['library, error', '?c=page&state=error'], ['library, long', '?c=page&state=long'],
   ['detail, map', '?c=page&open=detail'], ['detail, token', '?c=page&open=token'], ['detail, audio', '?c=page&open=audio'], ['detail, avatar', '?c=page&open=avatar'], ['detail, read only', '?c=page&open=readonly'],
-  ['detail, move to campaign', '?c=page&open=move'], ['delete question', '?c=page&open=delete'], ['framing dialog', '?c=page&open=framing'], ['framing dialog alone', '?c=framing'],
+  ['move, one scope', '?c=page&open=moveone'], ['move, one scope chosen', '?c=page&open=move'], ['move, two scopes', '?c=page&open=move2'], ['move, one of two chosen', '?c=page&open=move2on'], ['move, done', '?c=page&open=moveok'], ['move, refused', '?c=page&open=moveerr'], ['delete question', '?c=page&open=delete'], ['framing dialog', '?c=page&open=framing'], ['framing dialog alone', '?c=framing'],
   ['picker, nothing chosen', '?c=picker&state=empty'], ['picker, chosen', '?c=picker'], ['picker, browsing', '?c=picker&open=browse'],
 ];
 
 export default function Assets() {
   return (
-    <AuthContext.Provider value={{ user: { id: ME, displayName: 'Arlo', platformRole: PlatformRole.USER, globalAssetManager: false } } as never}>
+    <AuthContext.Provider value={{ user: { id: ME, displayName: 'Arlo', platformRole: PlatformRole.USER, globalAssetManager: OPEN === 'move2' || OPEN === 'move2on' } } as never}>
       {ONLY === 'page' ? <Library /> : (
         <Page title="Assets (dev)">
           {ONLY === 'picker' && <Picker />}

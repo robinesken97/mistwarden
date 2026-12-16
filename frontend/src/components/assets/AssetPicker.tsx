@@ -79,32 +79,30 @@ export default function AssetPicker({
 
   return (
     <Block>
-      <div className="flex items-center justify-between">
+      <div className="relative flex items-center justify-between">
         <FieldLabel>
           {label}
           {required && <span className="text-danger-ink ml-1">*</span>}
         </FieldLabel>
-        {/* No height of its own: the label keeps its line, the button its finger-sized area. */}
+        {/* The label keeps its line. Clear's 44 px area ends at the buttons below (12 px under the label), so it overlaps none; its word stands on the label's centre line. */}
         {selectedAssetId && (
-          <span className="flex h-0 items-center">
-            <button
-              type="button"
-              onClick={() => onSelect(null)}
-              className="touch-target inline-flex items-center justify-center text-sm text-danger-ink hover:text-danger-ink"
-            >
-              Clear
-            </button>
-          </span>
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="absolute right-0 -bottom-3 inline-flex h-11 min-w-11 items-center justify-center pt-2.5 text-sm text-danger-ink"
+          >
+            <span className="[text-box:trim-both_cap_alphabetic]">Clear</span>
+          </button>
         )}
       </div>
       {/* Regular secondary buttons in a row of their own that fills the width (style B), so the label keeps its line at 360 px. */}
       <div className="grid grid-flow-col auto-cols-fr gap-2">
         {allowUpload && (
-          <Button type="button" onClick={() => setUploadModalOpen(true)} variant="secondary" icon={Upload}>
+          <Button type="button" onClick={() => setUploadModalOpen(true)} variant="secondary" icon={Upload} className="px-2! whitespace-nowrap">
             Upload New
           </Button>
         )}
-        <Button type="button" onClick={() => setExpanded((v) => !v)} variant="secondary">
+        <Button type="button" onClick={() => setExpanded((v) => !v)} variant="secondary" className="px-2! whitespace-nowrap">
           {expanded ? 'Hide' : 'Browse Assets'}
         </Button>
       </div>

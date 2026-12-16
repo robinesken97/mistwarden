@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import {
@@ -9,17 +9,17 @@ import {
   FileAudio,
   User,
   MapPin,
-  Globe,
-  Users,
+  Tag,
   FileText,
 } from 'lucide-react';
-import { Asset, AssetType, AssetScope } from '../../types';
+import { Asset, AssetType } from '../../types';
 import { api } from '../../services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import { errorSummary } from '@/utils/errors';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { SCOPE_SYMBOL } from '@/components/assets/assetTile';
 import { Row, ROW_LINE, ROW_TITLE } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 
@@ -36,6 +36,7 @@ interface AssetCardProps {
  * Displays a single asset with thumbnail and actions
  */
 function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
+  const ScopeSymbol = SCOPE_SYMBOL[asset.scope];
   const cardExit = useMotionExit({ opacity: 0, scale: 0.9 });
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -91,10 +92,22 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
     }
   };
 
-  /** The second line's parts: a short vertical hairline between them (index.css .library-row-parts). */
+  /**
+   * A part with its symbol before the words (a scope, the first tag). The symbol is 16 px, overhanging the capitals by 3 px
+   * above and below (-my-1 keeps the line's height), the words cap-trimmed beside it, so the part stays 14/20 and its ink
+   * air is the words'. Parts, no pills.
+   */
+  const withSymbol = (Glyph: typeof Tag, words: ReactNode) => (
+    <span className="flex items-center gap-1">
+      <Glyph className="-my-1 size-4 shrink-0" aria-hidden="true" />
+      <span className="[text-box:trim-both_cap_alphabetic]">{words}</span>
+    </span>
+  );
+
+  /** The second line's parts: a short vertical hairline between them (index.css .library-row-parts); the tag symbol stands before the first tag. */
   const tagParts = (shown: number, more: string) => (
     <>
-      {asset.tags.slice(0, shown).map((tag) => <span key={tag}>{tag}</span>)}
+      {asset.tags.slice(0, shown).map((tag, i) => <span key={tag}>{i === 0 ? withSymbol(Tag, tag) : tag}</span>)}
       {asset.tags.length > shown && <span>{more}</span>}
     </>
   );
@@ -166,10 +179,10 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               )}
             </span>
           }
-          title={asset.name}
+          title={<h3 className="font-body">{asset.name}</h3>}
           line={
             <span className="library-row-parts text-sm">
-              <span>{assetScopeLabel(asset.scope)}</span>
+              <span>{withSymbol(ScopeSymbol, assetScopeLabel(asset.scope))}</span>
               <span>{formatFileSize(asset.fileSize, { largest: 'MB' })}</span>
               <span>{asset.type}</span>
               {tagParts(3, `+${asset.tags.length - 3} more`)}
@@ -236,13 +249,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
 
         {/* Scope Badge */}
         <div className="absolute top-2 right-2 px-2 py-1 bg-paper-white backdrop-blur-xs rounded-md text-xs font-medium text-stone-gray flex items-center gap-1">
-          {asset.scope === AssetScope.GLOBAL ? (
-            <Globe className="w-3 h-3" />
-          ) : asset.scope === AssetScope.USER ? (
-            <User className="w-3 h-3" />
-          ) : (
-            <Users className="w-3 h-3" />
-          )}
+          <ScopeSymbol className="w-3 h-3" aria-hidden="true" />
           {assetScopeLabel(asset.scope)}
         </div>
 
@@ -288,7 +295,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
 
       {/* Content: pinned to the top, one label line (a long name ends in an ellipsis, its full name in the tooltip), then
           the second line, then the tags, each 12 px of ink under the line before (ui/Row). */}
-      <div className="p-4">
+      {/* A flex column, as the row's text block is: block margins would collapse and leave 16 of ink where 12 are meant. */}
+      <div className="flex flex-col p-4">
         <h3 className={cn(ROW_TITLE, '-my-1 truncate py-1 font-body font-bold text-ink')} title={asset.name}>
           {asset.name}
         </h3>

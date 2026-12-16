@@ -8,8 +8,7 @@ import {
   HardDrive,
   FileType,
   User,
-  Globe,
-  Users,
+  Check,
   Tag as TagIcon,
   MapPin,
   FileAudio,
@@ -30,6 +29,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import FramingDialog from './FramingDialog';
+import { SCOPE_SYMBOL } from './assetTile';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
@@ -56,10 +56,10 @@ function Section({ icon, title, body, children }: { icon: LucideIcon; title: str
 }
 
 /** A fact of the asset: the label, its value on the line under it (a leading icon makes the label bold, as every ringed row). */
-function FactRow({ icon: Icon, label, value, mono }: { icon?: LucideIcon; label: string; value: string; mono?: boolean }) {
+function FactRow({ icon: Icon, label, value, mono }: { /** null: an empty symbol slot, so the text starts in the same column as the rows that have one. */ icon?: LucideIcon | null; label: string; value: string; mono?: boolean }) {
   return (
     <Row
-      lead={Icon ? <Icon className="size-5 text-ink-secondary" aria-hidden="true" /> : undefined}
+      lead={Icon ? <Icon className="size-5 text-ink-secondary" aria-hidden="true" /> : Icon === null ? <span /> : undefined}
       title={label}
       line={<span className={cn('[overflow-wrap:anywhere]', mono && 'font-mono')}>{value}</span>}
     />
@@ -175,12 +175,18 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   };
 
   const scopeIcon = (scope: AssetScope) => {
-    if (scope === AssetScope.GLOBAL) return <Globe className="w-4 h-4" />;
-    if (scope === AssetScope.USER) return <User className="w-4 h-4" />;
-    return <Users className="w-4 h-4" />;
+    const Glyph = SCOPE_SYMBOL[scope];
+    return <Glyph className="w-4 h-4" />;
   };
 
   // ---------- Handlers ----------
+  const chooseScope = (scope: AssetScope) => {
+    setMoveScope(scope);
+    setMoveCampaignId('');
+    setMoveError(null);
+    setMoveSuccess(false);
+  };
+
   const handleDownload = () => {
     window.open(api.getAssetDownloadUrl(currentAsset.id), '_blank', 'noopener,noreferrer');
   };
@@ -346,26 +352,32 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           {canMove && availableMoveScopes.length > 0 && (
             <Section icon={ArrowRightLeft} title="Move to…">
               <Block>
-                {/* Scope: one of the offered, segments filling the width */}
-                <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
-                  {availableMoveScopes.map((scope) => (
-                    <button
-                      key={scope}
-                      type="button"
-                      onClick={() => {
-                        setMoveScope(scope);
-                        setMoveCampaignId('');
-                        setMoveError(null);
-                        setMoveSuccess(false);
-                      }}
-                      aria-pressed={moveScope === scope}
-                      className={cn(SEGMENT_BUTTON, moveScope === scope ? SEGMENT_ON : SEGMENT_OFF)}
-                    >
-                      {scopeIcon(scope)}
-                      {assetScopeLabel(scope)}
-                    </button>
-                  ))}
-                </div>
+                {/* Scope: one offered is a soft button, two or more are segments filling the width */}
+                {availableMoveScopes.length === 1 ? (
+                  <Button
+                    variant={moveScope ? 'soft-accent' : 'soft'}
+                    icon={SCOPE_SYMBOL[availableMoveScopes[0]]}
+                    aria-pressed={moveScope === availableMoveScopes[0]}
+                    onClick={() => chooseScope(availableMoveScopes[0])}
+                  >
+                    {assetScopeLabel(availableMoveScopes[0])}
+                  </Button>
+                ) : (
+                  <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
+                    {availableMoveScopes.map((scope) => (
+                      <button
+                        key={scope}
+                        type="button"
+                        onClick={() => chooseScope(scope)}
+                        aria-pressed={moveScope === scope}
+                        className={cn(SEGMENT_BUTTON, moveScope === scope ? SEGMENT_ON : SEGMENT_OFF)}
+                      >
+                        {scopeIcon(scope)}
+                        {assetScopeLabel(scope)}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {/* Campaign picker */}
                 {moveScope === AssetScope.CAMPAIGN && (
@@ -388,8 +400,13 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 )}
 
                 {/* Error / success */}
-                {moveError && <Hint className="text-danger-ink">{moveError}</Hint>}
-                {moveSuccess && <Hint className="text-brand-ink">Asset moved successfully.</Hint>}
+                {moveError && <Hint role="alert" className="text-danger-ink!">{moveError}</Hint>}
+                {moveSuccess && (
+                  <Hint role="status" className="flex min-h-[1.125rem] items-center gap-1 text-brand-ink!">
+                    <Check className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="[text-box:trim-both_cap_alphabetic]">Asset moved successfully.</span>
+                  </Hint>
+                )}
 
                 {/* Confirm button */}
                 {moveScope && !moveSuccess && (
@@ -428,9 +445,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           {/* Technical Details */}
           <Section icon={FileType} title="Technical Details">
-              <FactRow mono label="Asset ID" value={currentAsset.id} />
-              <FactRow mono label="Filename" value={currentAsset.filename} />
-              {currentAsset.campaignId && <FactRow mono label="Campaign ID" value={currentAsset.campaignId} />}
+              <FactRow mono icon={FileType} label="Asset ID" value={currentAsset.id} />
+              <FactRow mono icon={null} label="Filename" value={currentAsset.filename} />
+              {currentAsset.campaignId && <FactRow mono icon={null} label="Campaign ID" value={currentAsset.campaignId} />}
           </Section>
         </BlockStack>
       </SlideOver>

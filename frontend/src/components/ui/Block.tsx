@@ -70,8 +70,8 @@ export function BlockStack({ children, className, ...rest }: React.HTMLAttribute
 }
 
 /** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
-export function Hint({ children, className, id, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
-  return <Tag id={id} className={cn('-my-1 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</Tag>;
+export function Hint({ children, className, id, role, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** A message that appears after an action: 'status' for what was done, 'alert' for what failed. */ role?: 'status' | 'alert'; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
+  return <Tag id={id} role={role} className={cn('-my-1 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</Tag>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.
