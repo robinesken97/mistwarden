@@ -14,7 +14,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import StatusPill from '@/components/ui/StatusPill';
 import AutomationHint from '@/components/ui/AutomationHint';
-import { Block } from '@/components/ui/Block';
+import { Block, BlockHeader } from '@/components/ui/Block';
 import StateIcon from '@/components/ui/StateIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import { strongestSense } from '@/utils/rules/effects/evaluate';
@@ -55,5 +55,11 @@ export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
       ))}
     </ul>
   );
-  return clocked ? <Block>{list}<AutomationHint ruleKey="effectClock">Ended by the app.</AutomationHint></Block> : list;
+  return (
+    <Block>
+      <BlockHeader tone="sub" as="div">Senses</BlockHeader>
+      {list}
+      {clocked && <AutomationHint ruleKey="effectClock">Ended by the app.</AutomationHint>}
+    </Block>
+  );
 }
