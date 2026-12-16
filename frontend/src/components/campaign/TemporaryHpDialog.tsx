@@ -9,9 +9,9 @@
 // Take M, and both choices carry the question, so a screen reader says it.
 // ============================================
 
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { ShieldPlus } from 'lucide-react';
-import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { Button, Field, Hint, Input, Modal } from '@/components/ui';
 import { grantTemporaryHitPoints, MAX_TEMPORARY_HIT_POINTS } from '@/utils/rules/hitPoints';
 
 interface TemporaryHpDialogProps {
@@ -37,7 +37,7 @@ function grantedAmount(text: string): number | null {
 export default function TemporaryHpDialog({ name, current, system, onTake, onClose }: TemporaryHpDialogProps) {
   const [text, setText] = useState('');
   const [choice, setChoice] = useState<{ keep: number; take: number } | null>(null);
-  const inputId = useId();
+  const formId = useId();
   const questionId = useId();
   const granted = grantedAmount(text);
 
@@ -58,49 +58,49 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
     else setChoice({ keep: grant.keep, take: grant.take });
   };
 
+  // The buttons stand in the Modal's footer, outside the form: Grant is the one submit button of it (form=), so Enter in the field still grants.
+  // Each step's footer is keyed apart, so Take is a new button and its autoFocus fires.
+  const footer = choice ? (
+    <Fragment key="choice">
+      <Button type="button" variant="soft" aria-describedby={questionId} onClick={onClose}>
+        {`Keep ${choice.keep}`}
+      </Button>
+      <Button type="button" variant="soft-accent" aria-describedby={questionId} autoFocus onClick={() => take(choice.take)}>
+        {`Take ${choice.take}`}
+      </Button>
+    </Fragment>
+  ) : (
+    <Fragment key="grant">
+      <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form={formId} variant="soft-accent" disabled={granted === null}>Grant</Button>
+    </Fragment>
+  );
+
   return (
-    <Modal open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm">
+    <Modal open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm" footer={footer}>
       {choice ? (
-        <div className="space-y-4">
-          <p id={questionId} className="text-sm text-stone-gray">
-            {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
-            {choice.keep} they have, or take the {choice.take} new ones.
-          </p>
-          <div className={DIALOG_ACTIONS}>
-            <Button type="button" variant="secondary" className="touch-target" aria-describedby={questionId} onClick={onClose}>
-              Keep {choice.keep}
-            </Button>
-            <Button type="button" className="touch-target" aria-describedby={questionId} autoFocus onClick={() => take(choice.take)}>
-              Take {choice.take}
-            </Button>
-          </div>
-        </div>
+        <Hint id={questionId} className="text-ink-secondary!">
+          {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
+          {choice.keep} they have, or take the {choice.take} new ones.
+        </Hint>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <div>
-            <label htmlFor={inputId} className="block text-xs font-medium text-stone-gray mb-1.5">
-              Temporary hit points for {name}
-            </label>
-            <input
-              id={inputId}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_TEMPORARY_HIT_POINTS}
-              step={1}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              autoFocus
-              className="input-field w-full text-sm pointer-coarse:min-h-11"
-            />
-            {current > 0 && (
-              <p className="text-xs text-warm-gray mt-1">They have {current} now.</p>
+        <form id={formId} onSubmit={submit}>
+          <Field label={`Temporary hit points for ${name}`} hint={current > 0 ? `They have ${current} now.` : undefined}>
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_TEMPORARY_HIT_POINTS}
+                step={1}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                data-autofocus
+                className="pointer-coarse:min-h-11"
+              />
             )}
-          </div>
-          <div className={DIALOG_ACTIONS}>
-            <Button type="button" variant="secondary" className="touch-target" onClick={onClose}>Cancel</Button>
-            <Button type="submit" className="touch-target" disabled={granted === null}>Grant</Button>
-          </div>
+          </Field>
         </form>
       )}
     </Modal>

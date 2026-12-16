@@ -69,3 +69,11 @@ describe('effectKind', () => {
     expect(effectKind(effect([]))).toBe('neutral');
   });
 });
+
+describe('action symbols', () => {
+  it('stay out of the condition table: a hand-typed "Help" or "Jump" is still a generic harmful state', () => {
+    for (const name of ['Help', 'Jump', 'Dash', 'Stand up', 'Climb', 'Swim', 'Surprised', 'Fall', 'Hide', 'Search']) {
+      expect(conditionState(name), name).toMatchObject({ icon: 'bane', kind: 'harmful' });
+    }
+  });
+});

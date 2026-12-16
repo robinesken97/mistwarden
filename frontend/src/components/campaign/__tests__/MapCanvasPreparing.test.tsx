@@ -227,7 +227,7 @@ async function biteBothWays() {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Bite \(Attack \+4\)/ })); });
   act(() => { useStatBlockCards.getState().open('tok-wolf'); });
   const card = screen.getByRole('region', { name: 'Wolf stat block' });
-  expect(within(card).getByText('Square 0 · 19')).toBeInTheDocument();
+  expect(within(card).getByText('Square 0, 19')).toBeInTheDocument();
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'To hit +4' })); });
   return sentOf('dice.roll') as Array<Record<string, unknown>>;
 }
