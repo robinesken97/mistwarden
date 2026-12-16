@@ -25,7 +25,8 @@ describe('Armor Class tile', () => {
   it('says computed and opens the breakdown on tap', async () => {
     render(<FifthEditionCharacterView character={withDex({ inventory: armor, armorClass: 15, acMode: 'computed' })} />);
     expect(within(tile('Armor Class')).getByText('15')).toBeTruthy();
-    expect(within(tile('Armor Class')).getByText('computed')).toBeTruthy();
+    // Worked out and complete is the normal case: no flag, no words.
+    expect(within(tile('Armor Class')).queryByRole('img')).toBeNull();
     await userEvent.click(tile('Armor Class'));
     expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Leather armor 11 + Dexterity 2 + Shield 2 = 15');
   });
@@ -34,7 +35,7 @@ describe('Armor Class tile', () => {
     const character = withDex({ inventory: armor, armorClass: 18 });
     const { unmount } = render(<FifthEditionCharacterView character={character} />);
     expect(within(tile('Armor Class')).getByText('18')).toBeTruthy();
-    expect(within(tile('Armor Class')).getByText('manual · computed 15')).toBeTruthy();
+    expect(within(tile('Armor Class')).getByRole('img', { name: 'Typed by hand. Worked out: 15.' })).toBeTruthy();
     await userEvent.click(tile('Armor Class'));
     expect(screen.queryByRole('button', { name: /Use computed/ })).toBeNull();
     unmount();
@@ -52,7 +53,7 @@ describe('armor in use without armor data', () => {
 
   it('keeps a typed number, offers no Use computed, and says why', async () => {
     render(<FifthEditionCharacterView character={withDex({ inventory: chain, armorClass: 16 })} live={live()} />);
-    expect(within(tile('Armor Class')).getByText('manual')).toBeTruthy();
+    expect(within(tile('Armor Class')).getByRole('img', { name: 'Typed by hand. Armor data is missing, so it cannot be worked out.' })).toBeTruthy();
     await userEvent.click(tile('Armor Class'));
     expect(screen.queryByRole('button', { name: /Use computed/ })).toBeNull();
     expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('has no armor data');
@@ -60,7 +61,7 @@ describe('armor in use without armor data', () => {
 
   it('does not call a sheet that follows the sheet computed while the data is missing', () => {
     render(<FifthEditionCharacterView character={withDex({ inventory: chain, armorClass: 12, acMode: 'computed' })} />);
-    expect(within(tile('Armor Class')).getByText('armor data missing')).toBeTruthy();
+    expect(within(tile('Armor Class')).getByRole('img', { name: 'Armor data is missing, so the typed number stands.' })).toBeTruthy();
   });
 });
 
