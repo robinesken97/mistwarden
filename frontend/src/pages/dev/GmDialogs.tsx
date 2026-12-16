@@ -112,6 +112,8 @@ stub.updateVibeSettings = async (_id: string, settings: unknown) => {
   return { vibeSettings: settings, currentVibe: null };
 };
 stub.previewCampaignImport = async () => {
+  // 'reading' never answers: the drop area's own reading state, after a file is chosen
+  if (STATE === 'reading') return new Promise(() => {});
   if (STATE === 'refused') throw new Error('This file is not a Mistwarden campaign archive.');
   return preview();
 };
@@ -150,7 +152,7 @@ function Vibe() {
 function Import() {
   useEffect(() => {
     (async () => {
-      if (STATE && STATE !== 'reading') {
+      if (STATE) {
         for (let i = 0; i < 60 && !document.querySelector('input[type=file]'); i++) await wait(50);
         const input = document.querySelector<HTMLInputElement>('input[type=file]');
         if (input) {
@@ -165,8 +167,6 @@ function Import() {
       await wait(300); ready();
     })();
   }, []);
-  // 'reading' never answers the preview: the drop area's own reading state
-  if (STATE === 'reading') stub.previewCampaignImport = () => new Promise(() => {});
   return <CampaignImportDialog isOpen onClose={noop} />;
 }
 

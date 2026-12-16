@@ -25,6 +25,8 @@ import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
@@ -71,6 +73,7 @@ export default function CampaignImportDialog({
   onSuccess,
 }: CampaignImportDialogProps) {
   const navigate = useNavigate();
+  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<ImportStep>('upload');
@@ -155,14 +158,18 @@ export default function CampaignImportDialog({
     }
   };
 
-  // The footer's buttons, by step: the main one last.
+  const importing = step === 'importing';
+
+  // The footer's buttons, by step: the main one last, below sm as wide as "Import Campaign", so the footer stacks or not alike in every step.
+  const main = 'max-sm:min-w-48!';
   const footer =
-    step === 'preview' && preview ? (
+    // The same two buttons while it imports, Cancel off and the main one busy: the footer does not leave when it is pressed.
+    (step === 'preview' || step === 'importing') && preview ? (
       <>
-        <Button onClick={handleClose} variant="secondary">
+        <Button onClick={handleClose} disabled={importing} variant="secondary">
           Cancel
         </Button>
-        <Button onClick={handleImport} disabled={!campaignName.trim()} icon={Upload}>
+        <Button onClick={handleImport} disabled={!campaignName.trim()} loading={importing} icon={Upload} className={main}>
           Import Campaign
         </Button>
       </>
@@ -172,6 +179,7 @@ export default function CampaignImportDialog({
           Close
         </Button>
         <Button
+          className={main}
           onClick={() => {
             handleClose();
             navigate(`/campaigns/${result.campaignId}`);
@@ -185,7 +193,7 @@ export default function CampaignImportDialog({
         <Button onClick={handleClose} variant="secondary">
           Close
         </Button>
-        <Button onClick={resetState}>
+        <Button onClick={resetState} className={main}>
           Try Again
         </Button>
       </>
@@ -206,8 +214,8 @@ export default function CampaignImportDialog({
       footer={footer}
       fitContent
     >
-      {/* fitContent keeps the buttons in sight while the archive's rows scroll; the room round the body (-m-1 p-1) is for the focus rings the scrolling box would cut. */}
-      <div className="min-h-0 flex-1 overflow-y-auto -m-1 p-1">
+      {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
+      <div ref={bodyRef} className={cn('min-h-0 flex-1 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>
@@ -259,8 +267,24 @@ export default function CampaignImportDialog({
         {/* ── PREVIEW STEP ── */}
         {step === 'preview' && preview && (
           <BlockStack>
+            {/* Options: what the person decides, first */}
+            <Block>
+              <FieldLabel htmlFor="import-name">Campaign Name</FieldLabel>
+              <Input
+                id="import-name"
+                type="text"
+                value={campaignName}
+                onChange={(e) => setCampaignName(e.target.value)}
+                maxLength={200}
+                placeholder={preview.campaignName}
+              />
+              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps">
+                <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
+              </SettingsRow>
+            </Block>
+
             {/* What the archive holds */}
-            <div>
+            <div className="block-group">
               <RowGroup
                 as="div"
                 headAs="div"
@@ -280,22 +304,6 @@ export default function CampaignImportDialog({
                 </BlockRows>
               </RowGroup>
             </div>
-
-            {/* Options */}
-            <Block>
-              <FieldLabel htmlFor="import-name">Campaign Name</FieldLabel>
-              <Input
-                id="import-name"
-                type="text"
-                value={campaignName}
-                onChange={(e) => setCampaignName(e.target.value)}
-                maxLength={200}
-                placeholder={preview.campaignName}
-              />
-              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps">
-                <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
-              </SettingsRow>
-            </Block>
           </BlockStack>
         )}
 
@@ -350,30 +358,29 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
+  // The first group is a group under the note: 16 px of ink, the line, 16 px to its sub-header (row-group-ruled).
   // The last list gives back its last row's air (row-list), so the block ends on its ink; a list before another group does not, the group line needs it.
   return (
-    <Block>
+    <div>
       <Hint>Some of the archive could not be imported as it was.</Hint>
-      <div>
-        {skipped.length > 0 && (
-          <RowGroup as="div" headAs="div" title="Left out">
-            <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
-              {skipped.map((item, i) => (
-                <Row key={i} as="li" title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
-              ))}
-            </ul>
-          </RowGroup>
-        )}
-        {warnings.length > 0 && (
-          <RowGroup as="div" headAs="div" title="Changed to fit">
-            <ul aria-label="Changed to fit" className="row-list">
-              {warnings.map((warning, i) => (
-                <Row key={i} as="li" title={warning} />
-              ))}
-            </ul>
-          </RowGroup>
-        )}
-      </div>
-    </Block>
+      {skipped.length > 0 && (
+        <RowGroup as="div" headAs="div" title="Left out" className="row-group-ruled">
+          <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
+            {skipped.map((item, i) => (
+              <Row key={i} as="li" title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
+            ))}
+          </ul>
+        </RowGroup>
+      )}
+      {warnings.length > 0 && (
+        <RowGroup as="div" headAs="div" title="Changed to fit" className={skipped.length === 0 ? 'row-group-ruled' : undefined}>
+          <ul aria-label="Changed to fit" className="row-list">
+            {warnings.map((warning, i) => (
+              <Row key={i} as="li" title={warning} />
+            ))}
+          </ul>
+        </RowGroup>
+      )}
+    </div>
   );
 }

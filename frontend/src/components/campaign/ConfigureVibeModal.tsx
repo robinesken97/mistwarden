@@ -14,6 +14,9 @@ import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
 import type { VibePeriod, VibeSettings } from '@/types';
 import { Block, BlockHeader, BlockStack, Button, Hint, Input, Modal } from '@/components/ui';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -31,6 +34,12 @@ const DEFAULT_PERIODS: VibePeriod[] = [
   { name: 'dusk', hue: '#FF9966', filter: 'brightness(0.85) saturate(1.1)', audio: null, picture: 'day' },
   { name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6) saturate(0.7) contrast(1.1)', audio: null, picture: 'night' },
 ];
+
+/** Whether `periods` are not the default ones, in what a period holds that the editor changes. */
+function differsFromDefaults(periods: VibePeriod[]): boolean {
+  const key = (p: VibePeriod) => [p.name, p.hue, p.filter ?? '', periodPicture(p), p.lightsDecide === true].join('|');
+  return periods.map(key).join('\n') !== DEFAULT_PERIODS.map(key).join('\n');
+}
 
 const PICTURE_CHOICES = [['day', 'Day'], ['night', 'Night']] as const;
 
@@ -109,6 +118,7 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
             <button
               onClick={() => onDelete(index)}
               disabled={!canDelete}
+              aria-label={`Remove ${period.name.trim() || `period ${index + 1}`}`}
               title={canDelete ? 'Remove this period' : 'Cannot remove the only period'}
               className="touch-target inline-flex shrink-0 items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >
@@ -225,6 +235,8 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
     () => (campaign?.vibeSettings?.periods ?? DEFAULT_PERIODS).map((p) => ({ ...p }))
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
   const handleClose = useCallback(() => onClose(), [onClose]);
 
@@ -247,9 +259,13 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
     setPeriods((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleRestoreDefaults = () => {
+  const restoreDefaults = () => {
     setPeriods(DEFAULT_PERIODS.map((p) => ({ ...p })));
+    setConfirmRestore(false);
   };
+
+  // The person's own periods are lost by it, so it asks first; periods that are the defaults lose nothing.
+  const handleRestoreDefaults = () => (differsFromDefaults(periods) ? setConfirmRestore(true) : restoreDefaults());
 
   // ============================================
   // Validation
@@ -348,23 +364,24 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         <div className="shrink-0 pb-6">
           <Hint>Define the time-of-day periods and their visual effects.</Hint>
         </div>
-        {/* The room round the list (-m-1 p-1) is for the focus rings, which the scrolling box would cut. */}
-        <div className="flex-1 min-h-0 overflow-y-auto -m-1 p-1">
-          <BlockStack>
-            {/* Period Editors */}
-            {periods.map((period, index) => (
-              <PeriodEditor
-                key={index}
-                period={period}
-                index={index}
-                canDelete={periods.length > 1}
-                onChange={handlePeriodChange}
-                onDelete={handleDeletePeriod}
-              />
-            ))}
+        {/* The line above the buttons shows while the list scrolls (the fade says the same on the list's foot); the box keeps its height either way. */}
+        <div className={cn('flex min-h-0 flex-1 flex-col border-b pb-4', more === 'none' ? 'border-transparent' : 'border-(--row-rule)')}>
+          {/* The room round the list (-m-1 p-1) is for the focus rings, which the scrolling box would cut. */}
+          <div ref={bodyRef} className={cn('flex-1 min-h-0 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
+            <BlockStack>
+              {/* Period Editors */}
+              {periods.map((period, index) => (
+                <PeriodEditor
+                  key={index}
+                  period={period}
+                  index={index}
+                  canDelete={periods.length > 1}
+                  onChange={handlePeriodChange}
+                  onDelete={handleDeletePeriod}
+                />
+              ))}
 
-            {/* Add Period, and at the very end Restore Defaults, which replaces the list */}
-            <Block>
+              {/* Add Period, and 24 px under it, at the very end, Restore Defaults, which replaces the list */}
               {periods.length < 20 && (
                 <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full">
                   Add Period
@@ -373,10 +390,19 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
               <Button variant="soft-ghost" icon={RotateCcw} onClick={handleRestoreDefaults} className="w-full">
                 Restore Defaults
               </Button>
-            </Block>
-          </BlockStack>
+            </BlockStack>
+          </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={confirmRestore}
+        title="Restore the default periods?"
+        message="This replaces your own periods with the four default ones. Nothing is saved until you press Save Periods."
+        confirmLabel="Restore Defaults"
+        onConfirm={restoreDefaults}
+        onCancel={() => setConfirmRestore(false)}
+      />
 
       <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} />
     </>

@@ -108,6 +108,49 @@ describe('InvitePlayerModal', () => {
     expect(inviteUserToCampaign).not.toHaveBeenCalled();
   });
 
+  // The shared RadioRow: an empty circle on every row not chosen, the check on the chosen one, the picture as the row's lead.
+  it('shows an empty circle on every unchosen row and the check on the chosen one', async () => {
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const rows = (await screen.findByRole('radiogroup', { name: 'People who match' })).querySelectorAll('label.row');
+    const circle = (row: Element) => row.querySelector('span.rounded-full.border.border-ink\\/40');
+    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [true, false]]);
+    fireEvent.click(screen.getByRole('radio', { name: 'Alicia' }));
+    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [false, true]]);
+  });
+
+  it('scrolls in the dialog\'s body, never in the list: the search field and the buttons stay in place', async () => {
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const group = await screen.findByRole('radiogroup', { name: 'People who match' });
+    expect(group.className).not.toMatch(/overflow|max-h/);
+    const scroller = group.closest('.overflow-y-auto');
+    expect(scroller).not.toBeNull();
+    expect(scroller?.contains(searchBox())).toBe(false);
+    expect(scroller?.contains(screen.getByRole('button', { name: /send invitation/i }))).toBe(false);
+  });
+
+  it('keeps an error outside the scroller, and the footer the same while it sends', async () => {
+    inviteUserToCampaign.mockReturnValue(new Promise(() => {}));
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Alicia' }));
+    const send = screen.getByRole('button', { name: /send invitation/i });
+    const before = [send.className, send.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className];
+    fireEvent.click(send);
+    const sending = await screen.findByRole('button', { name: /sending/i });
+    expect([sending.className.replace(/\s+/g, ' ').includes('max-sm:min-w-44!'), sending.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className]).toEqual([true, before[1], before[2]]);
+    expect(before[0]).toContain('max-sm:min-w-44!');
+  });
+
+  it('puts a refusal outside the scroller, above the buttons', async () => {
+    listInvitableUsers.mockRejectedValue(new Error('nope'));
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const alert = await screen.findByRole('alert');
+    expect(alert.closest('.overflow-y-auto')).toBeNull();
+  });
+
   it('says when more people match than are shown', async () => {
     listInvitableUsers.mockResolvedValue({ users: [alice], hasMore: true });
     open();

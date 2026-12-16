@@ -57,7 +57,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
   '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
-  '/src/components/campaign/InvitePlayerModal.tsx': [1, 'the people who match a search (native radios in a list of names), not segments; the dialog has no role choice'],
   '/src/components/campaign/ItemEditor.tsx': [2, 'the type tiles and the material rows (a radiogroup of shared rows)'],
   '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 3 (audit item 8, PaintControls/PaintStrip)'],
   '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],
@@ -255,7 +254,15 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       expect(source, `${file}: a label by hand, use FieldLabel`).not.toMatch(/<label[^>]*className="[^"]*text-(xs|sm)[^"]*"/);
       expect(source, `${file}: a middle dot or a bar between parts of a line`).not.toMatch(/ \| Assets|·/);
     }
-    const creatures = Object.entries(SOURCES).find(([file]) => file.endsWith('/CreatureLibrary.tsx'))?.[1] ?? '';
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
+    // Every part that scrolls shows it (fade), and the invite list is the shared RadioList: the dialog scrolls, never the list.
+    for (const name of ['ConfigureVibeModal.tsx', 'CampaignImportDialog.tsx', 'InvitePlayerModal.tsx']) expect(src(name), `${name}: a scroller without the fade`).toMatch(/scrollFade\(more, \{ axis: 'y' \}\)/);
+    expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: the people list is RadioList and RadioRow').toMatch(/<RadioList[\s\S]*<RadioRow/);
+    expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: a hand list of rows, max-h or a margin on the note').not.toMatch(/INVITEE_|max-h-64|<Hint className/);
+    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults asks first, with the shared ConfirmDialog').toMatch(/<ConfirmDialog[\s\S]*confirmLabel="Restore Defaults"/);
+    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults a block gap (24 px) under Add Period, not in its block').toMatch(/>\s*Add Period\s*<\/Button>\s*\)\}\s*<Button[^>]*>\s*Restore Defaults/);
+    expect(src('NoticeText.tsx'), 'NoticeText: an address breaks after a slash, never inside a word').toMatch(/<wbr \/>/);
+    const creatures = src('CreatureLibrary.tsx');
     expect(creatures, 'CreatureLibrary: the credit and the notes are Hint, not italic or hand-ruled text').not.toMatch(/\bitalic\b|px-4 py-2 border-t|<p className="(mt-[14] )?text-xs text-stone-gray( mt-1)?">/);
   });
 

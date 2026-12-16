@@ -112,6 +112,51 @@ describe('CampaignImportDialog done screen', () => {
     );
   });
 
+  describe('the preview', () => {
+    const preview = {
+      formatVersion: 1, exportedAt: '2026-12-01T18:30:00.000Z', exportedFrom: 'Mistwarden 1.2.0', campaignName: 'Lantern Road', gameSystem: 'FIFTH_EDITION',
+      mapCount: 3, tokenCount: 9, creatureCount: 4, tokenTemplateCount: 1, assetCount: 12, includesAudio: false, totalSizeBytes: 1024 * 1024,
+    };
+
+    it('asks for the name and the tokens first, then shows the archive and its totals', async () => {
+      previewCampaignImport.mockResolvedValue(preview);
+      render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
+      chooseArchive();
+      const name = await screen.findByLabelText('Campaign Name');
+      const tokens = screen.getByRole('switch', { name: 'Import tokens' });
+      const archive = screen.getByText('Archive');
+      const totals = screen.getByText('Totals');
+      const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(before(name, tokens) && before(tokens, archive) && before(archive, totals)).toBe(true);
+    });
+
+    it('keeps the same two buttons while it imports, Cancel off and the main one busy: the footer does not jump', async () => {
+      previewCampaignImport.mockResolvedValue(preview);
+      importCampaign.mockReturnValue(new Promise(() => {}));
+      render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
+      chooseArchive();
+      const main = await screen.findByRole('button', { name: /Import Campaign/ });
+      const footer = main.parentElement;
+      fireEvent.click(main);
+      await screen.findByText('Importing campaign...');
+      const again = screen.getByRole('button', { name: /Import Campaign/ });
+      expect(again.parentElement).toBe(footer);
+      expect(again.getAttribute('aria-busy')).toBe('true');
+      expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('gives the main button of every step the same width below sm, so the footer stacks alike', async () => {
+      previewCampaignImport.mockResolvedValue(preview);
+      importCampaign.mockResolvedValue({ campaignId: 'c1', campaignName: 'Lantern Road', mapCount: 1, tokenCount: 1, creatureCount: 1, tokenTemplateCount: 1, skipped: [], warnings: [] });
+      render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
+      chooseArchive();
+      const classes: string[] = [(await screen.findByRole('button', { name: /Import Campaign/ })).className];
+      fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
+      classes.push((await screen.findByRole('button', { name: 'Open Campaign' })).className);
+      expect(classes.every((c) => c.includes('max-sm:min-w-48!'))).toBe(true);
+    });
+  });
+
   // It went to /campaign/<id>, which is no page, and the app sent that on to
   // the dashboard.
   it('opens the imported campaign at its page', async () => {
