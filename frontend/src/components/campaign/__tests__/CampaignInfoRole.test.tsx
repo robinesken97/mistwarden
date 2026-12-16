@@ -35,5 +35,5 @@ it.each([
 it('names the person running the game as the DM', () => {
   context.userRole = CampaignRole.PLAYER;
   render(<CampaignInfo onLeft={vi.fn()} />);
-  expect(screen.getByText('DM')).toBeTruthy();
+  expect(screen.getByText(/^DM$/)).toBeTruthy();
 });
