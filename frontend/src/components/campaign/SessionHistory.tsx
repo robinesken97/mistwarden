@@ -118,7 +118,7 @@ export default function SessionHistory() {
       <div className="flex items-center justify-between gap-3">
         <button
           onClick={() => setExpanded((open) => !open)}
-          className="hit-44 flex min-w-0 items-center gap-2 text-left"
+          className="hit-44 flex min-w-0 items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
           aria-expanded={expanded}
         >
           {expanded ? <ChevronDown className="-my-0.5 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-0.5 size-4 shrink-0 text-ink-muted" />}
