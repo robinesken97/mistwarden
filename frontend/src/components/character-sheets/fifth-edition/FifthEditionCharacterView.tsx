@@ -13,7 +13,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
-import { Box, Minus, Plus } from 'lucide-react';
+import { Box, Check, Minus, Pencil, Plus, X } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -31,6 +31,7 @@ import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveH
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
+import HeadButton from './components/HeadButton';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
@@ -91,6 +92,7 @@ import {
   ENTRY_NAME,
   LINE_LABEL,
   PIP,
+  SHEET_COLUMN,
   SHEET_TITLE,
   SHEET_TITLE_TEXT,
   SHEET_CHIP,
@@ -293,12 +295,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const ac = token && token.characterId !== character.id ? token.statBlock?.ac : undefined;
     return typeof ac === 'number' ? ac : null;
   });
-  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
+  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose, ...damageParts) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
     if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
     // Its damage rolled: the offer is taken.
     if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
-    if (!name) return onRoll(expression, purpose);
+    if (!name) return onRoll(expression, purpose, ...damageParts);
     setCritFor(null);
     setKillFor(null);
     setHitFor(null);
@@ -746,13 +748,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
-    const COLUMN = 'flex min-w-0 flex-col gap-4';
 
     return (
-      <div className="grid gap-7 @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
-        <div className={COLUMN}>
+      <div className="grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
+        <div className={SHEET_COLUMN}>
           {skills && (
-            <section>
+            <section className="sheet-ends-in-skills">
               <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
@@ -763,7 +764,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
-        <div className={COLUMN}>
+        <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
@@ -772,9 +773,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
               {/* The section's one action sits in its header, at the right. */}
               {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'shrink-0 font-body', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
-                  <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
-                </button>
+                <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />
               )}
             </h3>
             {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
@@ -839,9 +838,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if (data.additionalFeaturesAndTraits?.trim()) parts.push(['Additional features & traits', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.additionalFeaturesAndTraits}</p>]);
     return (
       <section id={notesId} aria-label="Notes" className="rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-4">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h3 className="font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
-          <button type="button" className={SHEET_CHIP} onClick={() => setNotesOpen(false)}><span className={CAP}>Close</span></button>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <h3 className="[text-box:trim-both_cap_alphabetic] font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
+          <HeadButton icon={X} label="Close" onClick={() => setNotesOpen(false)} />
         </div>
         {parts.length === 0 ? (
           <p className="text-ink-muted">No biography yet{onEdit ? '. Use Edit to write one.' : ''}</p>

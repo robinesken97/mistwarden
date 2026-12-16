@@ -9,9 +9,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { WallType } from '@/types/walls';
-import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { ButtonRow, CardButton, CardSelect, ColourGrid, Help, Seg, Sep, Slider, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, CardSelect, ColourGrid, Seg, Sep, Slider, type SegOption } from './map/cardParts';
 import { wallSnapFlags, wallSnapOf, type WallSnap } from './map/mapControlItems';
 
 export type WallToolMode = 'wall-draw' | 'wall-select' | 'wall-split' | 'wall-erase' | 'wall-polygon' | 'wall-brush' | null;
@@ -158,7 +158,7 @@ export default function GmWallControls({
   return (
     <>
       <Seg label="Mode" options={MODES} value={wallMode} onChange={onWallModeChange} columns={3} deselect />
-      {wallMode && <Help>{MODE_HINTS[wallMode]}</Help>}
+      {wallMode && <Hint>{MODE_HINTS[wallMode]}</Hint>}
 
       {/* What a double-click or Esc ends, as buttons: a finger or a pen has
           no Esc, and a double tap is easy to miss. A line's walls are sent
@@ -213,7 +213,7 @@ export default function GmWallControls({
       {/* An endpoint chosen with Select: merge the two walls there into one straight wall. */}
       {wallMode === 'wall-select' && selectedEndpoint != null && selectedSegmentType == null && (<>
         <CardButton onClick={() => onMergeEndpoint?.()}>Merge point</CardButton>
-        <Help>Removes this point and joins the two segments into one straight wall.</Help>
+        <Hint>Removes this point and joins the two segments into one straight wall.</Hint>
       </>)}
 
       {drawing && (

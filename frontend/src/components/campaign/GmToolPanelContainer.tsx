@@ -12,6 +12,7 @@
 
 import { createContext, useContext, useState, useRef, useCallback, useEffect, type ReactNode, type RefObject } from 'react';
 import { GripHorizontal, X } from 'lucide-react';
+import { PanelHeader } from '@/components/ui/PanelHeader';
 import { stackCornerTop, type TopBand } from './map/toolbarLayout';
 
 interface GmToolPanelContainerProps {
@@ -214,27 +215,34 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
           lands; on a touch screen the row then grows to hold the button's
           44 pixels. */}
       {label !== null && <div
-        className={`sticky top-0 z-10 flex items-center gap-1 pl-1 pb-1 border-b border-ink/10 bg-parchment/95 ${onHide ? 'min-h-11' : position ? 'pointer-coarse:min-h-6' : 'pointer-coarse:h-6'} ${HANDLE_CLASSES}`}
+        className={`sticky top-0 z-10 bg-parchment/95 ${HANDLE_CLASSES}`}
         {...events}
         title={HANDLE_TITLE}
       >
-        <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{label}</span>
-        <GripHorizontal className="ml-auto w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        {reset}
-        {/* The compact layout's way to put the stack away, beside Map
-            controls' Hide tools: the row is 44 pixels tall to hold it. */}
-        {onHide && (
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onHide}
-            aria-label="Hide tools"
-            title="Hide tools"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:text-ink hover:bg-ink/10 transition-colors"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        )}
+        <PanelHeader
+          size="card"
+          title={label}
+          actions={(
+            <>
+              <GripHorizontal className="ml-auto w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              {reset}
+              {/* The compact layout's way to put the stack away, beside Map
+                  controls' Hide tools: the row is 44 pixels tall to hold it. */}
+              {onHide && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={onHide}
+                  aria-label="Hide tools"
+                  title="Hide tools"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:text-ink hover:bg-ink/10 transition-colors"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
+        />
       </div>}
       <StackHandleContext.Provider value={label === null ? { events, reset } : null}>{children}</StackHandleContext.Provider>
     </div>

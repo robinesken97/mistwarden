@@ -204,13 +204,13 @@ export function Rail({ label, children, height = 'h-[44rem]' }: { label: string;
 }
 
 /** The padded, scrolling box a session panel is drawn into (SessionPanels). */
-export function PanelBody({ children, className }: { children: ReactNode; className?: string }) {
+export function PanelBody({ children, className, scrolls = false }: { children: ReactNode; className?: string; /** Initiative and Session, which scroll as a whole: 16 px at the phone's top too. */ scrolls?: boolean }) {
   const wide = useWide();
-  return <div className={cn('absolute inset-0 overflow-y-auto scroll-py-u8', wide ? 'p-4' : 'px-4 py-2', className)}>{children}</div>;
+  return <div className={cn('absolute inset-0 overflow-y-auto scroll-py-u8', wide || scrolls ? 'p-4' : 'px-4 py-2', className)}>{children}</div>;
 }
 
 /** Presses what a dialog's state needs, once the panel has drawn: a button by its name, then optionally a menu row by its name. */
-export function usePress(steps: Array<{ name: string; row?: string }> | null) {
+export function usePress(steps: Array<{ name: string; row?: string; in?: string }> | null) {
   useEffect(() => {
     if (!steps) return undefined;
     let cancelled = false;
@@ -218,7 +218,7 @@ export function usePress(steps: Array<{ name: string; row?: string }> | null) {
       for (const step of steps) {
         let target: HTMLElement | null = null;
         for (let i = 0; i < 60 && !target && !cancelled; i++) {
-          target = [...document.querySelectorAll<HTMLElement>('button,[role=tab],[role=menuitem]')].find((b) => b.getAttribute('aria-label') === step.name || b.getAttribute('title') === step.name || b.textContent?.trim() === step.name) ?? null;
+          target = [...(step.in ? document.querySelector(step.in) ?? document : document).querySelectorAll<HTMLElement>('button,[role=tab],[role=menuitem]')].find((b) => b.getAttribute('aria-label') === step.name || b.getAttribute('title') === step.name || b.textContent?.trim() === step.name) ?? null;
           if (!target) await new Promise((r) => setTimeout(r, 100));
         }
         if (!target || cancelled) return;

@@ -45,11 +45,13 @@ describe('riders on an attack', () => {
     const riders = screen.getByRole('list', { name: 'Riders on Longbow' });
     expect(within(riders).getByText('Cult Fanatic')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d6+1d4' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d6+1d4', "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)");
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d6+1d4', "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)",
+      [{ expression: '1d8+4', type: 'piercing' }, { expression: '1d6', type: 'piercing' }, { expression: '1d4', type: 'radiant' }]);
 
     await userEvent.click(within(riders).getByRole('switch', { name: "Hunter's Mark on Longbow" }));
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d4' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d4', 'Longbow Damage (piercing, radiant, Divine Favor +1d4)');
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d4', 'Longbow Damage (piercing, radiant, Divine Favor +1d4)',
+      [{ expression: '1d8+4', type: 'piercing' }, { expression: '1d4', type: 'radiant' }]);
   });
 
   it('is off against a creature the mark is not on, and says why', () => {

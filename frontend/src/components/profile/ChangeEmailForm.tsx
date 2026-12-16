@@ -10,8 +10,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { Block } from '@/components/ui/Block';
+import { CAP, FieldLabel } from '@/components/ui/SettingsBlocks';
 import { profileService } from '@/services/profile.service';
 import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
 import { isValidEmail, MAX_EMAIL_LENGTH } from '@/utils/validation';
 
 interface ChangeEmailFormProps {
@@ -109,12 +112,12 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
   };
 
   const formElement = (
-    <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="mt-2 space-y-3 max-w-sm" noValidate>
+    <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-3 max-w-sm" noValidate>
       {error && (
         <div role="alert" className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
       )}
-      <div>
-        <label htmlFor={emailId} className="block text-xs font-medium text-stone-gray mb-1">New Email Address</label>
+      <Block>
+        <FieldLabel htmlFor={emailId}>New Email Address</FieldLabel>
         <input
           ref={emailInputRef}
           id={emailId}
@@ -127,9 +130,9 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           aria-describedby={noticeId}
           autoFocus
         />
-      </div>
-      <div>
-        <label htmlFor={passwordId} className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+      </Block>
+      <Block>
+        <FieldLabel htmlFor={passwordId}>Current Password</FieldLabel>
         <input
           id={passwordId}
           type="password"
@@ -138,8 +141,8 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           className="input-field w-full"
           autoComplete="current-password"
         />
-      </div>
-      <p id={noticeId} className="text-xs text-warm-gray">{noticeText(sendsEmail, currentEmail)}</p>
+      </Block>
+      <p id={noticeId} className={cn('text-xs text-warm-gray', CAP)}>{noticeText(sendsEmail, currentEmail)}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={saving} disabled={!newEmail.trim() || !password} className="text-sm py-1.5 px-3">
           {saving ? 'Changing...' : 'Change Email'}
@@ -152,7 +155,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
   );
 
   return (
-    <div className="mt-1 space-y-1">
+    <Block>
       {/* Always on the page, so a screen reader announces the text when it
           is set, in the same moment the form closes. */}
       <p role="status" className={success ? 'text-xs text-success-ink flex items-center gap-1' : 'sr-only'}>
@@ -164,12 +167,12 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           ref={openButtonRef}
           type="button"
           variant="secondary"
-          className="text-sm py-1.5 px-3"
+          className="self-start text-sm py-1.5 px-3"
           onClick={() => { setSuccess(''); setOpen(true); }}
         >
           Change Email
         </Button>
       )}
-    </div>
+    </Block>
   );
 }
