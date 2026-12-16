@@ -25,6 +25,7 @@ import { campaignEffectsMode, seenBy } from '../../services/effects';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
+import { tokenSentTo, type MaskableToken } from '../../utils/tokenMask';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
@@ -54,8 +55,11 @@ export interface TokenDefense { parts: PartDefense[]; lines: string[]; unread: s
  * or spectator only where the map sends them the token, with the damage
  * taken; its defenses (`defense`) only where the campaign's
  * `playersSeeDefenses` is on and no DM-only effect is among their sources.
+ * Where the token's hit points are kept back from them (tokenSentTo sends no
+ * `hp`), the amount would give a resistance away, so they are told nothing
+ * unless they may see the defenses.
  */
-async function sendTokenDamaged(io: Server, campaignId: string, payload: { tokenId: string; mapId: string; amount: number; applied: boolean }, defense: TokenDefense, secret: boolean): Promise<void> {
+async function sendTokenDamaged(io: Server, campaignId: string, payload: { tokenId: string; mapId: string; amount: number; applied: boolean }, defense: TokenDefense, secret: boolean, token: MaskableToken): Promise<void> {
   const sockets = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
   const others = sockets.filter((s) => (s as unknown as AuthenticatedFields).role !== 'GM');
   const open = !secret && (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
@@ -66,7 +70,10 @@ async function sendTokenDamaged(io: Server, campaignId: string, payload: { token
   for (const s of sockets) {
     const { userId, role } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('token.damaged', { ...payload, defense });
-    else if (userId && seen.get(userId)?.tokenIds.has(payload.tokenId)) s.emit('token.damaged', { ...payload, ...(open && told.lines.length > 0 && { defense: told }) });
+    else if (userId && seen.get(userId)?.tokenIds.has(payload.tokenId)) {
+      if (!open && tokenSentTo(token, seen.get(userId)!.controlled.has(payload.tokenId)).hp == null) continue;
+      s.emit('token.damaged', { ...payload, ...(open && told.lines.length > 0 && { defense: told }) });
+    }
   }
 }
 
@@ -110,12 +117,12 @@ export async function damageToken(
     const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
     const secret = hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
-    return { hp: next, amount, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
+    return { hp: next, amount, token, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
   });
   if ('error' in written) return { error: written.error as string };
   const outcome: TokenDamageOutcome = { hp: written.hp, amount: written.amount, applied: acts, defense: written.defense };
   answer?.(outcome);
-  await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret);
+  await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret, written.token);
   // The map on screen and the initiative order carry the token's hit points as each member may see them.
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   if (current?.currentMapId === mapId) {
