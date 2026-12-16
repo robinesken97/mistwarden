@@ -39,7 +39,7 @@ describe('the inventory Sort field', () => {
     render(<InventoryList inventory={ROWS} characterId="s1" />);
     expect(groupLabels()).toEqual(['Potions', 'Wondrous items', 'Gear', 'Other']);
     expect(rowNames('Other')).toEqual(['Lucky Coin']);
-    expect(sortField()).toHaveTextContent('Sort: Type');
+    expect(sortField()).toHaveTextContent('Type');
   });
 
   it('offers Type, Name, Weight and Recent where the campaign tracks encumbrance, and no Weight where it does not', () => {
@@ -66,12 +66,12 @@ describe('the inventory Sort field', () => {
     chooseOption(sortField(), 'Name');
     first.unmount();
     const again = render(<InventoryList inventory={ROWS} characterId="s1" />);
-    expect(sortField()).toHaveTextContent('Sort: Name');
+    expect(sortField()).toHaveTextContent('Name');
     expect(groupLabels()).toEqual(['All items']);
     again.unmount();
     window.localStorage.setItem('mistwarden.inventorySort.s1', 'weight');
     render(<InventoryList inventory={ROWS} characterId="s1" showWeight={false} />);
-    expect(sortField()).toHaveTextContent('Sort: Type');
+    expect(sortField()).toHaveTextContent('Type');
     expect(groupLabels()).toEqual(['Potions', 'Wondrous items', 'Gear', 'Other']);
   });
 
