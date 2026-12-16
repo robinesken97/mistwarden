@@ -352,10 +352,11 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           {canMove && availableMoveScopes.length > 0 && (
             <Section icon={ArrowRightLeft} title="Move to…">
               <Block>
-                {/* Scope: one offered is a soft button, two or more are segments filling the width */}
+                {/* Scope: one offered is a soft button, chosen in a segment's fill so only the move itself is lilac. Two or more are segments filling the width */}
                 {availableMoveScopes.length === 1 ? (
                   <Button
-                    variant={moveScope ? 'soft-accent' : 'soft'}
+                    variant="soft"
+                    className={moveScope ? 'bg-fill-on!' : undefined}
                     icon={SCOPE_SYMBOL[availableMoveScopes[0]]}
                     aria-pressed={moveScope === availableMoveScopes[0]}
                     onClick={() => chooseScope(availableMoveScopes[0])}
@@ -412,15 +413,11 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 {moveScope && !moveSuccess && (
                   <Button
                     onClick={handleMove}
-                    disabled={moving || (moveScope === AssetScope.CAMPAIGN && !moveCampaignId)}
-                    className="flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={moveScope === AssetScope.CAMPAIGN && !moveCampaignId}
+                    loading={moving}
+                    icon={ArrowRightLeft}
                   >
-                    {moving ? (
-                      <Loader className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <ArrowRightLeft className="w-4 h-4" />
-                    )}
-                    {moving ? 'Moving…' : `Move to ${assetScopeLabel(moveScope)}`}
+                    {moving ? 'Moving' : `Move to ${assetScopeLabel(moveScope)}`}
                   </Button>
                 )}
               </Block>

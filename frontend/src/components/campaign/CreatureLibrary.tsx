@@ -1104,16 +1104,19 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Image — browse the campaign's token assets or upload a new one.
           Uploads go through the same endpoint as before, so magic-byte
           validation and the campaign scope are unchanged. */}
-      <AssetPicker
-        label="Token Image"
-        type={AssetType.TOKEN}
-        campaignId={campaignId}
-        selectedAssetId={extractAssetId(imageUrl)}
-        onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
-        columns={5}
-        searchPlaceholder="Search token images..."
-        emptyMessage="No token images yet. Upload one to get started."
-      />
+      {/* A block of its own: 24 px above, so Clear's 44 px area stays off the name field. */}
+      <div className="pt-3">
+        <AssetPicker
+          label="Token Image"
+          type={AssetType.TOKEN}
+          campaignId={campaignId}
+          selectedAssetId={extractAssetId(imageUrl)}
+          onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
+          columns={5}
+          searchPlaceholder="Search token images..."
+          emptyMessage="No token images yet. Upload one to get started."
+        />
+      </div>
 
       {/* Type & Alignment */}
       <div className="grid grid-cols-2 gap-2">
