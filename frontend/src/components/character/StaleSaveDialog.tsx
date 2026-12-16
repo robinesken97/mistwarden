@@ -13,11 +13,12 @@
  * Template use `useStaleSaveReapply`, so they behave the same way.
  */
 
-import { Fragment, useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, Hint, Modal } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
-import RadioRow from './RadioRow';
+import RadioRow, { RadioList } from './RadioRow';
+import { cn } from '@/utils/cn';
 import type { CharacterData } from '@/types';
 import {
   reapplyEdits,
@@ -91,8 +92,8 @@ export function StaleSaveDialog({
       {nothingToCarry && <Hint className="mt-4">Everything you changed is already in the newest version.</Hint>}
 
       {(applied.length > 0 || withNewPicture) && (
-        <RowGroup title="Your changes" className="mt-4">
-          <div className="row-list max-h-48 overflow-y-auto">
+        <RowGroup title="Your changes" className="row-group-ruled">
+          <div className={cn('max-h-48 overflow-y-auto', conflicts.length === 0 && '-mb-3')}>
             {applied.map((edit) => (
               <Row key={edit.path.join('.')} title={describePath(edit.path, merged)} line={describeValue(edit.mine)} />
             ))}
@@ -102,36 +103,31 @@ export function StaleSaveDialog({
       )}
 
       {conflicts.length > 0 && (
-        <RowGroup title="Changed in both places" note="These were changed by you and in the newest version. Choose which to keep." className="mt-4">
-          <div className="row-list">
+        <RowGroup title="Changed in both places" note="These were changed by you and in the newest version. Choose which to keep." className="row-group-ruled">
           {conflicts.map((conflict, i) => {
             const key = conflict.path.join('.');
-            const mine = `Yours: ${describeValue(conflict.mine)}`;
-            const theirs = `Newest version: ${describeValue(conflict.theirs)}`;
             return (
-              <Fragment key={key}>
-                <RadioRow
-                  name={`stale-save-${key}`}
-                  value="mine"
-                  checked={choices[i] === true}
-                  onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? true : c)))}
-                  label={mine}
-                  title={mine}
-                  line={describePath(conflict.path, merged)}
-                />
-                <RadioRow
-                  name={`stale-save-${key}`}
-                  value="theirs"
-                  checked={choices[i] === false}
-                  onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? false : c)))}
-                  label={theirs}
-                  title={theirs}
-                  line={describePath(conflict.path, merged)}
-                />
-              </Fragment>
+              // One group per field, named for a screen reader as the sub-header is named on screen.
+              <RowGroup key={key} role="group" title={describePath(conflict.path, merged)}>
+                <RadioList>
+                  <RadioRow
+                    name={`stale-save-${key}`}
+                    value="mine"
+                    checked={choices[i] === true}
+                    onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? true : c)))}
+                    title={`Yours: ${describeValue(conflict.mine)}`}
+                  />
+                  <RadioRow
+                    name={`stale-save-${key}`}
+                    value="theirs"
+                    checked={choices[i] === false}
+                    onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? false : c)))}
+                    title={`Newest version: ${describeValue(conflict.theirs)}`}
+                  />
+                </RadioList>
+              </RowGroup>
             );
           })}
-          </div>
         </RowGroup>
       )}
     </Modal>

@@ -108,8 +108,11 @@ describe('a stale save in the editor over a sheet', () => {
     const dialog = await screen.findByRole('dialog', { name: 'This character has changed' });
     const save = within(dialog).getByRole('button', { name: 'Save my changes' });
     expect(save).toBeDisabled();
-    expect(within(dialog).getByLabelText('Yours: Aldra the Bold')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByLabelText('Newest version: Aldra of the North'));
+    // One group per field, named for it: a screen reader hears which field the two answers belong to.
+    const group = within(dialog).getByRole('group', { name: /Character name/ });
+    expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['mine', 'theirs']);
+    expect(within(group).getByLabelText('Yours: Aldra the Bold')).toBeInTheDocument();
+    fireEvent.click(within(group).getByLabelText('Newest version: Aldra of the North'));
 
     updateCharacter.mockResolvedValueOnce({ character: latestWith({ characterName: 'Aldra of the North' }) });
     fireEvent.click(save);

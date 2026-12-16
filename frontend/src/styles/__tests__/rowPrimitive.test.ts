@@ -57,8 +57,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/ui/ChoiceSegments.tsx': [1, 'the house segmented control'],
   '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
-  '/src/components/character/AssignCharacterModal.tsx': [1, 'the campaigns (a radiogroup of shared rows), not segments'],
-  '/src/components/character/NewCharacterModal.tsx': [1, 'the templates (a radiogroup of shared rows), not segments'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
   '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
   '/src/components/campaign/InvitePlayerModal.tsx': [1, 'the people who match a search (native radios in a list of names), not segments; the dialog has no role choice'],
@@ -198,6 +196,12 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       expect(source, `${file}: the action row by hand, use the Modal footer`).not.toMatch(/DIALOG_ACTIONS/);
       expect(source, `${file}: a note by hand, use Hint or a group note`).not.toMatch(/mt-1 text-xs text-ink-muted/);
     }
+  });
+
+  it('keeps RadioRow a filled row (the menu\'s chosen fill), never a ring or a frame', () => {
+    const radio = Object.entries(SOURCES).find(([file]) => file.endsWith('/character/RadioRow.tsx'))?.[1] ?? '';
+    expect(radio).toMatch(/has-\[:checked\]:before:bg-ink\/\[\.08\]/);
+    expect(radio.replaceAll('border-t-transparent', '')).not.toMatch(/\bring-|\bborder/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {

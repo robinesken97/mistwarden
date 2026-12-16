@@ -10,7 +10,7 @@ import api from '@/services/api';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { Button, Modal } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
-import RadioRow from './RadioRow';
+import RadioRow, { RadioList } from './RadioRow';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -140,7 +140,7 @@ export default function AssignCharacterModal({
             ? <img src={character.tokenImageUrl} alt={character.name} className="size-full rounded-lg object-cover" />
             : <span aria-hidden="true" className="text-lg font-bold text-brand-ink">{character.name.charAt(0).toUpperCase()}</span>}
           title={character.name}
-          trailing={<GameSystemBadge gameSystem={character.gameSystem} size="sm" />}
+          trailing={<><GameSystemBadge gameSystem={character.gameSystem} size="sm" /><span className="row-slot" aria-hidden="true" /></>}
         />
       </RowGroup>
 
@@ -163,14 +163,13 @@ export default function AssignCharacterModal({
             </div>
           </div>
         ) : (
-          <div role="radiogroup" aria-label="Campaign" className="row-list max-h-64 overflow-y-auto">
+          <RadioList label="Campaign" className="max-h-64 overflow-y-auto">
             <RadioRow
               name="campaign"
               value=""
               checked={selectedCampaignId === null}
               onChange={() => setSelectedCampaignId(null)}
               disabled={loading}
-              label="Unassigned"
               title="Unassigned"
               line="Remove character from any campaign"
             />
@@ -182,13 +181,12 @@ export default function AssignCharacterModal({
                 checked={selectedCampaignId === campaign.id}
                 onChange={() => setSelectedCampaignId(campaign.id)}
                 disabled={loading}
-                label={campaign.name}
                 title={campaign.name}
                 line={campaign.description || undefined}
                 trailing={<GameSystemBadge gameSystem={campaign.gameSystem} size="sm" />}
               />
             ))}
-          </div>
+          </RadioList>
         )}
       </RowGroup>
     </Modal>

@@ -257,7 +257,7 @@ export default function ImportCharacterModal({
         {/* Preview */}
         {previewData && (
           <div>
-            <div className="mb-4 space-y-4">
+            <div className="space-y-4">
             <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4">
               <div className="flex items-start gap-3">
                 <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
@@ -302,7 +302,7 @@ export default function ImportCharacterModal({
             </div>
 
             {/* Character Preview */}
-            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'}>
+            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'} className="row-group-ruled">
               <Block>
                 {/* Name */}
                 <div>
