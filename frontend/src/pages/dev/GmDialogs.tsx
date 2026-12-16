@@ -7,7 +7,7 @@
 // <body> once the state is drawn.
 //   c=vibe      state: (none: the four default periods) | twelve (12 periods) | long (20 periods, long names) | error (the save is refused)
 //   c=import    state: (none: drop area) | reading | preview | long | importing | done | report | error | refused
-//   c=end       state: (none) | long (a long number and a long session) | busy (ending)
+//   c=end       state: (none) | hour (exactly one hour) | long (a long number and a long session) | busy (ending)
 //   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending
 //   c=editmap   state: (none) | lit (dynamic lighting on)
 //   c=createmap state: (none: from a picture) | draw (a drawn map)
@@ -183,7 +183,7 @@ function Import() {
 
 function End() {
   useEffect(() => { void wait(500).then(ready); }, []);
-  const [started] = useState(() => new Date(Date.now() - (STATE === 'long' ? 1000 * 60 * 60 * 26 + 1000 * 60 * 17 : 1000 * 60 * 95)).toISOString());
+  const [started] = useState(() => new Date(Date.now() - (STATE === 'long' ? 1000 * 60 * 60 * 26 + 1000 * 60 * 17 : STATE === 'hour' ? 1000 * 60 * 60 : 1000 * 60 * 95)).toISOString());
   return <EndSessionModal session={{ id: 's', sessionNumber: STATE === 'long' ? 12480 : 7, startedAt: started }} onConfirm={async () => {}} onClose={noop} isSubmitting={STATE === 'busy'} />;
 }
 
