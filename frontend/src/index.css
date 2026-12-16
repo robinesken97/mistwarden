@@ -1180,7 +1180,8 @@ select:not([multiple], [size]) {
   column-gap: var(--row-lead-gap);
   /* The lines in the middle tracks, a 1fr track above and below them: the ring (and every slot) spans all five, so the
      room it needs beyond the text goes equally above and below the lines, and the text block stays centred on it. */
-  grid-template-rows: 1fr auto auto auto 1fr;
+  /* minmax(0, ...): with a plain 1fr both engines let line 2's clipped wrap set the two tracks, and a row stood 10 to 22 px too high. */
+  grid-template-rows: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
   align-items: start;
   width: 100%;
   padding: var(--row-air) 16px;

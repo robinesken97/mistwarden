@@ -756,9 +756,9 @@ function CreatureRow({
     >
       {/* Expanded details */}
       {isExpanded && (
-        <div className="px-4 pb-3 space-y-2">
-          {/* Action buttons: they wrap in a narrow panel, five with the star. */}
-          <div className="flex flex-wrap gap-2">
+        <div className="library-row-details flex flex-col gap-3">
+          {/* Action buttons: they wrap in a narrow panel, five with the star; the three of a shared creature fit one line at 360 px. */}
+          <div className="flex flex-wrap gap-1.5">
             <button
               onClick={onPlace}
               disabled={isPlacing}

@@ -305,7 +305,8 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
     ['Area', spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'],
   ];
   return (
-    <div className="px-4 pb-3 space-y-2 text-sm">
+    // Under a Library row (the one caller with children: its actions and source) in the row's text column; elsewhere the caller's box.
+    <div className={cn('text-sm', children ? 'library-row-details flex flex-col gap-3' : 'space-y-2 px-4 pb-3')}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
         {facts.filter(([, v]) => v).map(([k, v]) => (
           <Fragment key={k}><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></Fragment>
