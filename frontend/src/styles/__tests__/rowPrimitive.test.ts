@@ -174,6 +174,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
+    // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
+    expect(css).not.toMatch(/grid-template-rows: 1fr auto/);
   });
 
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
