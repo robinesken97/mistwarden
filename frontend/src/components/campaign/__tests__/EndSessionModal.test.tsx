@@ -46,7 +46,7 @@ describe('EndSessionModal', () => {
   it('names the session and how long it has run, and keeps the save switch described by its note', () => {
     open();
     expect(screen.getByText('#4')).toBeTruthy();
-    expect(screen.getByText('1 hour 35 minutes')).toBeTruthy();
+    expect(screen.getByText('1h 35m')).toBeTruthy();
     const save = screen.getByRole('switch', { name: 'Save game state' });
     expect(save.getAttribute('aria-describedby')).toBe('end-session-save-hint');
     expect(document.getElementById('end-session-save-hint')?.textContent).toMatch(/snapshot/);

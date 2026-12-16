@@ -118,16 +118,17 @@ describe('CampaignImportDialog done screen', () => {
       mapCount: 3, tokenCount: 9, creatureCount: 4, tokenTemplateCount: 1, assetCount: 12, includesAudio: false, totalSizeBytes: 1024 * 1024,
     };
 
-    it('asks for the name and the tokens first, then shows the archive and its totals', async () => {
+    it('shows what the archive holds at a glance, then asks for the name and the tokens', async () => {
       previewCampaignImport.mockResolvedValue(preview);
       render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
       chooseArchive();
       const name = await screen.findByLabelText('Campaign Name');
       const tokens = screen.getByRole('switch', { name: 'Import tokens' });
-      const archive = screen.getByText('Archive');
-      const totals = screen.getByText('Totals');
+      const scenes = screen.getByText('Scenes');
+      const totals = screen.getByText('Total tokens: 9');
+      expect(scenes.nextElementSibling?.textContent).toBe('3');
       const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(before(name, tokens) && before(tokens, archive) && before(archive, totals)).toBe(true);
+      expect(before(scenes, totals) && before(totals, name) && before(name, tokens)).toBe(true);
     });
 
     it('keeps the same two buttons while it imports, Cancel off and the main one busy: the footer does not jump', async () => {
@@ -168,7 +169,7 @@ describe('CampaignImportDialog done screen', () => {
   it('counts the maps that were made, not the ones the archive held', async () => {
     await importArchive({ warnings: [], skipped: [] });
 
-    expect(screen.getByText('Maps').closest('.row')?.querySelector('.row-trail')?.textContent).toBe('2');
+    expect(screen.getByText('Maps').nextElementSibling?.textContent).toBe('2');
     expect(screen.queryByText('Left out')).toBeNull();
     expect(screen.queryByText('Changed to fit')).toBeNull();
   });
@@ -292,9 +293,8 @@ describe('CampaignImportDialog sends the archive once', () => {
     fireEvent.change(input, { target: { files: [new File([bytes as BlobPart], 'keep.cozyvtt', { type: 'application/zip' })] } });
 
     expect(await screen.findByDisplayValue('The Sunken Keep')).toBeTruthy();
-    const total = (name: string) => screen.getByText(name).closest('.row')?.querySelector('.row-trail')?.textContent;
-    expect(total('Tokens')).toBe('14');
-    expect(total('Assets')).toBe('4');
+    expect(screen.getByText('Total tokens: 14')).toBeTruthy();
+    expect(screen.getByText('Assets: 4')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
     await screen.findByText('Import Complete!');
 

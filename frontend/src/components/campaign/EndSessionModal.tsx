@@ -10,8 +10,8 @@
 import { useState } from 'react';
 import { Square, Clock, Hash } from 'lucide-react';
 import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/ui';
-import { BlockRows } from '@/components/ui/Block';
-import { Row, RowGroup } from '@/components/ui/Row';
+import { FactTile, FactTiles } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import { formatDuration } from '@/utils/format';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
@@ -51,7 +51,7 @@ export default function EndSessionModal({
   const [saveState, setSaveState] = useState(true);
   const [notes, setNotes] = useState('');
 
-  const duration = formatDuration(timeSince(session.startedAt), 'words');
+  const duration = formatDuration(timeSince(session.startedAt), 'hoursMinutes');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,10 +85,10 @@ export default function EndSessionModal({
 
           {/* Session Summary */}
           <RowGroup as="div" headAs="div" title="Session summary">
-            <BlockRows>
-              <Row lead={<Hash className="size-5 text-brand-ink" aria-hidden="true" />} title="Session" line={`#${session.sessionNumber}`} />
-              <Row lead={<Clock className="size-5 text-brand-ink" aria-hidden="true" />} title="Duration" line={duration} />
-            </BlockRows>
+            <FactTiles>
+              <FactTile icon={Hash} label="Session" value={`#${session.sessionNumber}`} />
+              <FactTile icon={Clock} label="Duration" value={duration} />
+            </FactTiles>
           </RowGroup>
 
           {/* Save State Toggle */}

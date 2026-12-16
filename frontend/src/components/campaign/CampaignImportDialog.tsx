@@ -23,7 +23,7 @@ import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
-import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockStack, FactTile, FactTiles, Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
@@ -32,6 +32,7 @@ import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
+import { LIBRARY_ICONS } from './libraryIcons';
 
 interface CampaignImportDialogProps {
   isOpen: boolean;
@@ -215,7 +216,7 @@ export default function CampaignImportDialog({
       fitContent
     >
       {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
-      <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -mx-1 -my-2 px-1 py-2', scrollFade(more, { axis: 'y' }))}>
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>
@@ -267,7 +268,23 @@ export default function CampaignImportDialog({
         {/* ── PREVIEW STEP ── */}
         {step === 'preview' && preview && (
           <BlockStack>
-            {/* Options: what the person decides, first */}
+            {/* What the archive holds */}
+            <Block>
+              <FactTiles>
+                <FactTile icon={MapIcon} label="Scenes" value={preview.mapCount} />
+                <FactTile icon={Skull} label="Creatures" value={preview.creatureCount} />
+                <FactTile icon={Stamp} label="Templates" value={preview.tokenTemplateCount} />
+                <FactTile icon={Music} label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
+              </FactTiles>
+              <Hint>
+                <span className="row-line-tag-sep whitespace-nowrap">Total tokens: {preview.tokenCount}</span><wbr />
+                <span className="row-line-tag-sep whitespace-nowrap">Assets: {preview.assetCount}</span><wbr />
+                <span className="whitespace-nowrap">{formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}</span>
+              </Hint>
+              <Hint>Exported from {preview.exportedFrom} on {new Date(preview.exportedAt).toLocaleDateString()}</Hint>
+            </Block>
+
+            {/* Options */}
             <Block>
               <FieldLabel htmlFor="import-name">Campaign Name</FieldLabel>
               <Input
@@ -282,28 +299,6 @@ export default function CampaignImportDialog({
                 <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
               </SettingsRow>
             </Block>
-
-            {/* What the archive holds */}
-            <div className="block-group">
-              <RowGroup
-                as="div"
-                headAs="div"
-                title="Archive"
-                note={`Exported from ${preview.exportedFrom} on ${new Date(preview.exportedAt).toLocaleDateString()}`}
-              >
-                <Row lead={<MapIcon className="size-5 text-brand-ink" aria-hidden="true" />} title="Scenes" trailing={preview.mapCount} />
-                <Row lead={<Skull className="size-5 text-brand-ink" aria-hidden="true" />} title="Creatures" trailing={preview.creatureCount} />
-                <Row lead={<Stamp className="size-5 text-brand-ink" aria-hidden="true" />} title="Token Templates" trailing={preview.tokenTemplateCount} />
-                <Row lead={<Music className="size-5 text-brand-ink" aria-hidden="true" />} title="Audio" trailing={preview.includesAudio ? 'Yes' : 'No'} />
-              </RowGroup>
-              <RowGroup as="div" headAs="div" title="Totals" className="row-group-ruled">
-                <BlockRows>
-                  <Row title="Tokens" trailing={preview.tokenCount} />
-                  <Row title="Assets" trailing={preview.assetCount} />
-                  <Row title="Size" trailing={formatFileSize(preview.totalSizeBytes, { largest: 'MB' })} />
-                </BlockRows>
-              </RowGroup>
-            </div>
           </BlockStack>
         )}
 
@@ -329,12 +324,12 @@ export default function CampaignImportDialog({
               </div>
             </div>
 
-            <BlockRows>
-              <Row title="Maps" trailing={result.mapCount} />
-              <Row title="Tokens" trailing={result.tokenCount} />
-              <Row title="Creatures" trailing={result.creatureCount} />
-              <Row title="Templates" trailing={result.tokenTemplateCount} />
-            </BlockRows>
+            <FactTiles>
+              <FactTile icon={MapIcon} label="Maps" value={result.mapCount} />
+              <FactTile icon={LIBRARY_ICONS.tokens} label="Tokens" value={result.tokenCount} />
+              <FactTile icon={Skull} label="Creatures" value={result.creatureCount} />
+              <FactTile icon={Stamp} label="Templates" value={result.tokenTemplateCount} />
+            </FactTiles>
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
           </BlockStack>

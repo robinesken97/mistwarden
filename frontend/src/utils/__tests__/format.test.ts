@@ -170,11 +170,4 @@ describe('formatDuration', () => {
       ['<1m', '<1m', '1m', '1m', '2m', '1h 0m', '1h 1m', '2h 2m', '24h 0m'],
     );
   });
-
-  it('writes whole minutes in words, as ending a session does', () => {
-    expect([-5000, ...lengths].map((ms) => formatDuration(ms, 'words'))).toEqual([
-      '0 minutes', '0 minutes', '0 minutes', '0 minutes', '1 minute', '1 minute',
-      '1 hour 0 minutes', '1 hour 1 minute', '2 hours 1 minute', '24 hours 0 minutes',
-    ]);
-  });
 });
