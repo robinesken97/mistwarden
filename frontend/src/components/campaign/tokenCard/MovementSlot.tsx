@@ -48,8 +48,8 @@ export function leftChip(budgetFt: number, movedFt: number): { tone: 'ok' | 'war
 
 /** Stand up, Dash: one width, so the buttons' right edges and the switches below share a column. */
 const SLOT_BUTTON = 'w-[4.75rem]';
-/** The notes under the rows. */
-const AFTER_ROWS = 'flex flex-col gap-3';
+/** The notes under the rows: 24 px of ink, the block's 12 and 12 more. */
+const AFTER_ROWS = 'mt-3 flex flex-col gap-3';
 const LEFT_TONE = { ok: 'text-success-ink', warn: 'text-warning-ink' } as const;
 
 export default function MovementSlot(props: TokenCardSlotProps) {
