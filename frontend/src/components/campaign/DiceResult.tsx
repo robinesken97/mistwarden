@@ -45,7 +45,7 @@ export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl lead
  * and the groups of a typed sum (symbol and sum) are centred in (--roll-total, or the widest group, --roll-group), and, where an entry
  * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total. 24 px type, so ch is the total's.
  */
-const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.5rem+var(--roll-group,0)*1ch)+var(--roll-slot,0)*1.5rem)] flex-col items-center gap-y-(--row-l2) pl-[calc(var(--roll-slot,0)*1.5rem)] text-2xl';
+const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.5rem+var(--roll-group,0)*1ch)+var(--roll-slot,0)*1.5rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,0)*1.5rem)] text-2xl';
 
 /**
  * The style a list of rolls sets: one total column as wide as the longest total (`extra`: totals of other cards in the list, as
@@ -56,7 +56,7 @@ export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly s
   const digits = Math.max(2, ...rolls.map((r) => String(r.result).length), ...extra.map((t) => t.length));
   const typed = rolls.map((r) => (damageByType(r) ?? []).filter((sum) => sum.type));
   const group = Math.max(0, ...typed.filter((sums) => sums.length > 1).map((sums) => (2 / 3) * Math.max(...sums.map((sum) => String(sum.amount).length))));
-  return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': typed.some((sums) => sums.length === 1) ? 1 : 0 } as CSSProperties;
+  return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': typed.some((sums) => sums.length > 0) ? 1 : 0 } as CSSProperties;
 }
 
 /** How long ago, as the dice log words it: "just now", "30s ago", "5m ago", then the time of day from an hour. */
@@ -343,17 +343,18 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {sums.length > 1 ? (
               <>
                 {sums.map(({ type, amount }, i) => (
-                  // The line is as tall as its ink: the symbol's 14.5 px, or the sum's capitals where it has no symbol, so the 12 px between lines and the column's centre are measured on ink.
-                  <span key={i} data-dice-type={type ?? undefined} className={cn('flex items-center justify-center gap-u8 text-base', type ? 'h-[.90625rem]' : 'h-[1cap]')}>
-                    {type && <><DamageTypeIcon type={type} size={16} /><span className="sr-only">{damageTypeName(type)}</span></>}
+                  // Every symbol stands in the slot at the column's left (one x in every line and entry), every number is centred in the
+                  // number column like the total. The line is as tall as its ink (the symbol's 14.5 px, or the sum's capitals where it has none).
+                  <span key={i} data-dice-type={type ?? undefined} className={cn('relative text-center text-base', type ? 'h-[.90625rem]' : 'h-[1cap]')}>
+                    {type && <><span className="sr-only">{damageTypeName(type)}</span><span aria-hidden="true" className="absolute inset-y-0 right-full mr-u8 flex items-center"><DamageTypeIcon type={type} size={16} /></span></>}
                     <span className={cn('text-base leading-5 font-semibold lining-nums tabular-nums text-ink-secondary', CAP)}>{amount}</span>
                   </span>
                 ))}
                 {total}
               </>
             ) : sums.length === 1 && sums[0].type ? (
-              // The total stays on the list's centre line; its symbol stands 8 px left of it, in the slot the column keeps for it.
-              <span data-dice-type={sums[0].type} className="relative flex justify-center">
+              // The one type: the same slot, on the total's own line.
+              <span data-dice-type={sums[0].type} className="relative">
                 <span className="sr-only">{damageTypeName(sums[0].type)}</span>
                 <span aria-hidden="true" className="absolute inset-y-0 right-full mr-u8 flex items-center"><DamageTypeIcon type={sums[0].type} size={16} /></span>
                 {total}
