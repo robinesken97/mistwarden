@@ -30,6 +30,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
+import { groupThousands } from '@/utils/itemCost';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
 import { LIBRARY_ICONS } from './libraryIcons';
@@ -216,6 +217,7 @@ export default function CampaignImportDialog({
       fitContent
     >
       {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
+      {/* 8 px of room: the last row's switch has a 44 px hit area that reaches 6 px past its words, which would read as more to scroll. */}
       <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -mx-1 -my-2 px-1 py-2', scrollFade(more, { axis: 'y' }))}>
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
@@ -271,21 +273,23 @@ export default function CampaignImportDialog({
             {/* What the archive holds */}
             <Block>
               <FactTiles>
-                <FactTile icon={MapIcon} label="Scenes" value={preview.mapCount} />
-                <FactTile icon={Skull} label="Creatures" value={preview.creatureCount} />
-                <FactTile icon={Stamp} label="Templates" value={preview.tokenTemplateCount} />
+                <FactTile icon={MapIcon} label="Scenes" value={groupThousands(preview.mapCount)} />
+                <FactTile icon={Skull} label="Creatures" value={groupThousands(preview.creatureCount)} />
+                <FactTile icon={Stamp} label="Templates" value={groupThousands(preview.tokenTemplateCount)} />
                 <FactTile icon={Music} label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
               </FactTiles>
-              <Hint>
-                <span className="row-line-tag-sep whitespace-nowrap">Total tokens: {preview.tokenCount}</span><wbr />
-                <span className="row-line-tag-sep whitespace-nowrap">Assets: {preview.assetCount}</span><wbr />
-                <span className="whitespace-nowrap">{formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}</span>
-              </Hint>
+              <div className="row-line mt-0! text-sm">
+                <span className="library-row-parts">
+                  <span>Total tokens: {groupThousands(preview.tokenCount)}</span>
+                  <span>Assets: {groupThousands(preview.assetCount)}</span>
+                  <span>{formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}</span>
+                </span>
+              </div>
               <Hint>Exported from {preview.exportedFrom} on {new Date(preview.exportedAt).toLocaleDateString()}</Hint>
             </Block>
 
             {/* Options */}
-            <Block>
+            <Block className="block-group">
               <FieldLabel htmlFor="import-name">Campaign Name</FieldLabel>
               <Input
                 id="import-name"
@@ -325,10 +329,10 @@ export default function CampaignImportDialog({
             </div>
 
             <FactTiles>
-              <FactTile icon={MapIcon} label="Maps" value={result.mapCount} />
-              <FactTile icon={LIBRARY_ICONS.tokens} label="Tokens" value={result.tokenCount} />
-              <FactTile icon={Skull} label="Creatures" value={result.creatureCount} />
-              <FactTile icon={Stamp} label="Templates" value={result.tokenTemplateCount} />
+              <FactTile icon={MapIcon} label="Maps" value={groupThousands(result.mapCount)} />
+              <FactTile icon={LIBRARY_ICONS.tokens} label="Tokens" value={groupThousands(result.tokenCount)} />
+              <FactTile icon={Skull} label="Creatures" value={groupThousands(result.creatureCount)} />
+              <FactTile icon={Stamp} label="Templates" value={groupThousands(result.tokenTemplateCount)} />
             </FactTiles>
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
