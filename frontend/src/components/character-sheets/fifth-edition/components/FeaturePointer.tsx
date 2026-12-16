@@ -2,24 +2,23 @@
  * What a sheet holds back as "See Wizard in the class library." (written by
  * the level-up and the builder for an imported book): the library's text,
  * read when shown (FeatureGroups). `PointerText` is a feature's own text,
- * `OriginLink` the chip in an origin's header that opens the origin's description.
+ * `OriginLink` the ghost button in an origin's header that opens the origin's description.
  * Where the reader has no right to the text it says so. A sheet in no
  * campaign keeps the plain sentence unless its page may read the instance's
  * library (InstanceLibraryContext).
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { ScrollText } from 'lucide-react';
-import StatusPill from '@/components/ui/StatusPill';
+import { ChevronDown, ScrollText } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText } from '@/utils/levelUp';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { cn } from '@/utils/cn';
+import { CAP, HEAD_GHOST } from '../sheetStyle';
 import { useLibraryReadable } from './LibraryLink';
 
-/** The chip's button: the chip's own 24 px, its touch area 44 px high (10 px above and below, 4 px each side). */
-const CHIP_LINK = "relative flex shrink-0 rounded-full after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] [&:hover>span]:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)";
 /** What a group's header says at its right in plain words: "Feat", "Typed by hand". */
 export const GROUP_NOTE = 'shrink-0 text-[13px] leading-[18px] text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
@@ -71,15 +70,17 @@ export function PointerText({ sentence, ...pointer }: Pointer & { sentence: stri
 }
 
 /**
- * A group's link to its origin's own description: a soft chip naming the kind ("Class", "Subclass"), 24 px with a 44 px
- * touch area, that opens the description under the group's header; the kind in plain words where the sheet cannot read the library.
+ * A group's link to its origin's own description: a ghost button naming the kind ("Class", "Subclass"), its 44 px
+ * touch area over the line, that opens the description under the group's header; the kind in plain words where the sheet cannot read the library.
  */
 export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string; /** What the chip says: "Class", "Species". */ kind: string }) {
   const readable = useLibraryReadable(pointer.campaignId);
   return readable
     ? (
-      <button type="button" className={CHIP_LINK} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
-        <StatusPill size="md" tone="soft" icon={ScrollText} className="pointer-coarse:text-base">{kind}</StatusPill>
+      <button type="button" className={cn(HEAD_GHOST, 'text-sm text-ink-secondary pointer-coarse:text-base')} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
+        <ScrollText className="-my-1 size-4" aria-hidden="true" />
+        <span className={CAP}>{kind}</span>
+        <ChevronDown className={cn('-my-1 size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
       </button>
     )
     : <span className={GROUP_NOTE}>{kind}</span>;
