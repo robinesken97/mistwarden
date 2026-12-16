@@ -356,7 +356,7 @@ const AttackEntry: React.FC<{
       )}
       {offers.length > 0 && (
         // Last, its rows give their air back, so the next block or separator measures from the ring.
-        <RowGroup as="div" headAs="h4" title="Options" className={cn('mt-4', shown.length === 0 && '-mb-(--row-air)')}>
+        <RowGroup as="div" headAs="h4" title="Options" className={cn('row-group-ruled', shown.length === 0 && '-mb-(--row-air)')}>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (
               <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name} refused={o.reckless ? reckless!.refused : null}
@@ -366,7 +366,7 @@ const AttackEntry: React.FC<{
         </RowGroup>
       )}
       {shown.length > 0 && (
-        <RowGroup as="div" headAs="h4" title="Riders" className={cn(offers.length === 0 && 'mt-4')}>
+        <RowGroup as="div" headAs="h4" title="Riders" className={cn(offers.length === 0 && 'row-group-ruled')}>
           <ul aria-label={`Riders on ${attack.name}`}>
             {shown.map((r) => (
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />

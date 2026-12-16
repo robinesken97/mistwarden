@@ -115,7 +115,7 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   const coin = COINS.find((c) => c.key === editing);
   return (
     <>
-      <div className="mb-1.5 grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-5 gap-2">
         {COINS.map(({ key, name, tile }) => {
           const inside = (
             <>
@@ -297,7 +297,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
   ) : undefined;
 
   return (
-    <section data-head-ctx="flat">
+    <section data-head-ctx="flat" className="sheet-ends-in-rows">
       {/* The head of the equipment block (BlockHeader 16 bold, an icon in the accent): the Sort field, a ghost select, at its right with its 44 px hit area over the line (a head never grows with a control). */}
       <div className="flex items-center justify-between gap-x-3">
         <BlockHeader size={16} bold icon={Backpack} count={weightNote}>Inventory</BlockHeader>
@@ -307,15 +307,15 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
       </div>
-      {currency && <div className="mt-6"><Coins currency={currency} live={live} /></div>}
+      {currency && <div className="mt-6 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
-        // The rows' columns follow the section's width, not the screen's. The first group is 24 px under the head or its note; under the coins 16 (their tiles keep 6 of their own).
+        // The rows' columns follow the section's width, not the screen's. The first group is 24 px under the head; under the coins it starts with a group line, 16 / line / 16.
         <div className="@container">
           {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
           {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'mt-2.5' : 'mt-6'))}>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-6'))}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;

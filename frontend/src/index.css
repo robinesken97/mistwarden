@@ -964,6 +964,8 @@ select:not([multiple], [size]) {
   --row-note: .75rem;
   --head-gap: 1.5rem;
   --block-gap: 3.75rem;
+  /* Character sheet sections (both columns and where they stack), ink to ink, no hairline between them (Robin 15.12.). */
+  --sheet-gap: 2.5rem;
   --row-rule: rgb(var(--rgb-ink) / 0.12);
   /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
      filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
@@ -1075,8 +1077,8 @@ select:not([multiple], [size]) {
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
 .row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }
 .row-list.row-list-ruled { margin-top: 0; }
-/* Under a note (BlockRows afterNote): no line, the first row keeps its air, so the note's ink is 24 px from the first title (head-gap). */
-.row-list.row-list-note { margin-top: 0; }
+/* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
+.hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
 /* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
 .row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
@@ -1138,12 +1140,19 @@ select:not([multiple], [size]) {
   /* The title's words on whole pixels (their capitals rounded down, the fraction given to the air above), so the head and all under it stay on the pixel grid. A head with
      a control beside the title is as tall as the control. */
   .sheet-title > :only-child { margin-top: calc(round(down, 1cap, 1px) - 1cap); }
+  /* A button in the head (Edit) overhangs its words like a head button elsewhere: 34 or 44 px, minus 16 above and below, stays under the words' height, so the head is as tall as any. */
+  .sheet-title > button { margin-block: -1rem; }
   /* A sheet section's list of rows (sheetStyle SHEET_ROWS) owns its air, to its first row's highest ink and its last row's lowest
-     ink: each row keeps 12 px of air to them (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 16 px
-     of ink from the note's baseline. Last in its section: its last row's air given back, so what follows sets the 16 (a card's
+     ink: each row keeps 12 px of air to them (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 24 px
+     of ink from the note's baseline (--head-gap, as in a card). Last in its section: its last row's air given back, so what follows sets the 16 (a card's
      padding, P; the column's gap to the next section). A last row left open ends with its details, which keep their own air. */
-  p + .sheet-rows { margin-top: calc(1rem - var(--row-air)); }
+  p + .sheet-rows { margin-top: calc(var(--head-gap) - var(--row-air)); }
   .sheet-rows:last-child:has(> [data-row-item]:last-child > .library-row:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+  /* A sheet column (FifthEditionCharacterView COLUMN) spaces its sections --sheet-gap of ink, so a section ends on its last ink: text on its baseline, a list of rows without the air of its last row. */
+  .sheet-col > section > p:last-child { text-box: trim-end cap alphabetic; }
+  .sheet-col > .sheet-ends-in-rows { margin-bottom: calc(-1 * var(--row-air)); }
+  /* The skills' grid: its last row is 30 px (SkillsList min-h-7.5) around a line of capitals. */
+  .sheet-col > .sheet-ends-in-skills { margin-bottom: calc((1cap - 1.875rem) / 2); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup

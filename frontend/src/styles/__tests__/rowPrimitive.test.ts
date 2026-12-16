@@ -160,7 +160,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
   });
@@ -168,5 +168,29 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
+  });
+
+  it('has one note-to-first-row rule in the block and no prop for it (24 px, Robin 15.12.)', () => {
+    const tsx = Object.entries(SOURCES).filter(([, source]) => /\bafterNote\b/.test(source)).map(([file]) => file);
+    expect(tsx).toEqual([]);
+    const css = STYLESHEETS['/src/index.css'];
+    expect(css).not.toMatch(/row-list-note/);
+    expect(css).toMatch(/\.hint \+ \.row-list/);
+    expect(css).toMatch(/p \+ \.sheet-rows \{ margin-top: calc\(var\(--head-gap\)/);
+  });
+
+  it('spaces the sheet\'s sections by one token, with no hairline between them', () => {
+    const view = Object.entries(SOURCES).find(([file]) => file.endsWith('/FifthEditionCharacterView.tsx'))?.[1] ?? '';
+    expect(view).not.toMatch(/'flex min-w-0 flex-col gap-4'|grid gap-7/);
+    expect(view).toMatch(/gap-\(--sheet-gap\)/);
+    const places = Object.entries(SOURCES).find(([file]) => file.endsWith('/EquipmentPlaces.tsx'))?.[1] ?? '';
+    expect(places).not.toMatch(/not-first:border-t|not-last:border-b/);
+    const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
+    expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
+    expect(inventory).toMatch(/row-group-ruled/);
+  });
+
+  it('gives a sheet head\'s button no height', () => {
+    expect(STYLESHEETS['/src/index.css']).toMatch(/\.sheet-title > button \{ margin-block: -1rem; \}/);
   });
 });

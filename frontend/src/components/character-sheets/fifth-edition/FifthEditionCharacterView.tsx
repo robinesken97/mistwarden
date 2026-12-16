@@ -730,13 +730,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
-    const COLUMN = 'flex min-w-0 flex-col gap-4';
+    const COLUMN = 'sheet-col flex min-w-0 flex-col gap-(--sheet-gap)';
 
     return (
-      <div className="grid gap-7 @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
+      <div className="grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
         <div className={COLUMN}>
           {skills && (
-            <section>
+            <section className="sheet-ends-in-skills">
               <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
