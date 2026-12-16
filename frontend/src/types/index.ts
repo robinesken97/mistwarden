@@ -1801,6 +1801,8 @@ export interface DiceRolledEvent {
   turnId?: string | null;
   turnName?: string | null;
   turnRealName?: string | null;
+  /** Whom the roll is aimed at, as this viewer may know it (draft: the server does not store it yet). */
+  targetName?: string | null;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {

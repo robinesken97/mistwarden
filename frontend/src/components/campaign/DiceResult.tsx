@@ -298,6 +298,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {label && (
               <span>
                 <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
+                {/* The target wraps whole under the label. */}
+                {roll.targetName && <>{' '}<span className="inline-block max-w-full">on <span className="font-semibold text-brand-ink">{roll.targetName}</span></span></>}
                 {mode && (
                   <>
                     {' '}

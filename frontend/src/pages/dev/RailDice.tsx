@@ -169,15 +169,15 @@ const TIMELINE: DiceRolledEvent[] = [
 ];
 /** ?s=tlshort: three creatures, two rounds, no long names: the owner's picture of the three looks. */
 const TIMELINE_SHORT: DiceRolledEvent[] = ([
-  inTurn(sample('s1', ME, 41, '1d20+7', [{ sides: 20, results: [14] }], 7, 21, { characterName: 'Brann', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 1, 'brann', 'brann'),
-  inTurn(typed('s2', ME, 41, [['2d8+4', 'piercing']], [[6, 7]], { characterName: 'Brann', kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }), 1, 'brann', 'brann'),
-  inTurn(sample('s3', ILSE, 36, '1d20+5', [{ sides: 20, results: [15] }], 5, 20, { characterName: 'Ilse', kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack' }), 1, 'ilse', 'ilse'),
-  inTurn(typed('s4', ILSE, 36, [['1d8+3', 'slashing']], [[5]], { characterName: 'Ilse', kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }), 1, 'ilse', 'ilse'),
-  inTurn(sample('s5', ODO, 33, '1d20+4', [{ sides: 20, results: [6] }], 4, 10, { characterName: 'Odo', kind: 'attack', label: 'Dagger', purpose: 'Dagger Attack' }), 1, 'odo', 'odo'),
-  inTurn(typed('s6', ODO, 24, [['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]], { characterName: 'Odo', kind: 'damage', label: 'Fireball (fire)', purpose: 'Fireball Damage (fire)' }), 2, 'odo', 'odo'),
+  inTurn(sample('s1', ME, 41, '1d20+7', [{ sides: 20, results: [14] }], 7, 21, { characterName: 'Brann', targetName: 'Skeleton', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 1, 'brann', 'brann'),
+  inTurn(typed('s2', ME, 41, [['2d8+4', 'piercing']], [[6, 7]], { characterName: 'Brann', targetName: 'Skeleton', kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }), 1, 'brann', 'brann'),
+  inTurn(sample('s3', ILSE, 36, '1d20+5', [{ sides: 20, results: [15] }], 5, 20, { characterName: 'Ilse', targetName: 'Unknown creature', kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack' }), 1, 'ilse', 'ilse'),
+  inTurn(typed('s4', ILSE, 36, [['1d8+3', 'slashing']], [[5]], { characterName: 'Ilse', targetName: 'Unknown creature', kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }), 1, 'ilse', 'ilse'),
+  inTurn(sample('s5', ODO, 33, '1d20+4', [{ sides: 20, results: [6] }], 4, 10, { characterName: 'Odo', targetName: 'Skeleton', kind: 'attack', label: 'Dagger', purpose: 'Dagger Attack' }), 1, 'odo', 'odo'),
+  inTurn(typed('s6', ODO, 24, [['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]], { characterName: 'Odo', targetName: '2 targets', kind: 'damage', label: 'Fireball (fire)', purpose: 'Fireball Damage (fire)' }), 2, 'odo', 'odo'),
   inTurn(sample('s7', ME, 24, '1d20+2', [{ sides: 20, results: [1] }], 2, 3, { characterName: 'Brann', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'brann'),
   inTurn(sample('s8', ILSE, 24, '1d20+1', [{ sides: 20, results: [13] }], 1, 14, { characterName: 'Ilse', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'ilse'),
-  inTurn(sample('s9', ME, 20, '1d20+7', [{ sides: 20, results: [18] }], 7, 25, { characterName: 'Brann', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 2, 'brann', 'brann'),
+  inTurn(sample('s9', ME, 20, '1d20+7', [{ sides: 20, results: [18] }], 7, 25, { characterName: 'Brann', targetName: 'Skeleton', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 2, 'brann', 'brann'),
 ]).map((r) => (r.turnId === TK.odo ? { ...r, turnName: 'Odo' } : r));
 /** The history of a table that loaded only the newest rolls: it starts in the middle of Odo's turn in round 2. */
 const TIMELINE_MID = TIMELINE.slice(TIMELINE.findIndex((r) => r.id === 'f9'));
@@ -229,10 +229,9 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: stri
       // The GM's audit copy of someone else's secret roll comes by the secret event; a player never gets it.
       for (const sent of rolls) {
         // Only a GM's copy carries the name behind a placeholder.
-        // A hidden creature's turn is not told to a player: no turn on its rolls, no token on the creature's own (the server sends no one a token it did not send to everyone).
+        // The table sees the creature under the placeholder, in the tracker too, so its turn has its header.
         const roll = role === 'GM' ? sent : {
           ...sent, realName: undefined, turnRealName: undefined,
-          ...(sent.turnId === TK.shadow && { turnId: null, turnName: null }), ...(sent.tokenId === TK.shadow && { tokenId: null }),
         };
         // My own secret rolls are history, not live ones: a live one opens the Secret Roll popup.
         if (roll.secret && roll.userId === ME.id) continue;

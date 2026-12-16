@@ -38,7 +38,7 @@ export default function RollTimeline({ rolls, mode, renderRoll }: {
           {group.round !== null && <BlockHeader as="h3" tone="sub" size={mode === 'rounds' ? 16 : 20} bold className="log-tl-head text-ink!">Round {group.round}</BlockHeader>}
           {group.afterFight && <BlockHeader as="h3" tone="sub" size={mode === 'rounds' ? 16 : 20} bold className="log-tl-head text-ink!">Fight ends</BlockHeader>}
           {mode !== 'rounds'
-            ? turnRuns(group).map((run) => (
+            ? turnRuns(group).map((run, i) => (
               <Fragment key={run.key}>
                 {run.turn && (
                   <div className={cn('log-tl-turn', mode === 'turns2' && 'log-tl-turn2')}>
@@ -50,6 +50,8 @@ export default function RollTimeline({ rolls, mode, renderRoll }: {
                     </div>
                   </div>
                 )}
+                {/* A turn the viewer is not told of has no header, but the turn before it ends all the same. */}
+                {!run.turn && i > 0 && <div aria-hidden="true" className="log-tl-turn-end" />}
                 {run.rolls.map((roll) => renderRoll(roll, isOwnTurn(roll), railOf(roll, run.rolls)))}
               </Fragment>
             ))

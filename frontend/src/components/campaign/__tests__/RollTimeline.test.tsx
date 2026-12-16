@@ -51,6 +51,7 @@ describe('RollTimeline', () => {
     ]} />);
     expect(screen.getAllByText("'s turn")).toHaveLength(2);
     expect(screen.queryByText(/Unknown creature/)).toBeNull();
+    expect(document.querySelectorAll('.log-tl-turn-end')).toHaveLength(1);
     expect(screen.getByTestId('b')).toHaveAttribute('data-own', 'false');
     expect(screen.getByTestId('c')).toHaveAttribute('data-own', 'false');
   });

@@ -1459,3 +1459,4 @@ select:not([multiple], [size]) {
 .log-tl-turn { border-top: 1px solid var(--row-rule); padding-top: var(--sub-gap); }
 .log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
 .log-tl-turn2 { padding-top: 1.5rem; }
+.log-tl-turn-end { border-top: 1px solid var(--row-rule); }
