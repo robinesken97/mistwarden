@@ -37,9 +37,12 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
 }) as unknown as Token;
 
 // Grid cells, y from the bottom of the 12 by 9 stage (the mock's rows from the top, turned over).
-const ILSE = token('ilse', 'Ilse', 1, 4, TokenType.PLAYER, TokenDisposition.FRIENDLY, { statBlock: { speed: '30 ft.' } as Token['statBlock'] });
-// ?prone: the card's Stand up row.
 const QUERY = new URLSearchParams(window.location.search);
+// ?speed=N (ft, none with ?nospeed), ?moved=N, ?dash (taken: the action is used) and ?action or ?bonus (used): the movement block's states.
+const SPEED = QUERY.has('nospeed') ? undefined : `${QUERY.get('speed') ?? 30} ft.`;
+const MOVED = Number(QUERY.get('moved') ?? 20);
+const ILSE = token('ilse', 'Ilse', 1, 4, TokenType.PLAYER, TokenDisposition.FRIENDLY, { statBlock: { speed: SPEED } as Token['statBlock'] });
+// ?prone: the card's Stand up row.
 const PRONE = QUERY.has('prone');
 // ?conds: three conditions; ?fx: and two effects (F14 states); ?nofight: no condition.
 const CONDS = QUERY.has('conds') || QUERY.has('fx');
@@ -129,7 +132,7 @@ export default function MoveTele() {
   useState(() => {
     useGameStore.setState({
       tokens: Object.fromEntries([ILSE, SKELETON, ODO].map((t) => [t.id, t])),
-      combat: { active: true, round: 2, currentTokenId: 'ilse', combatants: [{ tokenId: 'ilse', mapId: 'dev', initiative: 18, economy: { action: false, bonus: false, reaction: false, movementFt: 20 } }] },
+      combat: { active: true, round: 2, currentTokenId: 'ilse', combatants: [{ tokenId: 'ilse', mapId: 'dev', initiative: 18, economy: { action: QUERY.has('action') || QUERY.has('dash'), bonus: QUERY.has('bonus'), reaction: false, movementFt: MOVED, dashed: QUERY.has('dash') } }] },
       effects: FX ? SAMPLE_EFFECTS : [],
     } as never);
     return null;

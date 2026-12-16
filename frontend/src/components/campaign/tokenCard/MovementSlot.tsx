@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-14.
 // ============================================
 // The token card's movement block (page p08, approved move-tele mock cards
-// 4 to 7), for a creature in the fight: chips Moved and Left, a bar of the
+// 4 to 7), for a creature in the fight: the figures Moved of the budget and Left, a bar of the
 // share of its speed it has used, when the count starts again, then Dash as a
 // switch row (it spends the action and doubles the speed for the turn), and
 // the Automation line. Nothing outside a fight.
@@ -23,7 +23,6 @@ import socket from '@/services/socket';
 import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
-import StatusPill from '@/components/ui/StatusPill';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
@@ -43,6 +42,10 @@ export function leftChip(budgetFt: number, movedFt: number): { tone: 'ok' | 'war
   return { tone: left * 3 <= budgetFt ? 'warn' : 'ok', text: `Left ${left} ft` };
 }
 
+/** Stand up, Dash: one width, so the buttons' right edges and the switches below share a column. */
+const SLOT_BUTTON = 'w-[4.75rem]';
+const LEFT_TONE = { ok: 'text-success-ink', warn: 'text-warning-ink', danger: 'text-danger-ink' } as const;
+
 export default function MovementSlot(props: TokenCardSlotProps) {
   const moved = useTurnMovement(props.token.id);
   // Its own component, so the sheet is only read for a token in the fight.
@@ -52,7 +55,7 @@ export default function MovementSlot(props: TokenCardSlotProps) {
 const MOVE_LABEL: Record<MoveMode, string> = { climb: 'Climb', swim: 'Swim' };
 const MOVE_SPEED: Record<MoveMode, string> = { climb: 'climbing', swim: 'swimming' };
 
-function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, moving, surprised }: TokenCardSlotProps & { movedFt: number; dashed: boolean; moving: MoveMode | null; surprised: boolean }) {
+function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & { movedFt: number; dashed: boolean; moving: MoveMode | null; surprised: boolean; actionUsed: boolean; bonusUsed: boolean }) {
   const speed = useTokenSpeed(token);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -74,18 +77,22 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
       setBusy(false);
     }
   };
-  const setDash = (on: boolean) => send(() => (on
-    ? socket.takeStandardAction({ tokenId: token.id, action: 'dash' })
-    // Off drops the doubled budget only: Dash may have been a bonus action, or the action was spent by hand; the turn's chips give an action back.
-    : socket.setEconomy({ tokenId: token.id, patch: { dashed: false } })));
+  // Dash spends the action, so it is a button, not a switch. Undo (a mis-tap) drops the doubled budget, and gives the action back when the bonus action is not used
+  // (Dash can then only have come from the action); with both used the source is unknown and the turn's chips give an action back.
+  const undoDash = () => send(() => socket.setEconomy({ tokenId: token.id, patch: { dashed: false, ...(!bonusUsed && { action: false }) } }));
+  const takeDash = () => send(() => socket.takeStandardAction({ tokenId: token.id, action: 'dash' }));
+  const dashRefusal = !dashed && actionUsed ? 'The action is used this turn' : null;
   const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
   return (
     <Block aria-label="Movement this turn">
-      <BlockHeader tone="sub" as="div">Movement</BlockHeader>
-      <div className="flex flex-wrap gap-1.5">
-        <StatusPill size="md" tone="brand">{`Moved ${movedFt} ft`}</StatusPill>
-        {left && <StatusPill size="md" tone={left.tone}>{left.text}</StatusPill>}
-      </div>
+      <BlockHeader
+        tone="sub"
+        as="div"
+        count={budget === null ? `Moved ${movedFt} ft` : `${movedFt} of ${budget} ft`}
+        end={left && <span className={LEFT_TONE[left.tone]}>{left.text}</span>}
+      >
+        Movement
+      </BlockHeader>
       {budget !== null && budget > 0 && (
         <div
           role="meter"
@@ -104,15 +111,15 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
       <Row
         lead={<ActionDisc name="dash" />}
         title="Dash"
-        line={<Parts parts={['Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}
-        trailing={<OnOff label="Dash" checked={dashed} disabled={!canDash || busy} onChange={(on) => void setDash(on)} />}
+        line={<Parts parts={dashRefusal ? [dashRefusal] : [dashed ? 'Action used' : 'Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}
+        trailing={<Button variant="soft" className={SLOT_BUTTON} aria-label="Dash" disabled={!canDash || busy || !!dashRefusal} onClick={() => void (dashed ? undoDash() : takeDash())}>{dashed ? 'Undo' : 'Use'}</Button>}
       />
       {prone && (
         <Row
           lead={<ActionDisc name="standUp" />}
           title="Stand up"
           line={<Parts parts={cannotStand ? [cannotStand] : ['Prone', speed === null ? 'Half speed' : `${standUpCostFt(speed)} ft`]} />}
-          trailing={<Button variant="soft" disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
+          trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
         />
       )}
       {(['climb', 'swim'] as const).map((mode) => (
