@@ -148,7 +148,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         </ButtonRow>
       )}
       {status ? (
-        <p role={status.error ? 'alert' : 'status'} className={cn('hint', status.error ? 'text-danger-ink' : 'text-ink-muted')}>{status.text}</p>
+        <p role={status.error ? 'alert' : 'status'} className={cn('hint text-sm', status.error ? 'text-danger-ink' : 'text-ink-muted')}>{status.text}</p>
       ) : preview && (
         <Hint>{openNote ? `Inserts at the cursor in “${openNote.title}”, open in Notes.` : 'No note open in Notes. Open one to insert into it.'}</Hint>
       )}

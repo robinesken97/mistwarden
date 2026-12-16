@@ -175,9 +175,9 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(files(/<Help\b|export function Help\b/)).toEqual([]);
     const own = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(name))?.[1] ?? '';
     for (const name of ['/ui/Block.tsx', '/ui/Field.tsx', '/ui/SettingsBlocks.tsx', '/ui/AutomationHint.tsx']) expect(own(name), name).not.toMatch(/text-\[(13px|0\.8125rem)\]|leading-\[(1\.125rem|18px)\]/);
-    expect(own('/ui/Block.tsx')).toMatch(/'hint text-ink-muted'/);
-    expect(own('/ui/Field.tsx')).toMatch(/className="hint /);
-    expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ font-size: \.875rem; line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; \}/);
+    expect(own('/ui/Block.tsx')).toMatch(/'hint text-sm text-ink-muted'/);
+    expect(own('/ui/Field.tsx')).toMatch(/className="hint text-sm /);
+    expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; \}/);
   });
 
   it('keeps every row length a token in index.css', () => {

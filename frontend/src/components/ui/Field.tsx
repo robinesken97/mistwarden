@@ -60,7 +60,7 @@ export default function Field({ label, required, hint, error, className, childre
         invalid: !!error || undefined,
       })}
       {error && (
-        <p id={errorId} role="alert" className="hint font-medium text-danger-ink">
+        <p id={errorId} role="alert" className="hint text-sm font-medium text-danger-ink">
           {error}
         </p>
       )}

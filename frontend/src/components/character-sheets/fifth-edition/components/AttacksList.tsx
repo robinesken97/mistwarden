@@ -372,7 +372,7 @@ const AttackEntry: React.FC<{
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
             ))}
           </ul>
-          {showRiderHint && <Hint className="mt-1">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits.</Hint>}
+          {showRiderHint && <Hint className="mt-2">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits.</Hint>}
         </RowGroup>
       )}
     </div>

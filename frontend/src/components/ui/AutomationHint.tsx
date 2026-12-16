@@ -32,7 +32,7 @@ export default function AutomationHint({ ruleKey, children = 'Set by the app.' }
     <p className="flex items-start gap-1.5 text-sm text-ink-muted">
       {/* The 14 px glyph centred on the first line's capitals: its box starts half the difference above them. */}
       <GlyphIcon glyph={SPARK} size={14} className="mt-[calc((1cap_-_14px)/2)] shrink-0 text-accent-ink" />
-      <span className="hint min-w-0">
+      <span className="hint min-w-0 text-sm">
         {children}{' '}
         {routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>}
       </span>

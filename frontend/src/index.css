@@ -1116,8 +1116,8 @@ select:not([multiple], [size]) {
    its note is trimmed, and its body gives back the air of a first and a last row, however the rows are grouped (a row, a
    group or list of rows, a list in a group), and the line box of a last text. */
 .card-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
-/* The one note under a control (ui/Block Hint, ui/Field's error line): 14/20 like a row's second line, starting at its capitals and ending at its baseline, so a block's 12 px gap is ink to ink. Its colour is the caller's. */
-.hint { font-size: .875rem; line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic; }
+/* The one note under a control (ui/Block Hint, ui/Field's error line): 14/20 (the size is the text-sm of the element, which the touch rules read) like a row's second line, starting at its capitals and ending at its baseline, so a block's 12 px gap is ink to ink. Its colour is the caller's. */
+.hint { line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic; }
 /* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). */
 @supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } }
 .card-body { margin-top: var(--head-gap); }
