@@ -12,6 +12,8 @@ import { readJSONFile, validateImportedCharacter } from '@/utils/character-expor
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
 import { Block, Button, Hint, Modal } from '@/components/ui';
+import { BlockStack } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import type { CharacterData } from '@/types';
@@ -303,12 +305,10 @@ export default function ImportCharacterModal({
 
             {/* Character Preview */}
             <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'} className="row-group-ruled">
-              <Block>
+              <BlockStack>
                 {/* Name */}
-                <div>
-                  <label htmlFor="import-name" className="block text-sm font-medium text-ink mb-1">
-                    {isTemplate ? 'Template Name' : 'Character Name'}
-                  </label>
+                <Block>
+                  <FieldLabel htmlFor="import-name">{isTemplate ? 'Template Name' : 'Character Name'}</FieldLabel>
                   <input
                     id="import-name"
                     type="text"
@@ -318,14 +318,12 @@ export default function ImportCharacterModal({
                     className="w-full px-3 py-2 rounded-lg border border-moss-green/30 bg-paper text-ink
                              focus:outline-hidden focus:ring-2 focus:ring-moss-green/50"
                   />
-                </div>
+                </Block>
 
                 {/* Description — templates only; characters have no such field */}
                 {isTemplate && (
-                  <div>
-                    <label htmlFor="import-description" className="block text-sm font-medium text-ink mb-1">
-                      Description <span className="text-ink-muted font-normal">(optional)</span>
-                    </label>
+                  <Block>
+                    <FieldLabel htmlFor="import-description">Description <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                     <textarea
                       id="import-description"
                       value={importDescription}
@@ -336,9 +334,9 @@ export default function ImportCharacterModal({
                       className="w-full px-3 py-2 rounded-lg border border-moss-green/30 bg-paper text-ink
                                focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 resize-none"
                     />
-                  </div>
+                  </Block>
                 )}
-              </Block>
+              </BlockStack>
 
               {/* Game System */}
               <Row

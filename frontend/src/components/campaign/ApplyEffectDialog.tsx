@@ -353,8 +353,8 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
                 </Select>
               </Block>
             </div>
-            {/* A field group of its own: 16 px from the selects above, as between blocks. */}
-            <Block className="mt-1">
+            {/* A field group of its own: 24 px of ink from the selects above, as between blocks (the column's 12 and this 12). */}
+            <Block className="mt-3">
               <FieldLabel htmlFor={`${ids.control}-for`}>For</FieldLabel>
               <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
               <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>
