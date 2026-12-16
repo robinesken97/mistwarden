@@ -128,8 +128,8 @@ export default function AssignCharacterModal({
         </>
       }
     >
-      {/* The body scrolls between the head and the buttons, and fades where there is more; 12 px of room each side for a row's fill (RadioList). */}
-      <div ref={bodyRef} className={cn('-mx-3 min-h-0 overflow-y-auto px-3', scrollFade(more, { axis: 'y' }))}>
+      {/* The body scrolls between the head and the buttons, and fades where there is more; 12 px of room each side for a row's fill (RadioList), 4 above and below so the trimmed first line keeps its tops. */}
+      <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
       <RowGroup
         title="Character"
         note={currentCampaign && <><strong className="text-spirit-ink">Currently assigned to:</strong> {currentCampaign.name}</>}
