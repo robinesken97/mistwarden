@@ -14,7 +14,8 @@
 // ============================================
 
 import { type KeyboardEvent } from 'react';
-import { CircleUserRound, ScrollText, ShoppingBag, Skull, Sparkles, type LucideIcon } from 'lucide-react';
+import { ScrollText, Skull, Sparkles, type LucideIcon } from 'lucide-react';
+import { LIBRARY_ICONS } from './libraryIcons';
 import { openLibrary, useTableChrome, type LibraryTabPanel } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
@@ -27,10 +28,10 @@ interface SubTab {
 }
 
 const MAIN: readonly SubTab[] = [
-  { panel: 'tokens', label: 'Tokens', tour: 'tool-tokens', icon: CircleUserRound },
+  { panel: 'tokens', label: 'Tokens', tour: 'tool-tokens', icon: LIBRARY_ICONS.tokens },
   { panel: 'creatures', label: 'Creatures', tour: 'tool-creatures', icon: Skull },
   { panel: 'spells', label: 'Spells', tour: 'spells', icon: Sparkles },
-  { panel: 'items', label: 'Items', tour: 'items', icon: ShoppingBag },
+  { panel: 'items', label: 'Items', tour: 'items', icon: LIBRARY_ICONS.items },
   { panel: 'options', label: 'Options', tour: 'options', icon: ScrollText },
 ];
 /** What a player's Library holds. */

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BLOCKS, OnOff, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow } from '../SettingsBlocks';
+import Field from '../Field';
 
 describe('SettingsBlocks', () => {
   it('draws a card with its title, action, note and rows', () => {
@@ -78,6 +79,16 @@ describe('SettingsBlocks', () => {
     render(<SettingsField label="Name" htmlFor="n" hint="Shown to everyone"><input id="n" /></SettingsField>);
     expect(screen.getByLabelText('Name')).toBeTruthy();
     expect(screen.getByText('Shown to everyone')).toBeTruthy();
+  });
+
+  it('draws a Field with the same label; its required mark, error and hint stay wired', () => {
+    render(<Field label="Title" required hint="Two letters" error="Too short">{({ invalid, ...props }) => <input {...props} data-invalid={invalid} />}</Field>);
+    const input = screen.getByLabelText(/^Title/);
+    expect(document.querySelector('label')).toHaveClass('field-label');
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(input).toHaveAccessibleName('Title(required)');
+    expect(input).toHaveAccessibleDescription('Too short Two letters');
+    expect(screen.getByRole('alert')).toHaveTextContent('Too short');
   });
 
   it('keeps the switch at 46 px by default and makes it 44 px only when asked (pilot hit44)', () => {

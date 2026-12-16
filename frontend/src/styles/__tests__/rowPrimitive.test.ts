@@ -160,6 +160,17 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect([...tsx, ...css]).toEqual([]);
   });
 
+  it('draws every label over one control with FieldLabel, 12 px of ink over it on every surface', () => {
+    const files = (re: RegExp) => Object.entries(SOURCES).filter(([, source]) => re.test(source)).map(([file]) => file);
+    // A 16/600 header that names one field.
+    expect(files(/<BlockHeader(?![^>]*tone="sub")[^>]*as="label"/)).toEqual([]);
+    // The 6 px label of dialogs and its trim to the hanging letters.
+    expect(files(/trim-both_cap_text|settings-field/)).toEqual([]);
+    expect(STYLESHEETS['/src/index.css']).not.toContain('.settings-field');
+    // The profile's 12/500 labels (other screens' hand labels: their own waves).
+    expect(files(/<label[^>]*text-(xs|sm) font-medium/).filter((file) => /\/(ProfilePage|MFASetupPage|ChangeEmailForm|MFASection|Field|SettingsBlocks)\.tsx$/.test(file))).toEqual([]);
+  });
+
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
     for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
@@ -187,5 +198,13 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       expect(source, `${file}: the action row by hand, use the Modal footer`).not.toMatch(/DIALOG_ACTIONS/);
       expect(source, `${file}: a note by hand, use Hint or a group note`).not.toMatch(/mt-1 text-xs text-ink-muted/);
     }
+  });
+
+  it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
+    expect(src('MapManager')).not.toMatch(/listLabel|text-xs font-medium text-stone-gray|sceneGridInfo|text-\[0\.8125rem\] leading-\[18px\]/);
+    expect(src('SceneCopyDialog')).not.toMatch(/leading-\[18px\]|h-10 pointer-coarse:h-11 w-full/);
+    expect(src('MapGridShapeFields')).not.toMatch(/text-xs text-stone-gray mt-1/);
+    expect(src('GridAlign')).not.toMatch(/min-h-5 text-sm|truncate text-xs|border-brand bg-brand\/15 font-semibold text-brand-ink' : 'border-ink\/20 text-ink-muted',\n\s*\)\}\n\s*>\n\s*<Cap>\{v\}/);
   });
 });
