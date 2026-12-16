@@ -9,7 +9,6 @@ import {
   FileAudio,
   User,
   MapPin,
-  Tag,
   Globe,
   Users,
   FileText,
@@ -21,6 +20,8 @@ import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import { errorSummary } from '@/utils/errors';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { Row, ROW_LINE, ROW_TITLE } from '@/components/ui/Row';
+import { cn } from '@/utils/cn';
 
 interface AssetCardProps {
   asset: Asset;
@@ -73,22 +74,30 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
   };
 
   // Get asset icon
-  const getAssetIcon = () => {
+  const getAssetIcon = (size: string) => {
     switch (asset.type) {
       case AssetType.MAP:
-        return <MapPin className="w-8 h-8 text-accent-ink" />;
+        return <MapPin className={cn(size, 'text-accent-ink')} />;
       case AssetType.TOKEN:
-        return <User className="w-8 h-8 text-brand-ink" />;
+        return <User className={cn(size, 'text-brand-ink')} />;
       case AssetType.AUDIO:
-        return <FileAudio className="w-8 h-8 text-spirit-ink" />;
+        return <FileAudio className={cn(size, 'text-spirit-ink')} />;
       case AssetType.AVATAR:
-        return <User className="w-8 h-8 text-accent-ink" />;
+        return <User className={cn(size, 'text-accent-ink')} />;
       case AssetType.DOCUMENT:
-        return <FileText className="w-8 h-8 text-brand-ink" />;
+        return <FileText className={cn(size, 'text-brand-ink')} />;
       default:
-        return <FileImage className="w-8 h-8 text-stone-gray" />;
+        return <FileImage className={cn(size, 'text-stone-gray')} />;
     }
   };
+
+  /** The second line's parts: a short vertical hairline between them (index.css .library-row-parts). */
+  const tagParts = (shown: number, more: string) => (
+    <>
+      {asset.tags.slice(0, shown).map((tag) => <span key={tag}>{tag}</span>)}
+      {asset.tags.length > shown && <span>{more}</span>}
+    </>
+  );
 
   // Handle delete with confirmation
   const handleDelete = () => {
@@ -126,6 +135,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
   );
 
   if (viewMode === 'list') {
+    // A soft 44 px button in a fixed slot, one column per action: a missing delete leaves its slot empty.
+    const ACTION = 'inline-flex size-11 items-center justify-center rounded-[10px] bg-fill transition-colors hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50';
     return (
       <>
       {confirmDialog}
@@ -134,97 +145,58 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         exit={cardExit}
-        className="bg-parchment/50 border border-moss-green/20 rounded-lg p-4 hover:shadow-lg transition-shadow"
+        data-row-item=""
       >
-        <div className="flex items-center gap-4">
-          {/* Thumbnail */}
-          <div className="shrink-0 w-20 h-20 bg-moss-green/10 rounded-lg overflow-hidden flex items-center justify-center">
-            {!showsPicture ? (
-              getAssetIcon()
-            ) : (
-              <FramedPicture
-                src={getThumbnailUrl()}
-                framingOf={asset.type === AssetType.TOKEN ? asset.id : null}
-                alt={asset.name}
-                loading="lazy"
-                className="w-full h-full object-cover"
-                onError={() => setPictureFailed(true)}
-              />
-            )}
-          </div>
-
-          {/* Info */}
-          <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-semibold text-brand-ink truncate">
-              {asset.name}
-            </h3>
-            <div className="flex items-center gap-3 mt-1 text-sm text-stone-gray">
-              <span className="flex items-center gap-1">
-                {asset.scope === AssetScope.GLOBAL ? (
-                  <Globe className="w-4 h-4" />
-                ) : asset.scope === AssetScope.USER ? (
-                  <User className="w-4 h-4" />
-                ) : (
-                  <Users className="w-4 h-4" />
-                )}
-                {assetScopeLabel(asset.scope)}
-              </span>
+        <Row
+          stack="phone"
+          lead={
+            <span className="grid size-10 place-items-center overflow-hidden rounded-lg bg-fill">
+              {!showsPicture ? (
+                getAssetIcon('size-5')
+              ) : (
+                <FramedPicture
+                  src={getThumbnailUrl()}
+                  framingOf={asset.type === AssetType.TOKEN ? asset.id : null}
+                  alt={asset.name}
+                  loading="lazy"
+                  className="size-full object-cover"
+                  framedClassName="block size-full"
+                  onError={() => setPictureFailed(true)}
+                />
+              )}
+            </span>
+          }
+          title={asset.name}
+          line={
+            <span className="library-row-parts text-sm">
+              <span>{assetScopeLabel(asset.scope)}</span>
               <span>{formatFileSize(asset.fileSize, { largest: 'MB' })}</span>
               <span>{asset.type}</span>
-            </div>
-            {asset.tags.length > 0 && (
-              <div className="flex items-center gap-2 mt-2 flex-wrap">
-                {asset.tags.slice(0, 3).map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-2 py-1 bg-warm-amber/15 text-accent-ink text-xs rounded-md"
-                  >
-                    <Tag className="w-3 h-3" />
-                    {tag}
-                  </span>
-                ))}
-                {asset.tags.length > 3 && (
-                  <span className="text-xs text-stone-gray">
-                    +{asset.tags.length - 3} more
-                  </span>
+              {tagParts(3, `+${asset.tags.length - 3} more`)}
+            </span>
+          }
+          trailing={
+            <>
+              <span className="row-slot">
+                <button type="button" onClick={onView} className={cn(ACTION, 'text-ink')} title="View details" aria-label={`View ${asset.name}`}>
+                  <Eye className="w-5 h-5" />
+                </button>
+              </span>
+              <span className="row-slot">
+                <button type="button" onClick={handleDownload} className={cn(ACTION, 'text-accent-ink')} title="Download" aria-label={`Download ${asset.name}`}>
+                  <Download className="w-5 h-5" />
+                </button>
+              </span>
+              <span className="row-slot">
+                {canDelete && (
+                  <button type="button" onClick={handleDelete} disabled={isDeleting} className={cn(ACTION, 'text-danger-ink')} title="Delete" aria-label={`Delete ${asset.name}`}>
+                    <Trash2 className="w-5 h-5" />
+                  </button>
                 )}
-              </div>
-            )}
-          </div>
-
-          {/* Actions */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onView}
-              className="touch-target inline-flex items-center justify-center p-2 rounded-lg bg-moss-green/10 hover:bg-moss-green/15 text-brand-ink transition-colors"
-              title="View details"
-              aria-label={`View ${asset.name}`}
-            >
-              <Eye className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="touch-target inline-flex items-center justify-center p-2 rounded-lg bg-sunset-orange/10 hover:bg-sunset-orange/15 text-accent-ink transition-colors"
-              title="Download"
-              aria-label={`Download ${asset.name}`}
-            >
-              <Download className="w-5 h-5" />
-            </button>
-            {canDelete && (
-              <button
-                onClick={handleDelete}
-                disabled={isDeleting}
-                className="touch-target inline-flex items-center justify-center p-2 rounded-lg bg-danger/10 hover:bg-danger/15 text-danger-ink transition-colors disabled:opacity-50"
-                title="Delete"
-                aria-label={`Delete ${asset.name}`}
-              >
-                <Trash2 className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-        </div>
+              </span>
+            </>
+          }
+        />
       </motion.div>
       </>
     );
@@ -247,7 +219,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
       <div className="relative w-full h-48 bg-moss-green/10 overflow-hidden">
         {!showsPicture ? (
           <div className="flex items-center justify-center w-full h-full">
-            {getAssetIcon()}
+            {getAssetIcon('w-8 h-8')}
           </div>
         ) : (
           <FramedPicture
@@ -314,35 +286,22 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
         </div>
       </div>
 
-      {/* Content */}
+      {/* Content: pinned to the top, one label line (a long name ends in an ellipsis, its full name in the tooltip), then
+          the second line, then the tags, each 12 px of ink under the line before (ui/Row). */}
       <div className="p-4">
-        <h3 className="text-lg font-semibold text-brand-ink truncate mb-2">
+        <h3 className={cn(ROW_TITLE, '-my-1 truncate py-1 font-body font-bold text-ink')} title={asset.name}>
           {asset.name}
         </h3>
-
-        <div className="flex items-center justify-between text-sm text-stone-gray mb-3">
-          <span className="capitalize">{asset.type.toLowerCase()}</span>
-          <span>{formatFileSize(asset.fileSize, { largest: 'MB' })}</span>
-        </div>
-
-        {/* Tags */}
+        <p className={ROW_LINE}>
+          <span className="library-row-parts text-sm">
+            <span className="capitalize">{asset.type.toLowerCase()}</span>
+            <span>{formatFileSize(asset.fileSize, { largest: 'MB' })}</span>
+          </span>
+        </p>
         {asset.tags.length > 0 && (
-          <div className="flex items-center gap-1 flex-wrap">
-            {asset.tags.slice(0, 2).map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-warm-amber/15 text-accent-ink text-xs rounded-md"
-              >
-                <Tag className="w-3 h-3" />
-                {tag}
-              </span>
-            ))}
-            {asset.tags.length > 2 && (
-              <span className="text-xs text-stone-gray">
-                +{asset.tags.length - 2}
-              </span>
-            )}
-          </div>
+          <p className={ROW_LINE}>
+            <span className="library-row-parts text-sm">{tagParts(2, `+${asset.tags.length - 2}`)}</span>
+          </p>
         )}
       </div>
     </motion.div>

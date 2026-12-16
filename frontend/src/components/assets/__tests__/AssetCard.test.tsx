@@ -100,11 +100,12 @@ describe('AssetCard Delete', () => {
 // the CSS transition replayed the final opacity it wrote. Hover changes only
 // the shadow, so only the shadow is transitioned.
 describe('AssetCard transitions', () => {
-  it.each(['grid', 'list'] as const)('transitions only the shadow in %s view', (viewMode) => {
+  it.each(['grid', 'list'] as const)('transitions at most the shadow in %s view', (viewMode) => {
     const { container } = renderCard(asset(AssetType.MAP, 'm.png'), viewMode);
     const card = container.firstElementChild as HTMLElement;
-    expect(card.className).toMatch(/\btransition-shadow\b/);
-    expect(card.className).not.toMatch(/\btransition-all\b/);
+    // A list row is a plain ruled row with no hover shadow, so it has no CSS transition at all.
+    if (viewMode === 'grid') expect(card.className).toMatch(/\btransition-shadow\b/);
+    expect(card.className).not.toMatch(/\btransition-(all|opacity)\b/);
   });
 });
 

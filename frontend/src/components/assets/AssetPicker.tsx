@@ -18,6 +18,9 @@ import { AssetType, AssetScope } from '@/types';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { Button } from '@/components/ui';
+import { Block } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
 
 export interface AssetPickerProps {
@@ -75,20 +78,23 @@ export default function AssetPicker({
   const dir = assetDirectory(type);
 
   return (
-    <div className="space-y-2">
+    <Block>
       <div className="flex items-center justify-between">
-        <label className="block text-sm font-medium text-stone-gray">
+        <FieldLabel>
           {label}
           {required && <span className="text-danger-ink ml-1">*</span>}
-        </label>
+        </FieldLabel>
+        {/* No height of its own: the label keeps its line, the button its finger-sized area. */}
         {selectedAssetId && (
-          <button
-            type="button"
-            onClick={() => onSelect(null)}
-            className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink"
-          >
-            Clear
-          </button>
+          <span className="flex h-0 items-center">
+            <button
+              type="button"
+              onClick={() => onSelect(null)}
+              className="touch-target inline-flex items-center justify-center text-sm text-danger-ink hover:text-danger-ink"
+            >
+              Clear
+            </button>
+          </span>
         )}
       </div>
       {/* Regular secondary buttons in a row of their own that fills the width (style B), so the label keeps its line at 360 px. */}
@@ -121,19 +127,20 @@ export default function AssetPicker({
           asset shows immediately instead of only after the grid is opened.
           The name fills in once the grid has loaded and can supply it. */}
       {selectedAssetId && (
-        <div className="flex items-center gap-3 p-2 bg-fill rounded-lg">
-          <FramedPicture
-            src={api.getAssetUrl(selectedAssetId, dir)}
-            framingOf={dir === 'tokens' ? selectedAssetId : null}
-            alt={selectedAsset?.name ?? 'Selected asset'}
-            className="w-12 h-12 object-cover rounded-sm"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-          />
-          <span className="text-sm text-brand-ink font-medium truncate flex-1">
-            {selectedAsset?.name ?? 'Selected'}
-          </span>
-          <Check className="w-4 h-4 text-brand-ink shrink-0" />
-        </div>
+        <Row
+          flush
+          lead={
+            <FramedPicture
+              src={api.getAssetUrl(selectedAssetId, dir)}
+              framingOf={dir === 'tokens' ? selectedAssetId : null}
+              alt={selectedAsset?.name ?? 'Selected asset'}
+              className="size-10 object-cover rounded-lg"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+            />
+          }
+          title={selectedAsset?.name ?? 'Selected'}
+          trailing={<Check className="w-5 h-5 text-brand-ink shrink-0" />}
+        />
       )}
 
       {/* Asset grid */}
@@ -145,7 +152,7 @@ export default function AssetPicker({
             exit={{ opacity: 0, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="space-y-3">
+            <Block>
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
                 <input
@@ -171,10 +178,10 @@ export default function AssetPicker({
                 emptyMessage={emptyMessage}
                 onAssetsLoaded={remember}
               />
-            </div>
+            </Block>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </Block>
   );
 }
