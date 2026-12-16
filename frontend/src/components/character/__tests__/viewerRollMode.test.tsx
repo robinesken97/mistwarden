@@ -100,7 +100,7 @@ describe('Roll mode on a 5E sheet', () => {
 
     choose('Advantage');
     fireEvent.click(screen.getByTitle('Click to roll damage: 1d6+2'));
-    fireEvent.click(screen.getByTitle(/^Spend one hit die/));
+    fireEvent.click(screen.getByRole('button', { name: /Spend one hit die/ }));
 
     // The hit die is rolled by the server, as its pool writes it: no roll mode, and no roll of the sheet's own.
     expect(rolled()).toEqual([['1d6+2', 'Spear Damage (piercing)']]);

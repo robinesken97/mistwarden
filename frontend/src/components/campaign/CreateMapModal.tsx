@@ -422,7 +422,7 @@ export default function CreateMapModal({
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
@@ -467,16 +467,16 @@ export default function CreateMapModal({
                     {drawing ? (
                       <>
                         {drawnSize.fits && (
-                          <p className="text-xs text-stone-gray mt-2">
+                          <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
                             It is painted at {count(drawnSize.width)} × {count(drawnSize.height)} px.
                           </p>
                         )}
                         {drawnNote && (
-                          <p className={`text-xs mt-1 ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
+                          <p className={`mt-3 text-xs [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
                         )}
                       </>
                     ) : (
-                      <p className="text-xs text-stone-gray mt-2">
+                      <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
                         Canvas will be {Math.round(width * gridSize)}×{Math.round(height * gridSize)}px
                       </p>
                     )}
@@ -523,7 +523,7 @@ export default function CreateMapModal({
                   )}
 
                   {/* Grid Settings */}
-                  <div className="flex flex-col gap-6">
+                  <div className="mt-10 flex flex-col gap-6">
                     <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
 
                     {/* A drawn map is painted on its own squares, so only a picture's grid has a type and offset. */}
@@ -629,7 +629,7 @@ export default function CreateMapModal({
                   </div>
                 ) : (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="row-sub flex items-center justify-between">
                     <FieldLabel as="div">Grid Preview</FieldLabel>
                     <div className="flex items-center gap-2">
                       {isDetecting && (

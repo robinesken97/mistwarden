@@ -32,7 +32,7 @@ describe('hit points', () => {
   it('opens a panel from the tile and sends damage, heal and temp as amounts', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} live={l} />);
-    await userEvent.click(screen.getByTitle('Change hit points'));
+    await userEvent.click(screen.getByRole('button', { name: /Change hit points/ }));
     await userEvent.type(screen.getByLabelText('Amount'), '7');
     await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
     expect(l.hitPoints).toHaveBeenLastCalledWith('damage', 7, false);
@@ -47,7 +47,7 @@ describe('hit points', () => {
   it('refuses an empty or negative amount without sending', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} live={l} />);
-    await userEvent.click(screen.getByTitle('Change hit points'));
+    await userEvent.click(screen.getByRole('button', { name: /Change hit points/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
     await userEvent.type(screen.getByLabelText('Amount'), '-4');
     await userEvent.click(screen.getByRole('button', { name: 'Heal' }));
@@ -58,7 +58,7 @@ describe('hit points', () => {
   it('sets the maximum, and the number field is 16 px text', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} live={l} />);
-    await userEvent.click(screen.getByTitle('Change hit points'));
+    await userEvent.click(screen.getByRole('button', { name: /Change hit points/ }));
     const field = screen.getByLabelText('Max');
     expect(field.className).toContain('text-base');
     await userEvent.clear(field);
@@ -69,7 +69,7 @@ describe('hit points', () => {
 
   it('is a plain tile for a reader', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
-    expect(screen.queryByTitle('Change hit points')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Change hit points/ })).toBeNull();
   });
 });
 

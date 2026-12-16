@@ -136,6 +136,51 @@ describe('Modal title icon', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // The title stands between the left padding edge and the X, not on the dialog's middle: the head's first child is the title's own column, with no spacer the X's width before it.
+  it('centres the title and its pills between the left edge and the X, with no spacer before them', () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Party overview" titleBelow={<span>3 PCs</span>}>
+        <p>Body</p>
+      </Modal>
+    );
+    const column = screen.getByRole('heading', { name: 'Party overview' }).parentElement!.parentElement!;
+    const head = column.parentElement!;
+    expect(head.firstElementChild).toBe(column);
+    expect(head.lastElementChild).toBe(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(head.children).toHaveLength(2);
+    expect(column).toHaveClass('flex-1', 'items-center');
+    expect(head.className).not.toMatch(/\bgap-/);
+  });
+
+  // A head with pills beside the title and none below (Level up) stays on the dialog's middle at every width: a spacer as wide as the X.
+  it("keeps a title with pills beside it on the dialog's middle, with a spacer as wide as the X", () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Level up" titleAside={<span>Level 5</span>} phoneSheet>
+        <p>Body</p>
+      </Modal>
+    );
+    const column = screen.getByRole('heading', { name: 'Level up' }).parentElement!.parentElement!;
+    const head = column.parentElement!;
+    const spacer = head.firstElementChild!;
+    expect(spacer).not.toBe(column);
+    expect(spacer).toHaveClass('w-11');
+    expect(spacer).not.toHaveClass('sm:hidden');
+    expect(head.children).toHaveLength(3);
+    expect(head).toHaveClass('gap-u8', 'sm:gap-u12');
+    expect(head.lastElementChild).toBe(screen.getByRole('button', { name: 'Close dialog' }));
+  });
+
+  it("has no spacer in a phone sheet that draws no handle (the Party overview's)", () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Party overview" titleBelow={<span>3 PCs</span>} phoneSheet phoneSheetHandle={false}>
+        <p>Body</p>
+      </Modal>
+    );
+    const head = screen.getByRole('heading', { name: 'Party overview' }).parentElement!.parentElement!.parentElement!;
+    expect(head.children).toHaveLength(2);
+    expect(head.className).not.toMatch(/\bgap-/);
+  });
+
   it("draws a phone sheet's grab handle unless it is stacked over another sheet", () => {
     const handle = () => screen.getByRole('dialog').querySelector('span.rounded-full.w-10');
     const { rerender } = render(<Modal open onClose={vi.fn()} title="Sheet" phoneSheet><p>Body</p></Modal>);

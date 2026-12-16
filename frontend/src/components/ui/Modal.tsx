@@ -51,7 +51,8 @@ export interface ModalProps {
   fitViewport?: boolean;
   /**
    * Status pills beside the title: the header becomes one centred row,
-   * title and pills side by side, never stacked (Mistwarden, 2026-12-06).
+   * title and pills side by side, never stacked (Mistwarden, 2026-12-06),
+   * always on the dialog's middle.
    */
   titleAside?: React.ReactNode;
   /**
@@ -126,6 +127,10 @@ export default function Modal({
     if (!closeDisabled) onClose();
   };
 
+  const handle = phoneSheet && phoneSheetHandle;
+  /** Only a head with a line below and no grab handle (the Party overview) stands between the left edge and the X; every other head stays on the dialog's middle. */
+  const between = titleBelow != null && !handle;
+
   const modalRef = useFocusTrap(open, handleClose);
   // The backdrop shares the dialog's layer, so a window opened from a side
   // panel (z-50, see SlideOver) dims the panel too; it comes later in the
@@ -173,7 +178,7 @@ export default function Modal({
               )}
               onClick={(e) => e.stopPropagation()}
             >
-              {phoneSheet && phoneSheetHandle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
+              {handle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon chip 40, and the
@@ -182,15 +187,16 @@ export default function Modal({
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
               {titleAside != null || titleBelow != null ? (
-                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
-                <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
-                  <span className="w-11 shrink-0" aria-hidden="true" />
+                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
+                // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
+                <div className={cn('flex items-center mb-u16 shrink-0', !between && 'gap-u8 sm:gap-u12')}>
+                  {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
-                    <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 max-w-full">
+                    <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
-                    {titleBelow != null && <div className="mt-u8 flex max-w-full flex-wrap items-center justify-center gap-u8">{titleBelow}</div>}
+                    {titleBelow != null && <div className={cn('mt-u8 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}
                   </div>
                   <button
                     type="button"

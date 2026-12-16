@@ -1,16 +1,15 @@
 // Added for Mistwarden on 2026-12-15.
-// ============================================
-// The right rail's Dice panel with sample data, in the rail's real widths, for ui-check and the before/after shots:
+// =====================================// The right rail's Dice panel with sample data, in the rail's real widths, for ui-check and the before/after shots:
 // a dev-only route (/dev/rail-dice, App.tsx, never in a production build). The panel is the real DiceRoller, so its socket,
 // its history and its saved rolls are stood in for here: a fake socket that plays the sample rolls to it, and the api's
 // two reads answered locally. ?s= picks the state (see STATES); ?more opens More options (the compact layout's and the
 // wide one's folded part); ?act= plays what a person would do: macros (the Saved rolls dialog), edit (its first row in
 // edit), secretpop (my own live secret roll: the Secret Roll dialog), error, cooldown (a roll the server refuses),
-// hidden (the eye turned off over a log of secret rolls). ?flow lays the panel out at its full height with no scroll
+// hidden (the eye turned off over a log of secret rolls). The damage samples are stored as the table stores them (typed(): the real
+// parser, with the roll's typed parts), so the log reads their types by damageByType as the live one does. ?flow lays the panel out at its full height with no scroll
 // area, so every roll can be shot and measured. From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
 // tall header, whose slot takes Secret and Clear); below that the sheet's full width. Names are SRD 5.1 or invented.
-// ============================================
-
+// =====================================
 import { useEffect, useMemo, useState } from 'react';
 import { Dices } from 'lucide-react';
 import { CampaignRole, CampaignStatus, type Campaign, type DiceMacro, type DiceRolledEvent } from '@/types';
@@ -28,8 +27,10 @@ import CustomRollFooter from '@/components/campaign/CustomRollFooter';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { cn } from '@/utils/cn';
+import { withDamageParts } from '@/utils/rules/effects/damageParts';
+import type { DamageType } from '@/utils/rules/effects/model';
 
-const ME = { id: 'u-me', displayName: 'Robin' };
+const ME = { id: 'u-me', displayName: 'Mara' };
 const ILSE = { id: 'u-ilse', displayName: 'Ilse' };
 const ODO = { id: 'u-odo', displayName: 'Odo' };
 const DM = { id: 'u-dm', displayName: 'Dungeon Master' };
@@ -55,6 +56,19 @@ function sample(id: string, who: typeof ME, ago: number, expression: string, dic
   };
 }
 
+/** A damage roll as the table stores it: rolled by the real parser with the dice shown (one list of results per dice term, in order), with its typed parts. */
+function typed(id: string, who: typeof ME, ago: number, parts: Array<[string, DamageType | null]>, shown: number[][], extra: Partial<DiceRolledEvent>): DiceRolledEvent {
+  const expression = parts.map(([e]) => e).join('+');
+  const sides = [...expression.matchAll(/\d*d(\d+)/g)].map((m) => Number(m[1]));
+  const queue = shown.flatMap((results, j) => results.map((value) => [value, sides[j]]));
+  let at = 0;
+  const breakdown = withDamageParts(rollExpression(expression, () => { const [value, faces] = queue[at++]; return (value - 0.5) / faces; }), parts.map(([e, type]) => ({ expression: e, type })));
+  return {
+    id, userId: who.id, userName: who.displayName, characterName: null, expression, result: breakdown.total, purpose: null,
+    timestamp: new Date(Date.now() - ago * 60_000).toISOString(), breakdown, ...extra,
+  } as DiceRolledEvent;
+}
+
 const LONG_NAME = 'Lord Alistair Bartholomew Featherstonehaugh-Cholmondeley the Third';
 
 /** Oldest first; the fake socket plays them in this order. */
@@ -65,7 +79,7 @@ const ROLLS: DiceRolledEvent[] = [
   sample('r4', ODO, 27, '1d20+4', [{ sides: 20, results: [6] }], 4, 10, { characterName: LONG_NAME, kind: 'attack', label: 'Sword of Unreasonably Long Names and Other Dubious Heirlooms', purpose: 'Sword of Unreasonably Long Names and Other Dubious Heirlooms Attack' }),
   sample('r5', DM, 22, '1d20+6', [{ sides: 20, results: [11] }], 6, 17, { characterName: 'Bandit Captain', kind: 'save', label: 'Wisdom', purpose: 'Wisdom Save', secret: true }),
   sample('r6', ME, 15, '1d20+7', [{ sides: 20, results: [20] }], 7, 27, { characterName: 'Brann', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }),
-  sample('r7', ME, 15, '2d8+4+1d6', [{ sides: 8, results: [6, 7] }, { sides: 6, results: [3] }], 4, 20, { characterName: 'Brann', kind: 'damage', label: "Longbow (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)", purpose: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)" }),
+  typed('r7', ME, 15, [['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]], { characterName: 'Brann', kind: 'damage', label: "Longbow (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)", purpose: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)" }),
   sample('r8', ME, 9, '1d20+2', [{ sides: 20, results: [1] }], 2, 3, { characterName: 'Brann', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save (Disadvantage: Poisoned)' }),
   sample('r9', ME, 6, '4d6kh3', [{ sides: 6, results: [4, 2, 6, 5], kept: [4, 6, 5], notation: '4d6kh3' }], null, 15),
   sample('r10', ILSE, 4, '2d8+3+4', [{ sides: 8, results: [5, 6] }], 7, 18, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4)', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)' }),
@@ -73,6 +87,42 @@ const ROLLS: DiceRolledEvent[] = [
   sample('r12', ME, 1, '1d20+0', [], 0, 0, { characterName: 'Brann', kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }),
   sample('r13', ME, 0.1, '2d20kl1+5', [{ sides: 20, results: [15, 8], kept: [8], notation: '2d20kl1' }], 5, 13, { characterName: 'Brann', kind: 'check', label: 'Stealth', purpose: 'Stealth Check (Disadvantage: Armor)' }),
 ];
+/** ?s=types: a damage roll for every shape of the right column. Oldest first. */
+const TYPES: DiceRolledEvent[] = [
+  sample('t0', ME, 12, '1d8+3', [{ sides: 8, results: [5] }], 3, 8, { characterName: 'Brann', kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }),
+  typed('t1', ME, 10, [['1d8+3', 'slashing'], ['2d6', 'fire'], ['1d4', 'radiant']], [[5], [4, 3], [2]], { characterName: 'Brann', kind: 'damage', label: "Longsword (slashing, fire, radiant, Divine Favor +1d4)", purpose: "Longsword Damage (slashing, fire, radiant, Divine Favor +1d4)" }),
+  typed('t2', ILSE, 8, [['4d6', 'fire'], ['4d6', 'radiant']], [[6, 2, 5, 3], [4, 4, 1, 6]], { characterName: 'Ilse', kind: 'damage', label: 'Flame Strike (fire, radiant)', purpose: 'Flame Strike Damage (fire, radiant)' }),
+  typed('t3', ME, 6, [['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]], { characterName: 'Brann', kind: 'damage', label: 'Fireball (fire)', purpose: 'Fireball Damage (fire)' }),
+  sample('t4', ILSE, 4, '2d6+3', [{ sides: 6, results: [4, 3] }], 3, 10, { characterName: 'Ilse', kind: 'damage', label: 'Hand of Mystery', purpose: 'Hand of Mystery Damage' }),
+  typed('t5', ODO, 2, [['3d6', 'cold'], ['3d6', 'lightning'], ['2d6', 'thunder'], ['2d6', 'psychic']], [[3, 4, 5], [2, 3, 4], [4, 2], [1, 3]], { characterName: 'Odo', kind: 'damage', label: 'Prismatic Burst (cold, lightning, thunder, psychic)', purpose: 'Prismatic Burst Damage (cold, lightning, thunder, psychic)' }),
+  // A critical hit (doubled dice) with a rider, a part of no known type, and a roll the old way (no parts, one type in its purpose: t0).
+  typed('t7', ME, 1.5, [['4d8+4', 'piercing'], ['2d4', 'radiant']], [[7, 2, 5, 3], [3, 4]], { characterName: 'Brann', kind: 'damage', label: 'Longbow (piercing, radiant, Divine Favor +1d4)', purpose: 'Longbow Damage (piercing, radiant, Divine Favor +1d4)' }),
+  typed('t8', ILSE, 1, [['1d8+2', null], ['1d4', 'radiant']], [[6], [2]], { characterName: 'Ilse', kind: 'damage', label: 'Mace of Mystery (radiant)', purpose: 'Mace of Mystery Damage (radiant)' }),
+  sample('t6', ILSE, 1, '2d8+3', [{ sides: 8, results: [5, 6] }], 3, 14, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3)', purpose: 'Cure Wounds Healing (2nd level, WIS +3)' }),
+];
+
+/** The play page's roll log with the same rolls (LogDev ?play&types): an advantage attack, then the right column's every shape, a heal last. */
+export const LOG_TYPES: DiceRolledEvent[] = [ROLLS[1], ...TYPES];
+
+/** ?s=dice: the formula in every shape, and rolls of many dice. */
+const DICE: DiceRolledEvent[] = [
+  sample('d1', ME, 12, '1d20-1', [{ sides: 20, results: [11] }], -1, 10, { characterName: 'Brann', kind: 'check', label: 'Athletics', purpose: 'Athletics Check' }),
+  sample('d2', ME, 11, '1d20+1d4+5', [{ sides: 20, results: [14] }, { sides: 4, results: [3] }], 5, 22, { characterName: 'Brann', kind: 'save', label: 'Wisdom (Bless)', purpose: 'Wisdom Save' }),
+  typed('d3', ME, 10, [['2d6+3-1+2', 'piercing']], [[4, 5]], { characterName: 'Brann', kind: 'damage', label: 'Shortsword (piercing)', purpose: 'Shortsword Damage (piercing)' }),
+  typed('d4', ME, 9, [['2d6', 'piercing']], [[3, 3]], { characterName: 'Brann', kind: 'damage', label: 'Sneak Attack (piercing)', purpose: 'Sneak Attack Damage (piercing)' }),
+  sample('d5', ME, 8, '(1d6+2)*2', [{ sides: 6, results: [4] }], 2, 12, { characterName: 'Brann', kind: 'custom', label: 'Doubled', purpose: 'Doubled' }),
+  sample('d6', ME, 7, '16+3+4', [], null, 23, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)' }),
+  typed('d7', ME, 6, [['10d6+40', 'force']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3]], { characterName: 'Ilse', kind: 'damage', label: 'Disintegrate (force)', purpose: 'Disintegrate Damage (force)' }),
+  typed('d8', ME, 5, [['20d6', 'fire']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3, 5, 5, 1, 4, 6, 2, 3, 3, 4, 6]], { characterName: 'Odo', kind: 'damage', label: 'Meteor Swarm (fire)', purpose: 'Meteor Swarm Damage (fire)' }),
+  typed('d9', ME, 4, [['8d6kh6+2', 'fire']], [[3, 6, 2, 5, 4, 1, 6, 6]], { characterName: 'Odo', kind: 'damage', label: 'Chromatic Orb (fire)', purpose: 'Chromatic Orb Damage (fire)' }),
+  sample('d10', ME, 3, '4d6kh3', [{ sides: 6, results: [4, 2, 6, 5], kept: [4, 6, 5], notation: '4d6kh3' }], null, 15),
+  sample('d11', ME, 2, '1d20+0', [], 0, 0, { characterName: 'Brann', kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }),
+  sample('d13', ILSE, 1.5, '2d4+2', [{ sides: 4, results: [3, 2] }], 2, 7, { characterName: 'Ilse', kind: 'custom', label: 'Wand of Magic Missiles, 2 charges', purpose: 'Wand of Magic Missiles, 2 charges' }),
+  sample('d12', ME, 1, '2d20kh1+5', [{ sides: 20, results: [15, 8], kept: [15], notation: '2d20kh1' }], 5, 20, { characterName: 'Brann', kind: 'attack', label: 'Rapier', purpose: 'Rapier Attack (Advantage)' }),
+];
+
+/** Five of them, for the side-by-side with the play page's roll log (LogDev ?play&five): an attack with advantage, its damage, a save, a check with disadvantage, a heal. */
+export const FIVE_ROLLS: DiceRolledEvent[] = [ROLLS[1], ROLLS[2], ROLLS[7], ROLLS[9], ROLLS[12]];
 // A free secret roll of my own.
 const MY_SECRET = sample('r14', ME, 0.05, '1d100', [{ sides: 100, results: [64] }], null, 64, { secret: true });
 
@@ -94,6 +144,7 @@ const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS
 /** The states ?s= can name. */
 const STATES: Record<string, State> = {
   busy: { role: 'PLAYER', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
+  five: { role: 'PLAYER', rolls: FIVE_ROLLS, macros: [] },
   empty: { role: 'PLAYER', rolls: [], macros: [] },
   long: { role: 'PLAYER', rolls: MANY, macros: MACROS },
   gm: { role: 'GM', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
@@ -105,6 +156,8 @@ const STATES: Record<string, State> = {
   reroll: { role: 'PLAYER', rolls: [ROLLS[5], ROLLS[6], ROLLS[7]], macros: MACROS.slice(0, 2), inspiration: true },
   secretsonly: { role: 'PLAYER', rolls: [MY_SECRET], macros: [] },
   footer: { role: 'PLAYER', rolls: [], macros: [] },
+  types: { role: 'PLAYER', rolls: TYPES, macros: [] },
+  dice: { role: 'PLAYER', rolls: DICE, macros: [] },
 };
 
 const noop = () => undefined;
@@ -205,8 +258,9 @@ export default function RailDice() {
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const flow = params.has('flow');
   const panel = (
-    // ?flow: the log's scroller must not scroll (its content is the -mb-3 wrapper 12 px past its box, which the panel scrolled to the end).
-    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible' : 'relative min-h-0 flex-1'}>
+    // ?flow: the log's scroller must not scroll. Its content is the -mb-3 wrapper 12 px past its box, which the real panel scrolls to
+    // the end; without a scroller those 12 px would run into the controls (4 px of air instead of 16), so the scroller keeps them as padding.
+    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible [&_.overflow-y-auto]:pb-3' : 'relative min-h-0 flex-1'}>
       <div className={cn(compact ? 'finger-controls px-4 py-2' : 'p-4', !flow && 'absolute inset-0 overflow-clip')}>
         {name === 'footer' ? (
           // The pickers' footer runs the full width of its sheet or panel, so it bleeds out of this stage's padding.

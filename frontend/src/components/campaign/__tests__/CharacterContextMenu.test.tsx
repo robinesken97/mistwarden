@@ -32,6 +32,18 @@ it('makes every item tall enough for a finger on a touch screen', () => {
   }
 });
 
+// Move up on the first row: shown, dimmed, never run; its label stays (a busy item swaps it).
+it('draws a disabled item dimmed, with its label, and runs nothing from it', () => {
+  const run = vi.fn();
+  render(<CharacterContextMenu x={10} y={10} onClose={vi.fn()} items={[{ kind: 'command', id: 'up', label: 'Move up', disabled: true, run }]} />);
+
+  const item = screen.getByRole('button', { name: 'Move up' });
+  expect(item).toBeDisabled();
+  expect(item.className.split(/\s+/)).toContain('disabled:opacity-50');
+  item.click();
+  expect(run).not.toHaveBeenCalled();
+});
+
 // Only on a touch screen, whose items are 44 pixels: a scrolling menu would
 // cut the sides off a keyboard's focus ring, and a mouse's menu fits.
 it('stays within the screen on a touch screen, scrolling inside, however tall it is', () => {

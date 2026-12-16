@@ -88,8 +88,9 @@ it('draws each roll in the log as a compact card', async () => {
   renderPanel(true);
   const { log } = logAndControls();
   await within(log).findAllByText('Bram Holt');
-  // The compact card: the die as a chip, then the modifier; no expression.
-  expect(log.textContent).toContain('8+ 2');
+  // The compact card: the formula on its line, the die as a chip, and the bonus in the formula only.
+  expect(log.textContent).toContain('1d8 + 2');
+  expect(log.querySelectorAll('[data-dice-card]')[0]?.textContent?.match(/\+ 2/g)).toHaveLength(1);
   expect(within(log).queryByText(/Formula/)).toBeNull();
   expect(log.textContent).toContain('Bram Holt');
   expect(log.textContent).toContain('Damage');

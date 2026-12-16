@@ -150,7 +150,7 @@ export default function CharacterContextMenu({
                 <button
                   key={item.id}
                   title={item.title}
-                  disabled={item.busy?.active}
+                  disabled={item.busy?.active || item.disabled}
                   onClick={() => {
                     item.run();
                     if (!item.keepsOpen) onClose();
