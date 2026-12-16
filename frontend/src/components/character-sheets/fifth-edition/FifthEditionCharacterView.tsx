@@ -616,7 +616,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     );
 
     return (
-      <div className="@container/sheet">
+      <div className="@container @container/sheet">
         <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
             const cls = cn(VITAL_TILE, vitalAir(t), spanOf(t));
