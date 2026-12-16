@@ -32,16 +32,14 @@ interface RadioRowProps extends ChoiceProps {
  * The list of RadioRows: 12 px of room each side for the chosen row's fill and the focus ring, which a scrolling list would cut: the dialog scrolls, never the list.
  * Not a `row-list` (its negative bottom margin would take the air under the last row from the hairline to the next group).
  * The fill is the list's frame: its end, not the last row's ink, is what stands 16 px from the footer. The hairlines
- * beside a filled row (chosen or hovered) go, as a select row's do (index.css .select-rows). A list of one-line rows is
- * as tall as its ink with a mouse (the 34 px text block of index.css ROWS would put 11 px more air above and below the
- * words); on a touch screen it keeps that block, for the 44 px target. The check overhangs its slot by 4 px for the same reason.
+ * beside a filled row (chosen or hovered) go, as a select row's do (index.css .select-rows). A one-line row is 44 px tall (a pressable row with no ring, index.css ROWS). The check overhangs its slot by 4 px.
  * `scrolls`, a max-height class, makes the list scroll in itself where a dialog cannot (a card in a panel, a short window):
  * it then fades where there is more (ScrollCue) and keeps 4 px of room above and below for the first line's tops and the focus ring.
  */
 function ChoiceList({ several, label, children, scrolls }: { several?: boolean; label?: string; children: ReactNode; scrolls?: string }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   return (
-    <div ref={scrolls ? ref : undefined} role={label ? (several ? 'group' : 'radiogroup') : undefined} aria-label={label} className={cn('-mx-3 px-3', 'pointer-fine:[&:not(:has(.row-line))>.row>.row-text]:min-h-0!', '[&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!', scrolls && ['-my-1 overflow-y-auto overscroll-contain py-1', scrolls, scrollFade(more, { axis: 'y' })].filter(Boolean).join(' '))}>
+    <div ref={scrolls ? ref : undefined} role={label ? (several ? 'group' : 'radiogroup') : undefined} aria-label={label} className={cn('-mx-3 px-3', '[&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!', scrolls && ['-my-1 overflow-y-auto overscroll-contain py-1', scrolls, scrollFade(more, { axis: 'y' })].filter(Boolean).join(' '))}>
       {children}
     </div>
   );

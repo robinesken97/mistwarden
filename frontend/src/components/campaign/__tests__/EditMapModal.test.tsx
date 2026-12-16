@@ -41,7 +41,7 @@ vi.mock('@/components/assets/AssetPicker', () => ({
 
 import EditMapModal from '../EditMapModal';
 
-const SPIRIT = 'Spirit Layer Image (optional)';
+const SPIRIT = 'Spirit Layer Image';
 
 /** A map as the Map Library's list returns it to the GM. */
 const listed = {
