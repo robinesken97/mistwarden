@@ -41,7 +41,6 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
   '/src/components/campaign/ConfigureVibeModal.tsx': [1, 'the dialog footer (actions), not a row'],
-  '/src/components/campaign/GmCharacterOverviewModal.tsx': [1, 'the overview card footer (actions), not a row'],
   '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
@@ -248,6 +247,24 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(radio).toMatch(/has-\[:checked\]:before:bg-ink\/\[\.08\]/);
     // The empty circle of a row that is not chosen is the one border.
     expect(radio.replace(/border-t-transparent|size-5 rounded-full border border-ink\/40/g, '')).not.toMatch(/\bring-|\bborder/);
+  });
+
+  it('draws the combat and session panels from the shared blocks (no hand hairline, sub-header, head or note)', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
+    expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
+    expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
+    // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
+    expect(src('InitiativeTracker.tsx')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
+    expect(src('GmToolPanelContainer.tsx')).not.toMatch(/uppercase tracking-wider/);
+    for (const file of ['VibeTracker.tsx', 'SessionControls.tsx']) {
+      expect(src(file)).not.toMatch(/text-sm font-semibold text-brand-ink|text-xs text-warm-gray|italic|bg-parchment\/60/);
+    }
+  });
+
+  it("gives a row's actions a line of their own on a touch screen, and draws its fill inside the two hairlines", () => {
+    const css = STYLESHEETS['/src/index.css'];
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.row > \.row-acts \{ grid-column: 1 \/ -1; justify-self: end;/);
+    expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
   it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {

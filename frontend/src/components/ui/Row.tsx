@@ -35,6 +35,12 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   pill?: ReactNode;
   /** The trailing slots: controls, a value, a status icon. */
   trailing?: ReactNode;
+  /** The leading slot holds a grip beside its picture: as wide as both, as high as every ring. */
+  grip?: boolean;
+  /** The last slot, a group of small icon buttons (p-1 round a 14 px icon, touch-target): beside the others with a mouse, on a line of its own at the right on a touch screen, where each is 44 px. */
+  actions?: ReactNode;
+  /** The row's colour when it is active, pointed at or hovered, as `before:` classes: a rounded fill between the two hairlines, 4 px from each, reaching 8 px past the text line. */
+  fill?: string;
   /** The control under the text, 12 px of ink below it: 'always', or 'phone' (beside it from the tablet up). */
   stack?: 'always' | 'phone';
   /** A lone row inside a form or a block, whose own gaps space it: no row air. */
@@ -62,16 +68,17 @@ export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; 
   );
 }
 
-export function Row({ lead, title, line, lineId, tag, pill, trailing, stack, flush, off, as: Tag = 'div', htmlFor, className, children, ...rest }: RowProps) {
+export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, actions, fill, stack, flush, off, as: Tag = 'div', htmlFor, className, children, ...rest }: RowProps) {
   return (
     <Tag
       {...rest}
       {...(Tag === 'label' ? { htmlFor } : {})}
-      className={cn('row', lead !== undefined && 'row-lead', stack === 'always' && 'row-stack', stack === 'phone' && 'row-stack-phone', flush && 'row-flush', off && 'row-off', className)}
+      className={cn('row', lead !== undefined && 'row-lead', grip && 'row-grip', fill !== undefined && `row-fill ${fill}`, stack === 'always' && 'row-stack', stack === 'phone' && 'row-stack-phone', flush && 'row-flush', off && 'row-off', className)}
     >
       {lead !== undefined && <span className="row-ring">{lead}</span>}
       <RowText title={title} line={line} lineId={lineId} tag={tag} pill={pill} />
       {trailing !== undefined && trailing !== null && trailing !== false && <span className="row-trail">{trailing}</span>}
+      {actions && <span className="row-acts">{actions}</span>}
       {children}
     </Tag>
   );

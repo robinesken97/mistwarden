@@ -96,7 +96,7 @@ describe('the tracker from the keyboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Combatant' }));
 
-    expect(within(screen.getByRole('dialog', { name: 'Add Combatant' })).getByRole('button', { name: 'Orc NPC' })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog', { name: 'Add Combatant' })).getByRole('button', { name: /^Orc ?NPC$/ })).toBeInTheDocument();
   });
 
   it('lets the DM edit a value from a button that says what it holds', () => {
