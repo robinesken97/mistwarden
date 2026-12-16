@@ -122,7 +122,7 @@ export default function SessionHistory() {
           aria-expanded={expanded}
         >
           {expanded ? <ChevronDown className="-my-0.5 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-0.5 size-4 shrink-0 text-ink-muted" />}
-          <BlockHeader icon={ScrollText} count={past.length > 0 ? past.length : undefined}>Past sessions</BlockHeader>
+          <BlockHeader size={16} bold icon={ScrollText} count={past.length > 0 ? past.length : undefined}>Past sessions</BlockHeader>
         </button>
 
         <div className="flex h-0 items-center">
