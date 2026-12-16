@@ -144,7 +144,8 @@ export type TokenDamageAck = { ok: true; hp: { current: number; max: number; tem
 /**
  * `token.damaged`: a hit on a token. The GM gets `defense` always; a player or spectator gets the
  * event only for a token they are sent, and `defense` only where the campaign's `playersSeeDefenses`
- * is on and no DM-only effect is among its sources.
+ * is on and no DM-only effect is among its sources. For a token whose hit points are kept back from
+ * them (not theirs, bar off) they get no event at all unless they may see its defenses.
  */
 /**
  * `creature.reducedToZero`: a character's hit brought a creature to 0 hit points (backend services/featureKill.ts). Sent to the GM
