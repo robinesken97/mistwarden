@@ -42,8 +42,8 @@ export interface CombatantEntry {
 /**
  * What a combatant has spent since its turn began (Mistwarden, C-p07). The
  * contract C-p08 builds on: `action`, `bonus` and `reaction` are true once
- * spent, `movementFt` is the feet moved this turn (C-p08 counts it; the
- * budget is the speed, doubled while `dashed`). All are cleared at the
+ * spent, `movementFt` is the feet moved this turn (services/movement.ts counts
+ * it while the campaign's movement rule is on). All are cleared at the
  * combatant's own turn start (startTurn).
  */
 export interface TurnEconomy {
@@ -51,6 +51,12 @@ export interface TurnEconomy {
   bonus: boolean;
   reaction: boolean;
   movementFt: number;
+  /**
+   * Set only on a projected copy, never stored: the feet it may move this turn, its speed with Dash (services/movement.ts
+   * budgetsOf); null for an unknown speed. Only the GM's and the token's controller's copy has it: to anyone else it
+   * would tell a creature's speed. Absent while the campaign's movement rule is off.
+   */
+  budgetFt?: number | null;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
@@ -469,8 +475,10 @@ export function projectCombatState(
   isGM: boolean,
   /** deathSaveRolledNow for the campaign. */
   deathSaveRolled = false,
-  /** The player the copy is for: a readied trigger goes to the GM and the token's controller alone. */
-  viewerId?: string
+  /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
+  viewerId?: string,
+  /** Each combatant's movement budget (services/movement.ts budgetsOf). */
+  budgets?: ReadonlyMap<string, number | null>
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
@@ -487,7 +495,9 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
-      economy: isGM || (!!viewerId && token.controlledBy === viewerId) ? economyOf(entry) : withoutTrigger(economyOf(entry)),
+      economy: isGM || (!!viewerId && token.controlledBy === viewerId)
+        ? { ...economyOf(entry), ...(budgets?.has(entry.tokenId) && { budgetFt: budgets.get(entry.tokenId) }) }
+        : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
     });

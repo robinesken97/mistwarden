@@ -57,6 +57,7 @@ import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
+import { budgetsOf } from './movement';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -145,7 +146,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
       where: { id: { in: mapIds }, campaignId },
       select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT },
     }),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, automation: true, rules: true, ...TIME_OF_DAY_SELECT } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
   // A player is sent the map the campaign is showing and no other, so the
@@ -157,18 +158,19 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const shown = onTable && await withMagicalDarkness({ ...onTable, globalIllumination: effectiveGlobalIllumination(onTable.globalIllumination, campaign) });
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+  const budgets = await budgetsOf(campaignId, state, tokens, campaign);
   if (overtaken()) return;
   const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, t]));
 
   const forGM = byId(tokens);
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId)));
+      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId), r.userId));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId), r.userId, budgets));
   }
 }
 
@@ -266,12 +268,15 @@ async function broadcastInitiativeState(io: Server, campaignId: string) {
 export async function initiativeForGM(campaignId: string): Promise<CombatState> {
   const state = getCombatState(campaignId);
   if (state.combatants.length === 0) return projectCombatState(state, new Map(), true);
-  const maps = await prisma.map.findMany({
-    where: { id: { in: [...new Set(state.combatants.map((c) => c.mapId))] }, campaignId },
-    select: { tokens: true },
-  });
+  const [maps, campaign] = await Promise.all([
+    prisma.map.findMany({
+      where: { id: { in: [...new Set(state.combatants.map((c) => c.mapId))] }, campaignId },
+      select: { tokens: true },
+    }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
+  ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true);
+  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign));
 }
 
 /** Add a token to the combatant list. */

@@ -843,6 +843,9 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
+    // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
+    if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
+
     return res.status(200).json({
       message: 'Campaign updated successfully',
       campaign,

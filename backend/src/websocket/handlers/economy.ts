@@ -50,7 +50,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. */
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
-  /** ECONOMY.SET — change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
+  /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
   socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
 
   /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */

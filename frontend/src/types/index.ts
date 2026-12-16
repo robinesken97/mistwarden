@@ -1710,7 +1710,14 @@ export interface TokenMoveEndEvent {
   mapId: string; // Required - server validates map belongs to authenticated campaign
   x: number;
   y: number;
+  /** The other tokens dropped in the same action (several selected): all are moved or, where one is refused, none is. At most 200. */
+  with?: Array<{ tokenId: string; x: number; y: number }>;
+  /** The DM's, after `token.move.refused`: past the creature's speed, and not counted. */
+  placeAnyway?: true;
 }
+
+/** `token.move.refused`: the DM's own drop, past the speed of the creature whose turn it is, put back; sent again with `placeAnyway` it stands. */
+export type TokenMoveRefusedEvent = Omit<TokenMoveEndEvent, 'placeAnyway'> & { reason: string };
 
 export interface TokenMovedEvent {
   tokenId: string;

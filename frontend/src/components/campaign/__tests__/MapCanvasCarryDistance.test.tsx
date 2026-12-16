@@ -22,7 +22,7 @@ const h = vi.hoisted(() => {
   let version = 0;
   const state = {
     userRole: 'GM' as string,
-    currentMap: null as unknown,
+    currentMap: null as unknown, automation: undefined as object | undefined,
   };
   const sent: Array<[string, unknown]> = [];
   const raw = {
@@ -53,6 +53,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
+    get automation() { return h.state.automation; },
     id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, status: 'ACTIVE',
     memberships: [{ userId: 'me', role: 'GM', user: { displayName: 'Me' } }, { userId: 'alice', role: 'PLAYER', user: { displayName: 'Alice' } }],
     characters: [], maps: [{ id: 'map-a', name: 'Map A' }],
@@ -244,6 +245,23 @@ describe('with a mouse', () => {
     const card = cardOf(screen.getByText('Wolf'));
     expect(within(card).getByText(/^Carried /)).toBeInTheDocument();
     expect(carried()).toBe('Carried 20 ft (4 sq)');
+  });
+
+  it('turns to the danger ink past the feet left on its own turn, as the server would refuse it, and never with the movement rule off', () => {
+    const shade = (budgetFt: number | null, actingId = 'tok-goblin', automation?: object) => {
+      h.set({ automation });
+      const { unmount } = render(<MapCanvas />);
+      show(goblin());
+      act(() => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: actingId, combatants: [{ tokenId: 'tok-goblin', mapId: 'map-a', initiative: 1, economy: { action: false, bonus: false, reaction: false, movementFt: 20, budgetFt } }] } } as never));
+      mouse.down(surface(), at(0, 19));
+      mouse.move(surface(), at(3, 17), 1);
+      const over = screen.getByText(/^Carried /).className.includes('text-danger-ink');
+      mouse.up(surface(), at(3, 17));
+      unmount();
+      return over;
+    };
+    expect([shade(30), shade(35), shade(null), shade(30, 'tok-other'), shade(30, 'tok-goblin', { movement: 'manual' })]).toEqual([true, false, false, false, false]);
+    h.set({ automation: undefined });
   });
 
   it('goes when the token is put back', () => {

@@ -203,14 +203,14 @@ it('runs a fight over REST that every socket follows, a hidden combatant left ou
 
 it('sends the state a REST change starts in the shape the socket sends it', async () => {
   await threeCombatants();
-  // The reply, not a send from the setup still on its way.
-  const bySocket = stateWhere(p1, (s) => s.combatants.length === 2 && s.combatants.every((c) => c.initiative !== null));
-  p1.emit('initiative.request_state');
-  const socketCopy = await bySocket;
-
   const byRest = stateWhere(p1, (s) => s.active);
   await gmRest.post(`${base()}/start`);
   const restCopy = await byRest;
+
+  // Both of the running fight: its movement budgets are sent only then.
+  const bySocket = stateWhere(p1, (s) => s.active);
+  p1.emit('initiative.request_state');
+  const socketCopy = await bySocket;
   expect(Object.keys(restCopy).sort()).toEqual(Object.keys(socketCopy).sort());
   expect(Object.keys(restCopy.combatants[0]).sort()).toEqual(Object.keys(socketCopy.combatants[0]).sort());
   expect(restCopy.combatants).toEqual(socketCopy.combatants);

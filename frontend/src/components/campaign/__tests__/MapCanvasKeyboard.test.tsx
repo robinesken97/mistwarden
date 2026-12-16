@@ -113,6 +113,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     onMapChanged: (cb: (data: never) => void) => { h.raw.on('map.changed', cb); },
     onTokenMoved: (cb: (data: never) => void) => { h.raw.on('token.moved', cb); },
     onServerRefusal: (cb: (data: never) => void) => { h.raw.on('error', cb); },
+    onTokenMoveRefused: () => {},
     off: (event: string, cb: (data: never) => void) => { h.raw.off(event, cb); },
   } as Record<string, unknown>, {
     get(target, prop: string) {

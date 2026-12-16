@@ -12,7 +12,8 @@ export type TokenMovedEvent = {
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
   group?: readonly string[];
   /**
-   * How it moved. `teleport` (token.teleport, services/teleport.ts) is no walk:
+   * How it moved. `move` is a drop on the map, or a player's token update over REST; `put` the GM's over REST; `drop`
+   * the GM's "Place anyway" past a creature's speed, which provokes no opportunity attack. `teleport` (token.teleport, services/teleport.ts) is no walk:
    * it provokes no opportunity attack and costs no movement, but every other
    * listener (a grapple ended, an area entered) takes it as a move.
    */

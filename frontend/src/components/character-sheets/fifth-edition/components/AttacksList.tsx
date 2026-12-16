@@ -440,7 +440,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
               fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
         </div>
-        {turn ? <StandardActions data={turn.data} characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
+        {turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
       </section>
       {reactions.length > 0 && (
         <section>

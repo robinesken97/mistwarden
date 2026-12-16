@@ -57,6 +57,7 @@ import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
 import { withAreaWalls } from '../services/areaZones';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
@@ -2470,6 +2471,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Conditions sent for a token coupled to its character's sheet are the
     // sheet's to keep (utils/sheetConditions.ts).
     const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
+    // A player's move here is a move on the creature's turn as a drop is, getting on a mount included: counted and held
+    // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
+    let reserved: ReservedMove | null = null;
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
@@ -2560,9 +2564,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // puts the rider on its square, whatever position came with it.
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
+      if (!isGM) {
+        const speed = await reserveMove(tx, campaignId, mapId, before, next);
+        // Thrown, so the conditions written to a sheet above go back with it.
+        if ('refused' in speed) throw new PastSpeed(speed.refused);
+        reserved = speed.reserved;
+      }
+
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
       return { done: { token, map, sheet, moves: changedPositions(before, next) } };
+    }).catch((err: unknown) => {
+      if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
+      releaseMove(reserved);
+      throw err;
     });
     if (!('done' in written)) return sendRefusal(res, written);
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves } = written.done;
@@ -2586,7 +2601,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);
     for (const { token: t, from } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: 'put', group });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: isGM ? 'put' : 'move', group });
     }
 
     // Answered as the map fetch answers, never with the stored row: that row
@@ -2831,6 +2846,9 @@ async function findMapInCampaign(
  * later one writing the earlier one's change away. A refusal found under the
  * lock comes back as its answer.
  */
+/** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
+class PastSpeed extends Error {}
+
 type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;

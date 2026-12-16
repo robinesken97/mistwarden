@@ -721,13 +721,20 @@ socket.on('token.moved', (data) => {
   mapId: string;
   x: number;        // Final grid column, in squares
   y: number;        // Final grid row, in squares
+  with?: Array<{ tokenId: string; x: number; y: number }>;  // The other tokens dropped in the same action, at most 200
+  placeAnyway?: true;                                       // GM only: past the creature's speed, and not counted
 }
 ```
 
 **Permission:**
-- Same as `token.move.start`
+- Same as `token.move.start`, for every token of the drop
 - GM can move any token
 - Player can only move assigned tokens
+- `placeAnyway` from anyone but the GM answers `error` ("Only the DM can place a token past its speed")
+
+**All or none:** the tokens in `with` are written together with the first, or, where any one of them is refused, none is and all are put back. One that was deleted meanwhile is left out.
+
+**The creature's speed:** while the campaign's `automation.movement` is on, the creature whose turn it is cannot be moved farther than the feet it has left (`services/movement.ts`): its speed, the same again with Dash, less `movementFt`. The drop is judged under the map's lock before it is written, so a refused one sets nothing off, and the tokens are put back as below. A player is answered `error` with the reason ("That is 45 ft, 20 ft left this turn"), the GM `token.move.refused` (`{ tokenId, mapId, x, y, with?, reason }`, to that socket only), and may send the same drop again with `placeAnyway`. Not judged: a creature whose turn it is not, one carried by its mount, a teleport, a creature with no known speed (its feet are counted). A player's position change over REST is held to the same limit (409).
 
 **Validation:**
 - `tokenId` and `mapId` must be non-empty strings, and the coordinates finite numbers (`error` "Invalid token move data" otherwise)
@@ -1433,7 +1440,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawing:remove` | GM, or the drawing's player | Erase one drawing: the GM any, a player their own, at any time. |
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
 | `economy.equip` | GM and players | change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. |
-| `economy.set` | GM and players | change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
+| `economy.set` | GM and players | change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
 | `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
@@ -1474,7 +1481,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `time.pass` | GM only | the GM lets time pass outside a fight. |
 | `token.damage` | GM only | the GM deals typed damage to a token without a sheet. |
 | `token.move` | GM, or the token's player while the session is live | — |
-| `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign |
+| `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign  `with` names the other tokens dropped in the same action (several selected), each with its own square: they are written with it or, where any one is refused, none is. |
 | `token.move.start` | GM, or the token's player while the session is live | User begins dragging a token Validates permission and broadcasts to campaign |
 | `token.teleport` | GM and players | move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. |
 | `trigger.resolve` | Any member | The DM answers a fired trigger's card: `resolve` deals its dice and save by the Attack and damage automation, `skip` lets it pass. |
@@ -1558,6 +1565,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `spirit_layer.toggled` | The campaign | `spirit.ts` |
 | `spirit_layer.token.toggled` | Members the handler picks | `spirit.ts` |
 | `token.damaged` | Members the handler picks | `damage.ts` |
+| `token.move.refused` | The sender | `tokens.ts` |
 | `token.move.start` | Members the handler picks | `tokens.ts` |
 | `token.moved` | Map readers sent the token; members the handler picks | `tokens.ts` |
 | `token:appeared` | Members the handler picks | `tokens.ts` |
