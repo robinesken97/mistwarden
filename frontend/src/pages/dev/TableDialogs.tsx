@@ -124,7 +124,7 @@ const INVITATION = {
   campaign: {
     id: 'dev', name: STATE === 'long' ? 'The Lantern Road and the Long Winter Beyond the Salt Marsh' : 'The Lantern Road',
     description: 'A practice campaign for the shared blocks. The party holds a ruined keep against whatever the road sends.',
-    gameSystem: 'FIFTH_EDITION', status: 'ACTIVE', gm: { displayName: 'Arlo' },
+    gameSystem: 'FIFTH_EDITION', status: 'ACTIVE', gm: { displayName: STATE === 'long' ? 'Arlo Ashwick-Thornbury, Keeper of the Seven Lanterns' : 'Arlo' },
   },
 } as unknown as CampaignInvitation;
 

@@ -131,7 +131,7 @@ export default function InvitationModal({
           <SettingsCard frame title={campaignName ?? 'Campaign'} titleSize={20} titleBold className="[overflow-wrap:anywhere] [&>.card-body:empty]:hidden"
             note={<>
               <span className={cn(gmName && 'row-line-tag-sep')}>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
-              {gmName && <span className="whitespace-nowrap">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
+              {gmName && <span className="inline-block max-w-full">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
             </>}>
             {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
           </SettingsCard>
