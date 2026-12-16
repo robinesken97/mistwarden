@@ -24,7 +24,7 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
@@ -385,7 +385,8 @@ export default function EditMapModal({
               />
 
               <AssetPicker
-                label="Spirit Layer Image (optional)"
+                label="Spirit Layer Image"
+                optional
                 type={AssetType.MAP}
                 allowUpload={false}
                 searchPlaceholder="Search maps..."
@@ -396,7 +397,8 @@ export default function EditMapModal({
 
               <div>
                 <AssetPicker
-                  label="Night Picture (optional)"
+                  label="Night Picture"
+                  optional
                   type={AssetType.MAP}
                   allowUpload={false}
                   searchPlaceholder="Search maps..."
@@ -428,7 +430,7 @@ export default function EditMapModal({
 
                   {/* Map Dimensions */}
                   <div>
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink mb-4">Map Dimensions</h3>
+                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
                     <div className="space-y-6">
                       <MapDimensionField
                         label="Width (grid squares)"
@@ -459,8 +461,8 @@ export default function EditMapModal({
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="space-y-6">
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
+                  <div ref={gridSection} className="flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
 
                     <div>
                       <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
@@ -636,8 +638,8 @@ export default function EditMapModal({
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
               <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
-                <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
-                <div className="mt-4 flex flex-col gap-4">
+                <BlockHeader tone="sub" id="edit-map-lighting-fog" className="mb-(--sub-gap)">Lighting and Fog</BlockHeader>
+                <div className="flex flex-col gap-4">
                   <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
                     <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
                   </SettingsRow>

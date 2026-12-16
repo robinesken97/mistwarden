@@ -29,7 +29,7 @@ import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
 import type { GridType } from '@/utils/tokenCentre';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
@@ -381,7 +381,8 @@ export default function CreateMapModal({
 
               {/* Spirit Layer, uploaded the same way */}
               <AssetPicker
-                label="Spirit Layer Image (optional)"
+                label="Spirit Layer Image"
+                optional
                 type={AssetType.MAP}
                 searchPlaceholder="Search maps..."
                 emptyMessage="No map assets found. Upload a map image to get started."
@@ -393,7 +394,8 @@ export default function CreateMapModal({
               {/* Night picture, uploaded the same way */}
               <div>
                 <AssetPicker
-                  label="Night Picture (optional)"
+                  label="Night Picture"
+                  optional
                   type={AssetType.MAP}
                   searchPlaceholder="Search maps..."
                   emptyMessage="No map assets found. Upload a map image to get started."
@@ -427,7 +429,7 @@ export default function CreateMapModal({
 
                   {/* Map Dimensions */}
                   <div>
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink mb-4">Map Dimensions</h3>
+                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
                     <div className="space-y-6">
                       <MapDimensionField
                         label="Width (grid squares)"
@@ -521,8 +523,8 @@ export default function CreateMapModal({
                   )}
 
                   {/* Grid Settings */}
-                  <div className="space-y-6">
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
+                  <div className="flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
 
                     {/* A drawn map is painted on its own squares, so only a picture's grid has a type and offset. */}
                     {!drawing && (
