@@ -320,12 +320,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {nameInTurnLine && showRoller && shownRoller && <span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span>}
           </div>
           {/* Whom or what the roll is against, the number it is compared with and how it ended: the rows' second line, its parts behind short hairlines. */}
-          {roll.aim && (
+          {(roll.aim?.what || roll.aim?.versus) && (
             <div data-dice-line="aim" className="row-line text-sm">
               <span className="library-row-parts">
                 {roll.aim.what && <span>{roll.aim.what.word} <span className={cn('font-semibold', roll.aim.what.word === 'on' ? 'text-brand-ink' : 'text-ink')}>{roll.aim.what.name}</span></span>}
                 {roll.aim.versus && <span>{roll.aim.versus}</span>}
-                {roll.aim.outcome && <span className={cn('font-semibold', roll.aim.outcome.good ? 'text-success-ink' : 'text-danger-ink')}>{roll.aim.outcome.text}</span>}
               </span>
             </div>
           )}
@@ -402,6 +401,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 <TotalLine type={sums[0].type}>{total}</TotalLine>
               </span>
             ) : <TotalLine>{total}</TotalLine>}
+            {/* How it ended, under the total: the same place for an attack, a save and a check. Flush right and out of the column's width, so the totals keep one line. */}
+            {roll.aim?.outcome && <span data-dice-outcome className={cn('flex w-0 min-w-full justify-end whitespace-nowrap text-sm leading-5 font-semibold', CAP, roll.aim.outcome.good ? 'text-success-ink' : 'text-danger-ink')}>{roll.aim.outcome.text}</span>}
           </span>
         </span>
       </motion.div>
