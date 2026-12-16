@@ -4,6 +4,7 @@ import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-libra
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import HpDamageSlot from '../HpDamageSlot';
+import { HitLinesView } from '../HitPointsForm';
 
 const socketMock = vi.hoisted(() => {
   const listeners = new Map<string, (data: unknown) => void>();
@@ -85,6 +86,14 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     expect(hit).toHaveTextContent('Piercing10, resisted, 5Resists');
     expect(hit).toHaveTextContent('Resists non-magical, non-silvered weapons');
     expect(hit.querySelector('.line-through')).toHaveTextContent('10');
+  });
+
+  it('says the sum under one type only where something else went in: effects kept by hand', () => {
+    const lines = (total: number) => ({ rows: [{ type: 'piercing' as const, level: 'resistance' as const, from: 10, amount: 5 }], total, reasons: [] });
+    const { container, rerender } = render(<HitLinesView name="Wight" lines={lines(5)} />);
+    expect(container).not.toHaveTextContent('Takes');
+    rerender(<HitLinesView name="Wight" lines={lines(10)} />);
+    expect(container).toHaveTextContent('Takes 10');
   });
 
   it('takes the type and a locked switch from the weapon, so a silvered sword gets through', async () => {
