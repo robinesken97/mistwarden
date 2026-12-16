@@ -340,9 +340,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
+                  // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
+                  dots && !it.hint ? 'items-end' : 'items-center',
                   search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
@@ -350,7 +352,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
               >
-                {dots && <i aria-hidden="true" className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} />}
+                {dots && <span aria-hidden="true" className={cn('flex items-center', !it.hint && 'h-[1ex]')}><i className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} /></span>}
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
                 {it.icon ? (
                   // A symbol before the words (a Select's optionIcon): the words on their cap band, centred on it.
