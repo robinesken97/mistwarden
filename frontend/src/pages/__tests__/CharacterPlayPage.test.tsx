@@ -115,7 +115,7 @@ describe('a character without a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByText(/d6 · spend/));
+    await user.click(screen.getByText('Hit Dice'));
     await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
     // d6 + Con: the fixture's Constitution sets the least and most it can heal.
     expect(stored().hp.current).toBeGreaterThan(10);
@@ -219,7 +219,7 @@ describe('a character in a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByText(/d6 · spend/));
+    await user.click(screen.getByText('Hit Dice'));
     await waitFor(() => expect(sock.emitHitDiceSpend).toHaveBeenCalledWith({ characterId: inCampaign().id, index: 0, heal: true, roll: { characterName: inCampaign().name } }));
     expect(mocks.rollDice).not.toHaveBeenCalled();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe('a character in a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByText(/d6 · spend/));
+    await user.click(screen.getByText('Hit Dice'));
     await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
     expect(sock.emitHitDiceSpend).not.toHaveBeenCalled();
     expect(mocks.rollDice).not.toHaveBeenCalled();

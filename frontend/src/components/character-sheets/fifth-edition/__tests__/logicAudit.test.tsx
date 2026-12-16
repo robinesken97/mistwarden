@@ -87,7 +87,7 @@ describe('a double click on a button that spends', () => {
   it('Spend one hit die asks once while the first spend is on its way', () => {
     const spend = vi.fn();
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ hp: { current: 3, maximum: 12, temporary: 0 } })} live={live()} onRoll={vi.fn()} onSpendHitDie={spend} />);
-    const button = screen.getByTitle(/^Spend one hit die/);
+    const button = screen.getByRole('button', { name: /Spend one hit die/ });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(spend).toHaveBeenCalledTimes(1);
