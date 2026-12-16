@@ -1117,9 +1117,10 @@ select:not([multiple], [size]) {
    group or list of rows, a list in a group), and the line box of a last text. */
 .card-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
 /* The one note under a control (ui/Block Hint, ui/Field's error line): 14/20 (the size is the text-sm of the element, which the touch rules read) like a row's second line, starting at its capitals and ending at its baseline, so a block's 12 px gap is ink to ink. Its colour is the caller's. */
-.hint { line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic; }
-/* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). */
-@supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } }
+.hint { line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic; text-wrap: pretty; }
+/* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). It sits in a layer so a caller's
+   margin utility still wins; the text-box above stays unlayered because a last-child Hint in .card-body depends on it. */
+@layer components { @supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } } }
 .card-body { margin-top: var(--head-gap); }
 .card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
   > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
