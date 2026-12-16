@@ -368,7 +368,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
           {(crit || autoFailed(roll.purpose) || parts.terms.length > 0) && (
             <div data-dice-terms className={cn(LINE_GAP, 'flex flex-wrap gap-u8', outcome && parts.terms.length === 0 && !autoFailed(roll.purpose) && '@min-[25rem]/log:hidden')}>
-              {crit && <span key="crit" className={cn('inline-flex', outcome && '@min-[25rem]/log:hidden')}><StatusPill size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill></span>}
+              {crit && !outcome && <StatusPill key="crit" size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill>}
+              {crit && outcome && <span key="crit" className="inline-flex @min-[25rem]/log:hidden"><StatusPill size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill></span>}
               {autoFailed(roll.purpose) && <span data-dice-autofail className="inline-flex"><StatusPill size="md" tone="danger">Automatic failure</StatusPill></span>}
               {parts.terms.map((term) => {
                 // A rider's die ("Hunter's Mark +1d6") as its die beside the name, not as text (ui rules: rolled extras).
