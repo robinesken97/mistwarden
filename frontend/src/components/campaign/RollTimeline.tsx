@@ -46,7 +46,7 @@ export default function RollTimeline({ rolls, mode, renderRoll }: {
                       <span className="font-bold text-brand-ink">{run.turn.realName ?? run.turn.name}</span>
                       <span className="font-normal text-ink-muted">{"'s\u00a0turn"}</span>
                       {run.turn.realName && <span className="font-normal text-ink-muted">{'\u00a0'}(hidden)</span>}
-                      <span className="ml-2 whitespace-nowrap text-sm font-normal text-ink-muted [vertical-align:.122em]">{stamp(run.rolls[0].timestamp)}</span>
+                      <span className="ml-2 whitespace-nowrap text-sm font-normal text-ink-muted [vertical-align:.1em]">{stamp(run.rolls[0].timestamp)}</span>
                     </div>
                   </div>
                 )}

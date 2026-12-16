@@ -1015,7 +1015,7 @@ export default function DiceRoller({ timeline }: { timeline?: TimelineMode } = {
       {/* Input Area: a block of its own under a hairline (the app's ruled group, index.css ROWS), 16 px of ink on each side
           of it. The controls never scroll as they are; only More options open on a very short half sheet can take them
           past four fifths of the panel. Its parts are 12 px apart. */}
-      <div className={cn('row-group row-group-ruled shrink-0', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', '[&>*+*]:mt-3')}>
+      <div className={cn('row-group row-group-ruled shrink-0', timeline && 'mt-3!', compact && 'max-h-[80%] overflow-y-auto overscroll-contain', '[&>*+*]:mt-3')}>
         {/* Paused notice: rolls still work, but only in this browser */}
         {isPaused && (
           <p className="text-sm leading-5 text-warning-ink">

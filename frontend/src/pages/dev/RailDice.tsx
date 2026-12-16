@@ -171,8 +171,8 @@ const TIMELINE: DiceRolledEvent[] = [
 const TIMELINE_SHORT: DiceRolledEvent[] = ([
   inTurn(sample('s1', ME, 41, '1d20+7', [{ sides: 20, results: [14] }], 7, 21, { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' }, versus: 'AC 13', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 1, 'brann', 'brann'),
   inTurn(typed('s2', ME, 41, [['2d8+4', 'piercing']], [[6, 7]], { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' } }, kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }), 1, 'brann', 'brann'),
-  inTurn(sample('s3', ILSE, 36, '1d20+5', [{ sides: 20, results: [15] }], 5, 20, { characterName: 'Ilse', aim: { what: { word: 'on', name: 'Unknown creature' }, versus: 'AC 15', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack' }), 1, 'ilse', 'ilse'),
-  inTurn(typed('s4', ILSE, 36, [['1d8+3', 'slashing']], [[5]], { characterName: 'Ilse', aim: { what: { word: 'on', name: 'Unknown creature' } }, kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }), 1, 'ilse', 'ilse'),
+  inTurn(sample('s3', ILSE, 36, '1d20+5', [{ sides: 20, results: [15] }], 5, 20, { characterName: 'Ilse', aim: { what: { word: 'on', name: SHADOW }, versus: 'AC 15', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack' }), 1, 'ilse', 'ilse'),
+  inTurn(typed('s4', ILSE, 36, [['1d8+3', 'slashing']], [[5]], { characterName: 'Ilse', aim: { what: { word: 'on', name: SHADOW } }, kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }), 1, 'ilse', 'ilse'),
   inTurn(sample('s5', ODO, 33, '1d20+4', [{ sides: 20, results: [6] }], 4, 10, { characterName: 'Odo', aim: { what: { word: 'on', name: 'Skeleton' }, versus: 'AC 13', outcome: { text: 'Miss', good: false } }, kind: 'attack', label: 'Dagger', purpose: 'Dagger Attack' }), 1, 'odo', 'odo'),
   inTurn(typed('s6', ODO, 24, [['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]], { characterName: 'Odo', aim: { what: { word: 'on', name: '2 targets' } }, kind: 'damage', label: 'Fireball (fire)', purpose: 'Fireball Damage (fire)' }), 2, 'odo', 'odo'),
   inTurn(sample('s7', ME, 24, '1d20+2', [{ sides: 20, results: [1] }], 2, 3, { characterName: 'Brann', aim: { what: { word: 'vs', name: 'Fireball' }, versus: 'DC 14', outcome: { text: 'Failed', good: false } }, kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'brann'),
@@ -181,15 +181,19 @@ const TIMELINE_SHORT: DiceRolledEvent[] = ([
 ]).map((r) => (r.turnId === TK.odo ? { ...r, turnName: 'Odo' } : r));
 /** ?s=tlkinds: the other rolls that are made against something: a contest, concentration, a check the DM asked for, Dispel Magic, a death save, a check without a number; ends with a token the viewer is not sent. */
 const TIMELINE_KINDS: DiceRolledEvent[] = [
-  inTurn(sample('k1', ME, 30, '1d20+5', [{ sides: 20, results: [12] }], 5, 17, { characterName: 'Brann', aim: { what: { word: 'vs', name: 'Skeleton' }, versus: '14', outcome: { text: 'Grappled', good: true } }, kind: 'check', label: 'Athletics', purpose: 'Athletics (Grapple)' }), 1, 'brann', 'brann'),
+  inTurn(sample('k1', ME, 30, '1d20+5', [{ sides: 20, results: [12] }], 5, 17, { characterName: 'Brann', aim: { what: { word: 'vs', name: 'Skeleton' }, versus: 'Athletics 14', outcome: { text: 'Grappled', good: true } }, kind: 'check', label: 'Athletics', purpose: 'Athletics (Grapple)' }), 1, 'brann', 'brann'),
   inTurn(sample('k2', ILSE, 29, '1d20+3', [{ sides: 20, results: [9] }], 3, 12, { characterName: 'Ilse', aim: { what: { word: 'for', name: 'Concentration' }, versus: 'DC 10', outcome: { text: 'Held', good: true } }, kind: 'save', label: 'Constitution', purpose: 'Constitution Save' }), 1, 'brann', 'ilse'),
   inTurn(sample('k3', ILSE, 25, '1d20+4', [{ sides: 20, results: [11] }], 4, 15, { characterName: 'Ilse', aim: { what: { word: 'on', name: 'Haste' }, versus: 'DC 14', outcome: { text: 'Ended', good: true } }, kind: 'check', label: 'Dispel Magic', purpose: 'Dispel Magic' }), 1, 'ilse', 'ilse'),
   inTurn(sample('k4', ILSE, 24, '1d20+2', [{ sides: 20, results: [8] }], 2, 10, { characterName: 'Ilse', aim: { versus: 'DC 12', outcome: { text: 'Failed', good: false } }, kind: 'check', label: 'Perception', purpose: 'Perception Check' }), 1, 'ilse', 'ilse'),
   { ...inTurn(sample('k5', ODO, 22, '1d20', [{ sides: 20, results: [13] }], 0, 13, { characterName: 'Odo', aim: { versus: 'DC 10', outcome: { text: 'Success', good: true } }, kind: 'save', label: 'Death Save', purpose: 'Death Saving Throw' }), 1, null, 'odo') },
   inTurn(sample('k6', ME, 20, '1d20+1', [{ sides: 20, results: [10] }], 1, 11, { characterName: 'Brann', kind: 'check', label: 'History', purpose: 'History Check' }), 2, 'brann', 'brann'),
 ];
-/** A player's copy: the outcome, and the number only where it is the player's own (the draft's default). */
-const forPlayer = (rolls: DiceRolledEvent[]) => rolls.map((r) => (r.aim?.versus && r.id !== 'k2' && r.id !== 'k5' ? { ...r, aim: { ...r.aim, versus: null } } : r));
+/** A player's copy: the outcome without the number it was compared with, and the placeholder for a name the table may not know. */
+const forPlayer = (rolls: DiceRolledEvent[]) => rolls.map((r) => {
+  if (!r.aim) return r;
+  const what = r.aim.what?.name === SHADOW ? { ...r.aim.what, name: UNKNOWN } : r.aim.what;
+  return { ...r, aim: { ...r.aim, what, versus: null } };
+});
 /** The history of a table that loaded only the newest rolls: it starts in the middle of Odo's turn in round 2. */
 const TIMELINE_MID = TIMELINE.slice(TIMELINE.findIndex((r) => r.id === 'f9'));
 
