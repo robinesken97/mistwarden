@@ -127,7 +127,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         <Row
           lead={<ActionDisc name="surprised" />}
           title="Surprised"
-          line={<Parts parts={['No move, action or reaction', 'First turn']} />}
+          line={<Parts parts={['Loses the first turn', 'No reaction']} />}
           trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
         />
       )}
