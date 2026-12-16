@@ -95,7 +95,7 @@ describe('Library › Options', () => {
     expect(await screen.findByRole('button', { name: /^Fighter/ })).toBeInTheDocument();
   });
 
-  it('draws a feat with its prerequisite and source pill, and none for the campaign’s own', async () => {
+  it('draws a feat with its prerequisite, its source for a screen reader only', async () => {
     renderLibrary();
     await go('Feats');
     const grappler = await screen.findByRole('button', { name: /^Grappler/ });
@@ -176,6 +176,27 @@ describe('Library › Options', () => {
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
   });
 
+  it('shows the SRD’s row of a shared name beside the book’s once both are picked', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, backgrounds: [row({ id: 'a', name: 'Acolyte' }), row({ id: 'b', name: 'Acolyte', source: 'custom:xyz' })] });
+    renderLibrary();
+    await go('Backgrounds');
+    expect(await screen.findAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
+    const source = screen.getByRole('combobox', { name: 'Source' });
+    chooseOption(source, 'custom:xyz');
+    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
+    chooseOption(source, 'srd');
+    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(2);
+  });
+
+  it('clears the picked sources with the segment they were picked on', async () => {
+    renderLibrary();
+    await screen.findByRole('button', { name: /^Dwarf/ });
+    chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
+    expect(screen.getByRole('combobox', { name: 'Source' })).toHaveTextContent('SRD');
+    await go('Feats');
+    expect(screen.getByRole('combobox', { name: 'Source' })).toHaveTextContent(/^Source$/);
+  });
+
   it('lists every 5E condition with its rules text, without asking the server', async () => {
     renderLibrary();
     await go('Conditions');
@@ -199,11 +220,18 @@ describe('Library › Options', () => {
     chooseOption(screen.getByRole('combobox', { name: 'Type' }), '');
 
     const source = screen.getByRole('combobox', { name: 'Source' });
-    expect(entries(source)).toEqual(['All sources', 'Campaign', 'SRD 5.1', 'All imported', 'Books/ABC']);
+    expect(entries(source)).toEqual(['All sources', 'Origin', 'Campaign', 'SRD 5.1', 'Books', 'ABC']);
     chooseOption(source, 'srd');
     expect(screen.getByRole('button', { name: /^Grappler/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Homebrew Feat/ })).toBeNull();
+    // Several: the SRD's and the book's, not the campaign's own.
+    chooseOption(source, 'custom:abc');
+    expect(screen.getByRole('button', { name: /^Grappler/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Homebrew Feat/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Lantern Lore/ })).toBeNull();
+    expect(source).toHaveTextContent('Source 2');
     chooseOption(source, '');
+    expect(screen.getByRole('button', { name: /^Lantern Lore/ })).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search feats' }), 'lantern');
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Grappler/ })).toBeNull());
