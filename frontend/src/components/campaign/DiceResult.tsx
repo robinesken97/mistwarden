@@ -24,16 +24,15 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
-// then the label and the pill 1 px (--row-lift) up, and the lowercase time .25 px over the name's middle.
+// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the pill on the middle of the label's
+// capitals, the lowercase time .25 px over the name's middle.
 const MID_12 = '[vertical-align:.119em]';
 /** The lowercase time beside a name, .25 px over its middle; the sheet's roll log sets its cards' time the same way. */
 export const TIME_LINE = '[vertical-align:.069em]';
-// The small word is centred on the label's capitals (its 12 px capitals hang .119 em under the label's 16 px ones) and stands --row-lift under that
-// centre: the label and the pill are 1 px over it. The label itself sits where its capitals are --row-l2 under the name.
-const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
+// The small word (14 px, so the left edge of an entry's lines stays even: Robin 16.12.) is centred on the capitals of the 16 px label.
+const SMALL_DROP = '[vertical-align:.052em]';
 // One word of the kind or damage column of an entry's label line.
-const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
+const SMALL_WORD = 'text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
 /** The total, in capitals only, as wide as its digits: the column's width is RIGHT_COLUMN's. */
@@ -290,13 +289,12 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           )}
           {/* Line 2: the kind word or the damage types, the label and the mode, in parts. A part that does not fit goes whole under the
               one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The small words stand on the
-              middle of the label's capitals, 1 px (--row-lift) under it (the label and the pill stand that much over them); the label's
-              capitals are --row-l2 under the name. */}
+              middle of the label's capitals, which are --row-l2 under the name. */}
           <div
             data-dice-line="what"
             className={cn(!nameInTurnLine && LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
           >
-            {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word; a hit with riders names each type, 8 px apart. */}
+            {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 14 px word; a hit with riders names each type, 8 px apart. */}
             {typesInLine
               ? typesInLine.map((type, i) => (
                 // The space between two types (4 px of the line's own font) and 4 px of margin make the 8 px of the rules.
@@ -337,16 +335,16 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           </div>
           {/* Whom or what the roll is against, the number it is compared with and how it ended: the rows' second line, its parts behind short hairlines. */}
           {(roll.aim?.what || roll.aim?.versus) && (
-            <div data-dice-line="aim" className="row-line text-sm">
+            <div data-dice-line="aim" className="row-line text-base">
               <span className="library-row-parts">
                 {roll.aim.what && <span>{roll.aim.what.word} <span className={cn('font-semibold', roll.aim.what.word === 'on' ? 'text-brand-ink' : 'text-ink')}>{roll.aim.what.name}</span></span>}
                 {roll.aim.versus && <span>{roll.aim.versus}</span>}
               </span>
             </div>
           )}
-          {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. Spaced by the words, not the boxes: index.css .log-dice-line. */}
+          {/* The dice, as the numbers they rolled, and the formula after them (16/20 muted), wrapping whole under them. Spaced by the words, not the boxes: index.css .log-dice-line. */}
           {(hasChips || formulaLine) && (
-          <div className="log-dice-line flex flex-wrap items-center gap-x-u12 text-sm">
+          <div className="log-dice-line flex flex-wrap items-center gap-x-u12 text-base">
             <div className="flex flex-wrap items-center gap-u4 empty:hidden">
               {detail.flatMap((group, g) => {
                 if (group.type !== 'dice') return [];
@@ -375,7 +373,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 });
               })}
             </div>
-            {formulaLine && <div className="log-dice-expr min-w-0"><span data-dice-line="expr" className={cn('block text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span></div>}
+            {formulaLine && <div className="log-dice-expr min-w-0"><span data-dice-line="expr" className={cn('block text-base leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span></div>}
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
@@ -651,11 +649,11 @@ export function Formula({ text, types }: { text: string; types?: ReadonlyArray<D
         const type = typed?.[(i - 1) / 2];
         return (
           <span key={i} className="whitespace-nowrap">
-            <DieIcon face={face} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+            <DieIcon face={face} size={16} className="mr-1 inline-block [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]" />
             {piece}
             {type && (
               <>
-                <DamageTypeIcon type={type} size={14} className="ml-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+                <DamageTypeIcon type={type} size={16} className="ml-1 inline-block [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]" />
                 <span className="sr-only">{damageTypeName(type)}</span>
               </>
             )}

@@ -1433,6 +1433,9 @@ select:not([multiple], [size]) {
    through the centres of the rings of one round, from the first ring to the last, and stops 4 px short of each ring's edge; the hairlines
    between its entries start at the text column, so they never cross it. The round's sub-header (and a turn line) stand in the
    text column (the turn line; the round's head is flush with the rings). Spacing is the rows': 12 px of ink round a hairline, 16 round a group break, 16 from a head to the first ink. ===== */
+/* Entries of the log breathe at 16 px: between an entry's lines and from its words to the hairlines (Robin 16.12.). The right column keeps its own step. */
+.log-tl { --row-l2: 1rem; --row-air: 1rem; }
+.log-tl [data-dice-right] { --row-l2: .75rem; }
 .log-tl { --tl-text: calc(var(--row-ring) + var(--row-lead-gap)); --tl-line: rgb(var(--rgb-ink) / .2); --tl-hole: calc(var(--row-ring) / 2 + .25rem); }
 /* A log that starts with a head keeps it: the plain list's pulled-up first row has nothing to give back there. */
 .log-tl:has(> .log-tl-group:first-child > .log-tl-head:first-child) { margin-top: 0; }
@@ -1454,7 +1457,7 @@ select:not([multiple], [size]) {
 .log-tl-rail > .row[data-rail=first] { background-image: linear-gradient(to bottom, var(--tl-below)); }
 .log-tl-rail > .row[data-rail=last] { background-image: linear-gradient(to bottom, var(--tl-above)); }
 /* The turn header (turns look), 18/700, flush left over its turn's rings: between two hairlines across the whole list, 16 px of ink from each to the words,
-   the first entry's ink 12 under the lower one as under any row. Each turn is a block of its own, so the line through the rings ends at the header.
+   the first entry's ink 16 under the lower one as under any row. Each turn is a block of its own, so the line through the rings ends at the header.
    'turns2': no lower hairline, 24 from the upper one to the words. */
 .log-tl-turn { border-top: 1px solid var(--row-rule); padding-top: var(--sub-gap); }
 .log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
@@ -1469,9 +1472,9 @@ select:not([multiple], [size]) {
    reads as the larger division and the turn under it as the smaller. The bar's edges stand for the hairlines above and below it: the entry before
    ends 24 px of ink over it, the turn's words start 16 under it, so the bar belongs to what follows. */
 .log-tl .log-tl-band { height: 2.25rem; margin: 0; }
-.log-tl .log-tl-group + .log-tl-group > .log-tl-band { margin-top: .75rem; }
+.log-tl .log-tl-group + .log-tl-group > .log-tl-band { margin-top: calc(1.5rem - var(--row-air)); }
 .log-tl .log-tl-group:has(> .log-tl-band) { border-top-width: 0; padding-top: 0; }
 .log-tl-band + .log-tl-turn { border-top-width: 0; }
 .log-tl .log-tl-band + .row { border-top-width: 0; margin-top: 0; padding-top: var(--row-air); }
-/* Every entry has the same air above and below (Robin 16.12.): the row's own 12 px of ink, before a turn's and a round's hairline too. */
+/* Every entry has the same air above and below (Robin 16.12.): the row's own 16 px of ink, before a turn's and a round's hairline too. */
 .log-tl .row-group.log-tl-group:has(+ .log-tl-group):has(> .row:last-child) { padding-bottom: 0; }
