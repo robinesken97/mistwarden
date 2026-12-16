@@ -29,11 +29,13 @@ import type { StateIcon as StateIconName } from '@/components/campaign/map/state
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { Ability } from '@/utils/levelUp';
 import type { DieFace } from '@/utils/rollFormula';
+import { FACT_SYMBOLS, type FactSymbolName } from '@/components/common/factSymbols';
+import { FactTile, FactTiles } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 
 export type RulesLook = 'A' | 'B';
-/** dmg: a damage type, dice: a dice expression, abl: an ability, skill, cond: a condition, act: a standard action, num: a bonus or DC, lead: a lead-in ("Hit:"), spell: a spell's name. */
-export type MarkKind = 'dmg' | 'dice' | 'abl' | 'skill' | 'cond' | 'act' | 'num' | 'lead' | 'spell';
+/** dmg: a damage type, dice: a dice expression, abl: an ability, skill, cond: a condition, act: a standard action or a movement kind, num: a bonus or DC, lead: a lead-in ("Hit:"), spell: a spell's name, dist: a distance ("5 ft", a light's radius), area: an area ("20-foot-radius sphere"). */
+export type MarkKind = 'dmg' | 'dice' | 'abl' | 'skill' | 'cond' | 'act' | 'num' | 'lead' | 'spell' | 'dist' | 'area';
 export interface Mark {
   /** The exact words in the text. */
   find: string;
@@ -126,6 +128,8 @@ function Symbol({ kind, name }: { kind: MarkKind; name: string }): ReactNode {
     case 'cond': return <StateIcon name={name as StateIconName} size={14} className={cn(INLINE_SYMBOL, 'text-ink-secondary')} />;
     case 'act': return <ActionIcon name={name as ActionIconName} size={14} className={cn(INLINE_SYMBOL, 'text-ink-secondary')} />;
     case 'skill': { const Icon: LucideIcon = SKILL_ICONS[name] ?? Medal; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn(SYMBOL, 'text-ink-secondary')} />; }
+    case 'dist': { const Distance = FACT_SYMBOLS.distance; return <Distance size={14} className={cn(SYMBOL, 'text-ink-secondary')} />; }
+    case 'area': { const Area = FACT_SYMBOLS.area; return <Area size={14} className={cn(SYMBOL, 'text-ink-secondary')} />; }
     case 'dice': return <DieIcon face={dieOf(name)} size={14} className={cn(INLINE_SYMBOL, 'text-ink-secondary!')} />;
     default: return null;
   }
@@ -190,29 +194,72 @@ export default function RulesText({ text, marks = [], look = 'A', className }: {
   );
 }
 
-// ── Facts: a muted label and an ink value, two columns ──
+// ── Facts: the head of a description, two looks ──
+
+/** One fact of a head: its words, its value, the symbol it has everywhere (factSymbols.tsx). */
+export interface Fact { label: string; symbol: FactSymbolName; value: ReactNode; /** The value as plain text, to measure how long it is (the value is often a node with symbols). */ text: string }
+
+/** A value or a label that does not fit half a tile of a narrow column (14 px, about 7 px a letter, 108 px inside a 132 px tile). */
+const LONG_VALUE = 16;
+const LONG_LABEL = 12;
+const isWide = (f: Fact) => f.text.length > LONG_VALUE || f.label.length > LONG_LABEL;
+
+/** The fixed symbol column of a head, on the label's first line: 24 px, the symbol (14) on the cap band. */
+const SYMBOL_SLOT = 'inline-block w-6 indent-0';
+function FactLabel({ fact }: { fact: Fact }) {
+  const Symbol = FACT_SYMBOLS[fact.symbol];
+  return <><span className={SYMBOL_SLOT}><Symbol size={14} className={cn(INLINE_SYMBOL, 'size-3.5 text-ink-secondary')} /></span>{fact.label}</>;
+}
 
 /**
- * The facts of a text as a small two-column list: label 14/20 muted, value 14/20 ink. The label column is as wide as its longest label up to 7.5rem, longer
- * ones wrap. A fact marked `wide` (a value too long for the narrow column, at every width) has its value under its label, over the whole width.
+ * HEAD 1, calm rows: the symbol in a 24 px column, the label muted, the value in ink, one fact a row. The labels' column is as wide as the longest label (up to 8rem), a
+ * long label wraps under its own words. A head whose labels do not all fit that column (the class's "Hit Points at Higher Levels") sets EVERY fact as a stack instead, the
+ * label over its value 12 px of ink apart, the facts 24 apart: one layout in one head, never two.
  */
-export function RulesFacts({ rows, labelWidth = 'fit-content(7.5rem)', className }: {
-  rows: ReadonlyArray<readonly [label: string, value: ReactNode, wide?: boolean]>;
-  /** Where several lists stand one under the other: one width for all, so the values line up. */
-  labelWidth?: string;
-  className?: string;
-}) {
-  if (rows.length === 0) return null;
+export function RulesFacts({ facts, labelWidth = 'fit-content(8rem)', className }: { facts: readonly Fact[]; /** Where two lists stand one above the other: one width for both, so their values line up. */ labelWidth?: string; className?: string }) {
+  if (facts.length === 0) return null;
+  const stacked = facts.some((f) => f.label.length > LONG_LABEL + 4);
+  if (stacked) {
+    return (
+      <dl className={cn('m-0 flex flex-col gap-6 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
+        {facts.map((f) => (
+          <div key={f.label} className="flex flex-col gap-3">
+            <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
+            <dd className={cn('m-0 min-w-0 pl-6 text-ink', CAP)}>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
   return (
     <dl style={{ gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` }} className={cn('m-0 grid gap-x-3 gap-y-3 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
-      {rows.map(([label, value, wide]) => (
-        <div key={label} className="contents">
-          <dt className={cn('text-ink-muted', wide && 'col-span-2', CAP)}>{label}</dt>
-          <dd className={cn('m-0 min-w-0 text-ink', wide && 'col-span-2', CAP)}>{value}</dd>
+      {facts.map((f) => (
+        <div key={f.label} className="contents">
+          <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
+          <dd className={cn('m-0 min-w-0 text-ink', CAP)}>{f.value}</dd>
         </div>
       ))}
     </dl>
   );
+}
+
+/**
+ * HEAD 2, a grid of small facts (ui/Block FactTile, `compact`): the symbol and the muted label on the first line, the value in ink under it, on the sheet tiles' surface. Two
+ * tiles in a narrow column, more in a wide one, the last of a row stretching so the grid is flush on both edges; a value or a label that does not fit half a tile is two tiles wide, so in a narrow
+ * column it has a row to itself (components with their material, the class's long labels).
+ */
+export function RulesFactTiles({ facts }: { facts: readonly Fact[] }) {
+  if (facts.length === 0) return null;
+  return (
+    <FactTiles compact>
+      {facts.map((f) => <FactTile key={f.label} compact wide={isWide(f)} icon={FACT_SYMBOLS[f.symbol]} label={f.label} value={f.value} />)}
+    </FactTiles>
+  );
+}
+
+/** The head of a description in the look chosen (?head=1|2 on the dev page). */
+export function RulesHead({ head, facts, labelWidth }: { head: 1 | 2; facts: readonly Fact[]; labelWidth?: string }) {
+  return head === 1 ? <RulesFacts facts={facts} labelWidth={labelWidth} /> : <RulesFactTiles facts={facts} />;
 }
 
 /** One entry's box in a ruled list: a row's air, 12 px of ink above and below the hairline (the text inside is cap-trimmed). */

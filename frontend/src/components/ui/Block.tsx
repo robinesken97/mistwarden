@@ -16,7 +16,7 @@
 // so it sits 12 px from the control above it, ink to ink.
 // ============================================
 
-import { isValidElement, type ReactNode } from 'react';
+import { isValidElement, type ComponentType, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Row } from './Row';
@@ -73,11 +73,27 @@ export function Hint({ children, className, id, role, as: Tag = 'p' }: { childre
   return <Tag id={id} role={role} className={cn('hint text-sm text-ink-muted', className)}>{children}</Tag>;
 }
 
+/** What a FactTile's symbol is: a lucide glyph, or one of the app's own glyph sets wrapped in a component that takes a class name and a size. */
+export type FactSymbol = ComponentType<{ className?: string; size?: number; 'aria-hidden'?: boolean | 'true' }>;
+
+/** Symbol on the cap band of its line (the same trick as LibraryRow INLINE_SYMBOL, 14 px). */
+const FACT_SYMBOL = 'mr-2 inline-block size-3.5 shrink-0 text-ink-secondary [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+
 /**
  * One fact on the sheet tiles' surface (no frame, not a button's fill): a 20 px symbol, what it is, the value under it. Two or more stand in a `FactTiles` grid, for a few numbers
  * that belong together and are read at a glance (what an archive holds). Labels stay on one line: keep them to one word.
+ * `compact` (descriptions): for a tile that is half a narrow column. The 14 px symbol stands on the label's line, the value 14/20 under it, 12 px of ink between, 12 px inside the
+ * tile; `wide` is two half tiles wide (a basis of 16rem: the whole row of a narrow column, one of two or three in a wide one).
  */
-export function FactTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: ReactNode }) {
+export function FactTile({ icon: Icon, label, value, compact = false, wide = false }: { icon: FactSymbol; label: string; value: ReactNode; compact?: boolean; wide?: boolean }) {
+  if (compact) {
+    return (
+      <div className={cn('flex min-w-0 flex-col gap-3 rounded-xl bg-ink/5 p-3', wide ? 'grow basis-64' : 'grow basis-32')}>
+        <Hint className="whitespace-nowrap"><Icon className={FACT_SYMBOL} size={14} />{label}</Hint>
+        <div className={cn('min-w-0 text-sm leading-5 font-semibold text-ink [overflow-wrap:anywhere] [font-variant-numeric:lining-nums]', CAP)}>{value}</div>
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-0 items-center gap-3 rounded-xl bg-ink/5 p-4">
       <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
@@ -89,9 +105,9 @@ export function FactTile({ icon: Icon, label, value }: { icon: LucideIcon; label
   );
 }
 
-/** The grid of FactTiles: two columns, 12 px apart. */
-export function FactTiles({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3">{children}</div>;
+/** The grid of FactTiles: two columns, 12 px apart. `compact`: tiles wrap by their own width (two short ones in a narrow column, more in a wide one) and the tiles of a row stretch, so the grid is flush on both edges and no tile stands beside a hole. */
+export function FactTiles({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
+  return <div className={compact ? 'flex flex-wrap gap-3' : 'grid grid-cols-2 gap-3'}>{children}</div>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.

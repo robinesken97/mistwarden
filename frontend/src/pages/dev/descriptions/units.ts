@@ -39,6 +39,7 @@ export const UNITS: Record<string, string> = {
   fireball: FIREBALL.description,
   shield: SHIELD.description,
   'spider:fact:Hit Points': `${GIANT_SPIDER.hpMax} (${GIANT_SPIDER.hitDice})`,
+  'spider:fact:Speed': GIANT_SPIDER.speed,
   'spider:fact:Skills': formatSkillList(GIANT_SPIDER.skills),
   'spider:fact:Senses': GIANT_SPIDER.senses,
   ...Object.fromEntries(GIANT_SPIDER.traits.map((t) => [`spider:trait:${t.name}`, t.description])),

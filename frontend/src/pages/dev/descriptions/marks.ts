@@ -14,6 +14,8 @@ const skill = (find: string, key: string): Mark => ({ find, kind: 'skill', key }
 const cond = (find: string, key: string): Mark => ({ find, kind: 'cond', key });
 const num = (find: string): Mark => ({ find, kind: 'num' });
 const lead = (find: string): Mark => ({ find, kind: 'lead' });
+const dist = (find: string): Mark => ({ find, kind: 'dist' });
+const area = (find: string): Mark => ({ find, kind: 'area' });
 
 export const MARKS: Record<string, Mark[]> = {
   'fighter:fact:Saving Throws': [abl('Strength', 'str'), abl('Constitution', 'con')],
@@ -28,22 +30,25 @@ export const MARKS: Record<string, Mark[]> = {
   'fighter:feature:Fighting Style': [num('+2'), num('+1'), num('+2')],
   'fighter:feature:Second Wind': [dice('1d10', 'd10')],
 
-  'flame-tongue': [dice('2d6', 'd6'), dmg('fire')],
+  // A light's radius is a distance. "within 5 feet", "reach", "range" and a sense's range are distances, a cone or a sphere an area.
+  'flame-tongue': [dist('40-foot radius'), dist('40 feet'), dice('2d6', 'd6'), dmg('fire')],
 
   // "explosion of flame" and "The fire spreads" stay plain: the spell names no damage type there.
-  fireball: [abl('dexterity', 'dex'), dice('8d6', 'd6'), dmg('fire'), dice('1d6', 'd6')],
+  fireball: [area('20-foot-radius sphere'), abl('dexterity', 'dex'), dice('8d6', 'd6'), dmg('fire'), dice('1d6', 'd6')],
   // "magical force" is no damage type here, "AC" has no symbol, "magic missile" is a spell's name.
   shield: [num('+5'), { find: 'magic missile', kind: 'spell' }],
 
   'spider:fact:Hit Points': [dice('26 (4d10+4)', 'd10')],
+  // Speeds use the movement symbols (ActionIcon): a plain walking speed has none, the fact's own symbol says it.
+  'spider:fact:Speed': [{ find: 'climb 30 ft', kind: 'act', key: 'climb' }],
   'spider:fact:Skills': [skill('Stealth', 'stealth')],
-  'spider:fact:Senses': [skill('Perception', 'perception')],
+  'spider:fact:Senses': [dist('10 ft'), dist('60 ft'), skill('Perception', 'perception')],
   'spider:action:Bite': [
-    lead('Melee Weapon Attack:'), num('+5 to hit'), lead('Hit:'), dice('7 (1d8 + 3)', 'd8'), dmg('piercing'), num('DC 11'), abl('Constitution', 'con'),
+    lead('Melee Weapon Attack:'), num('+5 to hit'), dist('5 ft'), lead('Hit:'), dice('7 (1d8 + 3)', 'd8'), dmg('piercing'), num('DC 11'), abl('Constitution', 'con'),
     dice('9 (2d8)', 'd8'), dmg('poison'), dmg('poison'), cond('poisoned', 'poisoned'), cond('paralyzed', 'paralyzed'), cond('poisoned', 'poisoned'),
   ],
   'spider:action:Web (Recharge 5-6)': [
-    lead('Ranged Weapon Attack:'), num('+5 to hit'), lead('Hit:'), cond('restrained', 'restrained'), num('DC 12'), abl('Strength', 'str'),
+    lead('Ranged Weapon Attack:'), num('+5 to hit'), dist('30/60 ft'), lead('Hit:'), cond('restrained', 'restrained'), num('DC 12'), abl('Strength', 'str'),
     dmg('fire'), dmg('bludgeoning'), dmg('poison'), dmg('psychic'),
   ],
 };

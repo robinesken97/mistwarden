@@ -7,7 +7,9 @@
 //   /dev/descriptions                  every sample, today's look
 //   /dev/descriptions?look=a           every match with its symbol
 //   /dev/descriptions?look=b           a symbol only on the first mention of an element in a paragraph, later ones in the fixed style
-//   ?sample=class|item|creature|spell|shield|sheet   one sample alone (shield: the second spell)
+//   ?head=1|2                          the facts above the text: 1 calm rows, 2 a grid of small facts (with ?look=a|b)
+//   ?wide=1                            the panel 48rem wide instead of 28rem (more tiles in a row)
+//   ?sample=class|item|creature|spell|shield|sheet|symbols   one sample alone (shield: the second spell; symbols: the sheet of fact symbols)
 // Item names are SRD 5.1 or invented.
 // ============================================
 
@@ -17,7 +19,7 @@ import api from '@/services/api';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { InPanelContext } from '@/components/ui/SlideOver';
 import { BlockStack } from '@/components/ui/Block';
-import LibraryRow, { ItemRow, RarityRing, SourceHint, metaNodes } from '@/components/campaign/LibraryRow';
+import LibraryRow, { INLINE_SYMBOL, ItemRow, RarityRing, SourceHint, metaNodes } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import OptionIcon from '@/components/campaign/OptionIcon';
@@ -39,6 +41,9 @@ import type { FifthEditionInventoryItem } from '@/types/game-systems/fifthEditio
 import { FIGHTER, FIREBALL, SHIELD, GIANT_SPIDER, FLAME_TONGUE } from './descriptions/srdSamples';
 import { ClassLook, CreatureLook, ItemBody, ItemLook, SpellLook } from './descriptions/looks';
 import type { RulesLook } from '@/components/common/RulesText';
+import SymbolSheet from './descriptions/symbolSheet';
+import { FACT_SYMBOLS } from '@/components/common/factSymbols';
+import { cn } from '@/utils/cn';
 import { Block, Hint } from '@/components/ui/Block';
 import { ItemDetails } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -49,6 +54,8 @@ const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const AT = '2026-12-16T00:00:00.000Z';
 const LOOK: RulesLook | 'today' = STATE.get('look')?.toLowerCase() === 'a' ? 'A' : STATE.get('look')?.toLowerCase() === 'b' ? 'B' : 'today';
 const ONE = STATE.get('sample');
+/** The head of a description (the facts above the text): 1 calm rows, 2 a grid of small facts. */
+const HEAD: 1 | 2 = STATE.get('head') === '2' ? 2 : 1;
 
 // ── The samples as the app's own types hold them ──
 
@@ -102,7 +109,7 @@ function ClassSample() {
   return (
     <LibraryRow name={entry.name} source={{ label: 'SRD', own: false }} line={entry.line} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<OptionIcon kind="class" name={entry.name} picture={entry.picture} />}>
-      {open && LOOK !== 'today' && <ClassLook look={LOOK} from={entry.from} />}
+      {open && LOOK !== 'today' && <ClassLook look={LOOK} head={HEAD} from={entry.from} />}
       {open && LOOK === 'today' && (
         <div className="library-row-details flex flex-col gap-3">
           <div className="prose-notes text-xs text-ink empty:hidden"><ClassText campaignId={CAMPAIGN} row={CLASS_ROW} /></div>
@@ -118,7 +125,7 @@ function ItemSample() {
   return (
     <ItemRow name={itemDisplayName(ITEM.name)} parts={metaNodes(itemMeta(libraryItemFacts(ITEM), { weight: false }))} rarity={itemType(ITEM.rarity).label}
       price={<Price costCp={ITEM.costCp} />} expanded={open} onToggle={() => setOpen(!open)} symbol={<RarityRing kind={ITEM.kind} rarity={ITEM.rarity} />}>
-      {open && LOOK !== 'today' && <ItemLook item={ITEM} look={LOOK} from={ITEM} />}
+      {open && LOOK !== 'today' && <ItemLook item={ITEM} look={LOOK} head={HEAD} from={ITEM} />}
       {open && LOOK === 'today' && (
         <BlockStack className="library-row-details">
           <ItemDescription campaignId={CAMPAIGN} item={ITEM} inRow showWeight={false} />
@@ -129,12 +136,21 @@ function ItemSample() {
   );
 }
 
+/** The row's line 2 with the distance symbol on its range (a figure in it), for the pictures only: RowLine's cells are strings in production. */
+function spellRowLine(spell: SpellSummary) {
+  const line = spellLine(spell);
+  if (LOOK === 'today') return line;
+  const Distance = FACT_SYMBOLS.distance;
+  const facts = line.facts.map((f) => (/\d/.test(f) ? <span key={f} className="whitespace-nowrap"><Distance size={14} className={cn(INLINE_SYMBOL, 'size-3.5 text-ink-secondary')} />{f}</span> : f));
+  return { ...line, facts: facts as unknown as string[] };
+}
+
 function SpellSample({ spell }: { spell: SpellSummary }) {
   const [open, setOpen] = useState(true);
   return (
-    <LibraryRow name={spell.name} source={spellSource(spell)} type={spellType(spell.school)} line={spellLine(spell)} expanded={open} onToggle={() => setOpen(!open)}
+    <LibraryRow name={spell.name} source={spellSource(spell)} type={spellType(spell.school)} line={spellRowLine(spell)} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}>
-      {open && LOOK !== 'today' && <SpellLook spell={spell} id={spell.id} look={LOOK} from={spell} />}
+      {open && LOOK !== 'today' && <SpellLook spell={spell} id={spell.id} look={LOOK} head={HEAD} from={spell} />}
       {open && LOOK === 'today' && <SpellDetails campaignId={CAMPAIGN} spell={spell}><SourceHint from={spell} /></SpellDetails>}
     </LibraryRow>
   );
@@ -145,7 +161,7 @@ function CreatureSample() {
   return (
     <LibraryRow name={CREATURE.name} source={creatureSource(CREATURE)} line={creatureLine(CREATURE)} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<TokenSymbol icon={creatureTypeIcon(CREATURE.creatureType) ?? statBlockIcon(CREATURE.statBlock) ?? 'person'} type="npc" disposition={CREATURE.disposition} className="size-10" />}>
-      {open && LOOK !== 'today' && <CreatureLook statBlock={CREATURE.statBlock as NpcStatBlock} look={LOOK} from={CREATURE} />}
+      {open && LOOK !== 'today' && <CreatureLook statBlock={CREATURE.statBlock as NpcStatBlock} look={LOOK} head={HEAD} from={CREATURE} />}
       {open && LOOK === 'today' && (
         <div className="library-row-details flex flex-col gap-3">
           <div className="glass-panel p-3">
@@ -170,7 +186,7 @@ function SheetSample() {
               <Hint>Requires attunement</Hint>
               <ItemDetails campaignId={CAMPAIGN} item={ITEM} />
             </Block>
-          ) : <BlockStack className="pb-2.5 pl-13"><ItemBody item={ITEM} look={LOOK} /></BlockStack>}
+          ) : <BlockStack className="pb-2.5 pl-13"><ItemBody item={ITEM} look={LOOK} head={HEAD} /></BlockStack>}
         </StaticLibraryRow>
       </ul>
     </div>
@@ -186,6 +202,7 @@ const SAMPLES = [
   ['spell', 'Fireball', () => <div className="library-rows-typed"><ul><SpellSample spell={SPELLS[0]} /></ul></div>],
   ['shield', 'Shield', () => <div className="library-rows-typed"><ul><SpellSample spell={SPELLS[1]} /></ul></div>],
   ['sheet', 'Flame Tongue on the sheet', () => <SheetSample />],
+  ['symbols', 'The fact symbols', () => <SymbolSheet />],
 ] as const;
 
 export default function Descriptions() {
@@ -195,8 +212,8 @@ export default function Descriptions() {
         <main className="relative z-10 min-h-page bg-canvas text-ink md:p-6">
           <h1 className="sr-only">Descriptions pilot</h1>
           <div className={ONE ? 'grid justify-items-center' : 'mx-auto grid max-w-[60rem] justify-items-center gap-6 lg:grid-cols-2 lg:items-start'}>
-            {SAMPLES.filter(([id]) => !ONE || id === ONE).map(([id, , Sample]) => (
-              <div key={id} data-sample={id} className="w-full max-w-md overflow-hidden bg-paper-white md:rounded-xl"><Sample /></div>
+            {SAMPLES.filter(([id]) => (ONE ? id === ONE : id !== 'symbols')).map(([id, , Sample]) => (
+              <div key={id} data-sample={id} className={cn('w-full overflow-hidden bg-paper-white md:rounded-xl', id === 'symbols' ? 'max-w-5xl' : STATE.has('wide') ? 'max-w-3xl' : 'max-w-md')}><Sample /></div>
             ))}
           </div>
         </main>
