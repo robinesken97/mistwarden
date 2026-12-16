@@ -37,6 +37,7 @@ import type { DamageType } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { CharacterHpUpdatedBroadcast, Token } from '@/types';
 import type { TokenDamagedEvent } from '@/types/effects';
@@ -55,7 +56,7 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
 import type { DiceRollEvent } from '@/types';
-import { characterDamageRequest, fallRoll, FALL_PRONE_EFFECT, turnAttacker, hitPieces, previewPieces, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HpMode, type Piece, type Trait } from './handDamage';
+import { characterDamageRequest, fallRoll, FALL_PRONE_EFFECT, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
@@ -79,16 +80,51 @@ function Pieces({ pieces }: { pieces: Piece[] }) {
         ? <Fragment key={i}>{p}</Fragment>
         : 'what' in p
           ? <What key={i}>{p.what}</What>
-          : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{p.capital ? damageTypeName(p.type) : p.type}</span>)}
+          : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{p.type}</span>)}
     </>
   );
 }
 
-/** The result line at the target (mock ride 6 and 7): its name in the accent, then what the hit did. */
-export function HitResultLine({ name, pieces }: { name: string; pieces: Piece[] }) {
+const ROW_WORD = 'text-ink-muted [text-box:trim-both_cap_alphabetic]';
+const ROW_VALUE = '[text-box:trim-both_cap_alphabetic]';
+const DEFENSE_WORD = { resistance: 'resisted', immunity: 'immune', vulnerability: 'vulnerable', both: 'resisted and vulnerable' } as const;
+
+/**
+ * The lines of a hit the defenses met, under the target's name (the lead, accent): a line per damage type with
+ * its symbol and word, a changed value as the old one struck and the new in bold, an untouched one as bold alone,
+ * then the sum that arrives and the reasons, muted. No rows: "Wight takes 5" with the reasons under it.
+ * The struck value is read as "11, resisted, 5".
+ */
+export function HitLinesView({ name, lines, className }: { name: string; lines: HitLines; className?: string }) {
+  const { rows, total, reasons } = lines;
+  return (
+    <span className={cn('flex flex-col gap-3 text-sm leading-5 text-ink-muted', className)}>
+      <span className={cn('block', ROW_VALUE)}><Who>{name}</Who>{rows.length === 0 && <> takes <What>{total}</What></>}</span>
+      {rows.length > 0 && (
+        <>
+          <span className="grid grid-cols-[auto_auto_auto] items-center justify-start gap-3">
+            {rows.map((r) => (
+              <span key={r.type} className="contents">
+                <span className="flex h-[1cap] items-center"><DamageTypeIcon type={r.type} size={14} className="mr-2 shrink-0" /><span className={ROW_WORD}>{damageTypeName(r.type)}</span></span>
+                <span className={cn(ROW_VALUE, 'text-right tabular-nums text-ink-muted line-through')}>{r.level ? <>{r.from}<span className="sr-only">, {DEFENSE_WORD[r.level]}, </span></> : null}</span>
+                <span className={cn(ROW_VALUE, 'text-right tabular-nums')}>{r.level === 'immunity' ? <span className="text-ink-muted">{r.amount}</span> : <What>{r.level ? r.amount : r.from}</What>}</span>
+              </span>
+            ))}
+          </span>
+          {/* One row says the sum itself, unless something else went in (effects kept by hand). */}
+          {(rows.length > 1 || rows[0].amount !== total) && <span className={cn('block', ROW_VALUE)}>Takes <What>{total}</What></span>}
+        </>
+      )}
+      {reasons.map((r, i) => <span key={i} className={cn('block', ROW_VALUE)}><Pieces pieces={r} /></span>)}
+    </span>
+  );
+}
+
+/** The result at the target (mock ride 6 and 7): its name in the accent, then what the hit did. */
+export function HitResultLine({ name, result }: { name: string; result: HitResult }) {
   return (
     <ul aria-live="polite" className="m-0 p-0">
-      <FeedLine className="py-0"><Who>{name}</Who><Pieces pieces={pieces} /></FeedLine>
+      <FeedLine className="py-0">{Array.isArray(result) ? <><Who>{name}</Who><Pieces pieces={result} /></> : <HitLinesView name={name} lines={result} />}</FeedLine>
     </ul>
   );
 }
@@ -98,16 +134,16 @@ export function HitResultLine({ name, pieces }: { name: string; pieces: Piece[] 
  * (`token.damaged`: the GM with the defenses, a player only where the
  * campaign shows them), and the GM's own healing and temporary hit points.
  */
-export function useHitResult(token: Token): [Piece[] | null, (pieces: Piece[]) => void] {
-  const [pieces, setPieces] = useState<Piece[] | null>(null);
+export function useHitResult(token: Token): [HitResult | null, (result: HitResult) => void] {
+  const [result, setResult] = useState<HitResult | null>(null);
   useEffect(() => {
     const onHit = (e: TokenDamagedEvent) => {
-      if (e.tokenId === token.id) setPieces(hitPieces(e.amount, e.defense, e.applied));
+      if (e.tokenId === token.id) setResult(hitResult(e.amount, e.defense, e.applied));
     };
     socket.onTokenDamaged(onHit);
     return () => socket.off('token.damaged', onHit);
   }, [token.id]);
-  return [pieces, setPieces];
+  return [result, setResult];
 }
 
 interface HitPointsFormProps {
@@ -119,7 +155,7 @@ interface HitPointsFormProps {
   /** Cancel, and once a change is sent. */
   onClose: () => void;
   /** What the change did, for the result line: healing and temporary hit points at once, a character's damage once the server answers. */
-  onResult?: (pieces: Piece[]) => void;
+  onResult?: (result: HitResult) => void;
   /** A hit to start from: its amount and weapon (the dev page draws the mock's filled form). */
   start?: { amount?: number; weapon?: HandWeapon; byHand?: Partial<Record<Trait, boolean>> };
 }
@@ -209,12 +245,12 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           const d = e.defense;
           if (d) {
             const parts: PartDefense[] = [{ type: d.type as DamageType, level: d.level, from: d.from, amount: d.to, sources: d.sources, ...(d.nonmagical && { nonmagical: d.nonmagical }) }];
-            onResult?.(hitPieces(d.applied ? d.to : typed, { parts }, d.applied));
+            onResult?.(hitResult(d.applied ? d.to : typed, { parts }, d.applied));
             return;
           }
           // No defense said (none met, or a DM-only effect among its sources): the hit points lost say what it took.
           const lost = hp.current + hp.temp - (e.hp.current + e.hp.temp);
-          onResult?.(lost === Math.min(typed, hp.current + hp.temp) ? hitPieces(typed, { parts: [{ type, level: null, from: typed, amount: typed, sources: [] }] }) : [' takes ', { what: String(lost) }]);
+          onResult?.(lost === Math.min(typed, hp.current + hp.temp) ? [' takes ', { what: String(typed) }] : [' takes ', { what: String(lost) }]);
         };
         const timer = window.setTimeout(() => stop(), 10_000);
         const stop = () => { window.clearTimeout(timer); socket.off('character.hp.updated', told); waiting.current = null; };
@@ -310,12 +346,11 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         </Block>
       )}
       {preview && (
-        // Mock ride 12: the type's symbol, then what the defenses make of the hit and why; the DM-only mark where players are not shown defenses.
-        <p className="m-0 flex items-start gap-1.5 text-[13px] leading-[18px] text-ink-muted">
-          <span className="flex h-[18px] shrink-0 items-center"><DamageTypeIcon type={type} size={14} /></span>
-          <span className="min-w-0 flex-1"><Pieces pieces={previewPieces(name, preview.parts, !byHandEffects)} /></span>
-          {!shownToPlayers && <span className="flex h-[18px] shrink-0 items-center" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
-        </p>
+        // The same lines as after the hit; the DM-only mark where players are not shown defenses.
+        <div className="flex items-start gap-1.5">
+          <HitLinesView className="min-w-0 flex-1" name={name} lines={previewLines(preview.parts, !byHandEffects)} />
+          {!shownToPlayers && <span className="flex h-[1cap] shrink-0 items-center text-sm leading-5" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
+        </div>
       )}
       {attacker && <Hint>{`On ${attacker.name}'s turn: a kill counts as theirs.`}</Hint>}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
@@ -376,7 +411,7 @@ export function HitPointsControl({ token, mapId, startMode = null, docked = fals
           ))}
         </div>
       )}
-      {result && <HitResultLine name={name} pieces={result} />}
+      {result && <HitResultLine name={name} result={result} />}
     </BlockStack>
   );
 }
