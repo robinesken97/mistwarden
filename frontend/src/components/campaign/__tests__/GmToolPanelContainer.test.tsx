@@ -51,7 +51,7 @@ describe('GmToolPanelContainer', () => {
       </GmToolPanelContainer>
     );
     const classes = screen.getByTitle(/Drag to move the panels/).className.split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['pointer-coarse:h-6', 'touch-none']));
+    expect(classes).toContain('touch-none');
   });
 
   // Its corner sat under the map's toolbar wherever the toolbar reached it:
@@ -227,17 +227,14 @@ describe('moving the DM tool panels', () => {
     expect(screen.queryByRole('button', { name: 'Reset position' })).toBeNull();
   });
 
-  // On a touch screen the 44-pixel button stood out of the 24-pixel bar, its
-  // top cut off by the stack and its foot over the first panel's title.
-  it('lets the bar grow to hold Reset position on a touch screen, and keeps it 24 pixels tall in its corner', () => {
+  // The heading is a PanelHeader: it wraps and grows to hold Reset position's 44 pixels on a touch screen.
+  it('keeps Reset position in the heading once the stack is moved', () => {
     const { handle, drag } = renderInMap();
-    expect(handle.className.split(/\s+/)).toContain('pointer-coarse:h-6');
+    expect(within(handle).queryByRole('button', { name: 'Reset position' })).toBeNull();
 
     drag(-300, 100);
 
-    const classes = handle.className.split(/\s+/);
-    expect(classes).toContain('pointer-coarse:min-h-6');
-    expect(classes).not.toContain('pointer-coarse:h-6');
+    expect(within(handle).getByRole('button', { name: 'Reset position' })).toBeInTheDocument();
   });
 
   it('starts no drag from Reset position, which is as big as a finger', () => {
@@ -301,8 +298,6 @@ describe('the stack behind Tools', () => {
 
     expect(handle).toContainElement(hide);
     expect(classesOf(hide)).toContain('size-11');
-    expect(classesOf(handle)).toContain('min-h-11');
-    expect(classesOf(handle)).not.toContain('pointer-coarse:h-6');
     fireEvent.pointerDown(hide, { clientX: 500, clientY: 200, pointerId: 3 });
     fireEvent.click(hide);
     expect(onHide).toHaveBeenCalledTimes(1);

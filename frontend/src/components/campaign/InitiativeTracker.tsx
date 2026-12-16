@@ -48,6 +48,9 @@ import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import StatusPill from '@/components/ui/StatusPill';
+import { RowText, RowGroup, Row } from '@/components/ui/Row';
+import { Hint } from '@/components/ui/Block';
+import { cn } from '@/utils/cn';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
@@ -108,35 +111,36 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 
   return (
     <Modal open={open} onClose={onClose} title="Add Combatant" size="sm">
-      <div className="space-y-2 max-h-80 overflow-y-auto">
+      <div className="row-list -mx-u8 px-u8 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">
             All visible tokens are already in initiative.
           </p>
         ) : (
           available.map((token) => (
-            <button
-              key={token.id}
-              type="button"
-              onClick={() => { onAdd(token); onClose(); }}
-              className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-moss-green/10 transition-colors text-left"
-            >
-              {token.imageUrl ? (
-                <FramedPicture
-                  src={token.imageUrl}
-                  alt=""
-                  className="w-8 h-8 rounded-full object-cover border border-moss-green/20 shrink-0"
+            <div key={token.id} data-row-item="">
+              <button
+                type="button"
+                onClick={() => { onAdd(token); onClose(); }}
+                className="row row-lead row-fill w-full text-left hover:before:bg-moss-green/10"
+              >
+                <span className="row-ring">
+                  {token.imageUrl ? (
+                    <FramedPicture
+                      src={token.imageUrl}
+                      alt=""
+                      className="w-8 h-8 rounded-full object-cover border border-moss-green/20 shrink-0"
+                    />
+                  ) : (
+                    <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} />
+                  )}
+                </span>
+                <RowText
+                  title={<span className="text-brand-ink">{token.name}</span>}
+                  tag={TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
+                  line={token.disposition ? <span className="capitalize">{token.disposition}</span> : undefined}
                 />
-              ) : (
-                <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} />
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="font-medium text-sm text-brand-ink truncate">{token.name}</div>
-                <div className="text-xs text-stone-gray">
-                  {TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
-                  {token.disposition ? <> · <span className="capitalize">{token.disposition}</span></> : null}
-                </div>
-              </div>
+              </button>
               {/*
                 No initiative is shown here on purpose. A token keeps its last
                 rolled value, but adding it to the order no longer carries that
@@ -144,7 +148,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                 something rolls. Advertising the old number on the button that
                 adds it promised something the tracker would not deliver.
               */}
-            </button>
+            </div>
           ))
         )}
       </div>
@@ -155,6 +159,9 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 // ---------------------------------------------------------------------------
 // CombatantRow
 // ---------------------------------------------------------------------------
+
+/** The name's cap trim inside its button, so its second line is 12 px of ink below it (the button's 44 px overhang: touch-hit). */
+const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down';
@@ -273,6 +280,7 @@ function CombatantRow({
   // (the input's blur) leaves it where the click put it.
   const refocusValue = useRef(false);
   const name = tokenDisplayName(entry);
+  const scrollInPadding = /(^|\s)\S{1,9}$/.test(name);
   // From the hit points this viewer sees, else from what the server says in their place.
   const down = entry.hp ? entry.hp.current <= 0 : entry.down === true;
   // A finger held on the row opens its menu, as a right-click does; the grip
@@ -282,8 +290,6 @@ function CombatantRow({
   // free to open the menu: an iPad's own drag would otherwise lift the row
   // at about the same moment.
   const rowDrags = isGM && !coarsePointer;
-  // Beside the controller's badge the name sits on its cap band, centred with the badge's words and the row's symbols (ui rules: text beside a pill).
-  const nameTrim = controller ? '[text-box:trim-both_cap_alphabetic]' : '';
 
   useEffect(() => {
     if (editing) {
@@ -308,9 +314,74 @@ function CombatantRow({
     }
   }
 
-  return (
+  /** Rolling and removing are gated separately: a player may roll for their own combatant, but only the DM decides who is in the fight. */
+  const actions = (canRoll || isGM) && (
     <>
-    <div
+      {/* The grip's Up and Down arrow keys, as buttons, where a finger is
+          the pointer: a drag by touch may not work in every browser. */}
+      {isGM && coarsePointer && (
+        <MoveButtons
+          tokenId={entry.tokenId}
+          name={name}
+          isFirst={isFirst}
+          isLast={isLast}
+          onMove={onMove}
+          className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors disabled:opacity-40"
+        />
+      )}
+      {canRoll && (
+        <button
+          type="button"
+          onClick={() => onRoll(entry.tokenId)}
+          aria-label={`Roll initiative for ${name}`}
+          title={isGM ? 'Roll initiative for this token' : 'Roll your initiative'}
+          className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors"
+        >
+          <Dices className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
+      {isGM && (
+        <button
+          type="button"
+          onClick={() => onRemove(entry.tokenId)}
+          aria-label={`Remove ${name} from initiative`}
+          title="Remove from initiative"
+          className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-danger/10 text-stone-gray hover:text-danger-ink transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </>
+  );
+
+  /** Drag handle (GM). The handle also takes the Up and Down arrow keys, which move the row one place. It drags with every pointer, and is the only part of the row a finger drags. */
+  const grip = isGM && (
+    <button
+      type="button"
+      data-grip-token={entry.tokenId}
+      data-drag-grip
+      draggable
+      aria-label={`Move ${name}`}
+      aria-describedby={reorderHintId}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          // The map nudges selected walls on these keys at the window.
+          e.preventDefault();
+          e.stopPropagation();
+          onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
+        }
+      }}
+      // Its ink on the row's left line; a finger's 44 px overhang the slot.
+      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+    >
+      <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
+    </button>
+  );
+
+  const nameClasses = isActive ? 'text-accent-ink' : 'text-brand-ink';
+  return (
+    <div data-row-item="">
+    <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
         showRowWhileDraggedByGrip(e);
@@ -339,227 +410,164 @@ function CombatantRow({
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
-      // On a touch screen the die and bin are 44 pixels each, too wide to
-      // sit beside everything else in a narrow rail: they go to a line of
-      // their own, on the right.
       // No text selection or callout from a held finger; a value being
-      // typed stays selectable.
-      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors pointer-coarse:flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
-        isDragOver
-          ? 'border-t-2 border-moss-green'
-          : isActive
-            ? 'bg-warm-amber/20 border border-warm-amber/40'
-            : isPeeked
-              // Mirrors the map: hovering a token there tints its row here.
-              ? 'bg-moss-green/10 border border-moss-green/40'
-              : 'hover:bg-moss-green/5 border border-transparent'
-      } ${rowDrags ? 'cursor-grab active:cursor-grabbing' : ''}`}
-    >
-      {/* Drag handle (GM). The handle also takes the Up and Down arrow keys,
-          which move the row one place. It drags with every pointer, and is
-          the only part of the row a finger drags. The active turn shows in
-          the row's gold card and ring alone. */}
-      {isGM && (
+      // typed stays selectable. "Down" and the hit points stay on one line.
+      className={cn(
+        'group/combatant select-none [-webkit-touch-callout:none] [&_input]:select-text [&_.row-line]:whitespace-nowrap',
+        isDragOver && 'shadow-[inset_0_2px_0_0_var(--color-moss-green)]',
+        rowDrags && 'cursor-grab active:cursor-grabbing',
+        // The hit points are a control for the GM: 16 px under a finger, the whole line with them, so its air stays 12 px.
+        isGM && 'pointer-coarse:[&_.row-line]:text-base',
+      )}
+      fill={isDragOver
+        ? ''
+        : isActive
+          ? 'before:bg-warm-amber/20 before:ring-1 before:ring-inset before:ring-warm-amber/40'
+          : isPeeked
+            // Mirrors the map: hovering a token there tints its row here.
+            ? 'before:bg-moss-green/10 before:ring-1 before:ring-inset before:ring-moss-green/40'
+            : 'hover:before:bg-moss-green/5'}
+      grip={isGM}
+      lead={(
+        <div className="flex items-center gap-1">
+        {grip}
+        {/* Token image. */}
+        <div className="relative shrink-0">
+          {entry.imageUrl ? (
+            <FramedPicture
+              src={entry.imageUrl}
+              alt={entry.name}
+              // A picture is a drag of its own to a browser: on a touch screen
+              // only the grip drags.
+              draggable={coarsePointer ? false : undefined}
+              className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 ${
+                isActive ? 'border-warm-amber' : 'border-moss-green/20'
+              }${down ? ' opacity-50' : ''}`}
+            />
+          ) : (
+            <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}${down ? ' opacity-50' : ''}`}>
+              <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className="w-7 h-7" />
+            </div>
+          )}
+          {/* With a mouse, the GM's Up and Down buttons cover the picture while
+              a button in the row has the keyboard's focus, so they take no room
+              and nothing moves when they show. A mouse click gives a button no
+              visible focus, so it brings no arrows; on a touch screen they sit
+              beside the die. They stay in the tab order while unseen, and show
+              as the Tab key reaches them. */}
+          {isGM && !coarsePointer && (
+            <div className="absolute inset-x-0 -inset-y-1 z-10 flex flex-col rounded-sm bg-soft-cream opacity-0 pointer-events-none group-has-[button:focus-visible]/combatant:opacity-100 group-has-[button:focus-visible]/combatant:pointer-events-auto">
+              <MoveButtons
+                tokenId={entry.tokenId}
+                name={name}
+                isFirst={isFirst}
+                isLast={isLast}
+                onMove={onMove}
+                className="flex-1 inline-flex items-center justify-center rounded-sm text-stone-gray hover:bg-moss-green/10 hover:text-brand-ink transition-colors disabled:opacity-40 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
+              />
+            </div>
+          )}
+        </div>
+        </div>
+      )}
+      // The name; a long name wraps, never cut off. The active turn shows in the row's gold card and ring alone.
+      title={onOpenStatBlock ? (
+        // Dotted, with a scroll, so it reads as a way in; its menu stays on a right-click or a long-press.
         <button
           type="button"
-          data-grip-token={entry.tokenId}
-          data-drag-grip
-          draggable
-          aria-label={`Move ${name}`}
-          aria-describedby={reorderHintId}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-              // The map nudges selected walls on these keys at the window.
-              e.preventDefault();
-              e.stopPropagation();
-              onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
-            }
-          }}
-          className="shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+          data-combatant-name={entry.tokenId}
+          title="Open the stat block"
+          onClick={onOpenStatBlock}
+          className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
-          <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
-        </button>
-      )}
-
-      {/* Token image */}
-      <div className="relative shrink-0">
-        {entry.imageUrl ? (
-          <FramedPicture
-            src={entry.imageUrl}
-            alt={entry.name}
-            // A picture is a drag of its own to a browser: on a touch screen
-            // only the grip drags.
-            draggable={coarsePointer ? false : undefined}
-            className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 ${
-              isActive ? 'border-warm-amber' : 'border-moss-green/20'
-            }${down ? ' opacity-50' : ''}`}
-          />
-        ) : (
-          <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}${down ? ' opacity-50' : ''}`}>
-            <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className="w-7 h-7" />
-          </div>
-        )}
-        {/* With a mouse, the GM's Up and Down buttons cover the picture while
-            a button in the row has the keyboard's focus, so they take no room
-            and nothing moves when they show. A mouse click gives a button no
-            visible focus, so it brings no arrows; on a touch screen they sit
-            beside the die. They stay in the tab order while unseen, and show
-            as the Tab key reaches them. */}
-        {isGM && !coarsePointer && (
-          <div className="absolute inset-x-0 -inset-y-1 z-10 flex flex-col rounded-sm bg-soft-cream opacity-0 pointer-events-none group-has-[button:focus-visible]/combatant:opacity-100 group-has-[button:focus-visible]/combatant:pointer-events-auto">
-            <MoveButtons
-              tokenId={entry.tokenId}
-              name={name}
-              isFirst={isFirst}
-              isLast={isLast}
-              onMove={onMove}
-              className="flex-1 inline-flex items-center justify-center rounded-sm text-stone-gray hover:bg-moss-green/10 hover:text-brand-ink transition-colors disabled:opacity-40 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Name + disposition; a long name wraps, never cut off. On a touch screen the name keeps 80 pixels
-          before the die and bin go to a line of their own. */}
-      <div className="flex-1 min-w-0 pointer-coarse:basis-20">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 [&>:first-child]:min-w-0">
-        {onOpenStatBlock ? (
-          // Dotted, with a scroll, so it reads as a way in; its menu stays on a right-click or a long-press.
-          <button
-            type="button"
-            data-combatant-name={entry.tokenId}
-            title="Open the stat block"
-            onClick={onOpenStatBlock}
-            className={`inline-flex max-w-full touch-target items-center gap-2 text-left text-sm font-medium rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
-          >
-            <span className={`[overflow-wrap:anywhere] underline decoration-dotted underline-offset-4 ${nameTrim}`}>{name}</span>
-            <ScrollText className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          </button>
-        ) : hasMenu ? (
-          // A button, so the menu opens from a click, a tap or the keyboard,
-          // under the name. From the keyboard (a click with no mouse button
-          // count) the cursor goes into the menu. The second click of a
-          // double-click opens nothing: the double-click opens the sheet.
-          <button
-            type="button"
-            data-combatant-name={entry.tokenId}
-            title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet' : 'Click for rolls'}
-            onClick={(e) => {
-              if (e.detail > 1) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
-            }}
-            className={`block max-w-full touch-target text-left text-sm font-medium [overflow-wrap:anywhere] rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
-          >
-            {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
-            <span className={`block ${nameTrim}`}>{name}</span>
-          </button>
-        ) : (
-          <div className={`text-sm font-medium [overflow-wrap:anywhere] ${nameTrim} ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
-            {name}
-          </div>
-        )}
-        {controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
-        </div>
-        {(entry.hp || down) && (
-          <div className="text-xs text-stone-gray">
-            {entry.hp && (isGM && token ? (
-              <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
-                className="touch-hit rounded-sm pointer-coarse:text-base hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
-                {`HP ${entry.hp.current}/${entry.hp.max}`}
-              </button>
-            ) : `HP ${entry.hp.current}/${entry.hp.max}`)}
-            {down && <span className={`font-semibold text-danger-ink${entry.hp ? ' ml-1.5' : ''}`}>Down</span>}
-          </div>
-        )}
-      </div>
-
-      {/* Disposition icon */}
-      <span className={`shrink-0 ${dispositionColor(entry)}`}>
-        {dispositionIcon(entry)}
-      </span>
-
-      {/* Initiative value — editable for GM; 20 px, as large as the side symbol (ctrl mock 12) */}
-      <div className="shrink-0 w-12 text-right">
-        {isGM && editing ? (
-          <input
-            ref={inputRef}
-            type="number"
-            value={inputVal}
-            onChange={(e) => setInputVal(e.target.value)}
-            onBlur={commitEdit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
-              if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
-            }}
-            aria-label={`Initiative for ${name}`}
-            className="w-12 text-center text-xl font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
-          />
-        ) : isGM ? (
-          <button
-            ref={valueButtonRef}
-            type="button"
-            className={`touch-target inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
-            onClick={() => setEditing(true)}
-            aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
-            title="Click to edit initiative value"
-          >
-            {entry.initiative !== null ? entry.initiative : '—'}
-          </button>
-        ) : (
-          <span className={`text-xl font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
-            {entry.initiative !== null ? entry.initiative : '—'}
+          {/* The scroll stands in the name's end padding, so it never wraps away from the last word; after a long last word it may
+              take the next line instead, as the padding would break that word in a narrow rail. */}
+          <span className={`block ${NAME_TRIM}`}>
+            <span className={cn('underline decoration-dotted underline-offset-4', scrollInPadding && 'pr-5')}>{name}</span>{!scrollInPadding && ' '}
+            <ScrollText className={cn('inline-block w-4 h-4 align-[-0.125rem] text-ink-muted', scrollInPadding && '-ml-4')} aria-hidden="true" />
           </span>
-        )}
-      </div>
+        </button>
+      ) : hasMenu ? (
+        // A button, so the menu opens from a click, a tap or the keyboard,
+        // under the name. From the keyboard (a click with no mouse button
+        // count) the cursor goes into the menu. The second click of a
+        // double-click opens nothing: the double-click opens the sheet.
+        <button
+          type="button"
+          data-combatant-name={entry.tokenId}
+          title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet' : 'Click for rolls'}
+          onClick={(e) => {
+            if (e.detail > 1) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
+          }}
+          className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+        >
+          {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
+          <span className={`block ${NAME_TRIM}`}>{name}</span>
+        </button>
+      ) : (
+        <span className={nameClasses}>{name}</span>
+      )}
+      pill={controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
+      tag={down ? <span className="text-danger-ink">Down</span> : undefined}
+      line={entry.hp && (isGM && token ? (
+        <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
+          className="touch-hit whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
+          {`HP ${entry.hp.current}/${entry.hp.max}`}
+        </button>
+      ) : `HP ${entry.hp.current}/${entry.hp.max}`)}
+      trailing={(
+        <div className="flex items-center">
+          {/* Disposition icon */}
+          <span className={`shrink-0 ${dispositionColor(entry)}`}>
+            {dispositionIcon(entry)}
+          </span>
 
-      {/* Actions. Rolling and removing are gated separately: a player may roll
-          for their own combatant, but only the DM decides who is in the fight. */}
-      {(canRoll || isGM) && (
-        <div className="flex items-center gap-1 shrink-0 pointer-coarse:ml-auto">
-          {/* The grip's Up and Down arrow keys, as buttons, where a finger is
-              the pointer: a drag by touch may not work in every browser. */}
-          {isGM && coarsePointer && (
-            <MoveButtons
-              tokenId={entry.tokenId}
-              name={name}
-              isFirst={isFirst}
-              isLast={isLast}
-              onMove={onMove}
-              className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors disabled:opacity-40"
-            />
-          )}
-          {canRoll && (
-            <button
-              type="button"
-              onClick={() => onRoll(entry.tokenId)}
-              aria-label={`Roll initiative for ${name}`}
-              title={isGM ? 'Roll initiative for this token' : 'Roll your initiative'}
-              className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors"
-            >
-              <Dices className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-          {isGM && (
-            <button
-              type="button"
-              onClick={() => onRemove(entry.tokenId)}
-              aria-label={`Remove ${name} from initiative`}
-              title="Remove from initiative"
-              className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-danger/10 text-stone-gray hover:text-danger-ink transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
+          {/* Initiative value: editable for the GM; 20 px, as large as the side symbol (ctrl mock 12) */}
+          <div className="shrink-0 w-8 text-right">
+            {isGM && editing ? (
+              <input
+                ref={inputRef}
+                type="number"
+                value={inputVal}
+                onChange={(e) => setInputVal(e.target.value)}
+                onBlur={commitEdit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
+                  if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
+                }}
+                aria-label={`Initiative for ${name}`}
+                className="input-field-number w-8 text-center text-xl font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
+              />
+            ) : isGM ? (
+              <button
+                ref={valueButtonRef}
+                type="button"
+                className={`touch-hit inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+                onClick={() => setEditing(true)}
+                aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
+                title="Click to edit initiative value"
+              >
+                {entry.initiative !== null ? entry.initiative : '—'}
+              </button>
+            ) : (
+              <span className={`text-xl font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
+                {entry.initiative !== null ? entry.initiative : '—'}
+              </span>
+            )}
+          </div>
         </div>
       )}
-    </div>
+      actions={actions}
+    />
     {hpOpen && token && (
-      <div className="px-2 pb-2">
+      // In the text column (the grip, the picture and the gap before it); on a touch screen, where that leaves too little, the row's full width.
+      <div className="ml-[3.625rem] pointer-coarse:ml-0 pb-u12">
         <HitPointsControl token={token} startMode="damage" />
       </div>
     )}
-    </>
+    </div>
   );
 }
 
@@ -886,13 +894,13 @@ export default function InitiativeTracker() {
         {/* The panel's header names it (DesktopTable); the round, or the
             count ready, stands alone above the list. */}
         {(combatState.active || hasCombatants) && (
-          <div className="flex items-center gap-2 px-3 pt-3">
+          <div className="flex items-center gap-2 pb-3">
             {statusBadges}
           </div>
         )}
 
         {(
-          <div className="p-3 space-y-3">
+          <div className="space-y-3">
             {/* Active turn banner */}
             {combatState.active && currentCombatant && (
               <div className="flex items-center gap-2 px-3 py-2 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
@@ -905,7 +913,7 @@ export default function InitiativeTracker() {
 
             {/* Combatant list */}
             {hasCombatants ? (
-              <div ref={listRef} className="space-y-1">
+              <div ref={listRef} className="row-list row-list-note">
                 {combatState.combatants.map((entry, index) => (
                   <CombatantRow
                     token={tokenOf(entry.tokenId)}
@@ -950,18 +958,19 @@ export default function InitiativeTracker() {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-4 text-stone-gray">
-                <Swords className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                <p className="text-xs">No combatants yet</p>
-                {isGM && (
-                  <p className="text-xs mt-1">Add tokens from the map to begin</p>
-                )}
+              <div className="flex flex-col items-center gap-3 py-4 text-center text-stone-gray">
+                <Swords className="w-8 h-8 opacity-30" />
+                <div className="flex flex-col gap-3">
+                  <Hint>No combatants yet</Hint>
+                  {isGM && <Hint>Add tokens from the map to begin</Hint>}
+                </div>
               </div>
             )}
 
             {/* GM controls */}
             {isGM && (
-              <div className="space-y-2 pt-1 border-t border-moss-green/10">
+              <div>
+                {(viewedMapId || hasCombatants) && <RowGroup as="div" className="row-group-ruled space-y-2">
                 {/* Add combatant */}
                 {viewedMapId && (
                   <button
@@ -1005,6 +1014,8 @@ export default function InitiativeTracker() {
                   </div>
                 )}
 
+                </RowGroup>}
+
                 {/* Time outside a fight: counts the rounds of the table's effects */}
                 <PassTime />
               </div>
@@ -1012,17 +1023,17 @@ export default function InitiativeTracker() {
 
             {/* Initiative hint for GM */}
             {isGM && hasCombatants && !combatState.active && (
-              <p className="text-xs text-stone-gray text-center">
+              <Hint className="text-center">
                 Drag to reorder · Click a value to edit · <Dices className="w-3 h-3 inline" /> to roll
-              </p>
+              </Hint>
             )}
 
             {/* The same nudge for a player who has a combatant of their own and
                 has not rolled yet — the die is small and easy to miss. */}
             {!isGM && hasCombatants && !combatState.active && playerNeedsToRoll && (
-              <p className="text-xs text-stone-gray text-center">
+              <Hint className="text-center">
                 <Dices className="w-3 h-3 inline" /> to roll your initiative
-              </p>
+              </Hint>
             )}
           </div>
         )}
