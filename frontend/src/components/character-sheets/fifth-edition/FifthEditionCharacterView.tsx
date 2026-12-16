@@ -86,6 +86,7 @@ import { BlockHeader } from '@/components/ui/Block';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import { dieForExpression } from '@/utils/rollFormula';
+import { PROFICIENCY_ICON, SAVE_ICON } from './components/skillIcons';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
@@ -99,7 +100,6 @@ import {
   SHEET_PILL_OFF,
   SHEET_PILL_ON,
   CAP,
-  EX,
   EX_LIFTED,
   SHEET_LINE,
   SHEET_TILE,
@@ -187,6 +187,15 @@ const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']
   ['WIS', 'Wisdom', 'wisdom'],
   ['CHA', 'Charisma', 'charisma'],
 ];
+
+/** A tile's label with its 14 px symbol before it, on the capitals; the label keeps its 1.15 em line. */
+function TileLabel({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div data-tile-label className={cn(TILE_LABEL, 'flex h-[1.15em] items-center justify-center gap-1')}>
+      {icon}<span className={CAP}>{children}</span>
+    </div>
+  );
+}
 
 const ROLLABLE = 'cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** The portrait's place: 72 by 90 px on a phone, 96 by 120 from 40 rem. */
@@ -453,9 +462,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       return { hd, index, die, max: hitDiceMaximum(hd), spendable: !!onRoll && canSpendHitDie(hd, con), expr: die === null ? '' : spendRoll(die, con), purpose: `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}` };
     });
     const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean }> = [];
-    const tile = (key: string, label: string, value: React.ReactNode, note?: React.ReactNode) => ({
+    const tile = (key: string, label: string, value: React.ReactNode, note?: React.ReactNode, icon?: React.ReactNode) => ({
       key,
-      node: <><div data-tile-label className={TILE_LABEL}>{label}</div><div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
+      node: <>{icon ? <TileLabel icon={icon}>{label}</TileLabel> : <div data-tile-label className={TILE_LABEL}>{label}</div>}<div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
     });
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
@@ -502,7 +511,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : onRoll ? 'roll' : undefined;
       tiles.push({ ...tile('init', 'Initiative', formatModifier(initiative.total), note), key: 'init' });
     }
-    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus), data.level ? `level ${data.level}` : undefined));
+    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus), data.level ? `level ${data.level}` : undefined, <PROFICIENCY_ICON className="size-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />));
     if (pools.length > 0) {
       const remaining = pools.reduce((sum, p) => sum + p.hd.remaining, 0);
       const max = pools.every((p) => p.max !== null) ? pools.reduce((sum, p) => sum + (p.max ?? 0), 0) : null;
@@ -512,11 +521,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         key: 'hd',
         node: (
           <>
-            {/* The die of the first pool, 14 px, before the label on its capitals; the label keeps its 1.15 em line. */}
-            <div data-tile-label className={cn(TILE_LABEL, 'flex h-[1.15em] items-center justify-center gap-1')}>
-              <DieIcon face={pools.map((p) => (p.die ? dieForExpression(p.die) : null)).find((f) => f !== null) ?? 20} size={14} className="shrink-0 text-ink-secondary" />
-              <span className={CAP}>Hit Dice</span>
-            </div>
+            <TileLabel icon={<DieIcon face={pools.map((p) => (p.die ? dieForExpression(p.die) : null)).find((f) => f !== null) ?? 20} size={14} className="shrink-0 text-ink-secondary" />}>Hit Dice</TileLabel>
             <div data-tile-value className={TILE_VALUE}>{remaining}{max !== null && <span className="text-base text-ink-secondary">/{max}</span>}</div>
             <div className={TILE_NOTE}>{[dice, single ? (single.spendable ? 'spend' : null) : 'pools'].filter(Boolean).join(' · ')}</div>
           </>
@@ -680,9 +685,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
-                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out. */}
+                <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
                 {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
-                <span className={EX}>Save {formatModifier(worked.total)}</span>
+                <span className={CAP}>Save {formatModifier(worked.total)}</span>
               </>
             );
             return (
