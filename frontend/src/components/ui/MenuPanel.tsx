@@ -188,7 +188,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
       panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
-      if (end) panel.style.left = `${Math.max(Math.min(left, r.right - width), Math.min(r.right, right) - width)}px`;
+      if (end && !fit) panel.style.left = `${Math.max(Math.min(left, r.right - width), Math.min(r.right, right) - width)}px`;
     };
     place();
     // The page scrolling moves the trigger; the panel's own scrolling does not.
