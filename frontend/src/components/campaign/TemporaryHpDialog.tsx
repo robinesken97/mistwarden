@@ -62,17 +62,17 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
   // Each step's footer is keyed apart, so Take is a new button and its autoFocus fires.
   const footer = choice ? (
     <Fragment key="choice">
-      <Button type="button" variant="secondary" className="touch-target" aria-describedby={questionId} onClick={onClose}>
-        Keep {choice.keep}
+      <Button type="button" variant="soft" aria-describedby={questionId} onClick={onClose}>
+        {`Keep ${choice.keep}`}
       </Button>
-      <Button type="button" className="touch-target" aria-describedby={questionId} autoFocus onClick={() => take(choice.take)}>
-        Take {choice.take}
+      <Button type="button" variant="soft-accent" aria-describedby={questionId} autoFocus onClick={() => take(choice.take)}>
+        {`Take ${choice.take}`}
       </Button>
     </Fragment>
   ) : (
     <Fragment key="grant">
-      <Button type="button" variant="secondary" className="touch-target" onClick={onClose}>Cancel</Button>
-      <Button type="submit" form={formId} className="touch-target" disabled={granted === null}>Grant</Button>
+      <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
+      <Button type="submit" form={formId} variant="soft-accent" disabled={granted === null}>Grant</Button>
     </Fragment>
   );
 

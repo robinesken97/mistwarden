@@ -6,7 +6,8 @@
 // answered here, nothing is saved. Query: ?c=<component>&state=<state>.
 //   c=hp        state: (none) | current (has 5) | choice (keep or take) | long (long name, five-figure numbers, choice)
 //   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names) | switching
-//   c=invite    state: (none) | empty | error | loading | long (many characters, long names, all chosen) | processing
+//   c=invite    state: (none) | empty | error | loading | long (12 characters, long names, all chosen) | many (30 characters) | processing
+//   c=rows      CheckRows: chosen, not chosen, and both disabled (nothing in the dialogs is disabled yet)
 //   c=cards     state: (none: two cards) | one | pinned (both pinned); the phone's sheet below 1024 px
 //   c=strip     state: (none: the Mapmaker strip on a phone) | short (a phone on its side is the ?short size, not drawn here)
 // Names are invented or SRD 5.1.
@@ -22,6 +23,7 @@ import TokenTransferConfirmation from '@/components/campaign/TokenTransferConfir
 import InvitationModal from '@/components/campaign/InvitationModal';
 import StatBlockCards from '@/components/campaign/map/StatBlockCards';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
+import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import PaintStrip from '@/components/campaign/PaintStrip';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
 import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
@@ -98,13 +100,14 @@ function Transfer() {
 const character = (id: string, name: string, gameSystem: string, image = false) =>
   ({ id, name, gameSystem, campaignId: null, tokenImageUrl: image ? 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="%23846"/></svg>' : null }) as unknown as CharacterSummary;
 const CHARACTERS = [character('c1', 'Aria Moonshadow', 'FIFTH_EDITION', true), character('c2', 'Borin Stonehand', 'FIFTH_EDITION'), character('c3', 'Cael', 'FIFTH_EDITION')];
+const MANY_CHARACTERS = Array.from({ length: 30 }, (_, i) => character(`m${i}`, `Wanderer ${i + 1}`, 'FIFTH_EDITION', i % 4 === 1));
 const LONG_CHARACTERS = Array.from({ length: 12 }, (_, i) => character(`l${i}`, i % 3 === 0 ? `Cael Ashwick-Thornbury of the Seven Lanterns, Warden of the Salt Road ${i}` : `Wanderer ${i}`, 'FIFTH_EDITION', i % 4 === 1));
 
 const stub = api as unknown as Record<string, unknown>;
 stub.listCharacters = async () => {
   if (STATE === 'loading') return new Promise(() => {});
   if (STATE === 'error') throw new Error('The character list could not be loaded.');
-  return { characters: STATE === 'empty' ? [] : STATE === 'long' ? LONG_CHARACTERS : CHARACTERS };
+  return { characters: STATE === 'empty' ? [] : STATE === 'long' ? LONG_CHARACTERS : STATE === 'many' ? MANY_CHARACTERS : CHARACTERS };
 };
 stub.acceptInvitation = () => new Promise(() => {});
 const INVITATION = {
@@ -125,6 +128,23 @@ function Invite() {
     return () => window.clearTimeout(t);
   }, []);
   return <InvitationModal invitation={INVITATION} onClose={noop} onAccept={noop} onDecline={noop} />;
+}
+
+function Rows() {
+  const [on, setOn] = useState([true, false, true, false]);
+  const toggle = (i: number) => setOn((p) => p.map((v, k) => (k === i ? !v : v)));
+  return (
+    <section className="flex min-w-0 flex-col gap-2">
+      <p className="text-sm text-ink-muted">CheckRows: chosen, not chosen, disabled chosen, disabled not chosen</p>
+      <div className="rounded-xl bg-surface p-4">
+        <CheckList label="Sample rows">
+          {['Chosen', 'Not chosen', 'Disabled, chosen', 'Disabled, not chosen'].map((t, i) => (
+            <CheckRow key={t} checked={on[i]} onChange={() => toggle(i)} title={t} line={i > 1 ? 'Cannot be changed' : undefined} disabled={i > 1} />
+          ))}
+        </CheckList>
+      </div>
+    </section>
+  );
 }
 
 const BLOCK = (name: string) => ({
@@ -172,6 +192,7 @@ const INDEX: Array<[string, string]> = [
   ['hp', '?c=hp'], ['hp, has 5', '?c=hp&state=current'], ['hp, choice', '?c=hp&state=choice'], ['hp, long', '?c=hp&state=long'],
   ['transfer', '?c=transfer'], ['transfer, all', '?c=transfer&state=all'], ['transfer, long', '?c=transfer&state=long'], ['transfer, switching', '?c=transfer&state=switching'],
   ['invite', '?c=invite'], ['invite, empty', '?c=invite&state=empty'], ['invite, error', '?c=invite&state=error'], ['invite, loading', '?c=invite&state=loading'], ['invite, long', '?c=invite&state=long'], ['invite, processing', '?c=invite&state=processing'],
+  ['invite, many', '?c=invite&state=many'], ['rows', '?c=rows'],
   ['cards', '?c=cards'], ['cards, one', '?c=cards&state=one'], ['cards, pinned', '?c=cards&state=pinned'], ['strip', '?c=strip'],
 ];
 
@@ -182,6 +203,7 @@ export default function TableDialogs() {
         {WHICH === 'hp' && <Hp />}
         {WHICH === 'transfer' && <Transfer />}
         {WHICH === 'invite' && <Invite />}
+        {WHICH === 'rows' && <Rows />}
         {WHICH === 'cards' && <Cards />}
         {WHICH === 'strip' && <Strip />}
         {WHICH === 'index' && (

@@ -5,36 +5,63 @@ import type { CampaignMap, Token } from '@/types';
 
 const tokens = [{ id: 'a', name: 'Ogre', layer: 'token' }, { id: 'b', name: 'Wisp', layer: 'spirit' }] as unknown as Token[];
 
-function show(isSwitching = false) {
+const three = [{ id: 'a', name: 'Ogre', layer: 'token' }, { id: 'b', name: 'Wisp', layer: 'spirit' }, { id: 'c', name: 'Crate', layer: 'token' }] as unknown as Token[];
+
+function show(isSwitching = false, list: Token[] = tokens) {
   const onConfirm = vi.fn();
-  render(<TokenTransferConfirmation tokens={tokens} fromMap={{ name: 'Keep' }} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={onConfirm} onCancel={vi.fn()} isSwitching={isSwitching} />);
+  render(<TokenTransferConfirmation tokens={list} fromMap={{ name: 'Keep' }} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={onConfirm} onCancel={vi.fn()} isSwitching={isSwitching} />);
   return { onConfirm };
 }
 
 describe('TokenTransferConfirmation', () => {
-  it('presses a token on and off in its group, and sends the pressed ones', () => {
-    const { onConfirm } = show();
+  it('chooses several tokens, takes one back, and sends the ones left chosen', () => {
+    const { onConfirm } = show(false, three);
     const group = screen.getByRole('group', { name: 'Tokens to bring' });
-    const ogre = within(group).getByRole('button', { name: 'Ogre' });
-    expect(ogre).toHaveAttribute('aria-pressed', 'false');
+    const [ogre, wisp, crate] = ['Ogre', 'Wisp', 'Crate'].map((name) => within(group).getByRole('checkbox', { name: new RegExp(name) }));
+    expect(ogre).not.toBeChecked();
     fireEvent.click(ogre);
-    expect(ogre).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(wisp);
+    expect(ogre).toBeChecked();
+    expect(wisp).toBeChecked();
+    expect(crate).not.toBeChecked();
+    fireEvent.click(ogre);
+    expect(ogre).not.toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Switch Map' }));
-    expect(onConfirm).toHaveBeenCalledWith(['a']);
+    expect(onConfirm).toHaveBeenCalledWith(['b']);
   });
 
   it('selects all and none, and keeps the spirit tag', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
-    expect(within(screen.getByRole('group', { name: 'Tokens to bring' })).getAllByRole('button', { pressed: true })).toHaveLength(2);
+    expect(within(screen.getByRole('group', { name: 'Tokens to bring' })).getAllByRole('checkbox', { checked: true })).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Select none' }));
-    expect(within(screen.getByRole('group', { name: 'Tokens to bring' })).queryAllByRole('button', { pressed: true })).toHaveLength(0);
+    expect(within(screen.getByRole('group', { name: 'Tokens to bring' })).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
     expect(screen.getByText('spirit')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Wisp.*spirit/ })).toBeInTheDocument();
   });
 
   it('disables both buttons while switching', () => {
     show(true);
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Switching/ })).toBeDisabled();
+  });
+
+  // One two-column grid at every width and in every state, every button 44 px (soft), Cancel soft and Switch Map the one filled.
+  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none quieter than Cancel', () => {
+    for (const switching of [false, true]) {
+      const { unmount } = render(<TokenTransferConfirmation tokens={tokens} fromMap={null} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={vi.fn()} onCancel={vi.fn()} isSwitching={switching} />);
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      const main = screen.getByRole('button', { name: /Switch/ });
+      expect(cancel.parentElement).toBe(main.parentElement);
+      expect(cancel.parentElement?.className).toMatch(/grid grid-cols-2/);
+      expect(cancel.className).toMatch(/h-11/);
+      expect(cancel.className).toMatch(/bg-fill/);
+      expect(main.className).toMatch(/h-11/);
+      expect(main.className).toMatch(/bg-accent/);
+      const all = screen.getByRole('button', { name: 'Select all' });
+      expect(all.className).toMatch(/h-11/);
+      expect(all.className).toMatch(/bg-transparent/);
+      unmount();
+    }
   });
 });

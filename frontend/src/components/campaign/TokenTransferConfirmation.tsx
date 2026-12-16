@@ -7,13 +7,12 @@
 // ============================================
 
 import { useState } from 'react';
-import { AlertTriangle, Check, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
 import type { CampaignMap, Token } from '@/types';
 import Button from '@/components/ui/Button';
 import { Block } from '@/components/ui/Block';
-import { Row, RowText } from '@/components/ui/Row';
-import { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import { cn } from '@/utils/cn';
+import { Row } from '@/components/ui/Row';
+import { CheckList, CheckRow } from '@/components/character/RadioRow';
 
 export interface TokenTransferProps {
   tokens: Token[];
@@ -48,7 +47,7 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   return (
-    <div className="rounded-lg border border-warm-amber/30 bg-warm-amber/10 p-3">
+    <div className="rounded-lg border border-warm-amber/30 bg-warm-amber/10 p-4">
       <Block>
         <Row
           flush
@@ -58,37 +57,27 @@ export default function TokenTransferConfirmation({
         />
 
         <div className="grid grid-cols-2 gap-3">
-          <Button type="button" variant="soft" onClick={selectAll}>Select all</Button>
-          <Button type="button" variant="soft" onClick={selectNone}>Select none</Button>
+          <Button type="button" variant="soft-ghost" onClick={selectAll}>Select all</Button>
+          <Button type="button" variant="soft-ghost" onClick={selectNone}>Select none</Button>
         </div>
 
-        {/* Each token a row that is pressed while it goes along (a fill and a check): no check boxes. The rows reach 8 px past the list, so a fill and a focus ring are not cut by its scroll. */}
-        <div role="group" aria-label="Tokens to bring" className="-mx-2 flex max-h-64 flex-col overflow-y-auto px-2">
-          {tokens.map((token) => {
-            const on = selected.has(token.id);
-            return (
-              <button
-                key={token.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggleToken(token.id)}
-                className={cn('row -mx-2 w-[calc(100%+1rem)] px-2 text-left focus-visible:outline-2 -outline-offset-2 focus-visible:outline-brand', on ? 'bg-fill-on' : 'hover:bg-fill')}
-              >
-                <RowText
-                  title={token.name}
-                  pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
-                />
-                <span className="row-trail"><span className="row-slot">{on && <Check className="size-5 text-brand-ink" aria-hidden="true" />}</span></span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window and fades where it scrolls. */}
+        <CheckList label="Tokens to bring" scrolls="max-h-[max(12rem,calc(100dvh-22rem))]">
+          {tokens.map((token) => (
+            <CheckRow
+              key={token.id}
+              checked={selected.has(token.id)}
+              onChange={() => toggleToken(token.id)}
+              title={token.name}
+              pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
+            />
+          ))}
+        </CheckList>
 
-        <div className={DIALOG_ACTIONS}>
-          <Button type="button" onClick={onCancel} disabled={isSwitching} variant="secondary">
-            Cancel
-          </Button>
-          <Button type="button" onClick={() => onConfirm(Array.from(selected))} disabled={isSwitching} loading={isSwitching} icon={ChevronRight}>
+        {/* One two-column grid at every width and in every state, as on dev. */}
+        <div className="grid grid-cols-2 gap-3">
+          <Button type="button" variant="soft" onClick={onCancel} disabled={isSwitching}>Cancel</Button>
+          <Button type="button" variant="soft-accent" icon={ChevronRight} onClick={() => onConfirm(Array.from(selected))} loading={isSwitching}>
             {isSwitching ? 'Switching...' : 'Switch Map'}
           </Button>
         </div>

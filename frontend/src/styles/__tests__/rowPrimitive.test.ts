@@ -260,8 +260,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('keeps RadioRow a filled row (the menu\'s chosen fill), never a ring or a frame round the row', () => {
     const radio = Object.entries(SOURCES).find(([file]) => file.endsWith('/character/RadioRow.tsx'))?.[1] ?? '';
     expect(radio).toMatch(/has-\[:checked\]:before:bg-ink\/\[\.08\]/);
-    // The empty circle of a row that is not chosen is the one border.
-    expect(radio.replace(/border-t-transparent|size-5 rounded-full border border-ink\/40/g, '')).not.toMatch(/\bring-|\bborder/);
+    // The empty circle (or, in CheckRow, the empty rounded square) of a row that is not chosen is the one border.
+    expect(radio.replace(/border-t-transparent|size-5 rounded-(?:full|md) border border-ink\/40/g, '')).not.toMatch(/\bring-|\bborder/);
   });
 
   it('draws the combat and session panels from the shared blocks (no hand hairline, sub-header, head or note)', () => {
@@ -300,13 +300,17 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('GridAlign')).not.toMatch(/min-h-5 text-sm|truncate text-xs|border-brand bg-brand\/15 font-semibold text-brand-ink' : 'border-ink\/20 text-ink-muted',\n\s*\)\}\n\s*>\n\s*<Cap>\{v\}/);
   });
 
-  it('keeps the table dialogs on the shared blocks (no hand label, note, hairline-less list, spinner, pill grid or middle-dot square)', () => {
+  it('keeps the table dialogs on the shared blocks (no hand label, note, hairline-less list, spinner, pill grid, middle-dot square, hand checkbox row, hand button, margin on a note)', () => {
     const src = (path: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(path))?.[1] ?? '';
-    expect(src('/campaign/TemporaryHpDialog.tsx')).not.toMatch(/text-xs|text-warm-gray|mb-1\.5|DIALOG_ACTIONS/);
-    expect(src('/campaign/TokenTransferConfirmation.tsx')).not.toMatch(/Loader2|grid-cols-2 gap-2|max-h-36|min-h-8/);
-    expect(src('/campaign/InvitationModal.tsx')).not.toMatch(/text-warm-gray|space-y-2|py-8|text-lg font-semibold|DIALOG_ACTIONS/);
-    expect(src('/map/StatBlockCards.tsx')).not.toMatch(/ · |text-\[0\.8125rem\]|leading-4/);
+    expect(src('/campaign/TemporaryHpDialog.tsx')).not.toMatch(/text-xs|text-warm-gray|mb-1\.5|DIALOG_ACTIONS|variant="secondary"|touch-target/);
+    expect(src('/campaign/TokenTransferConfirmation.tsx')).not.toMatch(/Loader2|grid-cols-2 gap-2|max-h-36|min-h-8|aria-pressed|-mx-2|variant="secondary"|touch-target|DIALOG_ACTIONS/);
+    expect(src('/campaign/InvitationModal.tsx')).not.toMatch(/text-warm-gray|space-y-2|py-8|text-lg font-semibold|DIALOG_ACTIONS|sr-only|has-\[:checked\]|variant="danger"|max-h-64|mt-u/);
+    expect(src('/map/StatBlockCards.tsx')).not.toMatch(/ · |text-\[0\.8125rem\]|leading-4|font-body font-bold text-ink/);
     expect(src('/compact/ToolStrip.tsx')).not.toMatch(/leading-snug/);
+    // A Hint takes no margin of its own: its gaps come from the Block, a list after it from index.css (.hint + .row-list, .group-note).
+    for (const file of ['/campaign/TemporaryHpDialog.tsx', '/campaign/TokenTransferConfirmation.tsx', '/campaign/InvitationModal.tsx', '/map/StatBlockCards.tsx', '/compact/ToolStrip.tsx']) {
+      expect(src(file)).not.toMatch(/<Hint[^>]*className="[^"]*\bm[tblrxy]?-/);
+    }
   });
 
   it('keeps the session history, Campaign info, token roster and token fields on the shared blocks (no hand row, group head, note, divider, middle dot or label over one control)', () => {

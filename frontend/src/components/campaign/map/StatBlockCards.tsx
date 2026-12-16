@@ -141,7 +141,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
         <Row
           flush
           className="min-w-0 flex-1"
-          title={<h3 className="contents font-body font-bold text-ink">{name}</h3>}
+          title={<h3 className="contents font-heading text-lg leading-6 font-bold text-brand-ink">{name}</h3>}
           line={square}
           trailing={<>
             {pinned !== null && (

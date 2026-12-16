@@ -11,6 +11,9 @@ import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { Block, BlockStack, Button, Hint, Modal } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { CheckList, CheckRow } from '@/components/character/RadioRow';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -35,6 +38,7 @@ export default function InvitationModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const { toast, showToast, hideToast } = useToast();
+  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
   // Fetch user's characters
   useEffect(() => {
@@ -106,13 +110,19 @@ export default function InvitationModal({
         icon={Users}
         size="lg"
         closeDisabled={processing}
+        fitContent
         footer={
-          <>
-            <Button type="button" variant="danger" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
-            <Button type="button" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing...' : 'Accept Invitation'}</Button>
-          </>
+          // One child, so the layout cannot flip with the label: "Accept Invitation" does not fit half a phone's row (181 px of button in 150),
+          // so below 640 px the two stand one over the other in every state, from there up side by side at the right, as every Modal footer.
+          <div className="flex flex-col gap-u12 sm:flex-row sm:justify-end">
+            <Button type="button" variant="soft" className="text-danger-ink!" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
+            <Button type="button" variant="soft-accent" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing...' : 'Accept Invitation'}</Button>
+          </div>
         }
       >
+        {/* The body scrolls between the head and the buttons, and fades where there is more (as AssignCharacterModal's); 12 px of room each side for a row's fill (CheckList), 4 above and below so the trimmed first line keeps its tops. The Block spaces the error line, outside the scroller, 12 px under it. */}
+        <Block className="min-h-0 flex-1">
+        <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
         <BlockStack>
           {/* Campaign Details */}
           <Block>
@@ -131,24 +141,22 @@ export default function InvitationModal({
             {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
           </Block>
 
-          {/* Character Selection */}
+          {/* Character Selection: several can come along, so each is a CheckRow */}
           <RowGroup
             title="Select Characters (Optional)"
             note="Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later."
           >
             {loading ? (
               <Hint>Loading characters...</Hint>
-            ) : loadError ? (
-              <Row flush title={`Your characters could not be loaded: ${loadError}`} line="You can still join without characters and add them later." />
-            ) : characters.length === 0 ? (
+            ) : loadError ? null : characters.length === 0 ? (
               <Row flush title="No compatible characters available" line="Create a new character or unassign one from another campaign to bring it here." />
             ) : (
-              <div className="-mx-2 flex max-h-64 flex-col overflow-y-auto px-2">
+              <CheckList label="Characters to bring">
                 {characters.map((character) => (
-                  <Row
+                  <CheckRow
                     key={character.id}
-                    as="label"
-                    className="group -mx-2 px-2 hover:bg-fill has-[:checked]:bg-fill-on has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand cursor-pointer"
+                    checked={selectedCharacterIds.includes(character.id)}
+                    onChange={() => toggleCharacter(character.id)}
                     lead={character.tokenImageUrl ? (
                       <img src={character.tokenImageUrl} alt={character.name} className="size-10 rounded-full border border-moss-green/20 object-cover" />
                     ) : (
@@ -158,21 +166,21 @@ export default function InvitationModal({
                     )}
                     title={character.name}
                     line={character.gameSystem ? gameSystemName(character.gameSystem) : undefined}
-                    trailing={<span className="row-slot"><Check className="size-5 text-brand-ink opacity-0 group-has-[:checked]:opacity-100" aria-hidden="true" /></span>}
-                  >
-                    {/* The row is the choice: the box hidden, the row filled and a check shown while chosen. */}
-                    <input
-                      type="checkbox"
-                      checked={selectedCharacterIds.includes(character.id)}
-                      onChange={() => toggleCharacter(character.id)}
-                      className="sr-only"
-                    />
-                  </Row>
+                  />
                 ))}
-              </div>
+              </CheckList>
             )}
           </RowGroup>
         </BlockStack>
+        </div>
+        {/* Outside the scroller, above the buttons: a refusal shows wherever the list stands. */}
+        {loadError && (
+          <>
+            <Hint className="shrink-0 text-danger-ink!"><span role="alert">Your characters could not be loaded: {loadError}</span></Hint>
+            <Hint className="shrink-0">You can still join without characters and add them later.</Hint>
+          </>
+        )}
+        </Block>
       </Modal>
 
       <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} />
