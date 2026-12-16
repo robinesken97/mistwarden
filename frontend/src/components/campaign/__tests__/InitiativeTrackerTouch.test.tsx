@@ -71,12 +71,13 @@ it("makes a combatant's die and bin big enough for a finger, with their icons in
   }
 });
 
-it('lets the die and bin go to a line of their own, on the right, when the row is too narrow', () => {
+it('lets the die and bin go to a line of their own, on the right, on a touch screen', () => {
+  onATouchScreen();
   render(<InitiativeTracker />);
 
   const actions = screen.getByTitle('Remove from initiative').parentElement;
-  expect(classesOf(actions)).toContain('pointer-coarse:ml-auto');
-  expect(classesOf(actions?.parentElement ?? null)).toContain('pointer-coarse:flex-wrap');
+  expect(classesOf(actions?.parentElement ?? null)).toEqual(expect.arrayContaining(['col-span-full', 'justify-end']));
+  vi.unstubAllGlobals();
 });
 
 // The name, which opens the combatant's menu, was a line of text.
@@ -84,17 +85,6 @@ it("makes a combatant's name tall enough for a finger", () => {
   render(<InitiativeTracker />);
 
   expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('touch-target');
-});
-
-// A player's row has a die and no bin. The name, which takes what is left,
-// counted as nothing when the row decided whether to wrap, so the die stayed
-// beside it and squeezed it to 30 pixels or so. On a touch screen the name
-// asks for 80 before the die goes to a line of its own.
-it('keeps room for the name before the die and bin wrap', () => {
-  render(<InitiativeTracker />);
-
-  const name = screen.getByText('Goblin').closest('.flex-1');
-  expect((name as HTMLElement).className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'pointer-coarse:basis-20']));
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */

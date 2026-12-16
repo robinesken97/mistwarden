@@ -23,6 +23,7 @@ import { Loader2, Users } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { togglePillClass } from '@/components/ui/TogglePill';
+import { RowGroup } from '@/components/ui/Row';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -61,7 +62,6 @@ const TRIM = '[text-box:trim-both_cap_alphabetic]';
 /** A label on the top line: small capitals. */
 const LABEL = 'text-xs leading-3 font-bold tracking-[0.04em] uppercase whitespace-nowrap';
 const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
-const SECTION = 'min-w-0 border-t border-ink/10 pt-u12';
 /** A status on the line under the title, or a condition: shown, not pressed. */
 const TAG = 'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm';
 /** − and + beside the count: round, the pill's border, 36 px with a mouse and 44 px on a touch screen. */
@@ -135,14 +135,9 @@ function StatTile({ label, value, note }: { label: string; value: React.ReactNod
   );
 }
 
-/** A section's label on the top line, its content under it. */
+/** A section: a sub-header over its content, a hairline over it (16 px of ink either side) as every group of rows. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className={SECTION}>
-      <span className={cn(LABEL, 'block text-ink-muted')}>{label}</span>
-      {children}
-    </div>
-  );
+  return <RowGroup as="div" title={label} className="row-group-ruled min-w-0">{children}</RowGroup>;
 }
 
 export default function GmCharacterOverviewModal({
@@ -402,7 +397,7 @@ export default function GmCharacterOverviewModal({
                 <article
                   key={character.id}
                   data-testid={`overview-card-${character.id}`}
-                  className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid gap-y-u12 p-u16')}
+                  className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid p-u16')}
                 >
                   {/* Row 1: who. The whole row opens the sheet, one 44 px target. */}
                   {onOpenCharacter ? (
@@ -419,7 +414,7 @@ export default function GmCharacterOverviewModal({
                   )}
 
                   {/* Row 2: HP, AC, passive Perception and hit dice */}
-                  <div className="grid grid-cols-2 gap-u8">
+                  <div className="mt-u12 grid grid-cols-2 gap-u8">
                     <StatTile label="HP" value={hpValue} note={hpNote} />
                     <StatTile label="AC" value={acValue} note="Armor class" />
                     <StatTile label="Perception" value={passiveValue} note="Passive" />
@@ -433,7 +428,7 @@ export default function GmCharacterOverviewModal({
                   {/* Row 3: conditions and exhaustion */}
                   <Section label="Conditions">
                     {exhaustion > 0 || conditions.length > 0 ? (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {exhaustion > 0 && (
                           <span className={cn(TAG, 'border-danger-ink/40 bg-danger-ink/12 font-semibold text-danger-ink')}>
                             <span className={TRIM}>Exhaustion {exhaustion}</span>
@@ -446,7 +441,7 @@ export default function GmCharacterOverviewModal({
                         ))}
                       </div>
                     ) : (
-                      <p className="mt-2.5 text-sm text-ink-muted">None</p>
+                      <p className={cn(TRIM, 'text-sm text-ink-muted')}>None</p>
                     )}
                   </Section>
 
@@ -457,12 +452,12 @@ export default function GmCharacterOverviewModal({
                         <SpellSlotStrip spellcasting={sheet.spellcasting} />
                       </div>
                     ) : (
-                      <p className="mt-2.5 text-sm text-ink-muted">No spell slots</p>
+                      <p className={cn(TRIM, 'text-sm text-ink-muted')}>No spell slots</p>
                     )}
                   </Section>
 
                   {/* Row 5: the GM's actions */}
-                  <div className="flex min-w-0 items-center gap-u8 border-t border-ink/10 pt-u12">
+                  <RowGroup as="div" className="row-group-ruled flex min-w-0 items-center gap-u8">
                     {inspirationAsPoints ? (
                       <div className="flex shrink-0 items-center gap-u8" role="group" aria-label={`Inspiration of ${displayName}`}>
                         <button
@@ -515,7 +510,7 @@ export default function GmCharacterOverviewModal({
                         <span className={TRIM}>{approved ? 'Approved' : 'Approve level'}</span>
                       </button>
                     )}
-                  </div>
+                  </RowGroup>
                 </article>
               );
             })}

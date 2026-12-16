@@ -11,6 +11,8 @@ import { Settings, Sun, Moon, Sunset, Sunrise, Clock } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 // ============================================
@@ -65,53 +67,53 @@ export default function VibeTracker() {
 
   return (
     <>
-      <div className="space-y-3">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sun className="w-4 h-4 text-accent-ink" />
-            <h3 className="text-sm font-semibold text-brand-ink">Time of Day</h3>
-          </div>
+      <section data-card="" aria-labelledby="time-of-day-title" className="flex flex-col">
+        {/* Header: the gear has no height of its own, so it never changes the head's */}
+        <div className="flex items-center justify-between gap-3">
+          <BlockHeader id="time-of-day-title" icon={Sun}>Time of Day</BlockHeader>
 
           {userRole === 'GM' && (
-            <button
-              onClick={() => setIsConfigureOpen(true)}
-              className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-moss-green/10 transition-colors text-stone-gray hover:text-brand-ink"
-              title="Configure periods"
-              aria-label="Configure periods"
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Current Period Indicator — visible to all users */}
-        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-parchment/60 border border-moss-green/15">
-          {activePeriod ? (
-            <>
-              <div
-                className="w-4 h-4 rounded-full shrink-0 ring-1 ring-ink/40"
-                style={{ backgroundColor: activePeriod.hue }}
-              />
-              <div className="flex items-center gap-2 text-stone-gray">
-                {getPeriodIcon(activePeriod.name)}
-                <span className="text-sm font-medium capitalize">{activePeriod.name}</span>
-              </div>
-            </>
-          ) : (
-            <div className="flex items-center gap-2 text-warm-gray">
-              <Clock className="w-4 h-4" />
-              <span className="text-sm italic">No time of day set</span>
+            <div className="flex h-0 items-center">
+              <button
+                onClick={() => setIsConfigureOpen(true)}
+                className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-moss-green/10 transition-colors text-stone-gray hover:text-brand-ink"
+                title="Configure periods"
+                aria-label="Configure periods"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
         </div>
 
+        <Block className="card-body">
+        {/* Current Period Indicator — visible to all users */}
+        {activePeriod ? (
+          <Row
+            flush
+            title={(
+              <span className="flex items-center gap-2">
+                <span
+                  className="size-4 shrink-0 rounded-full ring-1 ring-ink/40"
+                  style={{ backgroundColor: activePeriod.hue }}
+                />
+                <span className="flex items-center gap-2 text-ink-secondary">
+                  {getPeriodIcon(activePeriod.name)}
+                  <span className="capitalize [text-box:trim-both_cap_alphabetic]">{activePeriod.name}</span>
+                </span>
+              </span>
+            )}
+          />
+        ) : (
+          <Row flush off title="No time of day set" />
+        )}
+
         {/* With the tracker off, saving the period editor turns it on. */}
         {userRole === 'GM' && !vibeEnabled && (
-          <p className="text-xs text-warm-gray">
+          <Hint>
             Time of Day is off for this campaign. Open the period editor
             with the gear above and save its periods to turn it on.
-          </p>
+          </Hint>
         )}
 
         {/* Period Selection Grid — GM only, while the tracker is on */}
@@ -144,11 +146,12 @@ export default function VibeTracker() {
 
         {/* Player-only hint when no vibe is set */}
         {userRole !== 'GM' && !currentVibe && (
-          <p className="text-xs text-warm-gray text-center italic">
+          <Hint className="text-center">
             Waiting for the DM to set the scene...
-          </p>
+          </Hint>
         )}
-      </div>
+        </Block>
+      </section>
 
       {/* Configure Modal */}
       {isConfigureOpen && (

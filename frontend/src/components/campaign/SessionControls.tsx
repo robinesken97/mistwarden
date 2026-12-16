@@ -15,6 +15,8 @@ import api from '@/services/api';
 import { CampaignStatus } from '@/types';
 import EndSessionModal from '@/components/campaign/EndSessionModal';
 import Button from '@/components/ui/Button';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
 import { apiErrorMessage } from '@/utils/errors';
 
 // ============================================
@@ -159,44 +161,43 @@ export default function SessionControls() {
 
   return (
     <>
-      <div className="space-y-3">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-accent-ink" />
-            <h3 className="text-sm font-semibold text-brand-ink">Session Controls</h3>
-          </div>
-
-          {/* Session number + timer */}
-          {activeSession && (
-            <div className="flex items-center gap-2 text-xs text-stone-gray">
-              <Hash className="w-3 h-3" />
+      <section data-card="" aria-labelledby="session-controls-title" className="flex flex-col">
+        {/* Header: the session's number and timer stand beside the title */}
+        <BlockHeader
+          id="session-controls-title"
+          icon={Clock}
+          count={activeSession ? (
+            <span className="inline-flex items-center gap-2">
+              <Hash className="size-3" aria-hidden="true" />
               <span className="font-medium">{activeSession.sessionNumber}</span>
-              {isRunning && elapsed && (
-                <>
-                  <span className="text-brand-ink">·</span>
-                  <span className="font-mono text-brand-ink">{elapsed}</span>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+              {isRunning && elapsed && <span className="font-mono text-brand-ink">{elapsed}</span>}
+            </span>
+          ) : undefined}
+        >
+          Session Controls
+        </BlockHeader>
 
-        {/* Status badge */}
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-parchment/60 border border-moss-green/15">
-          <div
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              isRunning
-                ? 'bg-success animate-pulse'
-                : isPaused
-                  ? 'bg-warm-amber'
-                  : 'bg-stone-gray/40'
-            }`}
-          />
-          <span className="text-sm font-medium text-stone-gray capitalize">
-            {isRunning ? 'Active' : isPaused ? 'Paused' : isPrep ? 'Preparation' : 'Inactive'}
-          </span>
-        </div>
+        <Block className="card-body">
+        {/* Status */}
+        <Row
+          flush
+          title={(
+            <span className="flex items-center gap-2">
+              <span
+                className={`size-2 shrink-0 rounded-full ${
+                  isRunning
+                    ? 'bg-success animate-pulse'
+                    : isPaused
+                      ? 'bg-warm-amber'
+                      : 'bg-stone-gray/40'
+                }`}
+              />
+              <span className="capitalize [text-box:trim-both_ex_alphabetic]">
+                {isRunning ? 'Active' : isPaused ? 'Paused' : isPrep ? 'Preparation' : 'Inactive'}
+              </span>
+            </span>
+          )}
+        />
 
         {/* Action Buttons */}
         <div className="space-y-2">
@@ -252,18 +253,19 @@ export default function SessionControls() {
 
         {/* Paused hint */}
         {isPaused && (
-          <p className="text-xs text-warm-gray text-center italic">
+          <Hint className="text-center">
             Players can't move tokens. Their rolls from the Dice tab stay on their own screens; rolls from a sheet or a Roll menu still reach the table.
-          </p>
+          </Hint>
         )}
 
         {/* Inactive hint */}
         {isInactive && (
-          <p className="text-xs text-warm-gray text-center italic">
+          <Hint className="text-center">
             Session ended. Start a new session when ready.
-          </p>
+          </Hint>
         )}
-      </div>
+        </Block>
+      </section>
 
       {/* End Session Modal */}
       {isEndModalOpen && activeSession && (
