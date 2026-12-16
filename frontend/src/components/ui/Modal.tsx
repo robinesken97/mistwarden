@@ -51,7 +51,8 @@ export interface ModalProps {
   fitViewport?: boolean;
   /**
    * Status pills beside the title: the header becomes one centred row,
-   * title and pills side by side, never stacked (Mistwarden, 2026-12-06).
+   * title and pills side by side, never stacked (Mistwarden, 2026-12-06),
+   * centred between the left padding edge and the X (2026-12-16).
    */
   titleAside?: React.ReactNode;
   /**
@@ -182,15 +183,15 @@ export default function Modal({
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
               {titleAside != null || titleBelow != null ? (
-                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
-                <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
-                  <span className="w-11 shrink-0" aria-hidden="true" />
+                // One centred row: the title and its pills stand in the middle of the space between the left padding edge and the X
+                // (no spacer, no gap: the column ends where the X begins), 4 px of air to the X at the very least.
+                <div className="flex items-center mb-u16 shrink-0">
                   <div className="flex-1 min-w-0 flex flex-col items-center">
-                    <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 max-w-full">
+                    <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 max-w-[calc(100%-0.5rem)]">
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
-                    {titleBelow != null && <div className="mt-u8 flex max-w-full flex-wrap items-center justify-center gap-u8">{titleBelow}</div>}
+                    {titleBelow != null && <div className="mt-u8 flex max-w-[calc(100%-0.5rem)] flex-wrap items-center justify-center gap-u8">{titleBelow}</div>}
                   </div>
                   <button
                     type="button"

@@ -136,6 +136,22 @@ describe('Modal title icon', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // The title stands between the left padding edge and the X, not on the dialog's middle: the head's first child is the title's own column, with no spacer the X's width before it.
+  it('centres the title and its pills between the left edge and the X, with no spacer before them', () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Party overview" titleBelow={<span>3 PCs</span>}>
+        <p>Body</p>
+      </Modal>
+    );
+    const column = screen.getByRole('heading', { name: 'Party overview' }).parentElement!.parentElement!;
+    const head = column.parentElement!;
+    expect(head.firstElementChild).toBe(column);
+    expect(head.lastElementChild).toBe(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(head.children).toHaveLength(2);
+    expect(column).toHaveClass('flex-1', 'items-center');
+    expect(head.className).not.toMatch(/\bgap-/);
+  });
+
   it("draws a phone sheet's grab handle unless it is stacked over another sheet", () => {
     const handle = () => screen.getByRole('dialog').querySelector('span.rounded-full.w-10');
     const { rerender } = render(<Modal open onClose={vi.fn()} title="Sheet" phoneSheet><p>Body</p></Modal>);

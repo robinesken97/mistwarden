@@ -15,17 +15,20 @@
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
 //   ?c=info (?player)                        Campaign info dialog
 //   ?c=roster&state=empty|filled|long        Tokens, in the Party tab (GM only)
+//   ?c=levelup                               The level-up wizard's head (title and pills, as the overview's: ui/Modal titleAside), its body the library's empty notice
 // Sample names are SRD 5.1 or invented.
 // ============================================
 
 import { useRef, useState } from 'react';
-import { CampaignStatus, TokenDisposition, TokenType, type CombatState, type Token } from '@/types';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CampaignStatus, TokenDisposition, TokenType, type Character, type CombatState, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import InitiativeTracker from '@/components/campaign/InitiativeTracker';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import PaintControls from '@/components/campaign/PaintControls';
 import { DEFAULT_PAINT_SETTINGS, type PaintSettings } from '@/components/campaign/map/paint/usePaintSurface';
 import GmCharacterOverviewModal from '@/components/campaign/GmCharacterOverviewModal';
+import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import SessionControls from '@/components/campaign/SessionControls';
 import SessionHistory from '@/components/campaign/SessionHistory';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
@@ -122,6 +125,17 @@ function Info() {
   );
 }
 
+const LEVEL_UP_CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const LEVEL_UP_CHARACTER = { id: 'char-aria', name: 'Aria', campaignId: CAMPAIGN_ID, gameSystem: 'FIFTH_EDITION', data: { characterName: 'Aria', class: 'Wizard', level: 5 } } as unknown as Character;
+
+function LevelUp() {
+  return (
+    <QueryClientProvider client={LEVEL_UP_CLIENT}>
+      <LevelUpWizard character={LEVEL_UP_CHARACTER} onClose={noop} onApplied={noop} />
+    </QueryClientProvider>
+  );
+}
+
 function Roster() {
   return (
     <Rail label={`Party tab: Tokens, ${PLAYER ? 'player (GM only: nothing is drawn)' : 'GM'}, state ${STATE}`}>
@@ -136,7 +150,7 @@ const INDEX: Array<[string, string]> = [
   ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'],
   ['session, preparation', '?c=session&open=prep'], ['session, running', '?c=session&open=running'], ['session, paused', '?c=session&open=paused'], ['session, end dialog', '?c=session&open=end'],
   ['session, empty history', '?c=session&open=running&state=empty'], ['session, long history', '?c=session&open=running&state=long'], ['session, history error', '?c=session&open=running&state=error'], ['session, player', '?c=session&open=running&player'],
-  ['info', '?c=info'], ['info, player', '?c=info&player'], ['roster, filled', '?c=roster'], ['roster, empty', '?c=roster&state=empty'], ['roster, long', '?c=roster&state=long'],
+  ['level-up head', '?c=levelup'], ['info', '?c=info'], ['info, player', '?c=info&player'], ['roster, filled', '?c=roster'], ['roster, empty', '?c=roster&state=empty'], ['roster, long', '?c=roster&state=long'],
 ];
 
 export default function Combat() {
@@ -150,6 +164,7 @@ export default function Combat() {
         {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval onClose={noop} />}
         {which === 'session' && <Session session={session} />}
         {which === 'info' && <Info />}
+        {which === 'levelup' && <LevelUp />}
         {which === 'roster' && <Roster />}
         {!ONLY && (
           <nav aria-label="States" className="text-sm text-ink-muted">
