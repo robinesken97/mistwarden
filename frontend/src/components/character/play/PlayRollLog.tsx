@@ -11,7 +11,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { Formula, rollColumns, stamp, TIME_LINE, TOTAL } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalLine, TOTAL } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
@@ -136,7 +136,7 @@ function LineCard({ entry }: { entry: LineEntry }) {
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={TOTAL}><span className="sr-only">= </span>{total}</span>
+            <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}><span className="sr-only">= </span>{total}</span></TotalLine></span>
           </span>
         )}
       </motion.div>

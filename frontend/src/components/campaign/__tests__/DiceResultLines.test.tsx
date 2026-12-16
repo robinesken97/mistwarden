@@ -74,11 +74,15 @@ it('draws a line per type over the total when a roll has more than one, symbol a
   const { right } = draw({ damageByType: TWO });
   const lines = [...right.querySelectorAll('[data-dice-type]')];
   expect(lines.map((el) => el.textContent)).toEqual(['Piercing17', 'Radiant3']);
-  expect(lines.every((el) => el.querySelector('svg') && /text-center/.test(el.className))).toBe(true);
+  expect(lines.every((el) => el.querySelector('svg') && /justify-center/.test(el.className))).toBe(true);
   expect(right.lastElementChild).toHaveTextContent('= 20');
   // The symbol is no tab stop and carries no tooltip of its own: its name is text for a screen reader.
   expect(right.querySelector('[tabindex], [aria-label]')).toBeNull();
   expect(right.querySelectorAll('.sr-only')).toHaveLength(3);
+  // The total has its symbol too, the plain dice, in the same slot (aria-hidden, no words).
+  expect(right.lastElementChild!.querySelector('svg')).not.toBeNull();
+  expect(right.querySelectorAll('svg')).toHaveLength(3);
+  expect([...right.querySelectorAll('svg')].every((svg) => svg.closest('[aria-hidden="true"]'))).toBe(true);
 });
 
 it('puts the one type\'s symbol beside the total, which stays centred, and nothing beside a roll without a split', () => {
@@ -86,12 +90,14 @@ it('puts the one type\'s symbol beside the total, which stays centred, and nothi
   expect(one.querySelectorAll('[data-dice-type]')).toHaveLength(1);
   expect(one.querySelectorAll('svg')).toHaveLength(1);
   expect(one.querySelector('[data-dice-type]')).toHaveTextContent('Piercing= 20');
-  expect(draw().right.querySelector('svg')).toBeNull();
+  // A total of no split has the plain dice symbol in the slot, never a damage type's.
+  expect(draw().right.querySelectorAll('svg')).toHaveLength(1);
+  expect(draw().right.querySelector('[data-dice-type]')).toBeNull();
   // A sum of no type shows its number and no symbol; one part of no type is the total alone.
   const mixed = draw({ damageByType: [{ amount: 8, type: null }, { amount: 2, type: 'radiant' }] }).right;
-  expect(mixed.querySelectorAll('svg')).toHaveLength(1);
+  expect(mixed.querySelectorAll('svg')).toHaveLength(3);
   expect(mixed.querySelectorAll('[data-dice-type]')).toHaveLength(1);
-  expect(draw({ damageByType: [{ amount: 20, type: null }] }).right.querySelector('svg')).toBeNull();
+  expect(draw({ damageByType: [{ amount: 20, type: null }] }).right.querySelectorAll('svg')).toHaveLength(1);
 });
 
 it('names the kind where the right column shows the types, and keeps the types in the label line where it does not', () => {
@@ -123,7 +129,7 @@ it('shows no symbol where the roll does not say which term is of which type', ()
 
 it('centres every entry\'s numbers on one line: one column width for the list, the symbol groups counted in', () => {
   const style = rollColumns([hit, { ...hit, id: 'h2', result: 140 }]);
-  expect(style).toMatchObject({ '--roll-total': '3ch', '--roll-group': 0, '--roll-slot': 0 });
+  expect(style).toMatchObject({ '--roll-total': '3ch', '--roll-group': 0, '--roll-slot': 1 });
   expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toMatchObject({ '--roll-total': '2ch', '--roll-group': (2 / 3) * 2, '--roll-slot': 1 });
   // One type: its symbol stands beside the total, in a slot of its own; the total stays on the centre line.
   expect(rollColumns([stored([['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]])])).toMatchObject({ '--roll-group': 0, '--roll-slot': 1 });
