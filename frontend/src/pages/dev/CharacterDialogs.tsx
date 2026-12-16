@@ -43,7 +43,7 @@ const stub = api as unknown as Record<string, unknown>;
 stub.listCampaigns = async () => {
   if (STATE === 'loading') return new Promise(() => {});
   if (STATE === 'error') throw new Error('The campaign list could not be loaded.');
-  return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : CAMPAIGNS };
+  return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : STATE === 'long' ? Array.from({ length: 12 }, (_, i) => ({ ...CAMPAIGNS[i % 2], id: `l${i}`, name: `${CAMPAIGNS[i % 2].name} ${i + 1}` })) : CAMPAIGNS };
 };
 stub.getStarterSheet = async () => ({ data: {} });
 stub.createCharacter = async () => { throw new Error('Character name is already taken.'); };

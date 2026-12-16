@@ -10,7 +10,9 @@ import api from '@/services/api';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { Button, Modal } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import RadioRow, { RadioList } from './RadioRow';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -37,6 +39,7 @@ export default function AssignCharacterModal({
   const [loading, setLoading] = useState(false);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
   const [error, setError] = useState('');
+  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
   // Fetch campaigns when modal opens
   useEffect(() => {
@@ -103,6 +106,7 @@ export default function AssignCharacterModal({
       title={currentCampaign ? 'Reassign Character' : 'Assign to Campaign'}
       icon={Link2}
       closeDisabled={loading}
+      fitContent
       footer={
         <>
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary">
@@ -124,6 +128,8 @@ export default function AssignCharacterModal({
         </>
       }
     >
+      {/* The body scrolls between the head and the buttons, and fades where there is more; 12 px of room each side for a row's fill (RadioList). */}
+      <div ref={bodyRef} className={cn('-mx-3 min-h-0 overflow-y-auto px-3', scrollFade(more, { axis: 'y' }))}>
       {/* Error Alert */}
       {error && (
         <div role="alert" className="mb-4 bg-danger/10 border border-danger/30 rounded-lg p-4">
@@ -189,6 +195,7 @@ export default function AssignCharacterModal({
           </RadioList>
         )}
       </RowGroup>
+      </div>
     </Modal>
   );
 }
