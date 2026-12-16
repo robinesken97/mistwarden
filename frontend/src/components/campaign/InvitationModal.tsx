@@ -148,7 +148,9 @@ export default function InvitationModal({
           >
             {loading ? (
               <Hint>Loading characters...</Hint>
-            ) : loadError ? null : characters.length === 0 ? (
+            ) : loadError ? (
+              <Hint>You can still join without characters and add them later.</Hint>
+            ) : characters.length === 0 ? (
               <Row flush title="No compatible characters available" line="Create a new character or unassign one from another campaign to bring it here." />
             ) : (
               <CheckList label="Characters to bring">
@@ -174,12 +176,7 @@ export default function InvitationModal({
         </BlockStack>
         </div>
         {/* Outside the scroller, above the buttons: a refusal shows wherever the list stands. */}
-        {loadError && (
-          <>
-            <Hint className="shrink-0 text-danger-ink!"><span role="alert">Your characters could not be loaded: {loadError}</span></Hint>
-            <Hint className="shrink-0">You can still join without characters and add them later.</Hint>
-          </>
-        )}
+        {loadError && <Hint className="shrink-0 text-danger-ink!"><span role="alert">Your characters could not be loaded: {loadError}</span></Hint>}
         </Block>
       </Modal>
 

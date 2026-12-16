@@ -5,7 +5,7 @@
 // production build). Each is the real component; the requests it makes are
 // answered here, nothing is saved. Query: ?c=<component>&state=<state>.
 //   c=hp        state: (none) | current (has 5) | choice (keep or take) | long (long name, five-figure numbers, choice)
-//   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names) | switching
+//   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names) | switching | modal (long, in the "Bring everyone here" dialog of PreparingBanner)
 //   c=invite    state: (none) | empty | error | loading | long (12 characters, long names, all chosen) | many (30 characters) | processing
 //   c=rows      CheckRows: chosen, not chosen, and both disabled (nothing in the dialogs is disabled yet)
 //   c=cards     state: (none: two cards) | one | pinned (both pinned); the phone's sheet below 1024 px
@@ -15,6 +15,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/services/api';
+import { Modal } from '@/components/ui';
 import { useGameStore } from '@/stores/gameStore';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { TokenDisposition, TokenLayer, TokenType, type CampaignMap, type CharacterSummary, type CampaignInvitation, type Token } from '@/types';
@@ -88,6 +89,14 @@ const MAP = (name: string) => ({ id: name, name }) as unknown as CampaignMap;
 
 function Transfer() {
   useDrive(STATE === 'all' ? [{ press: 'Select all' }] : []);
+  if (STATE === 'modal') {
+    // The host in PreparingBanner: a Modal around the card.
+    return (
+      <Modal open onClose={noop} title="Bring everyone here" size="sm">
+        <TokenTransferConfirmation tokens={tokensOf(true)} fromMap={MAP('Lantern Road')} targetMap={MAP('Cellar')} onConfirm={noop} onCancel={noop} isSwitching={false} />
+      </Modal>
+    );
+  }
   return (
     <Rail label={`Which tokens go along, state ${STATE || 'default'}`} height="h-[44rem]">
       <div className="absolute inset-0 overflow-y-auto p-4">
@@ -190,7 +199,7 @@ function Strip() {
 
 const INDEX: Array<[string, string]> = [
   ['hp', '?c=hp'], ['hp, has 5', '?c=hp&state=current'], ['hp, choice', '?c=hp&state=choice'], ['hp, long', '?c=hp&state=long'],
-  ['transfer', '?c=transfer'], ['transfer, all', '?c=transfer&state=all'], ['transfer, long', '?c=transfer&state=long'], ['transfer, switching', '?c=transfer&state=switching'],
+  ['transfer', '?c=transfer'], ['transfer, all', '?c=transfer&state=all'], ['transfer, long', '?c=transfer&state=long'], ['transfer, switching', '?c=transfer&state=switching'], ['transfer, in the dialog', '?c=transfer&state=modal'],
   ['invite', '?c=invite'], ['invite, empty', '?c=invite&state=empty'], ['invite, error', '?c=invite&state=error'], ['invite, loading', '?c=invite&state=loading'], ['invite, long', '?c=invite&state=long'], ['invite, processing', '?c=invite&state=processing'],
   ['invite, many', '?c=invite&state=many'], ['rows', '?c=rows'],
   ['cards', '?c=cards'], ['cards, one', '?c=cards&state=one'], ['cards, pinned', '?c=cards&state=pinned'], ['strip', '?c=strip'],

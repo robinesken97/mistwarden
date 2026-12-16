@@ -61,8 +61,8 @@ export default function TokenTransferConfirmation({
           <Button type="button" variant="soft-ghost" onClick={selectNone}>Select none</Button>
         </div>
 
-        {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window and fades where it scrolls. */}
-        <CheckList label="Tokens to bring" scrolls="max-h-[max(12rem,calc(100dvh-22rem))]">
+        {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 26.5rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too) and fades where it scrolls. */}
+        <CheckList label="Tokens to bring" scrolls="max-h-[max(12rem,calc(100dvh-26.5rem))]">
           {tokens.map((token) => (
             <CheckRow
               key={token.id}
