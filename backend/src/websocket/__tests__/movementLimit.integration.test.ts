@@ -159,8 +159,10 @@ describe('a move on the creature\'s own turn', () => {
   it('has its speed again after Dash, which is not taken back once the feet need it', async () => {
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
     expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
-    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: false } })).ok).toBe(true);
-    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: true } })).ok).toBe(true);
+    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: false, action: false } })).ok).toBe(true);
+    expect(await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: true } })).toEqual({ ok: false, error: 'Take the Dash action instead' });
+    expect(await drop(player, 'brann', { x: 8, y: 1 })).toBe('That is 5 ft, 0 ft left this turn');
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
     expect(await drop(player, 'brann', { x: 13, y: 1 })).toBeNull();
     expect(await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: false, action: false } })).toEqual({ ok: false, error: 'Already moved with it' });
     expect(getState(campaignId).combatants[0].economy).toMatchObject({ dashed: true, action: true });

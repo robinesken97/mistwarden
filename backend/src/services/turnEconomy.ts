@@ -295,9 +295,11 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
     return { ok: true, economy: entry ? economyOf(entry) : freshEconomy() };
   }
-  const settings = patch.movementFt !== undefined || patch.dashed === false ? await campaignSettings(actor.campaignId) : null;
+  const settings = patch.movementFt !== undefined || patch.dashed !== undefined ? await campaignSettings(actor.campaignId) : null;
   const counted = !!settings && movementRule(settings.automation) === 'auto';
   if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
+  // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
+  if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
   const speeds = counted && patch.dashed === false ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     const next: TurnEconomy = { ...e, ...patch };
