@@ -565,7 +565,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // (measured: "10/10" with a 20 px die is 84 px at 14 px, 79 at 12 px with the gap 2; a 103 px tile has 87 px inside its padding, 96 px has 80).
       const kinds = faces.length;
       const long = `${remaining}/${max ?? ''}`.length >= 5;
-      const stack = kinds > 2 ? ['flex-col', 'mt-3 gap-0.5'] : kinds > 1 && long ? ['@max-[6.4rem]/tile:flex-col', '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3'] : ['', cn('-my-1', kinds > 1 && '-space-x-1')];
+      const stack = kinds > 2 ? ['flex-col [&>span:first-child]:h-[1.40625rem]', 'mt-3 gap-0.5']
+        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.4rem]/tile:h-auto @max-[6.4rem]/tile:flex-col @max-[6.4rem]/tile:[&>span:first-child]:h-[1.40625rem]`, '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3']
+        : [VITAL_LINE, cn('-my-1', kinds > 1 && '-space-x-1')];
       const dieSize = kinds > 2 ? 20 : kinds > 1 ? 24 : 28;
       tiles.push({
         key: 'hd',
@@ -573,7 +575,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         node: (
           <>
             <div data-tile-label className={VITAL_LABEL}>Hit Dice</div>
-            <div className={cn('@container/tile', VITAL_VALUE_ROW, kinds <= 2 && !(kinds > 1 && long) && VITAL_LINE)}>
+            <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
               <div data-tile-value className={cn(VITAL_VALUE, 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
                 <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
                 {faces.length > 0 && (
