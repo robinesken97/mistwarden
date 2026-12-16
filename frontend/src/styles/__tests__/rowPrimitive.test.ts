@@ -198,10 +198,11 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     }
   });
 
-  it('keeps RadioRow a filled row (the menu\'s chosen fill), never a ring or a frame', () => {
+  it('keeps RadioRow a filled row (the menu\'s chosen fill), never a ring or a frame round the row', () => {
     const radio = Object.entries(SOURCES).find(([file]) => file.endsWith('/character/RadioRow.tsx'))?.[1] ?? '';
     expect(radio).toMatch(/has-\[:checked\]:before:bg-ink\/\[\.08\]/);
-    expect(radio.replace(/border-t-transparent/g, '')).not.toMatch(/\bring-|\bborder/);
+    // The empty circle of a row that is not chosen is the one border.
+    expect(radio.replace(/border-t-transparent|size-5 rounded-full border border-ink\/40/g, '')).not.toMatch(/\bring-|\bborder/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {

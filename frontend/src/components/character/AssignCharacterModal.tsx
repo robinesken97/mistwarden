@@ -163,7 +163,7 @@ export default function AssignCharacterModal({
             </div>
           </div>
         ) : (
-          <RadioList label="Campaign" className="max-h-64 overflow-y-auto">
+          <RadioList label="Campaign">
             <RadioRow
               name="campaign"
               value=""
