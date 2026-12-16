@@ -251,11 +251,9 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
               <DamageTypeName type={part.type} />
             </RollEntry>
           ))}
-          <div className="-mt-1">
-            <AutomationHint ruleKey="slotsOnCast">
-              {auto ? (heal ? 'Slot and roll are set by the app.' : 'The slot is set by the app.') : mode === 'ask' ? 'The app asks before it spends the slot.' : 'Slots and rolls are kept by hand.'}
-            </AutomationHint>
-          </div>
+          <AutomationHint ruleKey="slotsOnCast">
+            {auto ? (heal ? 'Slot and roll are set by the app.' : 'The slot is set by the app.') : mode === 'ask' ? 'The app asks before it spends the slot.' : 'Slots and rolls are kept by hand.'}
+          </AutomationHint>
         </BlockStack>
       )}
       {step.kind === 'slot' && (
