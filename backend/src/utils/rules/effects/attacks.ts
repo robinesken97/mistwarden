@@ -354,7 +354,7 @@ export function damageExpression(dice: string, flat: number): string {
  */
 export function critExpression(damage: string, extra = 0): string {
   let first = true;
-  return damage.replace(/(^|[^\dA-Za-z])(\d*)d(\d+)/g, (_m, before: string, count: string, sides: string) => {
+  return damage.replace(/(^|[^\dA-Za-z])(\d*)d(\d+)/gi, (_m, before: string, count: string, sides: string) => {
     const more = first ? Math.max(0, Math.trunc(extra)) : 0;
     first = false;
     return `${before}${(count === '' ? 1 : Number(count)) * 2 + more}d${sides}`;

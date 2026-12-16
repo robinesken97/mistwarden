@@ -180,4 +180,11 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
+
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under one hairline', () => {
+    const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
+    expect(footer).toMatch(/border-t border-ink\/12 px-3 py-4/);
+    expect(footer).not.toMatch(/px-4/);
+    expect(footer).not.toMatch(/Fireball Damage/);
+  });
 });

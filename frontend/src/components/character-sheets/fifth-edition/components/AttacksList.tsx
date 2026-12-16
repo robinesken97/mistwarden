@@ -27,7 +27,7 @@ import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
+  type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -68,7 +68,7 @@ interface AttacksListProps {
    */
   onRollAttack?: (expression: string, purpose: string) => void;
   /** Rolls a damage line as written. */
-  onRollDamage?: (expression: string, purpose: string) => void;
+  onRollDamage?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void;
   /** The attacks worked out from the sheet, shown live after the stored ones. */
   derived?: DerivedAttack[];
   /** Writes a worked-out attack into the sheet's attacks as a manual row; absent, it is not offered. */
@@ -239,14 +239,14 @@ const AttackEntry: React.FC<{
   const shown = riders.filter((r) => r.effectId);
   const isOn = (r: AttackRider) => (switched[r.name]?.against === r.on ? switched[r.name].on : r.on);
 
-  /** A damage line's roll with the riders that are on (the player's switches), after a natural 20 every die twice. */
+  /** A damage line's roll (its type: its own, the one its label names, else the attack's) with the riders that are on (the player's switches), after a natural 20 every die twice. */
   const rolledLine = (roll: string, label: string | undefined, type: string | undefined) => {
-    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || attack.damageType || '', riders: [...shown, ...optionRiders] };
+    const withRiders = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders] };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
     return attackDamageRoll(withRiders, { on, critical: crit, critDice, label });
   };
   const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>) => {
-    onRollDamage!(rolled.expression, rolled.purpose);
+    onRollDamage!(rolled.expression, rolled.purpose, rolled.damageParts);
     // A one-hit rider (Branding Smite) is spent on the hit this damage is for: its effect ends.
     for (const r of rolled.spent) if (r.effectId) socket?.emitEffectEnd(r.effectId);
   };
@@ -264,7 +264,7 @@ const AttackEntry: React.FC<{
 
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
-    const typed = readDamageType(type) ?? readDamageType(attack.damageType);
+    const typed = readDamageType(type) ?? readDamageType(label) ?? readDamageType(attack.damageType);
     const problem = diceExpressionProblem(roll);
         if (problem !== null) {
       // Damage the dice cannot roll ("1d8 slashing") is shown and not offered as a roll: its title gives the parser's reason. The click is handed to the

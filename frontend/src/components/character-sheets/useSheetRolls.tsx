@@ -26,10 +26,11 @@ import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { type DieRow, type DieUse } from '@/utils/featureBlocks';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
 
-/** Roll at the table; resolves whether the roll was made, when the host can tell. */
-export type SheetRollHandler = (expression: string, purpose: string) => void | Promise<boolean>;
+/** Roll at the table, a damage roll with its typed parts; resolves whether the roll was made, when the host can tell. */
+export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
 
 /** What marks an element as a d20 test the roll menu offers. */
 const ROLL_TARGET = '[data-roll]';
@@ -114,7 +115,7 @@ export interface SheetRollRootProps {
 
 export interface SheetRolls {
   /** Rolls as written: a damage roll, a hit die. Closes the menu. */
-  roll: (expression: string, purpose: string) => void | Promise<boolean>;
+  roll: SheetRollHandler;
   /**
    * Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode, with
    * the character's conditions and exhaustion counted where `test` says what
@@ -149,9 +150,9 @@ export function useSheetRolls(
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
-  const roll = (expression: string, purpose: string) => {
+  const roll = (...given: Parameters<SheetRollHandler>) => {
     setOpen(null);
-    return onRoll?.(expression, purpose);
+    return onRoll?.(...given);
   };
 
   const rollTest = (expression: string, purpose: string, test?: RollTest) => {

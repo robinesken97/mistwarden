@@ -40,7 +40,7 @@ import {
 } from '@/utils/characterRolls';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
 import { sheetModifiers, waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -70,9 +70,10 @@ interface CharacterRollPickerProps {
    * for themselves is how the roll menu got its ownership check wrong.
    *
    * Resolves whether the roll was made, when the host can tell, so a hit die
-   * is spent only for a roll that was.
+   * is spent only for a roll that was. A weapon's damage comes with its typed
+   * parts, for the host to send with the roll.
    */
-  onRoll: (expression: string, purpose: string, characterName?: string) => void | Promise<boolean>;
+  onRoll: (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
   /**
    * The name to file rolls under in place of the character's. The dice log
    * goes to the whole table, so a picker opened from an obscured token passes
@@ -293,7 +294,7 @@ export default function CharacterRollPicker({
     // A hit die is rolled by its spend, once (character.hitdice.spend with heal).
     const hitDiceIndex = opt.hitDiceIndex;
     if (hitDiceIndex !== undefined) onSpendHitDie?.(hitDiceIndex, { expression, purpose, characterName: publicName ?? character?.name });
-    else onRoll(expression, purpose, publicName ?? character?.name);
+    else onRoll(expression, purpose, publicName ?? character?.name, ...(opt.damageParts ? [opt.damageParts] : []));
     onClose();
   };
 
@@ -456,7 +457,7 @@ export default function CharacterRollPicker({
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   240,
           maxWidth:   300,
-          maxHeight:  520,
+          maxHeight:  'min(580px, calc(100dvh - 2rem))',
         }}
       >
         {/* Header */}
