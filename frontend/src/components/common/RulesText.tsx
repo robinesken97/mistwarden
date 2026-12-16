@@ -29,8 +29,7 @@ import type { StateIcon as StateIconName } from '@/components/campaign/map/state
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { Ability } from '@/utils/levelUp';
 import type { DieFace } from '@/utils/rollFormula';
-import { FACT_SYMBOLS, type FactSymbolName } from '@/components/common/factSymbols';
-import { FactTile, FactTiles } from '@/components/ui/Block';
+import { FACT_SYMBOLS, type FactSymbolName, type SymbolComponent } from '@/components/common/factSymbols';
 import { cn } from '@/utils/cn';
 
 export type RulesLook = 'A' | 'B';
@@ -194,72 +193,51 @@ export default function RulesText({ text, marks = [], look = 'A', className }: {
   );
 }
 
-// ── Facts: the head of a description, two looks ──
+// ── Facts: the head of a description ──
 
 /** One fact of a head: its words, its value, the symbol it has everywhere (factSymbols.tsx). */
-export interface Fact { label: string; symbol: FactSymbolName; value: ReactNode; /** The value as plain text, to measure how long it is (the value is often a node with symbols). */ text: string }
+export interface Fact { label: string; /** A named symbol, or a component (the die of a Hit Dice value depends on the data). */ symbol: FactSymbolName | SymbolComponent; value: ReactNode; /** The value as plain text, to measure how long it is (the value is often a node with symbols). */ text: string }
 
-/** A value or a label that does not fit half a tile of a narrow column (14 px, about 7 px a letter, 108 px inside a 132 px tile). */
-const LONG_VALUE = 16;
-const LONG_LABEL = 12;
-const isWide = (f: Fact) => f.text.length > LONG_VALUE || f.label.length > LONG_LABEL;
+/** A label longer than this does not fit the labels' column: the head sets every fact as a stack instead. */
+const LONG_LABEL = 16;
 
-/** The fixed symbol column of a head, on the label's first line: the symbol (14) on the cap band and 6 px to the words. */
-const SYMBOL_SLOT = 'inline-block w-5 indent-0';
+/** The fixed symbol column of a head, on the label's first line: 24 px, the symbol (14) on the cap band. */
+const SYMBOL_SLOT = 'inline-block w-6 indent-0';
 function FactLabel({ fact }: { fact: Fact }) {
-  const Symbol = FACT_SYMBOLS[fact.symbol];
+  const Symbol = typeof fact.symbol === 'string' ? FACT_SYMBOLS[fact.symbol] : fact.symbol;
   return <><span className={SYMBOL_SLOT}><Symbol size={14} className={cn(INLINE_SYMBOL, 'size-3.5 text-ink-secondary')} /></span>{fact.label}</>;
 }
 
 /**
- * HEAD 1, calm rows: the symbol in a 20 px column, the label muted, the value in ink, one fact a row. The labels' column is as wide as the longest label (up to 8rem), a
+ * The head, calm rows: the symbol in a 24 px column, the label muted, the value in ink, one fact a row. The labels' column is as wide as the longest label (up to 8rem), a
  * long label wraps under its own words. A head whose labels do not all fit that column (the class's "Hit Points at Higher Levels") sets EVERY fact as a stack instead, the
  * label over its value 12 px of ink apart, the facts 24 apart: one layout in one head, never two.
  */
 export function RulesFacts({ facts, labelWidth = 'fit-content(8rem)', className }: { facts: readonly Fact[]; /** Where two lists stand one above the other: one width for both, so their values line up. */ labelWidth?: string; className?: string }) {
   if (facts.length === 0) return null;
-  const stacked = facts.some((f) => f.label.length > LONG_LABEL + 4);
+  const stacked = facts.some((f) => f.label.length > LONG_LABEL);
   if (stacked) {
     return (
       <dl className={cn('m-0 flex flex-col gap-6 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
         {facts.map((f) => (
           <div key={f.label} className="flex flex-col gap-3">
-            <dt className={cn('pl-5 -indent-5 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
-            <dd className={cn('m-0 min-w-0 pl-5 text-ink', CAP)}>{f.value}</dd>
+            <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
+            <dd className={cn('m-0 min-w-0 pl-6 text-ink', CAP)}>{f.value}</dd>
           </div>
         ))}
       </dl>
     );
   }
   return (
-    <dl style={{ gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` }} className={cn('m-0 grid gap-x-3 gap-y-3 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
+    <dl style={{ gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` }} className={cn('m-0 grid gap-x-3 gap-y-5 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
       {facts.map((f) => (
         <div key={f.label} className="contents">
-          <dt className={cn('pl-5 -indent-5 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
+          <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
           <dd className={cn('m-0 min-w-0 text-ink', CAP)}>{f.value}</dd>
         </div>
       ))}
     </dl>
   );
-}
-
-/**
- * HEAD 2, a grid of small facts (ui/Block FactTile, `compact`): the symbol and the muted label on the first line, the value in ink under it, on the sheet tiles' surface. Two
- * tiles in a narrow column, more in a wide one, the last of a row stretching so the grid is flush on both edges; a value or a label that does not fit half a tile is two tiles wide, so in a narrow
- * column it has a row to itself (components with their material, the class's long labels).
- */
-export function RulesFactTiles({ facts }: { facts: readonly Fact[] }) {
-  if (facts.length === 0) return null;
-  return (
-    <FactTiles compact>
-      {facts.map((f) => <FactTile key={f.label} compact wide={isWide(f)} icon={FACT_SYMBOLS[f.symbol]} label={f.label} value={f.value} />)}
-    </FactTiles>
-  );
-}
-
-/** The head of a description in the look chosen (?head=1|2 on the dev page). */
-export function RulesHead({ head, facts, labelWidth }: { head: 1 | 2; facts: readonly Fact[]; labelWidth?: string }) {
-  return head === 1 ? <RulesFacts facts={facts} labelWidth={labelWidth} /> : <RulesFactTiles facts={facts} />;
 }
 
 /** One entry's box in a ruled list: a row's air, 12 px of ink above and below the hairline (the text inside is cap-trimmed). */

@@ -43,6 +43,8 @@ export const MARKS: Record<string, Mark[]> = {
   'spider:fact:Skills': [skill('Stealth', 'stealth')],
   'spider:sense:blindsight 10 ft.,': [dist('10 ft')],
   'spider:sense:darkvision 60 ft.,': [dist('60 ft')],
+  'spider:sense:blindsight 60 ft. (blind beyond this radius),': [dist('60 ft')],
+  'spider:sense:darkvision 120 ft.,': [dist('120 ft')],
   'spider:sense:passive Perception 10': [skill('Perception', 'perception')],
   'spider:action:Bite': [
     lead('Melee Weapon Attack:'), num('+5 to hit'), dist('5 ft'), lead('Hit:'), dice('7 (1d8 + 3)', 'd8'), dmg('piercing'), num('DC 11'), abl('Constitution', 'con'),
@@ -53,6 +55,3 @@ export const MARKS: Record<string, Mark[]> = {
     dmg('fire'), dmg('bludgeoning'), dmg('poison'), dmg('psychic'),
   ],
 };
-
-/** What a feature costs on a turn, by hand like the marks: its text says "use a bonus action", no field of the app holds it. */
-export const FEATURE_ACTION: Record<string, string> = { 'Second Wind': 'Bonus action' };

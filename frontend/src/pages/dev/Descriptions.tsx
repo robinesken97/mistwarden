@@ -7,8 +7,9 @@
 //   /dev/descriptions                  every sample, today's look
 //   /dev/descriptions?look=a           every match with its symbol
 //   /dev/descriptions?look=b           a symbol only on the first mention of an element in a paragraph, later ones in the fixed style
-//   ?head=1|2                          the facts above the text: 1 calm rows, 2 a grid of small facts (with ?look=a|b)
-//   ?body=1|2                          the class's features: 1 by level, flat, 2 rows that open (?open=Second Wind: which one is open at first)
+//   ?open=Second Wind                  the class's feature that is open at first (default Fighting Style)
+//   ?hitdice=1d6 per wizard level      the class's Hit Dice value (its symbol is that die)
+//   ?senses=long                       a creature with a long sense (blindsight 60 ft. with its bracket)
 //   ?wide=1                            the panel 48rem wide instead of 28rem (more tiles in a row)
 //   ?sample=class|item|creature|spell|shield|sheet|symbols   one sample alone (shield: the second spell; symbols: the sheet of fact symbols)
 // Item names are SRD 5.1 or invented.
@@ -40,6 +41,7 @@ import type { SpellSummary } from '@/types/spells';
 import type { ClassListRow } from '@/types/classes';
 import type { FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { FIGHTER, FIREBALL, SHIELD, GIANT_SPIDER, FLAME_TONGUE } from './descriptions/srdSamples';
+import { LONG_SENSES } from './descriptions/units';
 import { ClassLook, CreatureLook, ItemBody, ItemLook, SpellLook } from './descriptions/looks';
 import type { RulesLook } from '@/components/common/RulesText';
 import SymbolSheet from './descriptions/symbolSheet';
@@ -55,10 +57,6 @@ const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const AT = '2026-12-16T00:00:00.000Z';
 const LOOK: RulesLook | 'today' = STATE.get('look')?.toLowerCase() === 'a' ? 'A' : STATE.get('look')?.toLowerCase() === 'b' ? 'B' : 'today';
 const ONE = STATE.get('sample');
-/** The head of a description (the facts above the text): 1 calm rows, 2 a grid of small facts. */
-const HEAD: 1 | 2 = STATE.get('head') === '2' ? 2 : 1;
-/** The body of the class: 1 its features by level, flat, 2 rows that open. */
-const BODY: 1 | 2 = STATE.get('body') === '2' ? 2 : 1;
 
 // ── The samples as the app's own types hold them ──
 
@@ -112,7 +110,7 @@ function ClassSample() {
   return (
     <LibraryRow name={entry.name} source={{ label: 'SRD', own: false }} line={entry.line} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<OptionIcon kind="class" name={entry.name} picture={entry.picture} />}>
-      {open && LOOK !== 'today' && <ClassLook look={LOOK} head={HEAD} body={BODY} open={STATE.get('open') ?? 'Fighting Style'} from={entry.from} />}
+      {open && LOOK !== 'today' && <ClassLook look={LOOK} hitDice={STATE.get('hitdice') ?? undefined} open={STATE.get('open') ?? 'Fighting Style'} from={entry.from} />}
       {open && LOOK === 'today' && (
         <div className="library-row-details flex flex-col gap-3">
           <div className="prose-notes text-xs text-ink empty:hidden"><ClassText campaignId={CAMPAIGN} row={CLASS_ROW} /></div>
@@ -128,7 +126,7 @@ function ItemSample() {
   return (
     <ItemRow name={itemDisplayName(ITEM.name)} parts={metaNodes(itemMeta(libraryItemFacts(ITEM), { weight: false }))} rarity={itemType(ITEM.rarity).label}
       price={<Price costCp={ITEM.costCp} />} expanded={open} onToggle={() => setOpen(!open)} symbol={<RarityRing kind={ITEM.kind} rarity={ITEM.rarity} />}>
-      {open && LOOK !== 'today' && <ItemLook item={ITEM} look={LOOK} head={HEAD} from={ITEM} />}
+      {open && LOOK !== 'today' && <ItemLook item={ITEM} look={LOOK} from={ITEM} />}
       {open && LOOK === 'today' && (
         <BlockStack className="library-row-details">
           <ItemDescription campaignId={CAMPAIGN} item={ITEM} inRow showWeight={false} />
@@ -153,7 +151,7 @@ function SpellSample({ spell }: { spell: SpellSummary }) {
   return (
     <LibraryRow name={spell.name} source={spellSource(spell)} type={spellType(spell.school)} line={spellRowLine(spell)} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}>
-      {open && LOOK !== 'today' && <SpellLook spell={spell} id={spell.id} look={LOOK} head={HEAD} from={spell} />}
+      {open && LOOK !== 'today' && <SpellLook spell={spell} id={spell.id} look={LOOK} from={spell} />}
       {open && LOOK === 'today' && <SpellDetails campaignId={CAMPAIGN} spell={spell}><SourceHint from={spell} /></SpellDetails>}
     </LibraryRow>
   );
@@ -164,7 +162,7 @@ function CreatureSample() {
   return (
     <LibraryRow name={CREATURE.name} source={creatureSource(CREATURE)} line={creatureLine(CREATURE)} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<TokenSymbol icon={creatureTypeIcon(CREATURE.creatureType) ?? statBlockIcon(CREATURE.statBlock) ?? 'person'} type="npc" disposition={CREATURE.disposition} className="size-10" />}>
-      {open && LOOK !== 'today' && <CreatureLook statBlock={CREATURE.statBlock as NpcStatBlock} look={LOOK} head={HEAD} from={CREATURE} />}
+      {open && LOOK !== 'today' && <CreatureLook statBlock={CREATURE.statBlock as NpcStatBlock} look={LOOK} senses={STATE.get('senses') === 'long' ? LONG_SENSES : undefined} from={CREATURE} />}
       {open && LOOK === 'today' && (
         <div className="library-row-details flex flex-col gap-3">
           <div className="glass-panel p-3">
@@ -189,7 +187,7 @@ function SheetSample() {
               <Hint>Requires attunement</Hint>
               <ItemDetails campaignId={CAMPAIGN} item={ITEM} />
             </Block>
-          ) : <BlockStack className="pb-2.5 pl-13"><ItemBody item={ITEM} look={LOOK} head={HEAD} /></BlockStack>}
+          ) : <BlockStack className="pb-2.5 pl-13"><ItemBody item={ITEM} look={LOOK} /></BlockStack>}
         </StaticLibraryRow>
       </ul>
     </div>

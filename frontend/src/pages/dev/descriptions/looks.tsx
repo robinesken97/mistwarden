@@ -5,31 +5,26 @@
 // (parts 12 px apart), the groups 24 apart (BlockStack).
 // ============================================
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BlockStack } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SourceHint } from '@/components/campaign/LibraryRow';
-import RulesText, { Element, RulesChoices, RulesEntries, RulesHead, type Fact, type RulesLook } from '@/components/common/RulesText';
-import type { FactSymbolName } from '@/components/common/factSymbols';
-import { AREA_ELEMENT_STYLES } from '@/components/campaign/map/layers/drawAreas';
-import { areaInWords } from '@/utils/spells';
+import RulesText, { Element, RulesChoices, RulesEntries, RulesFacts, type Fact, type RulesLook } from '@/components/common/RulesText';
+import { hitDiceSymbol, type FactSymbolName } from '@/components/common/factSymbols';
 import { knownFeatureUses } from '@/utils/featureUses';
 import { cn } from '@/utils/cn';
 import { itemType } from '@/utils/libraryRowContent';
-import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import { ABILITY_KEYS, abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import type { NpcStatBlock } from '@/types';
 import { FIGHTER } from './srdSamples';
-import { FEATURE_ACTION, MARKS } from './marks';
-import { FIGHTER_EQUIPMENT, SPIDER_SENSES, UNITS, classParts, featureParts, featuresByLevel, skillChoice } from './units';
+import { MARKS } from './marks';
+import { FIGHTER_EQUIPMENT, SPIDER_SENSES, UNITS, featureParts, featuresByLevel, skillChoice } from './units';
 
 type SourceFrom = Parameters<typeof SourceHint>[0]['from'];
-
-type Head = 1 | 2;
 
 /** A unit of text with its hand-made marks. */
 const Unit = ({ id, look }: { id: string; look: RulesLook }) => <RulesText text={UNITS[id]} marks={MARKS[id]} look={look} />;
@@ -41,17 +36,20 @@ const DETAILS = 'library-row-details flex flex-col';
 
 /** The symbol of each fact of a class's head. */
 const CLASS_FACT_SYMBOL: Record<string, FactSymbolName> = {
-  'Hit Dice': 'hitDice', 'Hit Points at 1st Level': 'hitPoints', 'Hit Points at Higher Levels': 'hitPoints', Armor: 'armor', Weapons: 'weapons', Tools: 'tools',
+  'Hit Points at 1st Level': 'hitPoints', 'Hit Points at Higher Levels': 'hitPoints', Armor: 'armor', Weapons: 'weapons', Tools: 'tools',
   'Saving Throws': 'savingThrows',
 };
 
 /** A fact whose value is a unit of text with its hand-made marks. */
 const marked = (label: string, symbol: FactSymbolName, id: string, look: RulesLook, text = UNITS[id]): Fact => ({ label, symbol, text, value: <RulesText text={text} marks={MARKS[id]} look={look} /> });
 
+/** The first column of the class's two-column lists (Proficiencies, Skills): one width, so the second skills column stands under the proficiencies' values. */
+const CLASS_COLUMN = '7.5rem';
+
 /** The symbols and names of the skills a class chooses from, two columns: one line each, the symbols under each other. */
 function SkillGrid({ skills }: { skills: ReadonlyArray<{ key: string; label: string }> }) {
   return (
-    <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 text-sm leading-5">
+    <ul style={{ gridTemplateColumns: `${CLASS_COLUMN} minmax(0, 1fr)` }} className="m-0 grid list-none gap-x-3 gap-y-3 p-0 text-sm leading-5">
       {skills.map((s) => <li key={s.key} className="min-w-0 [text-box:trim-both_cap_alphabetic]"><Element kind="skill" name={s.key}>{s.label}</Element></li>)}
     </ul>
   );
@@ -71,13 +69,12 @@ function FeatureBody({ feature, look }: { feature: Feature; look: RulesLook }) {
   );
 }
 
-/** The key facts of a feature's row: its level (the class table), what it costs on a turn (marks.ts, by hand), its uses (the app's own SRD mapping) or the number of its choices. */
+/** The key facts of a feature's row: its level (the class table), its uses (the app's own SRD mapping) or the number of its choices. */
 function featureFacts({ name, text, level, again }: Feature): string[] {
   const uses = knownFeatureUses(name, { className: FIGHTER.name, classLevel: level });
   const { choices } = featureParts(text);
   return [
     again.length > 1 ? `Levels ${again.join(', ')}` : `Level ${level}`,
-    ...(FEATURE_ACTION[name] ? [FEATURE_ACTION[name]] : []),
     ...(uses ? [`${uses.max} ${uses.max === 1 ? 'use' : 'uses'}`] : []),
     ...(choices.length > 0 ? [`${choices.length} options`] : []),
   ];
@@ -103,18 +100,22 @@ function FeatureRow({ feature, look, initially }: { feature: Feature; look: Rule
   );
 }
 
-export function ClassLook({ look, head, body, open, from }: { look: RulesLook; head: Head; body: Head; /** Body 2: the feature open at first. */ open: string; from: SourceFrom }) {
-  const { facts } = classParts(FIGHTER.description);
+export function ClassLook({ look, open, hitDice, from }: { look: RulesLook; /** The feature open at first. */ open: string; /** A Hit Dice value to show instead of the Fighter's (the die of the symbol follows it). */ hitDice?: string; from: SourceFrom }) {
   const features = featuresByLevel(FIGHTER.featureTexts, FIGHTER.progression.levels);
-  const factsOf = (labels: readonly string[]) => (
-    <RulesHead head={head} facts={facts.filter(([label]) => labels.includes(label)).map(([label]) => marked(label, CLASS_FACT_SYMBOL[label], `fighter:fact:${label}`, look))} />
-  );
+  const factOf = (label: string): Fact => {
+    if (label !== 'Hit Dice') return marked(label, CLASS_FACT_SYMBOL[label], `fighter:fact:${label}`, look);
+    // The symbol is the class's own die, read from the value; its first term is the bold figure.
+    const text = hitDice ?? UNITS['fighter:fact:Hit Dice'];
+    const term = /\d*d\d+/i.exec(text)?.[0];
+    return { label, symbol: hitDiceSymbol(text), text, value: <RulesText text={text} marks={term ? [{ find: term, kind: 'num' }] : []} look={look} /> };
+  };
+  const factsOf = (labels: readonly string[], labelWidth?: string) => <RulesFacts labelWidth={labelWidth} facts={labels.map(factOf)} />;
   const skills = skillChoice(UNITS['fighter:fact:Skills']);
   return (
     <div className={DETAILS}>
       {factsOf(['Hit Dice', 'Hit Points at 1st Level', 'Hit Points at Higher Levels'])}
-      <RowGroup as="div" headAs="h4" title="Proficiencies" className="row-group-ruled">{factsOf(['Armor', 'Weapons', 'Tools', 'Saving Throws'])}</RowGroup>
-      <RowGroup as="div" headAs="h4" title="Skills" count={skills?.lead}>
+      <RowGroup as="div" headAs="h4" title="Proficiencies" className="row-group-ruled">{factsOf(['Armor', 'Weapons', 'Tools', 'Saving Throws'], CLASS_COLUMN)}</RowGroup>
+      <RowGroup as="div" headAs="h4" title="Skills" note={skills?.lead}>
         {skills ? <SkillGrid skills={skills.skills} /> : <Unit id="fighter:fact:Skills" look={look} />}
       </RowGroup>
       <RowGroup as="div" headAs="h4" title="Equipment" note={FIGHTER_EQUIPMENT.intro}>
@@ -122,19 +123,11 @@ export function ClassLook({ look, head, body, open, from }: { look: RulesLook; h
           {FIGHTER_EQUIPMENT.choices.map((id) => <li key={id} data-row="" className="py-3"><Unit id={id} look={look} /></li>)}
         </ul>
       </RowGroup>
-      {body === 1
-        ? [...new Set(features.map((f) => f.level))].map((level) => (
-          <RowGroup key={level} as="div" headAs="h4" title={`Level ${level}`}>
-            <RulesEntries entries={features.filter((f) => f.level === level).map((f) => ({ name: f.name, body: <FeatureBody feature={f} look={look} /> }))} />
-          </RowGroup>
-        ))
-        : (
-          <RowGroup as="div" headAs="h4" title="Features">
-            <ul className="m-0 list-none p-0">{features.map((f) => <FeatureRow key={f.name} feature={f} look={look} initially={f.name === open} />)}</ul>
-          </RowGroup>
-        )}
-      {/* 24 px of ink under the last text; the last row of body 2 brings 12 of it as its own air. */}
-      <div className={body === 1 ? 'mt-6' : 'mt-3'}><SourceHint from={from} /></div>
+      <RowGroup as="div" headAs="h4" title="Features">
+        <ul className="m-0 list-none p-0">{features.map((f) => <FeatureRow key={f.name} feature={f} look={look} initially={f.name === open} />)}</ul>
+      </RowGroup>
+      {/* 24 px of ink under the last text; the last row brings 12 of it as its own air. */}
+      <div className="mt-3"><SourceHint from={from} /></div>
     </div>
   );
 }
@@ -142,25 +135,25 @@ export function ClassLook({ look, head, body, open, from }: { look: RulesLook; h
 // ── Item ──
 
 /** What the row above does not say: the rarity (its ring only has the colour) and the attunement. */
-const plain = (label: string, symbol: FactSymbolName, text: string): Fact => ({ label, symbol, text, value: text });
+const plain = (label: string, symbol: Fact['symbol'], text: string): Fact => ({ label, symbol, text, value: text });
 const itemFacts = (item: ItemSummary): Fact[] => [
   ...(item.rarity ? [plain('Rarity', 'rarity', itemType(item.rarity).label)] : []),
   ...(item.requiresAttunement ? [plain('Attunement', 'attunement', item.attunementNote ? `Required (${item.attunementNote})` : 'Required')] : []),
 ];
 
-export function ItemBody({ item, look, head }: { item: ItemSummary; look: RulesLook; head: Head }) {
+export function ItemBody({ item, look }: { item: ItemSummary; look: RulesLook }) {
   return (
     <>
-      <RulesHead head={head} facts={itemFacts(item)} />
+      <RulesFacts facts={itemFacts(item)} />
       <Unit id="flame-tongue" look={look} />
     </>
   );
 }
 
-export function ItemLook({ item, look, head, from }: { item: ItemSummary; look: RulesLook; head: Head; from: SourceFrom }) {
+export function ItemLook({ item, look, from }: { item: ItemSummary; look: RulesLook; from: SourceFrom }) {
   return (
     <BlockStack className="library-row-details">
-      <ItemBody item={item} look={look} head={head} />
+      <ItemBody item={item} look={look} />
       <SourceHint from={from} />
     </BlockStack>
   );
@@ -168,27 +161,19 @@ export function ItemLook({ item, look, head, from }: { item: ItemSummary; look: 
 
 // ── Spell ──
 
-/** A damage type's element reads with its damage symbol ("Fire"), the others ("Water") plain. */
-const elementWords = (element: string, name: string): ReactNode => (
-  (DAMAGE_TYPES as readonly string[]).includes(element) ? <Element kind="dmg" name={element}>{name}</Element> : name
-);
-
-export function SpellLook({ spell, id, look, head, from }: { spell: SpellSummary; id: string; look: RulesLook; head: Head; from: SourceFrom }) {
-  // The row above has the level, the school and the range, so the range is not a fact here.
+export function SpellLook({ spell, id, look, from }: { spell: SpellSummary; id: string; look: RulesLook; from: SourceFrom }) {
+  // The official entry's four facts in its order; the range is the field's own text. The row above has the school and the level, and says the range too.
   const facts: Fact[] = [
-    ...(spell.castingTime ? [plain('Casting time', 'castingTime', spell.castingTime)] : []),
-    ...(spell.duration ? [plain('Duration', 'duration', spell.duration)] : []),
-    ...(spell.area ? [{
-      label: 'Area', symbol: 'area' as const, text: `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}`,
-      value: <>{areaInWords(spell.area)}, {elementWords(spell.element, AREA_ELEMENT_STYLES[spell.element].name)}</>,
-    }] : []),
+    ...(spell.castingTime ? [plain('Casting Time', 'castingTime', spell.castingTime)] : []),
+    ...(spell.range ? [plain('Range', 'distance', spell.range)] : []),
     ...(spell.components ? [plain('Components', 'components', spell.components)] : []),
+    ...(spell.duration ? [plain('Duration', 'duration', spell.duration)] : []),
     ...(spell.concentration ? [plain('Concentration', 'concentration', 'Required')] : []),
     ...(spell.ritual ? [plain('Ritual', 'ritual', 'Can be cast as a ritual')] : []),
   ];
   return (
     <BlockStack className="library-row-details">
-      <RulesHead head={head} facts={facts} />
+      <RulesFacts facts={facts} />
       <Unit id={id} look={look} />
       <SourceHint from={from} />
     </BlockStack>
@@ -213,30 +198,30 @@ function AbilityTiles({ abilities }: { abilities: NpcStatBlock['abilities'] }) {
   );
 }
 
-/** The senses, each one unbreakable piece: a line ends between two senses, never between "darkvision" and its range. */
-const Senses = ({ look }: { look: RulesLook }) => (
-  <div className="flex flex-wrap gap-x-1 gap-y-3 whitespace-nowrap">{SPIDER_SENSES.map((sense) => <Unit key={sense} id={`spider:sense:${sense}`} look={look} />)}</div>
+/** The senses, one after the other; a long one wraps, only a distance (its figure, unit and symbol) stays on one line. */
+const Senses = ({ look, list }: { look: RulesLook; list: readonly string[] }) => (
+  <RulesText text={list.join(' ')} marks={list.flatMap((sense) => MARKS[`spider:sense:${sense}`] ?? [])} look={look} />
 );
 
-/** The label column both lists share: "Armor Class" with its symbol, so "passive Perception 10" still fits beside it on a 360 px phone. */
-const CREATURE_LABELS = '6.25rem';
+/** The label column both lists share: "Armor Class" with its symbol (120 px: the head's own label column). */
+const CREATURE_LABELS = '7.5rem';
 
-export function CreatureLook({ statBlock, look, head, from }: { statBlock: NpcStatBlock; look: RulesLook; head: Head; from: SourceFrom }) {
+export function CreatureLook({ statBlock, look, senses, from }: { statBlock: NpcStatBlock; look: RulesLook; /** The sense list to show (a long one, to try the wrapping). */ senses?: readonly string[]; from: SourceFrom }) {
   // The row above has the challenge rating, the size and the type ("Large Beast"), so the size is not a fact here.
   const unit = (label: string, symbol: FactSymbolName, id: string, text?: string) => marked(label, symbol, id, look, text);
   return (
     <div className={DETAILS}>
       <BlockStack>
-        <RulesHead head={head} labelWidth={CREATURE_LABELS} facts={[
+        <RulesFacts labelWidth={CREATURE_LABELS} facts={[
           plain('Armor Class', 'armorClass', String(statBlock.ac)),
           unit('Hit Points', 'hitPoints', 'spider:fact:Hit Points'),
           unit('Speed', 'speed', 'spider:fact:Speed', statBlock.speed),
         ]} />
         <AbilityTiles abilities={statBlock.abilities} />
-        <RulesHead head={head} labelWidth={CREATURE_LABELS} facts={[
+        <RulesFacts labelWidth={CREATURE_LABELS} facts={[
           unit('Skills', 'skills', 'spider:fact:Skills'),
           plain('Alignment', 'alignment', statBlock.alignment ?? ''),
-          { label: 'Senses', symbol: 'senses', text: statBlock.senses ?? '', value: <Senses look={look} /> },
+          { label: 'Senses', symbol: 'senses', text: (senses ?? SPIDER_SENSES).join(' '), value: <Senses look={look} list={senses ?? SPIDER_SENSES} /> },
           plain('Experience', 'experience', `${statBlock.xp} XP`),
         ]} />
       </BlockStack>

@@ -6,7 +6,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import RulesText, { RulesFacts, RulesFactTiles, type Fact } from '../RulesText';
+import { DieIcon } from '@/components/ui/DieButton';
+import RulesText, { RulesFacts, type Fact } from '../RulesText';
+import { FACT_SYMBOLS, hitDiceSymbol } from '../factSymbols';
 import { MARKS } from '@/pages/dev/descriptions/marks';
 import { UNITS, equipmentParts, featureParts, skillChoice } from '@/pages/dev/descriptions/units';
 import { FIGHTER } from '@/pages/dev/descriptions/srdSamples';
@@ -50,10 +52,35 @@ describe('the head of a description', () => {
     expect(long.container.querySelector('dl')?.className).toContain('flex-col');
   });
 
-  it('head 2 gives a value or a label that does not fit half a tile the whole row', () => {
-    const { container } = render(<RulesFactTiles facts={[fact('Duration', 'Instantaneous'), fact('Components', 'V, S, M (a tiny ball of bat guano)'), fact('Hit Points at 1st Level', '10')]} />);
-    const tiles = [...container.firstElementChild!.children].map((t) => t.className.includes('basis-64'));
-    expect(tiles).toEqual([false, true, true]);
+  it('a fact takes a symbol component as well as a name', () => {
+    const { container } = render(<RulesFacts facts={[{ ...fact('Hit Dice', '1d6'), symbol: hitDiceSymbol('1d6') }]} />);
+    expect(container.querySelectorAll('dt svg')).toHaveLength(1);
+  });
+});
+
+describe('the die of the Hit Dice', () => {
+  const html = (text: string) => render(<>{(() => { const S = hitDiceSymbol(text); return <S />; })()}</>).container.innerHTML;
+  const face = (f: 4 | 6 | 8 | 10 | 12 | 20) => render(<DieIcon face={f} size={14} />).container.innerHTML;
+
+  it.each([['1d6 per wizard level', 6], ['1d8 per bard level', 8], ['1d10 per fighter level', 10], ['1d12 per barbarian level', 12], ['4d10+4', 10]] as const)('%s is a d%i', (text, f) => {
+    expect(html(text)).toBe(face(f));
+  });
+
+  it('a value with two dice takes the first, one with none or an unknown die the plain d20', () => {
+    expect(html('2d6 + 1d8')).toBe(face(6));
+    expect(html('see the table')).toBe(face(20));
+    expect(html('1d100')).toBe(face(20));
+  });
+
+  it('the dice are told apart', () => {
+    expect(new Set([4, 6, 8, 10, 12, 20].map((f) => face(f as 4))).size).toBe(6);
+  });
+});
+
+describe('the saving throws fact', () => {
+  it('takes the check shield', () => {
+    const html = (S: (typeof FACT_SYMBOLS)['savingThrows']) => render(<S />).container.innerHTML;
+    expect(html(FACT_SYMBOLS.savingThrows)).toContain('lucide-shield-check');
   });
 });
 

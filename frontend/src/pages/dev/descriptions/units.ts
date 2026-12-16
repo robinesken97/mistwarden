@@ -31,10 +31,10 @@ export function featuresByLevel(texts: Record<string, string>, levels: ReadonlyA
   return Object.entries(texts).map(([name, text]) => ({ name, text, again: again(name), ...place(name) })).sort((a, b) => a.level - b.level || a.order - b.order);
 }
 
-/** The equipment: the sentence above the choices, and each choice; an alternative ("or (b) ...") starts a line of its own (only the space before it becomes a line break). */
+/** The equipment: the sentence above the choices, and each choice with its alternatives in one run of text; "or (b)" keeps together with the word after it (only two spaces become no-break spaces), so a line never ends on it. */
 export function equipmentParts(equipment: string) {
   const [intro, ...lines] = equipment.split(/^\* /m).map((part) => part.trim());
-  return { intro, choices: lines.map((line) => line.replace(/ or (?=\(\*)/g, '\nor ')) };
+  return { intro, choices: lines.map((line) => line.replace(/ or (\(\*\w\*\)) /g, ' or\u00a0$1\u00a0')) };
 }
 
 /** A feature's own text and the choices in it (its `####` headings, a Fighting Style's options); none when the text has no such heading. */
@@ -68,6 +68,9 @@ export const FIGHTER_EQUIPMENT = { intro: equipment.intro, choices: equipment.ch
 /** The senses one by one, each with its comma, so a sense and its range can stay together on a line. */
 export const SPIDER_SENSES = GIANT_SPIDER.senses.split(/(?<=,) /);
 
+/** A longer list of senses, to try the wrapping at 360 (`?senses=long`). */
+export const LONG_SENSES = ['blindsight 60 ft. (blind beyond this radius),', 'darkvision 120 ft.,', 'passive Perception 10'] as const;
+
 /** Every unit's text by id, for the marks and for the test that the marks change no word. */
 export const UNITS: Record<string, string> = {
   ...Object.fromEntries(fighter.facts.map(([label, value]) => [`fighter:fact:${label}`, value])),
@@ -82,7 +85,7 @@ export const UNITS: Record<string, string> = {
   'spider:fact:Hit Points': `${GIANT_SPIDER.hpMax} (${GIANT_SPIDER.hitDice})`,
   'spider:fact:Speed': GIANT_SPIDER.speed,
   'spider:fact:Skills': formatSkillList(GIANT_SPIDER.skills),
-  ...Object.fromEntries(SPIDER_SENSES.map((sense) => [`spider:sense:${sense}`, sense])),
+  ...Object.fromEntries([...SPIDER_SENSES, ...LONG_SENSES].map((sense) => [`spider:sense:${sense}`, sense])),
   ...Object.fromEntries(GIANT_SPIDER.traits.map((t) => [`spider:trait:${t.name}`, t.description])),
   ...Object.fromEntries(GIANT_SPIDER.actions.map((a) => [`spider:action:${a.name}`, a.description])),
 };
