@@ -89,7 +89,7 @@ export default function AssetPicker({
           <button
             type="button"
             onClick={() => onSelect(null)}
-            className="absolute right-0 -bottom-3 inline-flex h-11 min-w-11 items-center justify-center pt-2.5 text-sm text-danger-ink"
+            className="absolute right-0 -bottom-3 inline-flex h-11 min-w-11 items-center justify-end pt-2.5 text-sm text-danger-ink"
           >
             <span className="[text-box:trim-both_cap_alphabetic]">Clear</span>
           </button>
