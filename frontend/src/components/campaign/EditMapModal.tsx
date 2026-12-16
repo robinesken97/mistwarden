@@ -637,7 +637,7 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
+              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-4">
                 <BlockHeader tone="sub" id="edit-map-lighting-fog" className="mb-(--sub-gap)">Lighting and Fog</BlockHeader>
                 <div className="flex flex-col gap-4">
                   <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
