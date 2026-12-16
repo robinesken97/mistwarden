@@ -118,7 +118,8 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
         {/* Campaign Name: the title may be long, so its box grows with its lines (h-auto) */}
         <Block>
           <BlockHeader as="h3" size={20} bold className="h-auto leading-6">{campaign.name}</BlockHeader>
-          {campaign.description && <Hint className="line-clamp-3">{campaign.description}</Hint>}
+          {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back, so its words keep the 12 px. */}
+          {campaign.description && <Hint className="-my-[.3125rem] line-clamp-3 [text-box:normal]!">{campaign.description}</Hint>}
           {/* Status and Game System Badges */}
           <div className="flex items-center gap-2 flex-wrap">
             <span
