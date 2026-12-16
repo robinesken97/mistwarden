@@ -70,6 +70,51 @@ describe('the active-turn banner', () => {
   });
 });
 
+// Whose turn it is: the row on the lighter fill and a ring round the picture, and for a reader who sees neither, aria-current.
+describe("the current combatant's row", () => {
+  const rowOf = (name: string) => screen.getByText(name).closest('.row') as HTMLElement;
+
+  it('is marked aria-current, on the lighter fill, with no tint and no frame; the others are not', () => {
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'h',
+      combatants: [entry('v', '', 18), entry('h', 'Hero', 12)],
+    });
+
+    render(<InitiativeTracker />);
+
+    expect(rowOf('Hero')).toHaveAttribute('aria-current', 'true');
+    expect(rowOf('Hero').className).toContain('before:bg-fill-on');
+    expect(rowOf('Hero').className).not.toMatch(/warm-amber|before:ring/);
+    expect(rowOf('Unknown creature')).not.toHaveAttribute('aria-current');
+  });
+
+  it("rings the picture in the accent, 2 px apart, in the row's fill; the others have no ring", () => {
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'h',
+      combatants: [entry('v', '', 18), { ...entry('h', 'Hero', 12), imageUrl: '/api/assets/tokens/hero' }],
+    });
+
+    render(<InitiativeTracker />);
+
+    const ring = (el: HTMLElement) => el.querySelector('[class*="var(--color-accent)"]');
+    expect(ring(rowOf('Hero'))).not.toBeNull();
+    expect(ring(rowOf('Hero'))?.className).toContain('0_0_0_2px_var(--color-fill-on)');
+    expect(ring(rowOf('Unknown creature'))).toBeNull();
+  });
+
+  it('has no ring or mark before the fight starts', () => {
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: 'h',
+      combatants: [entry('v', '', 18), entry('h', 'Hero', 12)],
+    });
+
+    render(<InitiativeTracker />);
+
+    expect(rowOf('Hero')).not.toHaveAttribute('aria-current');
+    expect(document.querySelector('[class*="var(--color-accent)"]')).toBeNull();
+  });
+});
+
 describe('the tracker from the keyboard', () => {
   const threeReady = () => useGameStore.getState().setCombatState({
     active: false, round: 0, currentTokenId: null,

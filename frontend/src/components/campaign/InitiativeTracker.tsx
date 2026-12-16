@@ -167,6 +167,9 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 /** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
 const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
 
+/** Whose turn it is, round the picture: 2 px of the row's own fill, then a 2 px ring in the accent. Drawn outside the picture, so a downed fighter's dimmed picture leaves it at full strength. */
+const TURN_RING = 'shadow-[0_0_0_2px_var(--color-fill-on),0_0_0_4px_var(--color-accent)]';
+
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down' | 'menu';
 
@@ -429,10 +432,12 @@ function CombatantRow({
         // The hit points are a control for the GM: 16 px under a finger, the whole line with them, so its air stays 12 px.
         isGM && 'pointer-coarse:[&_.row-line]:text-base',
       )}
+      aria-current={isActive ? 'true' : undefined}
       fill={isDragOver
         ? ''
         : isActive
-          ? 'before:bg-warm-amber/20 before:ring-1 before:ring-inset before:ring-warm-amber/40'
+          // Whose turn it is: the whole row on the lighter fill, no tint and no frame; the picture's ring (TURN_RING) and the banner say it too.
+          ? 'before:bg-fill-on'
           : isPeeked
             // Mirrors the map: hovering a token there tints its row here.
             ? 'before:bg-moss-green/10 before:ring-1 before:ring-inset before:ring-moss-green/40'
@@ -444,19 +449,22 @@ function CombatantRow({
         {/* Token image. */}
         <div className="relative shrink-0">
           {entry.imageUrl ? (
-            <FramedPicture
-              src={entry.imageUrl}
-              alt={entry.name}
-              // A picture is a drag of its own to a browser: on a touch screen
-              // only the grip drags.
-              draggable={coarsePointer ? false : undefined}
-              className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 ${
-                isActive ? 'border-warm-amber' : 'border-moss-green/20'
-              }${down ? ' opacity-50' : ''}`}
-            />
+            <span className={cn('block rounded-full', isActive && TURN_RING)}>
+              <FramedPicture
+                src={entry.imageUrl}
+                alt={entry.name}
+                // A picture is a drag of its own to a browser: on a touch screen
+                // only the grip drags.
+                draggable={coarsePointer ? false : undefined}
+                className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 border-moss-green/20${down ? ' opacity-50' : ''}`}
+              />
+            </span>
           ) : (
-            <div className={`rounded-full border-2 ${isActive ? 'border-warm-amber' : 'border-transparent'}${down ? ' opacity-50' : ''}`}>
-              <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className="w-7 h-7" />
+            // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring stands outside it.
+            <div className="rounded-full border-2 border-transparent">
+              <span className={cn('block rounded-full', isActive && TURN_RING)}>
+                <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
+              </span>
             </div>
           )}
           {/* With a mouse, the GM's Up and Down buttons cover the picture while
@@ -480,7 +488,7 @@ function CombatantRow({
         </div>
         </div>
       )}
-      // The name; a long name wraps, never cut off. The active turn shows in the row's gold card and ring alone.
+      // The name; a long name wraps, never cut off. The active turn shows in the row's lighter fill and the picture's ring (and the banner above the list).
       title={onOpenStatBlock ? (
         // Dotted, with a scroll, so it reads as a way in; its menu stays on a right-click or a long-press.
         <button
