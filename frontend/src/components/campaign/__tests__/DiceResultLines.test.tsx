@@ -70,7 +70,7 @@ it('puts a gap token between two lines, never a literal', () => {
   expect(text.innerHTML).not.toMatch(/mt-u8|font-mono text-xs/);
 });
 
-it('draws a line per type over the total when a roll has more than one, symbol and sum, every sum starting on the total's line', () => {
+it('draws a line per type over the total when a roll has more than one, symbol and sum, every sum starting where the total does', () => {
   const { right } = draw({ damageByType: TWO });
   const lines = [...right.querySelectorAll('[data-dice-type]')];
   expect(lines.map((el) => el.textContent)).toEqual(['Piercing17', 'Radiant3']);
