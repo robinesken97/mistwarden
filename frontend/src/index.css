@@ -985,7 +985,7 @@ select:not([multiple], [size]) {
 /* ui/Row `actions`: small icon buttons after the trailing slots, their last icon's ink on the row's right line (p-1). On a touch
    screen they are 44 px and take a line of their own: its boxes end at the row's edge, so the icons' ink has the 15 px of air
    under it that a one-line title beside a 40 px ring has over it. */
-.row > .row-acts { grid-column: 4; display: flex; align-items: center; margin-right: -.25rem; }
+.row > .row-acts { position: relative; grid-column: 4; display: flex; align-items: center; margin-right: -.25rem; }
 @media (pointer: coarse) {
   .row > .row-acts { grid-column: 1 / -1; justify-self: end; margin-right: -.9375rem; margin-bottom: calc(-1 * var(--row-air)); }
 }
