@@ -187,7 +187,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
-<<<<<<< HEAD
   it('keeps the asset files on the shared blocks (no hand heading, hand fact box, hand list gap, hand note or hand picked-asset row)', () => {
     const src = (path: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(path))?.[1] ?? '';
     expect(src('/assets/AssetDetailPanel.tsx')).not.toMatch(/text-lg font-semibold text-brand-ink|space-y-[0-9]|flex items-center gap-3 p-3 bg-parchment|font-mono text-sm/);
@@ -196,7 +195,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('/assets/FramingDialog.tsx')).not.toMatch(/gap-u12|text-xs text-ink-muted text-center/);
     expect(src('/pages/AssetLibraryPage.tsx')).not.toMatch(/flex flex-col gap-2 mb-6/);
   });
-=======
   it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
     const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');
@@ -207,7 +205,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|flex flex-col gap-2/);
   });
 
->>>>>>> origin/dev
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
     expect(src('MapManager')).not.toMatch(/listLabel|text-xs font-medium text-stone-gray|sceneGridInfo|text-\[0\.8125rem\] leading-\[18px\]/);
