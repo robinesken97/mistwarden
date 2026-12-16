@@ -17,6 +17,7 @@
 import { useId } from 'react';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { Block } from './Block';
 import { Row, RowGroup, RowText } from './Row';
 import { SEGMENT_LABEL } from './ChoiceSegments';
 
@@ -26,8 +27,6 @@ export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside a pill, a dot or an icon: the lowercase body centred. */
 export const EX = '[text-box:trim-both_ex_alphabetic]';
-/** A field label in a dialog: cap top to the bottom of the letters that hang (y, p, g), 6 px over the field. In a section index.css trims it to its capitals, 12 px over the field. */
-const LABEL = '[text-box:trim-both_cap_text]';
 
 // The spacing scale, in px: 4 / 6 / 8 / 12 / 16 / 20 / 24. Nothing in a section uses another value.
 // Between sections and around their heads the rhythm's own tokens, ink to ink (index.css --block-gap, --row-note, --head-gap):
@@ -36,7 +35,7 @@ const LABEL = '[text-box:trim-both_cap_text]';
 //   body   24 px under the heading or the note, to its first ink; it ends at its last ink (index.css .card-body)
 //   next   the next section's heading 60 px under that (BLOCKS), no hairline
 //   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 12 px of ink under it, a hairline between rows; the control at the right, centred on the text block
-//   field  SettingsField: label, control and hint 12 px apart, the next field 12 px below (6 px inside a dialog's field)
+//   field  SettingsField: label, control and hint 12 px apart, the next field 12 px below
 // Hairlines have the same space above and below. ui-check SPACING reads all of it.
 export const CARD = 'flex flex-col';
 /** A column of sections: the one gap between blocks. Two columns: add `md:grid md:grid-cols-2`, a row's gap then counts from its taller section. */
@@ -201,14 +200,14 @@ interface SettingsFieldProps {
   children: React.ReactNode;
 }
 
-/** Label, control and hint, 12 px of ink apart in a section (index.css .settings-field), 6 in a dialog; the next field 12 px below. */
+/** Label (FieldLabel), control and hint, 12 px of ink apart; the next field 12 px below. */
 export function SettingsField({ label, htmlFor, hint, grow, className, children }: SettingsFieldProps) {
   return (
-    <div className={cn('settings-field flex flex-col [&+&]:mt-3', grow && 'flex-1', className)}>
-      <label htmlFor={htmlFor} className="mb-1.5 flex items-center text-sm text-ink-muted"><span className={LABEL}>{label}</span></label>
+    <Block className={cn('[&+&]:mt-(--row-in)', grow && 'flex-1', className)}>
+      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
-      {hint && <p className="settings-hint mt-1.5 text-xs text-ink-muted in-[.card-body]:text-sm">{hint}</p>}
-    </div>
+      {hint && <p className={cn('text-xs text-ink-muted in-[.card-body]:text-sm', CAP)}>{hint}</p>}
+    </Block>
   );
 }
 

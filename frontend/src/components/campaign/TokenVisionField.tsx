@@ -18,6 +18,7 @@
 import { useEffect, useId, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { Block, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types';
 import { senseSquares, sheetSenseFeet, type TokenSense } from '@/utils/senses';
@@ -105,8 +106,6 @@ function squaresFrom(raw: string): number | null {
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-/** A field label: cap top to the bottom of its hanging letters (as SettingsField), so the 12 px to the row are measured from its ink. */
-const LABEL = '[text-box:trim-both_cap_text]';
 
 export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet, form = false }: TokenVisionFieldProps) {
   const [draft, setDraft] = useState(String(value));
@@ -188,8 +187,7 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
   }
   return (
     <Block>
-      {/* Round 7b (as aura-zone): a field label under a section header is muted 14, the header stays 16/600. */}
-      <label htmlFor={id} className="flex items-center text-sm text-ink-muted"><span className={LABEL}>{text.label} (squares)</span></label>
+      <FieldLabel htmlFor={id}>{text.label} (squares)</FieldLabel>
       {row}
       <Hint>{note}</Hint>
     </Block>
