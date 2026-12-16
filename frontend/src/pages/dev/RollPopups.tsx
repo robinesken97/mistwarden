@@ -15,6 +15,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { TokenDisposition, TokenLayer, TokenType, type Character, type Token } from '@/types';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
+import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import { applyRollMode } from '@/utils/rollModes';
 import { RollPanel, SheetRollPopup, type RollRules } from '@/components/character-sheets/SheetRollPopup';
 import { RollTargetBlock, targetOptions, type RollTable } from '@/components/character-sheets/RollTarget';
@@ -60,6 +61,25 @@ const WREN = {
   },
 } as unknown as Character;
 
+const LONG = {
+  ...WREN,
+  data: {
+    ...WREN.data, conditions: [],
+    stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k, i) => [k, { score: 10 + i, modifier: i / 2 | 0 }])),
+    savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'wisdom'].map((k) => [k, { proficient: true, bonus: 2 }])),
+  },
+} as unknown as Character;
+
+const GOBLIN = {
+  id: 'g', name: 'Goblin', characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
+  layer: TokenLayer.TOKEN, visible: true, controlledBy: null, rotation: 0, conditions: [], metadata: {},
+  type: TokenType.NPC, disposition: TokenDisposition.HOSTILE, hp: null, showHpBar: false, notes: '', initiative: null,
+  statBlock: {
+    ac: 15, hpMax: 7, speed: '30 ft.', abilities: { str: 8, dex: 14, con: 10, int: 10, wis: 8, cha: 8 }, skills: { stealth: 6 }, challengeRating: '1/4',
+    actions: [{ name: 'Handaxe', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft. Hit: 4 (1d6 + 1) slashing damage.' }],
+  },
+} as unknown as Token;
+
 const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, { key: 'guidance', label: 'Add d4 (Guidance from Cleo)' }];
 
 /** The popup's frame, as SheetRollPopup draws it, standing in the page. */
@@ -77,7 +97,11 @@ export default function RollPopups() {
     if (open) page.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.click();
   }, [open]);
   if (params.has('picker')) {
-    const picker = <CharacterRollPicker character={WREN} onRoll={noop} onClose={noop} anchorX={16} anchorY={16} />;
+    // ?plain a list without conditions (no Situation block), ?long its sections full, ?npc the creature picker.
+    const sheet = params.has('plain') || params.has('long') ? { ...WREN, data: { ...WREN.data, conditions: [] } } as unknown as Character : WREN;
+    const picker = params.has('npc')
+      ? <NpcRollPicker token={GOBLIN} gameSystem="FIFTH_EDITION" onRoll={noop} onClose={noop} anchorX={16} anchorY={16} />
+      : <CharacterRollPicker character={params.has('long') ? LONG : sheet} onRoll={noop} onClose={noop} anchorX={16} anchorY={16} />;
     return <main className="min-h-page bg-canvas text-ink">{params.has('compact') ? <LayoutProvider compact layout="phone">{picker}</LayoutProvider> : picker}</main>;
   }
   if (params.has('real')) {

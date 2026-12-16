@@ -193,4 +193,11 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('gives a sheet head\'s button no height', () => {
     expect(STYLESHEETS['/src/index.css']).toMatch(/\.sheet-title > button \{ margin-block: -1rem; \}/);
   });
+
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under one hairline', () => {
+    const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
+    expect(footer).toMatch(/border-t border-ink\/12 px-3 py-4/);
+    expect(footer).not.toMatch(/px-4/);
+    expect(footer).not.toMatch(/Fireball Damage/);
+  });
 });
