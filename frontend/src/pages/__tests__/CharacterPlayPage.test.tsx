@@ -131,11 +131,12 @@ describe('a character without a campaign', () => {
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
     const castRow = (await screen.findByRole('log', { name: 'Rolls and casts' })).querySelector('li')!;
-    expect(castRow.textContent).toBe('Aldra casts Fire Bolt');
+    expect(castRow.textContent).toMatch(/^Aldra.*casts Fire Bolt$/);
     // Who in the accent, the spell in ink and bold, the filler muted.
     expect(within(castRow).getByText('Aldra')).toHaveClass('text-brand-ink', 'font-semibold');
     expect(within(castRow).getByText('Fire Bolt')).toHaveClass('text-ink', 'font-bold');
-    expect(within(castRow).getByText('casts')).toHaveClass('text-ink-muted');
+    // The verb is the second line's own text, muted by the row line.
+    expect(within(castRow).getByText('casts')).toHaveClass('row-line');
     expect(screen.queryByText(/could not be posted/)).not.toBeInTheDocument();
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });

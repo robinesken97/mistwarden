@@ -308,8 +308,9 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(chat).not.toMatch(/italic|border-moss-green|mt-2 pt-2 border-t|space-y-2/);
     expect(chat).toMatch(/PanelHeader/);
     const log = src('PlayRollLog.tsx');
-    expect(log).toMatch(/<Row\b/);
-    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|flex flex-col gap-2/);
+    // Every entry is a card; a roll is the dice panel's own dense DiceResult, never a second version of its kind word.
+    expect(log).toMatch(/<DiceResult\b[^>]*\bdense\b/);
+    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|KIND_INK|<Row\b/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {
