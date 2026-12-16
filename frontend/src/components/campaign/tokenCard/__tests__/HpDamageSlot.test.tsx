@@ -72,12 +72,19 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
     typeAmount('10');
-    expect(screen.getByText(/Resisted/).closest('p')).toHaveTextContent('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing');
+    // The preview is the form of the result: a line for the type (10 struck, read "10, resisted, 5"), the sum, the reason.
+    const preview = screen.getByText('Resists non-magical, non-silvered weapons').parentElement!.parentElement!;
+    expect(preview).toHaveTextContent('Wight');
+    expect(preview).toHaveTextContent('Piercing10, resisted, 5Takes 5');
+    expect(preview.querySelector('.line-through')).toHaveTextContent('10');
     fireEvent.click(screen.getByRole('button', { name: 'Deal 5 damage to Wight' }));
     await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith({ mapId: 'map-1', tokenId: 'tok-wight', parts: [{ amount: 10, type: 'piercing' }], magical: false, silvered: false, adamantine: false }));
     // The server's word is the result line.
     act(() => socketMock.listeners.get('token.damaged')!({ tokenId: 'tok-wight', mapId: 'map-1', amount: 5, applied: true, defense: { parts: [{ type: 'piercing', level: 'resistance', amount: 5, from: 10, sources: ['Stat block'], nonmagical: { except: 'silvered' } }], lines: [] } }));
-    expect(screen.getByRole('listitem')).toHaveTextContent('Wight resists piercing from non-magical, non-silvered weapons: 10 becomes 5');
+    const hit = screen.getByRole('listitem');
+    expect(hit).toHaveTextContent('Piercing10, resisted, 5Takes 5');
+    expect(hit).toHaveTextContent('Resists non-magical, non-silvered weapons');
+    expect(hit.querySelector('.line-through')).toHaveTextContent('10');
   });
 
   it('takes the type and a locked switch from the weapon, so a silvered sword gets through', async () => {
@@ -101,7 +108,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deal 7 damage to Tamsin' }));
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-1', delta: -7, damageType: 'piercing', magical: false, silvered: false, adamantine: false }));
     act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 13, max: 30, temp: 0 } }));
-    expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 7, no resistance');
+    expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 7');
     // A change the server says no defense for, yet smaller (a DM-only effect): the hit points lost.
     fireEvent.click(screen.getByRole('button', { name: 'Damage for Tamsin' }));
     typeAmount('7');
