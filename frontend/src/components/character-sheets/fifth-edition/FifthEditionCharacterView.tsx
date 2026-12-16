@@ -127,13 +127,13 @@ const VITAL_NOTE = 'mt-1 w-full text-xs leading-4 text-ink-secondary [text-box:t
 /** The fact's line by breakpoint (phone, from 45 rem, from 60 rem of sheet) and its height in lines, and where the Hit Points bar sits above it (16 px padding + 4 px + the line). */
 const NOTE_SLOT = {
   p: ['hidden', 'block h-4', 'block h-8'],
-  m: ['@min-[45rem]/vital:hidden', '@min-[45rem]/vital:block @min-[45rem]/vital:h-4', '@min-[45rem]/vital:block @min-[45rem]/vital:h-8'],
-  w: ['@min-[60rem]/vital:hidden', '@min-[60rem]/vital:block @min-[60rem]/vital:h-4', '@min-[60rem]/vital:block @min-[60rem]/vital:h-8'],
+  m: ['@min-[45rem]:hidden', '@min-[45rem]:block @min-[45rem]:h-4', '@min-[45rem]:block @min-[45rem]:h-8'],
+  w: ['@min-[60rem]:hidden', '@min-[60rem]:block @min-[60rem]:h-4', '@min-[60rem]:block @min-[60rem]:h-8'],
 };
 const NOTE_FOOT = {
   p: ['bottom-4', 'bottom-9', 'bottom-13'],
-  m: ['@min-[45rem]/vital:bottom-4', '@min-[45rem]/vital:bottom-9', '@min-[45rem]/vital:bottom-13'],
-  w: ['@min-[60rem]/vital:bottom-4', '@min-[60rem]/vital:bottom-9', '@min-[60rem]/vital:bottom-13'],
+  m: ['@min-[45rem]:bottom-4', '@min-[45rem]:bottom-9', '@min-[45rem]:bottom-13'],
+  w: ['@min-[60rem]:bottom-4', '@min-[60rem]:bottom-9', '@min-[60rem]:bottom-13'],
 };
 
 /** A flag on a tile (typed by hand, armor data missing): a 16 px symbol in the bottom corner, its words in the styled tooltip and the accessible name. */
@@ -618,7 +618,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     };
 
     return (
-      <div className="@container/vital">
+      <div className="@container">
         <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
             const cls = cn(VITAL_TILE, spanOf(t));
