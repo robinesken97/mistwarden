@@ -13,7 +13,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { Hint } from '@/components/ui/Block';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
 import { DIALOG_ACTIONS } from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -132,19 +133,21 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <div>
-              <label htmlFor={nameId} className="mb-1 block text-xs font-medium text-ink-muted">Name</label>
-              <Input
-                id={nameId}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={MAP_LIMITS.maxNameLength}
-                required
-              />
-            </div>
-            <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
-            <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} />
-            <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
+            <BlockStack>
+              <Block>
+                <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+                <Input
+                  id={nameId}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={MAP_LIMITS.maxNameLength}
+                  required
+                />
+              </Block>
+              <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
+              <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} />
+              <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
+            </BlockStack>
             {/* The labels' line boxes bring most of the 12 px; the note adds 4 px of its own, so its ink is 12 px under the segments. */}
             <Hint id={helpId} className="mt-1">{help}</Hint>
             {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
