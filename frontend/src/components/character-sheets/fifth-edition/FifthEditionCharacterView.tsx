@@ -281,12 +281,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const ac = token && token.characterId !== character.id ? token.statBlock?.ac : undefined;
     return typeof ac === 'number' ? ac : null;
   });
-  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
+  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose, ...damageParts) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
     if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
     // Its damage rolled: the offer is taken.
     if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
-    if (!name) return onRoll(expression, purpose);
+    if (!name) return onRoll(expression, purpose, ...damageParts);
     setCritFor(null);
     setKillFor(null);
     setHitFor(null);

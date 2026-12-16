@@ -89,6 +89,9 @@ export const DiceRollSchema = z.object(
         { error: 'dieAction must be { characterId, featureIndex, featureName }' }
       )
       .nullish(),
+    // A damage roll's typed parts, in the order of the expression. Never a reason to refuse the roll: the service
+    // keeps them where they fit it and drops them otherwise (rules/effects/damageParts.ts).
+    damageParts: z.unknown().optional(),
   },
   { error: 'Dice expression required' }
 );
