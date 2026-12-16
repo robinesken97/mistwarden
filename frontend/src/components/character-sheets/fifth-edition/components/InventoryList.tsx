@@ -298,15 +298,15 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
 
   return (
     <section data-head-ctx="flat" className="sheet-ends-in-rows">
-      {/* The Sort field, a ghost select, at the head's right: its symbol and value, its 44 px hit area over the line (a head never grows with a control). */}
-      <div className="flex items-center justify-between gap-x-3">
+      {/* The Sort field, a ghost select, at the head's right: its symbol and value, its 44 px hit area over the line (a head never grows with a control). Where a long weight and the value do not fit side by side, the symbol stands alone; the groups and the menu's check say the value. */}
+      <div className="@container"><div className="flex items-center justify-between gap-x-3">
         <BlockHeader size={16} bold icon={Backpack} count={weightNote}>Inventory</BlockHeader>
         <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
-          display={<span className="flex items-center gap-2"><ArrowDownWideNarrow className="size-4 text-ink-muted" aria-hidden="true" />{SORT_LABELS[sort]}</span>}
+          display={<span className="flex items-center gap-2"><ArrowDownWideNarrow className="size-4 text-ink-muted" aria-hidden="true" /><span className="@max-[22rem]:sr-only">{SORT_LABELS[sort]}</span></span>}
           className="-my-4 -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
-      </div>
+      </div></div>
       {currency && <div className="mt-6 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
