@@ -232,6 +232,23 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(footer).not.toMatch(/Fireball Damage/);
   });
 
+  it('keeps the character dialogs on the shared blocks (rows, groups, notes, the footer)', () => {
+    const files = ['Assign', 'Delete', 'Import', 'New'].map((n) => `/${n}CharacterModal.tsx`).concat('/StaleSaveDialog.tsx');
+    for (const [file, source] of Object.entries(SOURCES).filter(([f]) => files.some((n) => f.endsWith(n)))) {
+      expect(source, `${file}: a framed panel by hand`).not.toMatch(/glass-panel|bg-parchment/);
+      expect(source, `${file}: a radio card by hand, use RadioRow`).not.toMatch(/RADIO_MARK|border-2 cursor-pointer/);
+      expect(source, `${file}: the action row by hand, use the Modal footer`).not.toMatch(/DIALOG_ACTIONS/);
+      expect(source, `${file}: a note by hand, use Hint or a group note`).not.toMatch(/mt-1 text-xs text-ink-muted/);
+    }
+  });
+
+  it('keeps RadioRow a filled row (the menu\'s chosen fill), never a ring or a frame round the row', () => {
+    const radio = Object.entries(SOURCES).find(([file]) => file.endsWith('/character/RadioRow.tsx'))?.[1] ?? '';
+    expect(radio).toMatch(/has-\[:checked\]:before:bg-ink\/\[\.08\]/);
+    // The empty circle of a row that is not chosen is the one border.
+    expect(radio.replace(/border-t-transparent|size-5 rounded-full border border-ink\/40/g, '')).not.toMatch(/\bring-|\bborder/);
+  });
+
   it('draws the combat and session panels from the shared blocks (no hand hairline, sub-header, head or note)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
     expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
