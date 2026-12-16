@@ -130,13 +130,6 @@ export default function AssignCharacterModal({
     >
       {/* The body scrolls between the head and the buttons, and fades where there is more; 12 px of room each side for a row's fill (RadioList). */}
       <div ref={bodyRef} className={cn('-mx-3 min-h-0 overflow-y-auto px-3', scrollFade(more, { axis: 'y' }))}>
-      {/* Error Alert */}
-      {error && (
-        <div role="alert" className="mb-4 bg-danger/10 border border-danger/30 rounded-lg p-4">
-          <p className="text-sm text-danger-ink font-medium">{error}</p>
-        </div>
-      )}
-
       <RowGroup
         title="Character"
         note={currentCampaign && <><strong className="text-spirit-ink">Currently assigned to:</strong> {currentCampaign.name}</>}
@@ -196,6 +189,12 @@ export default function AssignCharacterModal({
         )}
       </RowGroup>
       </div>
+      {/* Outside the scroller: a refusal shows wherever the list stands. */}
+      {error && (
+        <div role="alert" className="mt-4 shrink-0 bg-danger/10 border border-danger/30 rounded-lg p-4">
+          <p className="text-sm text-danger-ink font-medium">{error}</p>
+        </div>
+      )}
     </Modal>
   );
 }

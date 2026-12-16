@@ -3,7 +3,7 @@
 // dev-only route (/dev/character-dialogs, App.tsx, never in a production
 // build). Each dialog is the real component, open; the requests it makes are
 // answered here, nothing is saved. Query: ?c=<dialog> and ?state=<state>.
-//   c=assign   state: (none) | current | empty | error | loading
+//   c=assign   state: (none) | current | empty | error | loading | long | refused (long, and Assign fails)
 //   c=delete   state: (none: no campaign) | active | inactive | error
 //   c=new      state: (none) | campaign (from a campaign) | error
 //   c=import   state: (none: drop area) | preview | conflict | notice | error; ?mode=template
@@ -43,7 +43,7 @@ const stub = api as unknown as Record<string, unknown>;
 stub.listCampaigns = async () => {
   if (STATE === 'loading') return new Promise(() => {});
   if (STATE === 'error') throw new Error('The campaign list could not be loaded.');
-  return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : STATE === 'long' ? Array.from({ length: 12 }, (_, i) => ({ ...CAMPAIGNS[i % 2], id: `l${i}`, name: `${CAMPAIGNS[i % 2].name} ${i + 1}` })) : CAMPAIGNS };
+  return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : STATE === 'long' || STATE === 'refused' ? Array.from({ length: 12 }, (_, i) => ({ ...CAMPAIGNS[i % 2], id: `l${i}`, name: `${CAMPAIGNS[i % 2].name} ${i + 1}` })) : CAMPAIGNS };
 };
 stub.getStarterSheet = async () => ({ data: {} });
 stub.createCharacter = async () => { throw new Error('Character name is already taken.'); };
@@ -92,5 +92,5 @@ export default function CharacterDialogs() {
   if (WHICH === 'stale') {
     return <StaleSaveDialog result={STALE as never} withNewPicture={STATE === 'picture'} subject={STATE === 'template' ? 'template' : 'character'} onSave={noop} onKeepEditing={noop} />;
   }
-  return <AssignCharacterModal isOpen character={CHARACTER} currentCampaign={STATE === 'current' ? CAMPAIGNS[1] : null} onClose={noop} onConfirm={async () => {}} />;
+  return <AssignCharacterModal isOpen character={CHARACTER} currentCampaign={STATE === 'current' ? CAMPAIGNS[1] : null} onClose={noop} onConfirm={async () => { if (STATE === 'refused') throw new Error('The server refused it.'); }} />;
 }
