@@ -317,6 +317,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           if (!shown(it, i)) return null;
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
+          const lone = dots && !it.hint && !it.icon;
           return (
             <Fragment key={i}>
               {heading !== undefined && (compact ? (
@@ -344,7 +345,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
                   // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
-                  dots && !it.hint ? 'items-end' : 'items-center',
+                  lone ? 'items-end' : 'items-center',
                   search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
@@ -352,7 +353,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
               >
-                {dots && <span aria-hidden="true" className={cn('flex items-center', !it.hint && 'h-[1ex]')}><i className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} /></span>}
+                {dots && <span aria-hidden="true" className={cn('flex items-center', lone && 'h-[1ex]')}><i className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} /></span>}
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
                 {it.icon ? (
                   // A symbol before the words (a Select's optionIcon): the words on their cap band, centred on it.
@@ -362,7 +363,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 ) : (
                   // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).
-                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots && !it.hint ? EX : CAP)}>{it.label}</span>
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', lone ? EX : CAP)}>{it.label}</span>
                 )}
                 {/*
                   The tag in the words' size, muted: two text parts share baseline and cap top (Robin 14.12.; a 13 px tag sat 2.5 px low at
