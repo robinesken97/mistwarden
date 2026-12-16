@@ -456,7 +456,7 @@ export default function CharacterRollPicker({
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   240,
           maxWidth:   300,
-          maxHeight:  520,
+          maxHeight:  'min(580px, calc(100dvh - 2rem))',
         }}
       >
         {/* Header */}
