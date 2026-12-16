@@ -82,6 +82,9 @@ import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
 import { BlockHeader } from '@/components/ui/Block';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { DieIcon } from '@/components/ui/DieButton';
+import { dieForExpression } from '@/utils/rollFormula';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
@@ -507,7 +510,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         key: 'hd',
         node: (
           <>
-            <div data-tile-label className={TILE_LABEL}>Hit Dice</div>
+            {/* The die of the first pool, 14 px, before the label on its capitals; the label keeps its 1.15 em line. */}
+            <div data-tile-label className={cn(TILE_LABEL, 'flex h-[1.15em] items-center justify-center gap-1')}>
+              <DieIcon face={pools.map((p) => (p.die ? dieForExpression(p.die) : null)).find((f) => f !== null) ?? 20} size={14} className="shrink-0 text-ink-secondary" />
+              <span className={CAP}>Hit Dice</span>
+            </div>
             <div data-tile-value className={TILE_VALUE}>{remaining}{max !== null && <span className="text-base text-ink-secondary">/{max}</span>}</div>
             <div className={TILE_NOTE}>{[dice, single ? (single.spendable ? 'spend' : null) : 'pools'].filter(Boolean).join(' · ')}</div>
           </>
@@ -659,7 +666,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
             const ability = (
               <>
-                <b className="text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
+                {/* The symbol, 14 px, then the short name on its capitals; the line keeps its 1.2 em. */}
+                <b className="flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>
+                  <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
+                </b>
                 <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );

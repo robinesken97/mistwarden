@@ -124,6 +124,9 @@ export function useWallTool({
   // What the server has answered of the wall edits sent on this map
   // (map/wallLightCaps.ts), so a refusal a later stored list carried stays.
   const [sendLog] = useState(() => new WallSendLog());
+  // A map that unmounts stops waiting for answers (map/wallLightCaps.ts).
+  const [pendingAnswers] = useState(() => new Set<() => void>());
+  useEffect(() => () => { pendingAnswers.forEach((cancel) => cancel()); pendingAnswers.clear(); }, [pendingAnswers]);
   /**
    * Take back what the server refused: the change is made to every history
    * entry and any drag in progress, as someone else's edit is, so neither
@@ -156,8 +159,8 @@ export function useWallTool({
         else takeBackRef.current((walls) => carryChange(segments, before, walls));
         refuse(why);
       });
-    }));
-  }, [socket, currentMap, ownEdits, refuse, sendLog, stepWallHistoryBack]);
+    }, pendingAnswers));
+  }, [socket, currentMap, ownEdits, refuse, sendLog, stepWallHistoryBack, pendingAnswers]);
 
   /** Send one new wall; if the server refuses it, it is taken back and the GM told why, as a list is. */
   const sendWallAdd = useCallback((segment: WallSegment) => {
@@ -176,8 +179,8 @@ export function useWallTool({
         takeBackRef.current((walls) => walls.filter((w) => w.id !== segment.id));
         refuse(why);
       });
-    }));
-  }, [socket, currentMap, ownEdits, refuse, sendLog]);
+    }, pendingAnswers));
+  }, [socket, currentMap, ownEdits, refuse, sendLog, pendingAnswers]);
 
   /**
    * Whether an edit that takes the walls from `before` to `after` in number
