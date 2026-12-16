@@ -646,7 +646,8 @@ export function Formula({ text, types }: { text: string; types?: ReadonlyArray<D
     <>
       {pieces.map((piece, i) => {
         const face = i % 2 === 1 ? dieForExpression(piece) : null;
-        if (face === null) return piece;
+        // A sign wraps with the term after it, never alone at a line's end.
+        if (face === null) return piece.replace(/([+\-\u2212]) /g, '$1\u00a0');
         const type = typed?.[(i - 1) / 2];
         return (
           <span key={i} className="whitespace-nowrap">
