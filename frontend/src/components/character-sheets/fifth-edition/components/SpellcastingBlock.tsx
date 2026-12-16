@@ -439,7 +439,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
   const castNow = () => (spell.level === 0 && !cantripAsks ? void casting.run('cast', () => live?.cast(build(null, false, false))) : picking ? commit.current?.() : setPicking(true));
   return (
     <li className="group/spell">
-      <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-2.5 [--chev:2.75rem] group-first/spell:border-t-0',
+      <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-3 [--chev:2.75rem] group-first/spell:border-t-0',
         // The Cast slot: 96 px on a phone, 118 px from 40 rem. Slots are set apart by space only (heal-chip mock: no dividers).
         live ? 'grid-cols-[2.5rem_minmax(0,1fr)_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_7.375rem_var(--chev)]'
           : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_var(--chev)]')}>
