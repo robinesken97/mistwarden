@@ -2,7 +2,7 @@
  * Campaign Invitation Modal
  */
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect } from 'react';
 import { Check, XCircle, Users } from 'lucide-react';
 import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
@@ -11,6 +11,7 @@ import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { Block, BlockStack, Button, Hint, Modal } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { SettingsCard } from '@/components/ui/SettingsBlocks';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
@@ -37,7 +38,6 @@ export default function InvitationModal({
   // Why the characters could not be loaded, so none is not taken for none owned.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
-  const campaignTitleId = useId();
   const { toast, showToast, hideToast } = useToast();
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
@@ -127,19 +127,14 @@ export default function InvitationModal({
         <BlockStack>
           <Hint>You've been invited to join a campaign</Hint>
 
-          {/* The campaign is the thing offered, so it stands in a frame of its own (as the settings' framed cards), apart from the words around it. */}
-          <section aria-labelledby={campaignTitleId} className="rounded-xl border border-ink/12 p-4">
-            <Block>
-              <h3 id={campaignTitleId} className="m-0 text-lg leading-6 font-semibold text-brand-ink [overflow-wrap:anywhere] [text-box:trim-both_cap_alphabetic]">{campaignName}</h3>
-              {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
-              <div className="row-line mt-0! text-sm">
-                <span className="library-row-parts">
-                  <span>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
-                  {gmName && <span>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
-                </span>
-              </div>
-            </Block>
-          </section>
+          {/* The campaign is the thing offered, so it stands in the settings' frame, apart from the words around it: its name, what it is played with and by whom, then what it is about. */}
+          <SettingsCard frame title={campaignName ?? 'Campaign'} titleSize={20} titleBold className="[overflow-wrap:anywhere] [&>.card-body:empty]:hidden"
+            note={<>
+              <span className={cn(gmName && 'row-line-tag-sep')}>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
+              {gmName && <span className="whitespace-nowrap">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
+            </>}>
+            {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
+          </SettingsCard>
 
           {/* Character Selection: several can come along, so each is a CheckRow */}
           <RowGroup
