@@ -62,6 +62,7 @@ const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Sc
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
+const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -235,6 +236,7 @@ function App() {
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}
+          {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
