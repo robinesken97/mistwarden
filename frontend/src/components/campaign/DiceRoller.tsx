@@ -967,9 +967,9 @@ export default function DiceRoller({ timeline }: { timeline?: TimelineMode } = {
           // Oldest at the top, newest at the bottom, like the chat panel beside
           // it. `shownRolls` is newest-first in state, so this reverses a copy
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
-          // list: 12 px of air over and under each, a hairline between, and the
+          // list: 16 px of air over and under each, a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          <div className={cn('row-list', timeline && 'log-tl')} style={rollColumns(shownRolls)}>
+          <div className={cn('row-list log-lines', timeline && 'log-tl')} style={rollColumns(shownRolls)}>
             {(() => {
               const entry = (roll: DiceRolledEvent, ownTurn = false, rail?: 'first' | 'mid' | 'last') => (
                 <Fragment key={rollKey(roll)}>

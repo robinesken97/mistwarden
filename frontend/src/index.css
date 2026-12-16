@@ -1433,9 +1433,13 @@ select:not([multiple], [size]) {
    through the centres of the rings of one round, from the first ring to the last, and stops 4 px short of each ring's edge; the hairlines
    between its entries start at the text column, so they never cross it. The round's sub-header (and a turn line) stand in the
    text column (the turn line; the round's head is flush with the rings). Spacing is the rows': 12 px of ink round a hairline, 16 round a group break, 16 from a head to the first ink. ===== */
-/* Entries of the log breathe at 16 px: between an entry's lines and from its words to the hairlines (Robin 16.12.). The right column keeps its own step. */
-.log-tl { --row-l2: 1rem; --row-air: 1rem; }
-.log-tl [data-dice-right] { --row-l2: .75rem; }
+/* Entries of the log breathe at 16 px: between an entry's lines and from its words to the hairlines (Robin 16.12.), in the dice panel and in the sheet's roll
+   log, whose cards add 4 px to the row's own 12. The right column keeps its own step. */
+.log-lines { --row-l2: 1rem; }
+.row-list.log-lines { --row-air: 1rem; }
+.log-lines [data-dice-right] { --row-l2: .75rem; }
+/* The target line stands 2 px up, so the air over it (to the title) and under it (to the dice's boxes, which hang over their words) looks the same (Robin 17.12.). */
+.log-lines [data-dice-line=aim]:has(+ .log-dice-line) { position: relative; top: -.125rem; }
 .log-tl { --tl-text: calc(var(--row-ring) + var(--row-lead-gap)); --tl-line: rgb(var(--rgb-ink) / .2); --tl-hole: calc(var(--row-ring) / 2 + .25rem); }
 /* A log that starts with a head keeps it: the plain list's pulled-up first row has nothing to give back there. */
 .log-tl:has(> .log-tl-group:first-child > .log-tl-head:first-child) { margin-top: 0; }
