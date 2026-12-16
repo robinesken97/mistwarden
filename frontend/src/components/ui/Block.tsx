@@ -11,7 +11,7 @@
 // tone="sub": the sub-header one tier below (Robin 14.12.), a group label over
 // rows or controls inside a block: the same box in the accent (brand-ink), no icon.
 // Block: one block's parts (header, control, note), 12 px apart, ink to ink.
-// BlockStack: blocks 24 px apart (three-tier rhythm, Robin 14.12.: 12 inside a group, 24 before the next).
+// BlockStack: blocks 24 px apart (three-tier rhythm, 14.12.: 12 inside a group, 24 before the next; a field after a field 24, too).
 // A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: the one note under a control (.hint), 14/20 muted, cap-trimmed,
 // so it sits 12 px from the control above it, ink to ink.
 // ============================================
@@ -63,7 +63,7 @@ export function Block({ children, className, loose = false, ...rest }: React.HTM
   return <div className={cn('block-col flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
-/** Blocks 24 px apart, ink to ink; a field's label 12 px under the field before it (index.css .block-stack). */
+/** Blocks 24 px apart, ink to ink, a field after a field too (a field's last ink to the next label). */
 export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('block-stack flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }

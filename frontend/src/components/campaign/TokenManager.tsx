@@ -408,10 +408,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
         {/* ── Section 1: Add Token ── */}
         {showAdd && (
         <section>
-          <SectionHeader title="Add Token" className="mb-u12" />
+          <SectionHeader title="Add Token" className="mb-u16" />
 
           {/* Token Type Selector */}
-          <div className="mb-u12">
+          <div className="mb-u24">
             <ChoiceSegments
               label="Token type"
               value={tokenType}
@@ -427,7 +427,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* The character a Player token stands for */}
           {tokenType === TokenType.PLAYER && (
-            <Block className="mb-u12">
+            <Block className="mb-u24">
               {characters.length > 0 ? (
                 <>
                   <FieldLabel htmlFor="token-manager-character">Character</FieldLabel>
@@ -454,7 +454,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           )}
 
           {/* Asset picker grid */}
-          <div className="mb-u12">
+          <div className="mb-u24">
             {/* Hidden file input for inline upload */}
             <input
               ref={fileInputRef}
@@ -518,7 +518,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           </div>
 
           {/* Token Name */}
-          <Block className="mb-u12">
+          <Block className="mb-u24">
             <FieldLabel>Token Name</FieldLabel>
             <input
               type="text"
@@ -530,7 +530,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           </Block>
 
           {/* Display Mode Selector — all token types */}
-          <div className="mb-u12">
+          <div className="mb-u24">
             <ChoiceSegments
               label="Display mode"
               value={displayMode}
@@ -548,7 +548,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {tokenType === TokenType.NPC && (
             <>
               {/* Disposition */}
-              <div className="mb-u12">
+              <div className="mb-u24">
                 <ChoiceSegments
                   label="Disposition"
                   value={disposition}
@@ -559,8 +559,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </div>
 
               {/* HP Max */}
-              <Block className="mb-u12">
-                <FieldLabel>HP Max <span className="font-normal">(0 = no HP bar)</span></FieldLabel>
+              <Block className="mb-u24">
+                <FieldLabel>HP Max <span className="font-normal text-ink-muted">(0 = no HP bar)</span></FieldLabel>
                 <input
                   type="number"
                   min={0}
@@ -576,8 +576,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </Block>
 
               {/* Initiative */}
-              <Block className="mb-u12">
-                <FieldLabel>Initiative <span className="font-normal">(optional)</span></FieldLabel>
+              <Block className="mb-u24">
+                <FieldLabel>Initiative <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                 <input
                   type="number"
                   value={initiative}
@@ -588,8 +588,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </Block>
 
               {/* GM Notes */}
-              <Block className="mb-u12">
-                <FieldLabel>DM Notes <span className="font-normal">(not shown to players)</span></FieldLabel>
+              <Block className="mb-u24">
+                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -603,7 +603,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
           {gmTokenControls(tokenType).placeHidden && (
-            <div className="mb-u12">
+            <div className="mb-u24">
               <SettingsRow bare label="Hidden from players on placement" hint="Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest." hintId="token-place-hidden-help">
                 <OnOff label="Hidden from players on placement" checked={placeHidden} onChange={setPlaceHidden} describedBy="token-place-hidden-help" />
               </SettingsRow>
@@ -614,8 +614,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {tokenType === TokenType.OBJECT && (
             <>
               {/* GM Notes */}
-              <Block className="mb-u12">
-                <FieldLabel>DM Notes <span className="font-normal">(not shown to players)</span></FieldLabel>
+              <Block className="mb-u24">
+                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -628,7 +628,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           )}
 
           {/* Size */}
-          <div className="mb-u12">
+          <div className="mb-u24">
             {/* The segments say the size, the line under them its squares (a segment holds one line). */}
             <ChoiceSegments
               label="Size"
@@ -644,7 +644,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Layer (not shown for Object — always placed on material plane) */}
           {tokenType !== TokenType.OBJECT && (
-            <div className="mb-u12">
+            <div className="mb-u24">
               <ChoiceSegments
                 label="Place on layer"
                 value={tokenLayer}
@@ -657,7 +657,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Darkvision (NPC and Player only; objects do not see) */}
           {tokenType !== TokenType.OBJECT && (
-            <div className="mb-u12"><TokenVisionField value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} /></div>
+            <div className="mb-u24"><TokenVisionField value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} /></div>
           )}
 
           {/* A carried torch or lantern; an object can carry one too (a brazier on a cart) */}
@@ -665,7 +665,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Assign to player (NPC and Player only) */}
           {tokenType !== TokenType.OBJECT && players.length > 0 && (
-            <Block className="mb-u12">
+            <Block className="mb-u24">
               <FieldLabel htmlFor="token-manager-controller">Controlled by</FieldLabel>
               <Select
                 id="token-manager-controller"

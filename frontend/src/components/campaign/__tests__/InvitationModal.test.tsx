@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import InvitationModal from '../InvitationModal';
 import { CampaignStatus, GameSystem, InvitationStatus, type CampaignInvitation, type Character } from '@/types';
 
@@ -19,6 +19,7 @@ vi.mock('@/services/api', () => {
 });
 import { api } from '@/services/api';
 const listCharacters = api.listCharacters as ReturnType<typeof vi.fn>;
+const acceptInvitation = api.acceptInvitation as ReturnType<typeof vi.fn>;
 
 const character = (name: string, gameSystem: GameSystem | null, campaignId: string | null = null) =>
   ({ id: `c-${name}`, name, gameSystem, campaignId, tokenImageUrl: null }) as unknown as Character;
@@ -36,7 +37,7 @@ const invitationTo = (gameSystem: GameSystem | null): CampaignInvitation => ({
 const offered = async (gameSystem: GameSystem | null) => {
   render(<InvitationModal invitation={invitationTo(gameSystem)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
   await screen.findByText('Select Characters (Optional)');
-  await vi.waitFor(() => expect(screen.queryByText('Loading characters...')).toBeNull());
+  await vi.waitFor(() => expect(screen.queryByText('Loading characters')).toBeNull());
   return ['Dwarf', 'Wanderer', 'Oracle', 'Taken'].filter((name) => screen.queryByText(name) !== null);
 };
 
@@ -83,5 +84,61 @@ describe('InvitationModal', () => {
     render(<InvitationModal invitation={handedOver} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
     expect(await screen.findByText('Dara the DM')).toBeTruthy();
     expect(screen.queryByText('Olwen the Owner')).toBeNull();
+  });
+
+  it('offers each character as a checkbox named by its name and system, chosen with a click on the row', async () => {
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+    const box = await screen.findByRole('checkbox', { name: /Dwarf.*5E/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(screen.getByText('Dwarf'));
+    expect(box).toBeChecked();
+    expect(screen.getByRole('heading', { name: 'Select Characters (Optional)', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decline' })).toHaveAttribute('type', 'button');
+    expect(screen.getByRole('button', { name: 'Accept' })).toHaveAttribute('type', 'button');
+  });
+
+  // Several can come along: choose two, take one back, and exactly the one left is sent.
+  it('sends the characters left chosen when the invitation is accepted', async () => {
+    listCharacters.mockResolvedValue({ characters: [character('Dwarf', GameSystem.FIFTH_EDITION), character('Elf', GameSystem.FIFTH_EDITION), character('Gnome', GameSystem.FIFTH_EDITION)] });
+    acceptInvitation.mockResolvedValue({});
+    const onAccept = vi.fn();
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={onAccept} onDecline={vi.fn()} />);
+    const dwarf = await screen.findByRole('checkbox', { name: /Dwarf/ });
+    const elf = screen.getByRole('checkbox', { name: /Elf/ });
+    fireEvent.click(dwarf);
+    fireEvent.click(elf);
+    expect(dwarf).toBeChecked();
+    expect(elf).toBeChecked();
+    fireEvent.click(dwarf);
+    expect(dwarf).not.toBeChecked();
+    expect(screen.getByRole('group', { name: 'Characters to bring' })).toContainElement(elf);
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    await vi.waitFor(() => expect(onAccept).toHaveBeenCalled());
+    expect(acceptInvitation).toHaveBeenCalledWith('inv-1', ['c-Elf']);
+  });
+
+  // The Modal's own footer row: two short labels share it at equal width on a phone.
+  it('keeps both footer buttons in one wrapper, Decline soft with danger words and Accept the only filled one', async () => {
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+    await screen.findByRole('checkbox', { name: /Dwarf/ });
+    const decline = screen.getByRole('button', { name: 'Decline' });
+    const accept = screen.getByRole('button', { name: 'Accept' });
+    expect(decline.parentElement).toBe(accept.parentElement);
+    expect(decline.className).toMatch(/bg-fill/);
+    expect(decline.className).toMatch(/text-danger-ink!/);
+    expect(decline.className).not.toMatch(/bg-danger/);
+    expect(accept.className).toMatch(/bg-accent/);
+  });
+
+  // The error line stands outside the scrolling body, above the buttons, in the danger colour.
+  it('shows why the characters could not be loaded outside the scrolling body, in the danger colour', async () => {
+    listCharacters.mockRejectedValue(new Error('offline'));
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Your characters could not be loaded');
+    expect(alert.closest('.overflow-y-auto')).toBeNull();
+    expect(alert.closest('p')?.className).toMatch(/text-danger-ink!/);
+    // The group's note already says the player can join without characters: no second sentence for it.
+    expect(screen.queryByText('You can still join without characters and add them later.')).toBeNull();
   });
 });

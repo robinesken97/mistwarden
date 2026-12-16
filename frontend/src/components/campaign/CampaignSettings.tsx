@@ -742,7 +742,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     </Button>
                   }
                 >
-                  <SettingsField label={<>Type <b className="font-semibold text-ink">{campaign.name}</b> to confirm</>} htmlFor="cs-delete-confirm">
+                  <SettingsField label={<>Type <b className="font-bold">{campaign.name}</b> to confirm</>} htmlFor="cs-delete-confirm">
                     <Input
                       id="cs-delete-confirm"
                       type="text"
