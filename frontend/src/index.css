@@ -948,7 +948,6 @@ select:not([multiple], [size]) {
 :root {
   --row-air: .75rem;
   --row-l2: .75rem;
-  --row-l2-box: .5rem;
   --row-l2-lh: 1.25rem;
   /* A log entry's label stands this far over the small kind word beside it (Robin 15.12., variant C); its line is set this much lower, so the label's capitals keep the 12 px. */
   --row-lift: .0625rem;
@@ -1461,6 +1460,11 @@ select:not([multiple], [size]) {
 .log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
 .log-tl-turn2 { padding-top: 1.5rem; }
 .log-tl-turn-end { border-top: 1px solid var(--row-rule); }
+/* The dice line of a log entry is spaced by its words, as the lines above it (Robin 16.12.): --row-l2 of ink to the words over it, the row's own air to the
+   hairline under it. The dice's boxes (20 px) hang over the words by --dice-over on both sides and count for nothing; the formula gets the same room, so a
+   formula that wraps under the dice, or over two lines, is spaced the same. */
+.log-dice-line { --dice-over: calc((1.25rem - 1cap) / 2); margin-top: calc(var(--row-l2) - var(--dice-over)); margin-bottom: calc(-1 * var(--dice-over)); row-gap: max(0px, calc(var(--row-l2) - 2 * var(--dice-over))); }
+.log-dice-expr { padding-block: var(--dice-over); }
 /* The round's head (turns look) is a bar, not a second line of type: filled, as round as the buttons, its words centred (Robin 16.12.), so the round
    reads as the larger division and the turn under it as the smaller. The bar's edges stand for the hairlines above and below it: the entry before
    ends 24 px of ink over it, the turn's words start 16 under it, so the bar belongs to what follows. */

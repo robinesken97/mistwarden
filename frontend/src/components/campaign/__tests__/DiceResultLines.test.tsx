@@ -58,15 +58,16 @@ it('puts the formula after the dice on their line, in the one readable form', ()
   const { text } = draw();
   const expr = text.querySelector('[data-dice-line="expr"]') as HTMLElement;
   expect(expr).toHaveTextContent('2d8 + 1d6 + 4');
-  expect(expr.parentElement).toContainElement(text.querySelector('.h-6'));
-  expect(expr.parentElement!.previousElementSibling).toBe(text.querySelector('[data-dice-line="what"]'));
+  const line = expr.closest('.log-dice-line') as HTMLElement;
+  expect(line).toContainElement(text.querySelector('.h-5'));
+  expect(line.previousElementSibling).toBe(text.querySelector('[data-dice-line="what"]'));
   // The old layout a has no second place for it.
   expect(text.querySelectorAll('[data-dice-line="expr"]')).toHaveLength(1);
 });
 
 it('puts a gap token between two lines, never a literal', () => {
   const { text } = draw();
-  for (const line of [...text.children].slice(1)) expect(line.className).toMatch(/mt-\(--row-l2(-box)?\)|row-line/);
+  for (const line of [...text.children].slice(1)) expect(line.className).toMatch(/mt-\(--row-l2\)|row-line|log-dice-line/);
   expect(text.innerHTML).not.toMatch(/mt-u8|font-mono text-xs/);
 });
 

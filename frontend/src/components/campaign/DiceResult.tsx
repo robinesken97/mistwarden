@@ -36,8 +36,6 @@ const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
-// The dice stand in boxes taller than the words beside them: 8 px to a box is 13 to the formula's capitals, as even to the eye as the 12 of two lines of words (Robin 16.12.).
-const DICE_GAP = 'mt-(--row-l2-box)';
 /** The total, in capitals only, as wide as its digits: the column's width is RIGHT_COLUMN's. */
 export const TOTAL = cn('text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 
@@ -346,9 +344,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </span>
             </div>
           )}
-          {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
+          {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. Spaced by the words, not the boxes: index.css .log-dice-line. */}
           {(hasChips || formulaLine) && (
-          <div className={cn(DICE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
+          <div className="log-dice-line flex flex-wrap items-center gap-x-u12 text-sm">
             <div className="flex flex-wrap items-center gap-u4 empty:hidden">
               {detail.flatMap((group, g) => {
                 if (group.type !== 'dice') return [];
@@ -362,7 +360,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                     <span
                       key={`${g}-${i}`}
                       className={cn(
-                        'inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-fill px-u4 font-mono text-sm lining-nums text-ink',
+                        'inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-fill px-u4 font-mono text-sm lining-nums text-ink',
                         !marked && 'border border-ink/20',
                         mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
                         !kept[i] && 'text-ink-muted line-through',
@@ -377,7 +375,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 });
               })}
             </div>
-            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
+            {formulaLine && <div className="log-dice-expr min-w-0"><span data-dice-line="expr" className={cn('block text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span></div>}
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
