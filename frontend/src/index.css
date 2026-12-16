@@ -1460,6 +1460,7 @@ select:not([multiple], [size]) {
 .log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
 .log-tl-turn2 { padding-top: 1.5rem; }
 .log-tl-turn-end { border-top: 1px solid var(--row-rule); }
-/* Three steps of air tell the levels apart: 12 px of ink over a row's hairline (the rows'), 16 over a turn's, 24 over a round's. */
-.row + :is(.log-tl-turn, .log-tl-turn-end) { margin-top: calc(var(--sub-gap) - var(--row-air)); }
-.log-tl-group:has(+ .log-tl-group) { margin-bottom: .5rem; }
+/* Every entry has the same air above and below (Robin 16.12.): the row's own 12 px of ink, before a turn's and a round's hairline too. */
+.log-tl .row-group.log-tl-group:has(+ .log-tl-group):has(> .row:last-child) { padding-bottom: 0; }
+/* The last one too: the dice panel's own 16 px under the list, less the 4 the row does not need. */
+.log-tl:has(> .log-tl-group:last-child > .row:last-child) { margin-bottom: -.25rem; }
