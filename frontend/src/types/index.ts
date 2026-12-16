@@ -17,6 +17,7 @@ import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
 
@@ -1347,6 +1348,8 @@ export interface DiceRollBreakdown {
   rolls: DiceRollDetail[];
   total: number;
   formula: string;
+  /** A damage roll's typed parts, where the roll came with them; read with damageByType (rules/effects/damageParts.ts). */
+  parts?: DamageRollPart[];
 }
 
 export interface DiceRollDetail {
@@ -1752,6 +1755,8 @@ export interface DiceRollEvent {
   extraD20?: { characterId: string; featureIndex: number; featureName: string };
   /** A feature's dice action (a die added or taken off, or a d20 counted as 20): the server reads the die off the feature, pays for it and rolls it. `kind` is the roll it is for. */
   dieAction?: { characterId: string; featureIndex: number; featureName: string };
+  /** A damage roll's typed parts, in the order of the expression: joined with "+" they are the expression, or the server drops them. */
+  damageParts?: DamageRollPart[];
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */

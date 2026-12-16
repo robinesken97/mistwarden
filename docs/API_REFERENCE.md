@@ -641,7 +641,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | Route | Body | As the socket's | Answers |
 |-------|------|-----------------|---------|
 | `POST /api/campaigns/:campaignId/messages` | `{ content, recipientId? }` | `chat.message` | `201 { message }`; a whisper reaches only its recipient's and the GM's sockets; the campaign's chat cooldown holds for the GM too (`429`) |
-| `POST /api/campaigns/:campaignId/dice-rolls` | `{ expression, secret?, purpose?, characterName?, tokenId?, mapId? }` | `dice.roll` | `201 { roll }`; a secret roll goes to the GM's own sockets, never to a player; a roll for a hidden token is secret unless `secret` is sent |
+| `POST /api/campaigns/:campaignId/dice-rolls` | `{ expression, secret?, purpose?, characterName?, tokenId?, mapId?, damageParts? }` | `dice.roll` | `201 { roll }`; a secret roll goes to the GM's own sockets, never to a player; a roll for a hidden token is secret unless `secret` is sent |
 | `PUT /api/campaigns/:campaignId/vibe/current` | `{ period }` | `vibe.update` | `200 { period }`; the chat gets the system message; music and a mood in force are left alone |
 | `PUT /api/campaigns/:campaignId/atmosphere/effect` | `{ effect }`, one of `rain`, `mist`, `leaves`, `sparkles`, `snow`, `wind`, or `null` | `atmosphere.effect.set` | `200`; an unknown effect is a `400` here, where the socket clears the weather |
 | `PUT /api/campaigns/:campaignId/atmosphere/audio` | `{ assetId, volume?, loop? }`, `assetId` null to stop | `atmosphere.audio.set` | `200`; a track the GM may not read is a `404` |
