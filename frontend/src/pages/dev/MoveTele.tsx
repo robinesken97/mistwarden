@@ -167,10 +167,12 @@ export default function MoveTele() {
             <h2 className="text-sm text-ink-muted">Scene map, Measure from Ilse</h2>
             <Stage label="Ilse's move through difficult terrain" tokens={[ILSE, SKELETON]} draw={measure} />
           </section>
+          {!QUERY.has('refused') && (
           <section className="flex flex-col gap-2" data-move-refused>
             <h2 className="text-sm text-ink-muted">The DM&apos;s drop past the speed</h2>
             {REFUSED}
           </section>
+          )}
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[90rem] rounded-xl bg-[#14161b]">
