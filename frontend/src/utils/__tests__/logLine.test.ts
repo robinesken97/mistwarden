@@ -42,6 +42,16 @@ describe('logParts', () => {
     expect(parts.filter((p) => p.kind === 'who')).toHaveLength(1);
     expect(parts.filter((p) => p.kind === 'what').map((p) => p.text)).toEqual(['Fireball', '9d6 = 31']);
   });
+  it('keeps a name that holds a middle dot whole, and splits at the one that starts a roll', () => {
+    const parts = logParts(`${who} uses Orb · Lesser (3 of 5 charges left) · 1d4 = 2`, who)!;
+    expect(parts.map((p) => p.text)).toEqual([who, ' uses ', 'Orb · Lesser', ' (3 of 5 charges left)', ' · ', '1d4 = 2']);
+    expect(logParts(`${who} casts Orb · Lesser · heals 3d8+12 = 25`, who)?.[2]).toEqual({ kind: 'what', text: 'Orb · Lesser' });
+  });
+  it('leaves a dot that starts no roll as the old rule reads it', () => {
+    expect(logParts(`${who} rolls Table · hint`, who)?.map((p) => p.text)).toEqual([who, ' rolls ', 'Table', ' · ', 'hint']);
+    expect(logParts(`${who} casts Fireball (4th level) · 9d6 = 31`, who)?.[2]).toEqual({ kind: 'what', text: 'Fireball' });
+    expect(logParts(`${who} drinks Potion · Greater · 2d4+2 = 8`, who)?.[2]).toEqual({ kind: 'what', text: 'Potion · Greater' });
+  });
   it('gives null for text it does not know, or another name', () => {
     expect(logParts(`${who} waves`, who)).toBeNull();
     expect(logParts(`Other casts Light`, who)).toBeNull();
