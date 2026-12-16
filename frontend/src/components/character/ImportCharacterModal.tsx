@@ -7,11 +7,12 @@
  */
 
 import { useState, useCallback } from 'react';
-import { Upload, AlertCircle, CheckCircle, FileText } from 'lucide-react';
+import { Upload, AlertCircle, CheckCircle } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
-import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { Block, Button, Hint, Modal } from '@/components/ui';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import type { CharacterData } from '@/types';
 
@@ -164,13 +165,37 @@ export default function ImportCharacterModal({
       icon={Upload}
       size="lg"
       closeDisabled={isLoading}
+      footer={previewData && (
+        <>
+          <Button onClick={onClose} disabled={isLoading} variant="secondary">
+            Cancel
+          </Button>
+          <Button
+            onClick={handleImport}
+            disabled={isLoading || !importName.trim()}
+            className="flex items-center gap-2"
+          >
+            {isLoading ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                Importing...
+              </>
+            ) : (
+              <>
+                <Upload className="w-4 h-4" />
+                {isTemplate ? 'Publish as Template' : 'Import Character'}
+              </>
+            )}
+          </Button>
+        </>
+      )}
     >
         {isTemplate && !previewData && (
-          <p className="text-sm text-ink-secondary mb-4">
+          <Hint className="mb-4">
             Any character JSON works here, including one exported from another Mistwarden
             instance. Publishing it as a template makes it available for everyone here to
             copy — the original character is not affected.
-          </p>
+          </Hint>
         )}
         {/* File Upload Area */}
         {!previewData && (
@@ -206,9 +231,7 @@ export default function ImportCharacterModal({
             >
               Choose File
             </label>
-            <p className="text-xs text-ink-muted mt-4">
-              Maximum file size: 5MB
-            </p>
+            <Hint className="mt-4">Maximum file size: 5MB</Hint>
           </div>
         )}
 
@@ -233,9 +256,10 @@ export default function ImportCharacterModal({
 
         {/* Preview */}
         {previewData && (
-          <div className="space-y-6">
+          <div>
+            <div className="mb-4 space-y-4">
             <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4">
-              <div className="flex items-start gap-3 mb-4">
+              <div className="flex items-start gap-3">
                 <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-semibold text-brand-ink mb-1">
@@ -275,14 +299,11 @@ export default function ImportCharacterModal({
               </div>
             )}
 
-            {/* Character Preview */}
-            <div className="bg-parchment rounded-lg border border-moss-green/20 p-6">
-              <h3 className="text-lg font-semibold text-brand-ink mb-4 flex items-center gap-2">
-                <FileText className="w-5 h-5" />
-                {isTemplate ? 'Template Preview' : 'Character Preview'}
-              </h3>
+            </div>
 
-              <div className="space-y-4">
+            {/* Character Preview */}
+            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'}>
+              <Block>
                 {/* Name */}
                 <div>
                   <label htmlFor="import-name" className="block text-sm font-medium text-ink mb-1">
@@ -317,60 +338,24 @@ export default function ImportCharacterModal({
                     />
                   </div>
                 )}
+              </Block>
 
-                {/* Game System */}
-                <div>
-                  <label className="block text-sm font-medium text-ink mb-2">
-                    Game System
-                  </label>
-                  {previewData.gameSystem ? (
-                    <GameSystemBadge gameSystem={previewData.gameSystem} size="lg" />
-                  ) : (
-                    <span className="text-sm text-ink-muted italic">Flexible (No specific system)</span>
-                  )}
-                </div>
+              {/* Game System */}
+              <Row
+                title="Game System"
+                trailing={previewData.gameSystem ? <GameSystemBadge gameSystem={previewData.gameSystem} size="lg" /> : undefined}
+                line={previewData.gameSystem ? undefined : 'Flexible (No specific system)'}
+              />
+            </RowGroup>
 
-                {/* Data Preview */}
-                <div>
-                  <label className="block text-sm font-medium text-ink mb-2">
-                    {isTemplate ? 'Sheet Data' : 'Character Data'}
-                  </label>
-                  <div className="bg-paper rounded-sm border border-moss-green/20 p-3 max-h-48 overflow-y-auto">
-                    <pre className="text-xs text-ink-muted whitespace-pre-wrap">
-                      {JSON.stringify(previewData.data, null, 2)}
-                    </pre>
-                  </div>
-                </div>
+            {/* Data Preview */}
+            <RowGroup title={isTemplate ? 'Sheet Data' : 'Character Data'}>
+              <div className="bg-paper rounded-sm border border-moss-green/20 p-3 max-h-48 overflow-y-auto">
+                <pre className="text-xs text-ink-muted whitespace-pre-wrap">
+                  {JSON.stringify(previewData.data, null, 2)}
+                </pre>
               </div>
-            </div>
-
-            {/* Actions */}
-            <div className={DIALOG_ACTIONS}>
-              <Button
-                onClick={onClose}
-                disabled={isLoading}
-                variant="secondary"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleImport}
-                disabled={isLoading || !importName.trim()}
-                className="flex items-center gap-2"
-              >
-                {isLoading ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                    Importing...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-4 h-4" />
-                    {isTemplate ? 'Publish as Template' : 'Import Character'}
-                  </>
-                )}
-              </Button>
-            </div>
+            </RowGroup>
           </div>
         )}
 

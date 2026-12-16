@@ -13,9 +13,11 @@
  * Template use `useStaleSaveReapply`, so they behave the same way.
  */
 
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Button, Modal } from '@/components/ui';
+import { Button, Hint, Modal } from '@/components/ui';
+import { Row, RowGroup } from '@/components/ui/Row';
+import RadioRow from './RadioRow';
 import type { CharacterData } from '@/types';
 import {
   reapplyEdits,
@@ -25,7 +27,6 @@ import {
   type Reapplied,
 } from '@/utils/reapplyEdits';
 import { isStaleCharacterSave } from '@/utils/staleCharacter';
-import { RADIO_MARK } from '@/components/ui/CheckChip';
 
 /** What was saved: a character, or a template's sheet. */
 export type StaleSaveSubject = 'character' | 'template';
@@ -82,74 +83,57 @@ export function StaleSaveDialog({
         </>
       }
     >
-      <div className="space-y-4 text-sm text-ink-secondary">
-        <p>
-          {CHANGED_ELSEWHERE[subject]} Nothing you typed has been saved yet. Your changes have been put onto the newest
-          version, and nothing is saved until you press <strong>Save my changes</strong>.
-        </p>
+      <Hint>
+        {CHANGED_ELSEWHERE[subject]} Nothing you typed has been saved yet. Your changes have been put onto the newest
+        version, and nothing is saved until you press <strong>Save my changes</strong>.
+      </Hint>
 
-        {nothingToCarry && <p>Everything you changed is already in the newest version.</p>}
+      {nothingToCarry && <Hint className="mt-4">Everything you changed is already in the newest version.</Hint>}
 
-        {(applied.length > 0 || withNewPicture) && (
-          <section aria-labelledby="stale-save-applied">
-            <h3 id="stale-save-applied" className="font-semibold text-ink mb-1">
-              Your changes
-            </h3>
-            <ul className="max-h-48 overflow-y-auto space-y-1 rounded-ui border border-ink/10 p-2">
-              {applied.map((edit) => (
-                <li key={edit.path.join('.')}>
-                  <span className="font-medium text-ink">{describePath(edit.path, merged)}:</span>{' '}
-                  {describeValue(edit.mine)}
-                </li>
-              ))}
-              {withNewPicture && (
-                <li>
-                  <span className="font-medium text-ink">Token picture:</span> the new one you chose
-                </li>
-              )}
-            </ul>
-          </section>
-        )}
+      {(applied.length > 0 || withNewPicture) && (
+        <RowGroup title="Your changes" className="mt-4">
+          <div className="row-list max-h-48 overflow-y-auto">
+            {applied.map((edit) => (
+              <Row key={edit.path.join('.')} title={describePath(edit.path, merged)} line={describeValue(edit.mine)} />
+            ))}
+            {withNewPicture && <Row title="Token picture" line="The new one you chose" />}
+          </div>
+        </RowGroup>
+      )}
 
-        {conflicts.length > 0 && (
-          <section aria-labelledby="stale-save-conflicts" className="space-y-2">
-            <h3 id="stale-save-conflicts" className="font-semibold text-ink">
-              Changed in both places
-            </h3>
-            <p>These were changed by you and in the newest version. Choose which to keep.</p>
-            {conflicts.map((conflict, i) => {
-              const key = conflict.path.join('.');
-              return (
-                <fieldset key={key} className="rounded-ui border border-ink/10 p-2">
-                  <legend className="px-1 font-medium text-ink">{describePath(conflict.path, merged)}</legend>
-                  <label className="group/mark flex items-start gap-2">
-                    <input
-                      type="radio"
-                      name={`stale-save-${key}`}
-                      checked={choices[i] === true}
-                      onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? true : c)))}
-                      className="sr-only"
-                    />
-                    <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
-                    <span>Yours: {describeValue(conflict.mine)}</span>
-                  </label>
-                  <label className="group/mark flex items-start gap-2">
-                    <input
-                      type="radio"
-                      name={`stale-save-${key}`}
-                      checked={choices[i] === false}
-                      onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? false : c)))}
-                      className="sr-only"
-                    />
-                    <span aria-hidden="true" className={`mt-0.5 ${RADIO_MARK}`} />
-                    <span>Newest version: {describeValue(conflict.theirs)}</span>
-                  </label>
-                </fieldset>
-              );
-            })}
-          </section>
-        )}
-      </div>
+      {conflicts.length > 0 && (
+        <RowGroup title="Changed in both places" note="These were changed by you and in the newest version. Choose which to keep." className="mt-4">
+          <div className="row-list">
+          {conflicts.map((conflict, i) => {
+            const key = conflict.path.join('.');
+            const mine = `Yours: ${describeValue(conflict.mine)}`;
+            const theirs = `Newest version: ${describeValue(conflict.theirs)}`;
+            return (
+              <Fragment key={key}>
+                <RadioRow
+                  name={`stale-save-${key}`}
+                  value="mine"
+                  checked={choices[i] === true}
+                  onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? true : c)))}
+                  label={mine}
+                  title={mine}
+                  line={describePath(conflict.path, merged)}
+                />
+                <RadioRow
+                  name={`stale-save-${key}`}
+                  value="theirs"
+                  checked={choices[i] === false}
+                  onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? false : c)))}
+                  label={theirs}
+                  title={theirs}
+                  line={describePath(conflict.path, merged)}
+                />
+              </Fragment>
+            );
+          })}
+          </div>
+        </RowGroup>
+      )}
     </Modal>
   );
 }

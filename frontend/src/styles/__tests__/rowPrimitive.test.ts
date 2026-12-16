@@ -176,4 +176,14 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
+
+  it('keeps the character dialogs on the shared blocks (rows, groups, notes, the footer)', () => {
+    const files = ['Assign', 'Delete', 'Import', 'New'].map((n) => `/${n}CharacterModal.tsx`).concat('/StaleSaveDialog.tsx');
+    for (const [file, source] of Object.entries(SOURCES).filter(([f]) => files.some((n) => f.endsWith(n)))) {
+      expect(source, `${file}: a framed panel by hand`).not.toMatch(/glass-panel|bg-parchment/);
+      expect(source, `${file}: a radio card by hand, use RadioRow`).not.toMatch(/RADIO_MARK|border-2 cursor-pointer/);
+      expect(source, `${file}: the action row by hand, use the Modal footer`).not.toMatch(/DIALOG_ACTIONS/);
+      expect(source, `${file}: a note by hand, use Hint or a group note`).not.toMatch(/mt-1 text-xs text-ink-muted/);
+    }
+  });
 });

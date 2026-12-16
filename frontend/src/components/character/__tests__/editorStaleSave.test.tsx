@@ -61,7 +61,7 @@ describe('a stale save in the editor over a sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'This character has changed' });
-    expect(within(dialog).getByText(/Character name:/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Character name/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Aldra the Bold/)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(updateCharacter).toHaveBeenCalledTimes(1);
