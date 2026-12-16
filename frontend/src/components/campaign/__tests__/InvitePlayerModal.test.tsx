@@ -87,7 +87,7 @@ describe('InvitePlayerModal', () => {
     const { onSuccess } = open();
     fireEvent.change(searchBox(), { target: { value: 'ali' } });
     fireEvent.click(await screen.findByRole('radio', { name: 'Alicia' }));
-    fireEvent.click(screen.getByRole('button', { name: /send invitation/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^invite$/i }));
 
     await vi.waitFor(() => expect(onSuccess).toHaveBeenCalled());
     // An invitation from the app runs out after 14 days.
@@ -126,7 +126,7 @@ describe('InvitePlayerModal', () => {
     fireEvent.change(searchBox(), { target: { value: 'ali' } });
     const group = await screen.findByRole('radiogroup', { name: 'People who match' });
     expect(group.className).toMatch(/overflow-y-auto/);
-    for (const outside of [searchBox(), screen.getByText(/Showing the first 20 matches/), screen.getByRole('switch', { name: 'Also email them an invitation' }), screen.getByRole('button', { name: /send invitation/i })]) {
+    for (const outside of [searchBox(), screen.getByText(/Showing the first 20 matches/), screen.getByRole('switch', { name: 'Also email them an invitation' }), screen.getByRole('button', { name: /^invite$/i })]) {
       expect(group.contains(outside)).toBe(false);
     }
   });
@@ -136,12 +136,12 @@ describe('InvitePlayerModal', () => {
     open();
     fireEvent.change(searchBox(), { target: { value: 'ali' } });
     fireEvent.click(await screen.findByRole('radio', { name: 'Alicia' }));
-    const send = screen.getByRole('button', { name: /send invitation/i });
+    const send = screen.getByRole('button', { name: /^invite$/i });
     const before = [send.className, send.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className];
     fireEvent.click(send);
     const sending = await screen.findByRole('button', { name: /sending/i });
-    expect([sending.className.replace(/\s+/g, ' ').includes('min-w-42!'), sending.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className]).toEqual([true, before[1], before[2]]);
-    expect(before[0]).toContain('min-w-42!');
+    expect([sending.className.replace(/\s+/g, ' ').includes('sm:min-w-32!'), sending.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className]).toEqual([true, before[1], before[2]]);
+    expect(before[0]).toContain('sm:min-w-32!');
   });
 
   it('puts a refusal outside the scroller, above the buttons', async () => {

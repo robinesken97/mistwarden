@@ -24,7 +24,7 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
@@ -551,7 +551,7 @@ export default function EditMapModal({
 
                 {/* ── Right: Grid Preview + Zoom ── */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="row-sub flex items-center justify-between">
                     <FieldLabel as="div">Grid Preview</FieldLabel>
                     <div className="flex items-center gap-2">
                       {isDetecting && (
@@ -637,14 +637,13 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="mt-10">
-                <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink [text-box:trim-both_cap_alphabetic]">Lighting and Fog</h3>
-                <div className="mt-6 flex flex-col gap-4">
-                  <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
+              <Block role="group" aria-labelledby="edit-map-lighting-fog" className="mt-10">
+                <BlockHeader tone="sub" id="edit-map-lighting-fog">Lighting and Fog</BlockHeader>
+                <BlockRows>
+                  <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
                     <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
-                  </SettingsRow>
-                  <SettingsRow
-                    bare
+                  </BlockRow>
+                  <BlockRow
                     label="Global light"
                     hint={<>Everything in line of sight is lit. Off, lights and darkvision matter{lightingEnabled && lightsDecideBy && (
                       <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
@@ -652,15 +651,15 @@ export default function EditMapModal({
                     hintId="edit-map-global-light-help"
                   >
                     <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
-                  </SettingsRow>
-                  <SettingsRow bare label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
+                  </BlockRow>
+                  <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
                     <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
-                  </SettingsRow>
-                  <SettingsRow bare label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
+                  </BlockRow>
+                  <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
                     <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
-                  </SettingsRow>
-                </div>
-              </div>
+                  </BlockRow>
+                </BlockRows>
+              </Block>
             </div>
 
     </Modal>

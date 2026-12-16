@@ -527,9 +527,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         </div>
       ))}
 
-      {/* ── Favorites Section ── */}
+      {/* ── Favorites Section ── (group break, rules §2: 16 px of ink each side of the line = the rows' 12 plus 4 below here and above the list) */}
       {ofType(favoriteCreatures).length > 0 && (
-        <div className="border-b border-moss-green/20">
+        <div className="border-b border-(--row-rule)">
           <button
             onClick={() => setShowFavorites(!showFavorites)}
             className="touch-target w-full flex items-center justify-between px-4 py-2 hover:bg-moss-green/5 transition-colors"
@@ -542,7 +542,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             )}
           </button>
           {showFavorites && (
-            <div className="bg-warning/2">
+            <div className="bg-warning/2 pb-1">
               {/* The note explains the whole group, so it stands under the sub-header. */}
               <div className="px-4 pb-3"><Hint>Favorites are per campaign</Hint></div>
               {isLoadingFavorites ? (
@@ -573,8 +573,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         </div>
       )}
 
-      {/* ── Creature List ── (no line over the first row: ROWS) */}
-      <div>
+      {/* ── Creature List ── (no line over the first row: ROWS; under Favorites the group break's last 4 px) */}
+      <div className={cn(showFavorites && ofType(favoriteCreatures).length > 0 && 'pt-1')}>
         {isLoading && creatures.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />

@@ -153,15 +153,15 @@ export default function InvitePlayerModal({
           <Button type="button" onClick={onClose} disabled={sending} variant="secondary">
             Cancel
           </Button>
-          {/* [C] 10.5rem: as wide as "Send Invitation", so the footer stacks or not alike, and Cancel stays where it is, while it sends. */}
+          {/* [C] From sm 8rem: as wide as "Sending", so Cancel stays where it is while it sends. Below sm the two share the row. */}
           <Button
             onClick={handleInvite}
             disabled={!selectedUserId}
             loading={sending}
             icon={Mail}
-            className="min-w-42!"
+            className="sm:min-w-32!"
           >
-            {sending ? 'Sending' : 'Send Invitation'}
+            {sending ? 'Sending' : 'Invite'}
           </Button>
         </>
       }
