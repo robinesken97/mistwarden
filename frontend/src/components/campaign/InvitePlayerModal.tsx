@@ -216,7 +216,7 @@ export default function InvitePlayerModal({
             )}
 
             {!searching && hasMore && (
-              <Hint className="shrink-0">
+              <Hint>
                 Showing the first {INVITE_SEARCH_MAX_RESULTS} matches. Type more of the name to narrow it down.
               </Hint>
             )}
@@ -229,13 +229,13 @@ export default function InvitePlayerModal({
           )}
 
           {showNoMatches && wholeNameOnly && (
-            <Hint className="shrink-0">
+            <Hint>
               No one called “{term}” can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
             </Hint>
           )}
 
           {showNoMatches && !wholeNameOnly && (
-            <Hint className="shrink-0">
+            <Hint>
               No one by that name can be invited. They need an account on this server, and cannot
               already be in this campaign or have an invitation waiting.
             </Hint>

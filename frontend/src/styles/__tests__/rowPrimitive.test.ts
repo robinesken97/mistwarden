@@ -267,9 +267,9 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       expect(source, `${file}: a middle dot or a bar between parts of a line`).not.toMatch(/ \| Assets|·/);
     }
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    // Every part that scrolls shows it (fade), and the invite list is the shared RadioList: the dialog scrolls, never the list.
+    // Every part that scrolls shows it (fade), and the invite list is the shared RadioList that scrolls in itself (`scrolls`): the note and the email switch stay in sight under it.
     for (const name of ['ConfigureVibeModal.tsx', 'CampaignImportDialog.tsx', 'InvitePlayerModal.tsx']) expect(src(name), `${name}: a scroller without the fade`).toMatch(/scrollFade\(more, \{ axis: 'y' \}\)/);
-    expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: the people list is RadioList and RadioRow').toMatch(/<RadioList[\s\S]*<RadioRow/);
+    expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: the people list is RadioList and RadioRow').toMatch(/<RadioList[^>]*scrolls=[\s\S]*<RadioRow/);
     expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: a hand list of rows, max-h or a margin on the note').not.toMatch(/INVITEE_|max-h-64|<Hint className/);
     expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults asks first, with the shared ConfirmDialog').toMatch(/<ConfirmDialog[\s\S]*confirmLabel="Restore Defaults"/);
     expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults a block gap (24 px) under Add Period, not in its block').toMatch(/>\s*Add Period\s*<\/Button>\s*\)\}\s*<Button[^>]*>\s*Restore Defaults/);
