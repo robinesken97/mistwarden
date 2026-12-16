@@ -280,7 +280,7 @@ describe('the 5E sheet on a phone', () => {
 
   it('lists the skills in one column, two once their box has room, a row 44 px on a touch screen', async () => {
     await viewOn();
-    const row = screen.getByText('Acrobatics').parentElement!;
+    const row = screen.getByText('Acrobatics').closest('[data-skill-row]')!;
     expect(classes(row)).toContain('pointer-coarse:min-h-11');
     followsItsContainer(row.parentElement!, '@min-[28rem]:columns-2');
     expect(classes(row.parentElement)).toContain('columns-1');
