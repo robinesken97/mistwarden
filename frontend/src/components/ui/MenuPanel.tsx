@@ -45,6 +45,8 @@ export interface MenuItem {
   match?: string;
   /** A row that stands for its whole group (the source filter's "2014 books"): drawn as the sub-header, under the group's hairline. */
   head?: boolean;
+  /** The menu's last row when it does something instead of being a choice ("Add or edit rolls"): under a hairline, and kept whatever is searched. */
+  action?: boolean;
 }
 
 export interface MenuPanelProps {
@@ -119,8 +121,8 @@ const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse
 
 /** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
 const UNDER_SEARCH = AFTER_ROW;
-/** A `head` row's group break: the hairline 16 px of ink under the row above and 16 px over its own words (its own air counts). */
-const HEAD_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
+/** The break over a `head` or an `action` row: the hairline 16 px of ink under the words above and 16 px over its own (its own air counts), so 12 from a 20 px symbol beside them. */
+const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 /** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
@@ -249,14 +251,16 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
 
   const dots = items.some((it) => it.color);
   const hints = items.some((it) => it.hint || it.value);
+  // A menu no row of which is checked while it is open (one choice closes it) keeps no column for the check: its values end at the rows' inset.
+  const checks = !!label['aria-multiselectable'] || items.some((it) => it.selected);
   const compact = look?.compact === true;
-  const search = look?.search && items.length >= 8 ? look.search : undefined;
+  const search = look?.search && items.filter((it) => !it.action).length >= 8 ? look.search : undefined;
   const q = query.trim().toLowerCase();
   const matches = (it: MenuItem) => !q || it.label.toLowerCase().includes(q) || !!it.match?.toLowerCase().includes(q);
-  /** A head stays while the search leaves any row of its group (the rows up to the next head). */
+  /** A head stays while the search leaves any row of its group (the rows up to the next head or the action), an action always. */
   const shown = (it: MenuItem, i: number) => {
-    if (!it.head) return matches(it);
-    const next = items.findIndex((other, j) => j > i && other.head);
+    if (!it.head) return !!it.action || matches(it);
+    const next = items.findIndex((other, j) => j > i && (other.head || other.action));
     return items.slice(i + 1, next < 0 ? undefined : next).some(matches);
   };
   // The search field's own keys: the arrows move over the rows it leaves, Enter chooses the one they are on.
@@ -280,7 +284,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         role="listbox"
         data-select-menu=""
         {...label}
-        style={inline && look?.width === 'words' ? { maxWidth: `min(100%, ${MAX_REM}rem)` } : undefined}
+        style={{
+          // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
+          gridTemplateColumns: ['0', dots && '8px', 'minmax(0, 1fr)', hints && 'auto', checks && '1rem', '0'].filter(Boolean).join(' '),
+          ...(inline && look?.width === 'words' && { maxWidth: `min(100%, ${MAX_REM}rem)` }),
+        }}
         onKeyDown={onKeyDown}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => {
@@ -292,9 +300,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5',
-          // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
-          dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
+          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5'
         )}
       >
         {search && (
@@ -324,7 +330,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
                 </div>
               ))}
-              {it.head && (search || i !== firstShown) && <div aria-hidden="true" className={cn(HEAD_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
+              {(it.head ? search || i !== firstShown : it.action && i !== firstShown) && <div aria-hidden="true" className={cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
               <div
                 id={`${id}-${i}`}
                 role="option"
@@ -367,7 +373,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 )}
                 {/* As tall as a capital, the 16 px check centred on it, so a one-line row's track is the words' box. */}
-                <span className="flex h-[1cap] w-4 items-center">{it.selected && <RowCheck />}</span>
+                {checks && <span className="flex h-[1cap] w-4 items-center">{it.selected && <RowCheck />}</span>}
               </div>
             </Fragment>
           );
