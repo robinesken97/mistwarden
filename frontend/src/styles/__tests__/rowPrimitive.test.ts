@@ -204,4 +204,13 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('MapGridShapeFields')).not.toMatch(/text-xs text-stone-gray mt-1/);
     expect(src('GridAlign')).not.toMatch(/min-h-5 text-sm|truncate text-xs|border-brand bg-brand\/15 font-semibold text-brand-ink' : 'border-ink\/20 text-ink-muted',\n\s*\)\}\n\s*>\n\s*<Cap>\{v\}/);
   });
+
+  it('keeps the table dialogs on the shared blocks (no hand label, note, hairline-less list, spinner, pill grid or middle-dot square)', () => {
+    const src = (path: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(path))?.[1] ?? '';
+    expect(src('/campaign/TemporaryHpDialog.tsx')).not.toMatch(/text-xs|text-warm-gray|mb-1\.5|DIALOG_ACTIONS/);
+    expect(src('/campaign/TokenTransferConfirmation.tsx')).not.toMatch(/Loader2|grid-cols-2 gap-2|max-h-36|min-h-8/);
+    expect(src('/campaign/InvitationModal.tsx')).not.toMatch(/text-warm-gray|space-y-2|py-8|text-lg font-semibold|DIALOG_ACTIONS/);
+    expect(src('/map/StatBlockCards.tsx')).not.toMatch(/ · |text-\[0\.8125rem\]|leading-4/);
+    expect(src('/compact/ToolStrip.tsx')).not.toMatch(/leading-snug/);
+  });
 });

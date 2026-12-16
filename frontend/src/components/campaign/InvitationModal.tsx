@@ -9,7 +9,8 @@ import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { DIALOG_ACTIONS, Modal } from '@/components/ui';
+import { Block, BlockStack, Button, Hint, Modal } from '@/components/ui';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
@@ -93,135 +94,85 @@ export default function InvitationModal({
     }
   };
 
+  const campaignName = invitation.campaign?.name;
+  const gmName = invitation.campaign?.gm?.displayName;
+
   return (
     <>
-      <Modal open onClose={onClose} title="Campaign Invitation" icon={Users} size="lg" closeDisabled={processing}>
-          <p className="text-sm text-ink-muted -mt-4 mb-4">
-            You've been invited to join a campaign
-          </p>
-
+      <Modal
+        open
+        onClose={onClose}
+        title="Campaign Invitation"
+        icon={Users}
+        size="lg"
+        closeDisabled={processing}
+        footer={
+          <>
+            <Button type="button" variant="danger" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
+            <Button type="button" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing...' : 'Accept Invitation'}</Button>
+          </>
+        }
+      >
+        <BlockStack>
           {/* Campaign Details */}
-          <div className="mb-6 p-4 rounded-lg bg-parchment/50 border border-moss-green/20">
-            <h3 className="text-lg font-semibold text-brand-ink mb-2">
-              {invitation.campaign?.name}
-            </h3>
-            {invitation.campaign?.description && (
-              <p className="text-sm text-warm-gray mb-3">
-                {invitation.campaign.description}
-              </p>
-            )}
-            <div className="flex items-center gap-4 text-sm">
-              <div>
-                <span className="text-warm-gray">Game System:</span>{' '}
-                <span className="font-medium text-stone-gray">
-                  {gameSystemName(invitation.campaign?.gameSystem || null)}
+          <Block>
+            <Hint>You've been invited to join a campaign</Hint>
+            <Row
+              flush
+              lead={<span className="grid size-10 place-items-center rounded-full bg-fill text-base font-semibold text-brand-ink" aria-hidden="true">{campaignName?.charAt(0).toUpperCase()}</span>}
+              title={<h3 className="contents font-body text-ink">{campaignName}</h3>}
+              line={
+                <span className="library-row-parts">
+                  <span>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
+                  {gmName && <span>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
                 </span>
-              </div>
-              {invitation.campaign?.gm && (
-                <div>
-                  <span className="text-warm-gray">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}:</span>{' '}
-                  <span className="font-medium text-stone-gray">
-                    {invitation.campaign.gm.displayName}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
+              }
+            />
+            {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
+          </Block>
 
           {/* Character Selection */}
-          <div className="mb-6">
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">
-              Select Characters (Optional)
-            </h3>
-            <p className="text-sm text-warm-gray mb-4">
-              Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later.
-            </p>
-
+          <RowGroup
+            title="Select Characters (Optional)"
+            note="Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later."
+          >
             {loading ? (
-              <div className="text-center py-8">
-                <p className="text-sm text-warm-gray">Loading characters...</p>
-              </div>
+              <Hint>Loading characters...</Hint>
             ) : loadError ? (
-              <div className="text-center py-8 px-4 rounded-lg bg-parchment/50">
-                <p className="text-sm text-warm-gray mb-2">
-                  Your characters could not be loaded: {loadError}
-                </p>
-                <p className="text-xs text-warm-gray">
-                  You can still join without characters and add them later.
-                </p>
-              </div>
+              <Row flush title={`Your characters could not be loaded: ${loadError}`} line="You can still join without characters and add them later." />
             ) : characters.length === 0 ? (
-              <div className="text-center py-8 px-4 rounded-lg bg-parchment/50">
-                <p className="text-sm text-warm-gray mb-2">
-                  No compatible characters available
-                </p>
-                <p className="text-xs text-warm-gray">
-                  Create a new character or unassign one from another campaign to bring it here.
-                </p>
-              </div>
+              <Row flush title="No compatible characters available" line="Create a new character or unassign one from another campaign to bring it here." />
             ) : (
-              <div className="space-y-2 max-h-64 overflow-y-auto">
+              <div className="-mx-2 flex max-h-64 flex-col overflow-y-auto px-2">
                 {characters.map((character) => (
-                  <label
+                  <Row
                     key={character.id}
-                    className="group flex items-center gap-3 p-3 rounded-lg border border-ink-muted/30 hover:bg-ink/5 cursor-pointer transition-colors has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand"
+                    as="label"
+                    className="group -mx-2 px-2 hover:bg-fill has-[:checked]:bg-fill-on has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand cursor-pointer"
+                    lead={character.tokenImageUrl ? (
+                      <img src={character.tokenImageUrl} alt={character.name} className="size-10 rounded-full border border-moss-green/20 object-cover" />
+                    ) : (
+                      <span className="grid size-10 place-items-center rounded-full border border-moss-green/20 bg-moss-green/10 text-base font-semibold text-brand-ink">
+                        {character.name.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    title={character.name}
+                    line={character.gameSystem ? gameSystemName(character.gameSystem) : undefined}
+                    trailing={<span className="row-slot"><Check className="size-5 text-brand-ink opacity-0 group-has-[:checked]:opacity-100" aria-hidden="true" /></span>}
                   >
-                    {/* The row is the pill (as CheckChip): the box hidden, a dot filled while chosen. */}
+                    {/* The row is the choice: the box hidden, the row filled and a check shown while chosen. */}
                     <input
                       type="checkbox"
                       checked={selectedCharacterIds.includes(character.id)}
                       onChange={() => toggleCharacter(character.id)}
                       className="sr-only"
                     />
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-brand-ink group-has-[:checked]:bg-brand-ink" />
-                    {character.tokenImageUrl ? (
-                      <img
-                        src={character.tokenImageUrl}
-                        alt={character.name}
-                        className="w-10 h-10 rounded-full object-cover border border-moss-green/20"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-moss-green/10 border border-moss-green/20 flex items-center justify-center">
-                        <span className="text-sm text-brand-ink font-semibold">
-                          {character.name.charAt(0).toUpperCase()}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-stone-gray">
-                        {character.name}
-                      </p>
-                      {character.gameSystem && (
-                        <p className="text-xs text-warm-gray">
-                          {gameSystemName(character.gameSystem)}
-                        </p>
-                      )}
-                    </div>
-                  </label>
+                  </Row>
                 ))}
               </div>
             )}
-          </div>
-
-          {/* Actions */}
-          <div className={DIALOG_ACTIONS}>
-            <button
-              onClick={handleDecline}
-              disabled={processing}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-danger/10 text-danger-ink hover:bg-danger/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <XCircle className="w-4 h-4" />
-              Decline
-            </button>
-            <button
-              onClick={handleAccept}
-              disabled={processing}
-              className="flex items-center gap-2 px-6 py-2 rounded-lg bg-moss-green text-brand-text hover:bg-brand-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Check className="w-4 h-4" />
-              {processing ? 'Processing...' : 'Accept Invitation'}
-            </button>
-          </div>
+          </RowGroup>
+        </BlockStack>
       </Modal>
 
       <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} />

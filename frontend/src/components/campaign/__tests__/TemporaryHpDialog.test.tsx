@@ -90,4 +90,21 @@ describe('on a touch screen and from the keyboard', () => {
     await user.keyboard('{Enter}');
     expect(onTake).toHaveBeenCalledWith(12);
   });
+
+  it('grants once on Enter in the field, Cancel never submitting', async () => {
+    const { onTake } = open(0);
+    const user = userEvent.setup();
+    await user.type(box(), '7{Enter}');
+    expect(onTake).toHaveBeenCalledTimes(1);
+    expect(onTake).toHaveBeenCalledWith(7);
+  });
+
+  it('puts the cursor on Take once the choice is asked, both buttons carrying the question', () => {
+    open(10);
+    grant('12');
+    const take = screen.getByRole('button', { name: 'Take 12' });
+    expect(take).toHaveFocus();
+    expect(take).toHaveAccessibleDescription(/already has 10 temporary hit points/);
+    expect(screen.getByRole('button', { name: 'Keep 10' })).toHaveAccessibleDescription(/already has 10/);
+  });
 });

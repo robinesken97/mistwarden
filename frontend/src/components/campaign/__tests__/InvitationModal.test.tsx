@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import InvitationModal from '../InvitationModal';
 import { CampaignStatus, GameSystem, InvitationStatus, type CampaignInvitation, type Character } from '@/types';
 
@@ -83,5 +83,16 @@ describe('InvitationModal', () => {
     render(<InvitationModal invitation={handedOver} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
     expect(await screen.findByText('Dara the DM')).toBeTruthy();
     expect(screen.queryByText('Olwen the Owner')).toBeNull();
+  });
+
+  it('offers each character as a checkbox named by its name and system, chosen with a click on the row', async () => {
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+    const box = await screen.findByRole('checkbox', { name: /Dwarf.*5E/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(screen.getByText('Dwarf'));
+    expect(box).toBeChecked();
+    expect(screen.getByRole('heading', { name: 'Select Characters (Optional)', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decline' })).toHaveAttribute('type', 'button');
+    expect(screen.getByRole('button', { name: 'Accept Invitation' })).toHaveAttribute('type', 'button');
   });
 });
