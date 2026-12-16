@@ -3,7 +3,7 @@
 // dev-only route (/dev/character-dialogs, App.tsx, never in a production
 // build). Each dialog is the real component, open; the requests it makes are
 // answered here, nothing is saved. Query: ?c=<dialog> and ?state=<state>.
-//   c=assign   state: (none) | current | empty | error | loading | long | refused (long, and Assign fails)
+//   c=assign   state: (none) | current | empty | error | loading | long | refused (long, and Assign fails) | nodm (Harbour of Glass without a DM)
 //   c=delete   state: (none: no campaign) | active | inactive | error
 //   c=new      state: (none) | campaign (from a campaign) | error
 //   c=import   state: (none: drop area) | preview | conflict | notice | error; ?mode=template
@@ -41,12 +41,12 @@ const HEAD_CHIP = `@media (max-width: 639.98px) {
   [data-modal-head]:has([data-modal-chip]) + [data-modal-x] { margin-block: -.125rem; }
 }`;
 
-// A campaign as the list returns it: the DM is the member with the GM role. Harbour of Glass has neither a DM nor a description.
+// A campaign as the list returns it: the DM is the member with the GM role (every real campaign has one, the backend keeps the seat filled). Harbour of Glass has a DM and no description; ?state=nodm drops its DM, a case the backend does not produce.
 const campaign = (id: string, name: string, gameSystem: string | null, status: string, description?: string, dm?: string) =>
   ({ id, name, gameSystem, status, description, memberships: dm ? [{ id: `m-${id}`, userId: `u-${id}`, campaignId: id, role: 'GM', characterIds: [], joinedAt: '', user: { id: `u-${id}`, displayName: dm } }] : [] }) as unknown as Campaign;
 const CAMPAIGNS = [
   campaign('c1', 'The Lantern Road', 'FIFTH_EDITION', 'ACTIVE', 'A practice campaign for the shared blocks, with a long description that wraps onto a second line at the narrow widths.', 'Arlo'),
-  campaign('c2', 'Harbour of Glass', 'FIFTH_EDITION', 'PREPARATION'),
+  campaign('c2', 'Harbour of Glass', 'FIFTH_EDITION', 'PREPARATION', undefined, 'Wren Ashdown'),
   campaign('c3', 'Salt and Ember', 'FANTASY_D20', 'ACTIVE', 'Another system.', 'Mirel Dawn'),
   campaign('c4', 'An Unusually Long Campaign Name That Has To Wrap Somewhere In The Row', 'FIFTH_EDITION', 'PAUSED', 'Short.', 'Thessaly Underbough-Marchbanks'),
 ];
@@ -59,6 +59,7 @@ const stub = api as unknown as Record<string, unknown>;
 stub.listCampaigns = async () => {
   if (STATE === 'loading') return new Promise(() => {});
   if (STATE === 'error') throw new Error('The campaign list could not be loaded.');
+  if (STATE === 'nodm') return { campaigns: CAMPAIGNS.map((c) => (c.id === 'c2' ? { ...c, memberships: [] } : c)) };
   return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : STATE === 'long' || STATE === 'refused' ? Array.from({ length: 12 }, (_, i) => ({ ...CAMPAIGNS[i % 2], id: `l${i}`, name: `${CAMPAIGNS[i % 2].name} ${i + 1}` })) : CAMPAIGNS };
 };
 stub.listCharacters = async () => ({ characters: STATE === 'empty' ? [] : [CHARACTER, { ...CHARACTER, id: 'ch2', name: 'Rowan Vale' }, { ...CHARACTER, id: 'ch3', name: 'Tamsin of the Long Road, Keeper of the Lantern Gate' }] });
