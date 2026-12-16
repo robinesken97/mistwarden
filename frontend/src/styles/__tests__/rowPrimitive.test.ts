@@ -174,6 +174,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
+    // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
+    expect(css).not.toMatch(/grid-template-rows: 1fr auto/);
   });
 
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
@@ -230,6 +232,16 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
+  it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
+    const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');
+    expect(chat).not.toMatch(/italic|border-moss-green|mt-2 pt-2 border-t|space-y-2/);
+    expect(chat).toMatch(/PanelHeader/);
+    const log = src('PlayRollLog.tsx');
+    expect(log).toMatch(/<Row\b/);
+    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|flex flex-col gap-2/);
+  });
+
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
     expect(src('MapManager')).not.toMatch(/listLabel|text-xs font-medium text-stone-gray|sceneGridInfo|text-\[0\.8125rem\] leading-\[18px\]/);
