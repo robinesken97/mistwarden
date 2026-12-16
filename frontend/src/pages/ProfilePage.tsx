@@ -40,8 +40,9 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
+import { Block } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { BLOCK_ROW, BLOCKS, SettingsCard } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, BLOCKS, CAP, FieldLabel, SettingsCard } from '@/components/ui/SettingsBlocks';
 
 /** How long a dragged custom colour has to stay put before it is saved. */
 const PREFS_SAVE_DELAY_MS = 400;
@@ -784,10 +785,10 @@ export default function ProfilePage() {
             </div>
 
             {/* Fields */}
-            <div className="flex-1 space-y-4">
+            <Block className="flex-1">
               {/* Display name */}
-              <div>
-                <label htmlFor="profile-display-name" className="block text-xs font-medium text-stone-gray mb-1">Display Name</label>
+              <Block>
+                <FieldLabel htmlFor="profile-display-name">Display Name</FieldLabel>
                 {editingProfile ? (
                   <>
                     <input
@@ -799,17 +800,17 @@ export default function ProfilePage() {
                       className="input-field w-full"
                       autoFocus
                     />
-                    <p className="text-xs text-warm-gray mt-0.5 text-right">{displayName.length}/{DISPLAY_NAME_MAX_LENGTH}</p>
+                    <p className={cn('text-xs text-warm-gray text-right', CAP)}>{displayName.length}/{DISPLAY_NAME_MAX_LENGTH}</p>
                   </>
                 ) : (
-                  <p className="text-brand-ink font-medium">{user?.displayName}</p>
+                  <p className={cn('text-brand-ink font-medium', CAP)}>{user?.displayName}</p>
                 )}
-              </div>
+              </Block>
 
               {/* Email */}
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Email</label>
-                <p className="text-brand-ink break-all">{user?.email}</p>
+              <Block>
+                <FieldLabel>Email</FieldLabel>
+                <p className={cn('text-brand-ink break-all', CAP)}>{user?.email}</p>
                 {user && (
                   <ChangeEmailForm
                     userId={user.id}
@@ -818,21 +819,21 @@ export default function ProfilePage() {
                     onChanged={refreshUser}
                   />
                 )}
-              </div>
+              </Block>
 
               {/* Role (read-only) */}
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Platform Role</label>
-                <span className="inline-block px-2 py-0.5 rounded-sm text-xs font-medium bg-moss-green/10 text-brand-ink border border-moss-green/20">
+              <Block>
+                <FieldLabel>Platform Role</FieldLabel>
+                <span className="self-start px-2 py-0.5 rounded-sm text-xs font-medium bg-moss-green/10 text-brand-ink border border-moss-green/20">
                   {user?.platformRole}
                 </span>
-              </div>
+              </Block>
 
               {/* Bio */}
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">
+              <Block>
+                <FieldLabel>
                   Bio <span className="font-normal text-warm-gray">(optional)</span>
-                </label>
+                </FieldLabel>
                 {editingProfile ? (
                   <>
                     <textarea
@@ -843,14 +844,14 @@ export default function ProfilePage() {
                       placeholder="Tell the table a bit about yourself..."
                       className="input-field w-full resize-none text-sm"
                     />
-                    <p className="text-xs text-warm-gray mt-0.5 text-right">{bio.length}/500</p>
+                    <p className={cn('text-xs text-warm-gray text-right', CAP)}>{bio.length}/500</p>
                   </>
                 ) : (
-                  <p className="text-sm text-warm-gray">
+                  <p className={cn('text-sm text-warm-gray', CAP)}>
                     {user?.bio || <span className="italic">No bio yet.</span>}
                   </p>
                 )}
-              </div>
+              </Block>
 
               {/* Save bar */}
               {editingProfile && (
@@ -862,7 +863,7 @@ export default function ProfilePage() {
                   error={profileError}
                 />
               )}
-            </div>
+            </Block>
           </div>
         </SettingsCard>
 
@@ -884,8 +885,8 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+              <Block>
+                <FieldLabel>Current Password</FieldLabel>
                 <div className="relative">
                   <input
                     type={showPwCurrent ? 'text' : 'password'}
@@ -904,10 +905,10 @@ export default function ProfilePage() {
                     {showPwCurrent ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
-              </div>
+              </Block>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">New Password</label>
+              <Block>
+                <FieldLabel>New Password</FieldLabel>
                 <div className="relative">
                   <input
                     type={showPwNew ? 'text' : 'password'}
@@ -926,10 +927,10 @@ export default function ProfilePage() {
                     {showPwNew ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
-              </div>
+              </Block>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Confirm New Password</label>
+              <Block>
+                <FieldLabel>Confirm New Password</FieldLabel>
                 <input
                   type="password"
                   value={pwConfirm}
@@ -939,9 +940,9 @@ export default function ProfilePage() {
                   autoComplete="new-password"
                 />
                 {pwConfirm && pwNew !== pwConfirm && (
-                  <p className="text-xs text-danger-ink mt-0.5">Passwords do not match</p>
+                  <p className={cn('text-xs text-danger-ink', CAP)}>Passwords do not match</p>
                 )}
-              </div>
+              </Block>
 
               <Button
                 type="submit"
@@ -1067,10 +1068,10 @@ export default function ProfilePage() {
                   <p className="text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-sm p-2">{deleteError}</p>
                 )}
 
-                <div>
-                  <label className="block text-xs font-medium text-danger-ink mb-1">
+                <Block>
+                  <FieldLabel>
                     Type <strong>DELETE</strong> to confirm
-                  </label>
+                  </FieldLabel>
                   <input
                     type="text"
                     value={deleteConfirmText}
@@ -1079,10 +1080,10 @@ export default function ProfilePage() {
                     placeholder="DELETE"
                     autoComplete="off"
                   />
-                </div>
+                </Block>
 
-                <div>
-                  <label className="block text-xs font-medium text-danger-ink mb-1">Your Password</label>
+                <Block>
+                  <FieldLabel>Your Password</FieldLabel>
                   <input
                     type="password"
                     value={deletePassword}
@@ -1091,7 +1092,7 @@ export default function ProfilePage() {
                     placeholder="Enter your password"
                     autoComplete="current-password"
                   />
-                </div>
+                </Block>
 
                 <div className="flex gap-2 pt-1">
                   <Button

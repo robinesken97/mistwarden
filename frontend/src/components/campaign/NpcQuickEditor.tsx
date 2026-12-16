@@ -56,7 +56,7 @@ import { showHpBarByDefault } from '@/utils/tokenFlags';
 import FramedPicture from '@/components/assets/FramedPicture';
 import FramingDialog from '@/components/assets/FramingDialog';
 import { framingAssetId } from '@/hooks/useAssetFraming';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Select } from '@/components/ui/Input';
 
 /** A symbol's name as the editor lists it. */
@@ -1106,7 +1106,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Flying: how high, in feet; shown in the name plate with wings ── */}
         <section>
           <div className="flex items-center justify-between gap-2">
-            <BlockHeader as="label" htmlFor={`elevation-${current.id}`}>Flying height (ft)</BlockHeader>
+            <FieldLabel htmlFor={`elevation-${current.id}`}>Flying height (ft)</FieldLabel>
             <input
               id={`elevation-${current.id}`}
               key={`elevation-${current.elevation ?? 0}`}

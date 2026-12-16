@@ -16,7 +16,7 @@ import { cn } from '@/utils/cn';
 import { Button, Field, Input, Modal, Select, DIALOG_ACTIONS } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AtmosphereEffect, AtmosphereMood, AtmospherePlaylist } from '@/types';
-import { BlockHeader } from '@/components/ui/Block';
+import { Block, BlockHeader } from '@/components/ui/Block';
 
 // ============================================
 // Weather
@@ -269,7 +269,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           </div>
         }
       >
-        <div className="flex flex-col gap-u16">
+        <Block>
           <Field label="Name" required>
             {(props) => <Input {...props} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Sewer" />}
           </Field>
@@ -308,7 +308,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
             )}
           </Field>
           {error && <p className="text-sm text-danger-ink" role="alert">{error}</p>}
-        </div>
+        </Block>
       </Modal>
       <ConfirmDialog
         isOpen={deleting}
