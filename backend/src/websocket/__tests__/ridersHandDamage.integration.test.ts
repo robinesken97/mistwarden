@@ -10,7 +10,9 @@
  *   silvered" resistance holds against a mundane weapon and not a magical one;
  *   the damage, and to a player the defense only where `playersSeeDefenses`
  *   allows it and no DM-only effect is among its sources, and nothing at all
- *   for a token they are not sent.
+ *   for a token they are not sent, nor for one whose hit points are kept back
+ *   from them unless they may see its defenses (the amount would give a
+ *   resistance away).
  * - `character.hp.update` with `itemId`: the item gives the type and traits.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -53,12 +55,18 @@ const tok = (id: string, extra: Record<string, unknown> = {}) => ({
 const wight = `wight-${runId}`;
 const bandit = `bandit-${runId}`;
 const lurker = `lurker-${runId}`;
+const pet = `pet-${runId}`;
 const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const setting = (on: boolean) => prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: on } });
 const resetHp = async () => {
   const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
-  const tokens = readTokens(map.tokens).map((t) => (t.hp ? { ...t, hp: { current: 45, max: 45, temp: 0 } } : t));
+  const tokens = readTokens(map.tokens).map((t) => (t.hp ? { ...t, hp: { current: 45, max: 45, temp: 0 }, showHpBar: false } : t));
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+};
+/** Whether the table sees a token's hit points bar. */
+const showBar = async (id: string, on: boolean) => {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === id ? { ...t, showHpBar: on } : t))) } });
 };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function eventually<T>(read: () => T, ok: (value: T) => boolean): Promise<T> {
@@ -90,6 +98,7 @@ beforeAll(async () => {
       tok(`tamsin-${runId}`, { characterId: rangerChar, controlledBy: rangerId, type: 'player' }),
       tok(wight, { hp, statBlock: WIGHT_BLOCK }),
       tok(bandit, { hp }),
+      tok(pet, { hp, statBlock: WIGHT_BLOCK, controlledBy: rangerId }),
       tok(lurker, { hp, visible: false }),
     ]),
   } })).id;
@@ -170,18 +179,42 @@ describe('token.damage', () => {
     return { answer, gm: await gmTold, players: await Promise.all(waits) };
   };
 
-  it('a mundane bow: the piercing is resisted, the radiant is not; players get the damage and no defense', async () => {
+  it('a mundane bow on a creature with its hit points kept back: the GM is told, no player is told anything', async () => {
+    const silent = [ranger, other].map((p) => expectNoEvent(p, 'token.damaged', 500));
+    const gmTold = waitForEvent<Damaged>(gm, 'token.damaged');
+    const answer = await call(gm, 'token.damage', hit(bowId));
+    expect(answer).toMatchObject({ ok: true, amount: 8, applied: true, hp: { current: 37, max: 45, temp: 0 } });
+    expect((answer.defense as { lines: string[] }).lines).toEqual(['Resisted: piercing ×½ (11 → 5)']);
+    expect((await gmTold).defense?.lines).toEqual(['Resisted: piercing ×½ (11 → 5)']);
+    await Promise.all(silent);
+    const stored = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === wight);
+    expect(stored?.hp).toEqual({ current: 37, max: 45, temp: 0 });
+  });
+
+  it('a hit no defense acted on is as silent for a creature with its hit points kept back', async () => {
+    const silent = [ranger, other].map((p) => expectNoEvent(p, 'token.damaged', 500));
+    expect(await call(gm, 'token.damage', { mapId, tokenId: bandit, parts: [{ amount: 6, type: 'fire' }] })).toMatchObject({ ok: true, amount: 6 });
+    await Promise.all(silent);
+  });
+
+  it('with the hit points shown and the setting off: the damage taken, no defense', async () => {
+    await showBar(wight, true);
     const seen = await collect(hit(bowId));
-    expect(seen.answer).toMatchObject({ ok: true, amount: 8, applied: true, hp: { current: 37, max: 45, temp: 0 } });
-    expect((seen.answer.defense as { lines: string[] }).lines).toEqual(['Resisted: piercing ×½ (11 → 5)']);
-    expect(seen.gm.defense?.lines).toEqual(['Resisted: piercing ×½ (11 → 5)']);
     for (const event of seen.players) {
       expect(event).toMatchObject({ tokenId: wight, amount: 8 });
       expect(event).not.toHaveProperty('defense');
       expect(JSON.stringify(event)).not.toMatch(/resist|Stat block|nonmagical/i);
     }
-    const stored = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === wight);
-    expect(stored?.hp).toEqual({ current: 37, max: 45, temp: 0 });
+  });
+
+  it('their own token: the controller is told the damage, another player nothing', async () => {
+    const silent = expectNoEvent(other, 'token.damaged', 500);
+    const told = waitForEvent<Damaged>(ranger, 'token.damaged');
+    expect(await call(gm, 'token.damage', { mapId, tokenId: pet, parts: [{ amount: 11, type: 'piercing' }], itemId: bowId })).toMatchObject({ ok: true, amount: 5 });
+    const event = await told;
+    expect(event).toMatchObject({ tokenId: pet, amount: 5 });
+    expect(event).not.toHaveProperty('defense');
+    await silent;
   });
 
   it('a magical bow gets through: full damage', async () => {
@@ -189,14 +222,24 @@ describe('token.damage', () => {
     expect(seen.answer).toMatchObject({ ok: true, amount: 14 });
   });
 
-  it('with playersSeeDefenses on, players are told the defense', async () => {
+  it('with playersSeeDefenses on, players are told the damage and the defense, the hit points kept back or not', async () => {
     await setting(true);
     const seen = await collect(hit(bowId));
-    for (const event of seen.players) expect(event.defense?.lines).toEqual(['Resisted: piercing ×½ (11 → 5)']);
+    for (const event of seen.players) expect(event).toMatchObject({ amount: 8, defense: { lines: ['Resisted: piercing ×½ (11 → 5)'] } });
   });
 
-  it('a DM-only effect among the sources is told to no player, even with the setting on', async () => {
+  it('a DM-only effect among the sources, hit points kept back: no player is told anything, even with the setting on', async () => {
     await setting(true);
+    const secret = { name: 'Warding', source: { kind: 'spell', name: 'Warding' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: bandit }], effect: secret, hidden: true })).toMatchObject({ ok: true });
+    const silent = [ranger, other].map((s) => expectNoEvent(s, 'token.damaged', 500));
+    expect(await call(gm, 'token.damage', { mapId, tokenId: bandit, parts: [{ amount: 10, type: 'fire' }] })).toMatchObject({ ok: true, amount: 5 });
+    await Promise.all(silent);
+  });
+
+  it('a DM-only effect among the sources, hit points shown: the damage, no defense, even with the setting on', async () => {
+    await setting(true);
+    await showBar(bandit, true);
     const secret = { name: 'Warding', source: { kind: 'spell', name: 'Warding' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
     expect(await call(gm, 'effect.apply', { targets: [{ tokenId: bandit }], effect: secret, hidden: true })).toMatchObject({ ok: true });
     const waits = [ranger, other].map((s) => waitForEvent<Damaged>(s, 'token.damaged'));
@@ -212,6 +255,7 @@ describe('token.damage', () => {
   it('a DM-only defense a magic weapon got through is not named to players either', async () => {
     await setting(true);
     const secret = { name: 'Veiled Hide', source: { kind: 'spell', name: 'Veiled Hide' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance', nonmagical: true }] };
+    await showBar(bandit, true);
     const shown = { name: 'Ember Ward', source: { kind: 'spell', name: 'Ember Ward' }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] };
     expect(await call(gm, 'effect.apply', { targets: [{ tokenId: bandit }], effect: secret, hidden: true })).toMatchObject({ ok: true });
     expect(await call(gm, 'effect.apply', { targets: [{ tokenId: bandit }], effect: shown })).toMatchObject({ ok: true });
