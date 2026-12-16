@@ -229,7 +229,7 @@ export function RulesFacts({ facts, labelWidth = 'fit-content(8rem)', className 
     );
   }
   return (
-    <dl style={{ gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` }} className={cn('m-0 grid gap-x-3 gap-y-5 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
+    <dl style={{ gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` }} className={cn('m-0 grid gap-x-3 gap-y-4 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
       {facts.map((f) => (
         <div key={f.label} className="contents">
           <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>

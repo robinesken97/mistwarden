@@ -198,9 +198,13 @@ function AbilityTiles({ abilities }: { abilities: NpcStatBlock['abilities'] }) {
   );
 }
 
-/** The senses, one after the other; a long one wraps, only a distance (its figure, unit and symbol) stays on one line. */
+/** The senses, one after the other: each one a whole part that wraps as a unit; one wider than the column breaks inside, but never between a word and its figure (a no-break space before every figure). */
 const Senses = ({ look, list }: { look: RulesLook; list: readonly string[] }) => (
-  <RulesText text={list.join(' ')} marks={list.flatMap((sense) => MARKS[`spider:sense:${sense}`] ?? [])} look={look} />
+  <div className="flex flex-wrap gap-x-1 gap-y-3">
+    {list.map((sense) => (
+      <RulesText key={sense} className="min-w-0" text={sense.replace(/ (?=\d)/g, '\u00a0')} marks={MARKS[`spider:sense:${sense}`] ?? []} look={look} />
+    ))}
+  </div>
 );
 
 /** The label column both lists share: "Armor Class" with its symbol (120 px: the head's own label column). */
