@@ -1481,7 +1481,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `time.pass` | GM only | the GM lets time pass outside a fight. |
 | `token.damage` | GM only | the GM deals typed damage to a token without a sheet. |
 | `token.move` | GM, or the token's player while the session is live | — |
-| `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position), several tokens at once with `with`; held to the speed of the creature whose turn it is. Updates database and broadcasts to campaign |
+| `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign  `with` names the other tokens dropped in the same action (several selected), each with its own square: they are written with it or, where any one is refused, none is. |
 | `token.move.start` | GM, or the token's player while the session is live | User begins dragging a token Validates permission and broadcasts to campaign |
 | `token.teleport` | GM and players | move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. |
 | `trigger.resolve` | Any member | The DM answers a fired trigger's card: `resolve` deals its dice and save by the Attack and damage automation, `skip` lets it pass. |
@@ -1565,8 +1565,8 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `spirit_layer.toggled` | The campaign | `spirit.ts` |
 | `spirit_layer.token.toggled` | Members the handler picks | `spirit.ts` |
 | `token.damaged` | Members the handler picks | `damage.ts` |
+| `token.move.refused` | The sender | `tokens.ts` |
 | `token.move.start` | Members the handler picks | `tokens.ts` |
-| `token.move.refused` | The GM's socket that dropped it | `tokens.ts` |
 | `token.moved` | Map readers sent the token; members the handler picks | `tokens.ts` |
 | `token:appeared` | Members the handler picks | `tokens.ts` |
 | `token:disappeared` | Members the handler picks | `tokens.ts` |
