@@ -40,7 +40,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { CharacterHpUpdatedBroadcast, Token } from '@/types';
 import type { TokenDamagedEvent } from '@/types/effects';
-import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import NumberField from '@/components/ui/NumberField';
@@ -48,7 +48,9 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import LibraryField from '@/components/ui/LibraryField';
 import { FeedLine, What, Who } from '@/components/ui/FeedLine';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Row } from '@/components/ui/Row';
+import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
@@ -246,7 +248,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
     <BlockStack aria-label={`Hit points of ${name}`}>
       <ChoiceSegments label={`Change the hit points of ${name}`} hideLabel value={mode} options={MODES} onChange={onMode} />
       <Block>
-        <BlockHeader as="label" htmlFor={`hp-amount-${token.id}`}>{falling ? 'Feet fallen' : mode === 'damage' ? 'Amount and type' : 'Amount'}</BlockHeader>
+        <FieldLabel htmlFor={`hp-amount-${token.id}`}>{falling ? 'Feet fallen' : mode === 'damage' ? 'Amount and type' : 'Amount'}</FieldLabel>
         {/* The amount box is as wide as the largest amount (100000); the type takes the rest. */}
         <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
           <NumberField
@@ -269,16 +271,15 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
           <BlockRows>
-            <SettingsRow label="Fall" hint="1d6 per 10 ft, at most 20d6. Lands prone">
-              <OnOff label="Fall" checked={fall} onChange={setFall} />
-            </SettingsRow>
+            <Row lead={<ActionDisc name="fall" />} title="Fall" line="1d6 per 10 ft, at most 20d6. Lands prone"
+              trailing={<OnOff label="Fall" checked={fall} onChange={setFall} />} />
           </BlockRows>
         )}
       </Block>
       {mode === 'damage' && !falling && (
         <Block>
-          <div className="flex items-center justify-between gap-3">
-            <BlockHeader as="div">Weapon</BlockHeader>
+          <div className="flex h-2.5 items-center justify-between gap-3">
+            <FieldLabel as="div">Weapon</FieldLabel>
             {weapon && <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={() => setWeapon(null)} aria-label="No weapon, set the switches by hand">None</Button>}
           </div>
           <LibraryField

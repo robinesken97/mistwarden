@@ -11,7 +11,8 @@ import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Squar
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { DRAW_TOOL_KINDS, type DrawSettings, type DrawToolKind } from './map/tools/useDrawTool';
-import { ButtonRow, CardButton, ColourGrid, Help, Seg, Sep, Slider, type SegOption, type Swatch } from './map/cardParts';
+import { ButtonRow, CardButton, ColourGrid, Seg, Sep, Slider, type SegOption, type Swatch } from './map/cardParts';
+import { Hint } from '@/components/ui/Block';
 
 /** Each tool's name, as its button is called, and its icon. */
 export const TOOLS: Record<DrawToolKind, { label: string; short: string; icon: LucideIcon }> = {
@@ -160,11 +161,11 @@ export default function DrawControls({
   return (
     <>
       <Seg label="Tool" options={tools} value={kind} onChange={(v) => v && onKindChange(v)} columns={onlyErase ? 1 : 3} tools />
-      <Help>
+      <Hint>
         {onlyErase && 'Drawing is off for now. '}
         {HINTS[kind]}
         {kind === 'eraser' && !isGM && ' You can erase only your own.'}
-      </Help>
+      </Hint>
 
       {kind === 'polygon' && polygonCorners > 0 && (
         <ButtonRow>
@@ -200,7 +201,7 @@ export default function DrawControls({
       {isGM && kind !== 'eraser' && kind !== 'laser' && (
         <Seg label="Who sees it" options={AUDIENCES} value={settings.gmOnly} onChange={(v) => v !== null && onSettingsChange({ gmOnly: v })} />
       )}
-      {isGM && kind === 'laser' && <Help>Everyone sees the laser pointer.</Help>}
+      {isGM && kind === 'laser' && <Hint>Everyone sees the laser pointer.</Hint>}
 
       <Sep />
       <CardButton onClick={() => (isGM ? setAsking('all') : onClear())} disabled={clearable === 0} danger>

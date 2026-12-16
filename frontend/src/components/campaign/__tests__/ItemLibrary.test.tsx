@@ -86,7 +86,7 @@ describe('Library › Items', () => {
     expect(screen.queryByText('5 gp')).not.toBeInTheDocument();
     expect(screen.getByText('This campaign')).toBeInTheDocument();
     await open('Moon Charm');
-    expect(await screen.findByText('The Vault Of Odds')).toBeInTheDocument();
+    expect(await screen.findByText('The Vault Of Odds', { ignore: 'option' })).toBeInTheDocument();
     expect(screen.getByText(/^Source:/)).toBeInTheDocument();
     await open('Sealed Letter');
     expect(await screen.findByText('Hidden from players')).toBeInTheDocument();
@@ -111,7 +111,8 @@ describe('Library › Items', () => {
     renderLibrary([OVERRIDE]);
     const row = await screen.findByRole('button', { name: /^Tin Whistle/ });
     fireEvent.click(row);
-    expect(await screen.findByText('Changed here')).toBeInTheDocument();
+    // (The Source filter's menu has a row of these words too.)
+    expect(await screen.findByText('Changed here', { ignore: 'option' })).toBeInTheDocument();
   });
 
   it("names an armor's Strength requirement in the open row, not the AC and subtype the row already shows", async () => {

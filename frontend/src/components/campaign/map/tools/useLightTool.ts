@@ -52,6 +52,9 @@ export function useLightTool({
   // An answer from the server changes the lights only while its map is on screen.
   const mapIdRef = useRef(mapId);
   mapIdRef.current = mapId;
+  // A map that unmounts stops waiting for answers (map/wallLightCaps.ts).
+  const [pendingAnswers] = useState(() => new Set<() => void>());
+  useEffect(() => () => { pendingAnswers.forEach((cancel) => cancel()); pendingAnswers.clear(); }, [pendingAnswers]);
 
   // A new map has none of the last one's lights to have selected or in hand.
   useEffect(() => {
@@ -88,7 +91,7 @@ export function useLightTool({
             setLightSources((prev) => prev.filter((l) => l.id !== newLight.id));
             setSelectedLightId((selected) => (selected === newLight.id ? null : selected));
             refuse(why);
-          }));
+          }, pendingAnswers));
         }
         return true;
       }

@@ -1,0 +1,124 @@
+// ============================================
+// The character list's dialogs with sample data, for the five widths: a
+// dev-only route (/dev/character-dialogs, App.tsx, never in a production
+// build). Each dialog is the real component, open; the requests it makes are
+// answered here, nothing is saved. Query: ?c=<dialog> and ?state=<state>.
+//   c=assign   state: (none) | current | empty | error | loading | long | refused (long, and Assign fails) | nodm (Harbour of Glass without a DM)
+//   c=delete   state: (none: no campaign) | active | inactive | error
+//   c=new      state: (none) | campaign (from a campaign) | error
+//   c=import   state: (none: drop area) | preview | conflict | notice | error; ?mode=template
+//   c=stale    state: (none: carried changes and two conflicts) | nothing | picture | template
+//   c=campaign state: (none: Create Campaign) | error
+//   c=invitation  state: (none) | long (a long campaign name) | empty (no characters to bring)
+//   ?head=chip  dialog head, look 2 (below sm: the icon chip stays, the title 20/28, the chip centred on the whole title block, so the
+//               X stays level with the first line); left out: look 1 (no chip below sm), the one Modal draws. Only this page knows look 2.
+// Names are invented.
+// ============================================
+
+import { useEffect } from 'react';
+import api from '@/services/api';
+import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
+import type { Campaign, CharacterSummary } from '@/types';
+import AssignCharacterModal from '@/components/character/AssignCharacterModal';
+import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
+import ImportCharacterModal from '@/components/character/ImportCharacterModal';
+import NewCharacterModal from '@/components/character/NewCharacterModal';
+import { StaleSaveDialog } from '@/components/character/StaleSaveDialog';
+import CreateCampaignModal from '@/components/CreateCampaignModal';
+import InvitationModal from '@/components/campaign/InvitationModal';
+import campaignService from '@/services/campaign.service';
+
+const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+const WHICH = QUERY.get('c') ?? 'assign';
+const STATE = QUERY.get('state') ?? '';
+const TEMPLATE = QUERY.get('mode') === 'template';
+// Look 2 of the dialog head, below sm, over Modal's markup (data-modal-*): the chip back, centred on the title's box, which has 6 px above and below its
+// 28 px lines so a one-line title is as tall as the 40 px chip and the X (-2 px) stays on the first line's middle.
+const HEAD_CHIP = `@media (max-width: 639.98px) {
+  [data-modal-head]:has([data-modal-chip]) { align-items: center; }
+  [data-modal-head] > [data-modal-chip] { display: block !important; }
+  [data-modal-head]:has([data-modal-chip]) > [data-modal-title] { margin-top: 0 !important; padding-block: .375rem; }
+  [data-modal-head]:has([data-modal-chip]) + [data-modal-x] { margin-block: -.125rem; }
+}`;
+
+// A campaign as the list returns it: the DM is the member with the GM role (every real campaign has one, the backend keeps the seat filled). Harbour of Glass has a DM and no description; ?state=nodm drops its DM, a case the backend does not produce.
+const campaign = (id: string, name: string, gameSystem: string | null, status: string, description?: string, dm?: string) =>
+  ({ id, name, gameSystem, status, description, memberships: dm ? [{ id: `m-${id}`, userId: `u-${id}`, campaignId: id, role: 'GM', characterIds: [], joinedAt: '', user: { id: `u-${id}`, displayName: dm } }] : [] }) as unknown as Campaign;
+const CAMPAIGNS = [
+  campaign('c1', 'The Lantern Road', 'FIFTH_EDITION', 'ACTIVE', 'A practice campaign for the shared blocks, with a long description that wraps onto a second line at the narrow widths.', 'Arlo'),
+  campaign('c2', 'Harbour of Glass', 'FIFTH_EDITION', 'PREPARATION', undefined, 'Wren Ashdown'),
+  campaign('c3', 'Salt and Ember', 'FANTASY_D20', 'ACTIVE', 'Another system.', 'Mirel Dawn'),
+  campaign('c4', 'An Unusually Long Campaign Name That Has To Wrap Somewhere In The Row', 'FIFTH_EDITION', 'PAUSED', 'Short.', 'Thessaly Underbough-Marchbanks'),
+];
+const CHARACTER = { id: 'ch1', name: 'Aria Moonshadow', gameSystem: 'FIFTH_EDITION', tokenImageUrl: null } as unknown as CharacterSummary;
+
+const FILE = (name: string, system: string | null) => JSON.stringify({ mistwardenVersion: '1.0', character: { name, gameSystem: system, data: { name, level: 3, class: 'Fighter' } } });
+
+// The requests the dialogs make, answered with sample data (a dev page has no server).
+const stub = api as unknown as Record<string, unknown>;
+stub.listCampaigns = async () => {
+  if (STATE === 'loading') return new Promise(() => {});
+  if (STATE === 'error') throw new Error('The campaign list could not be loaded.');
+  if (STATE === 'nodm') return { campaigns: CAMPAIGNS.map((c) => (c.id === 'c2' ? { ...c, memberships: [] } : c)) };
+  return { campaigns: STATE === 'empty' ? [CAMPAIGNS[2]] : STATE === 'long' || STATE === 'refused' ? Array.from({ length: 12 }, (_, i) => ({ ...CAMPAIGNS[i % 2], id: `l${i}`, name: `${CAMPAIGNS[i % 2].name} ${i + 1}` })) : CAMPAIGNS };
+};
+stub.listCharacters = async () => ({ characters: STATE === 'empty' ? [] : [CHARACTER, { ...CHARACTER, id: 'ch2', name: 'Rowan Vale' }, { ...CHARACTER, id: 'ch3', name: 'Tamsin of the Long Road, Keeper of the Lantern Gate' }] });
+(campaignService as unknown as Record<string, unknown>).createCampaign = async () => { throw new Error('The campaign could not be created.'); };
+stub.getStarterSheet = async () => ({ data: {} });
+stub.createCharacter = async () => { throw new Error('Character name is already taken.'); };
+
+/** Gives the import dialog a file, as a drop would. */
+function Import() {
+  useEffect(() => {
+    const text = STATE === 'error' ? '{}' : FILE(STATE === 'conflict' ? 'Aria Moonshadow' : 'Rowan Vale', STATE === 'notice' ? RETIRED_GAME_SYSTEM : 'FIFTH_EDITION');
+    const t = window.setTimeout(() => {
+      const input = document.getElementById('character-file-input') as HTMLInputElement | null;
+      if (!input || !STATE) return;
+      const files = new DataTransfer();
+      files.items.add(new File([text], 'export.json', { type: 'application/json' }));
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, []);
+  return <ImportCharacterModal onClose={() => {}} onImport={async () => {}} existingCharacterNames={['Aria Moonshadow']} mode={TEMPLATE ? 'template' : 'character'} />;
+}
+
+const SHEET = { identity: { name: 'Aria Moonshadow', level: 3 } } as never;
+const STALE = {
+  merged: SHEET,
+  applied: STATE === 'nothing' || STATE === 'picture' ? [] : [
+    { path: ['name'], mine: 'Aria Moonshadow the Bold' },
+    { path: ['hitPoints', 'current'], mine: 12 },
+    { path: ['notes'], mine: 'Met the ferryman at the lantern gate.' },
+  ],
+  conflicts: STATE === 'nothing' || STATE === 'picture' ? [] : [
+    { path: ['armorClass'], mine: 16, theirs: 17 },
+    { path: ['speed'], mine: '30 ft.', theirs: '35 ft.' },
+  ],
+};
+
+export default function CharacterDialogs() {
+  return <>{QUERY.get('head') === 'chip' && <style>{HEAD_CHIP}</style>}<Dialog /></>;
+}
+
+function Dialog() {
+  const noop = () => {};
+  if (WHICH === 'delete') {
+    const c = STATE === 'active' ? CAMPAIGNS[0] : STATE === 'inactive' ? CAMPAIGNS[1] : null;
+    return <DeleteCharacterModal isOpen character={CHARACTER} campaign={c} onClose={noop} onConfirm={async () => { if (STATE === 'error') throw new Error('The server refused it.'); }} />;
+  }
+  if (WHICH === 'new') {
+    return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} />;
+  }
+  if (WHICH === 'import') return <Import />;
+  if (WHICH === 'campaign') return <CreateCampaignModal isOpen onClose={noop} onSuccess={noop} />;
+  if (WHICH === 'invitation') {
+    const invitation = { id: 'i1', campaignId: 'c1', userId: 'u1', status: 'PENDING', createdAt: '', expiresAt: null, campaign: { ...CAMPAIGNS[0], name: STATE === 'long' ? CAMPAIGNS[3].name : CAMPAIGNS[0].name, gm: { displayName: 'Arlo' } } };
+    return <InvitationModal invitation={invitation as never} onClose={noop} onAccept={noop} onDecline={noop} />;
+  }
+  if (WHICH === 'stale') {
+    return <StaleSaveDialog result={STALE as never} withNewPicture={STATE === 'picture'} subject={STATE === 'template' ? 'template' : 'character'} onSave={noop} onKeepEditing={noop} />;
+  }
+  return <AssignCharacterModal isOpen character={CHARACTER} currentCampaign={STATE === 'current' ? CAMPAIGNS[1] : null} onClose={noop} onConfirm={async () => { if (STATE === 'refused') throw new Error('The server refused it.'); }} />;
+}

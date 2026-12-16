@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import GalleryPanel, { galleryFoldedKey, galleryFolders, nameList, swapFolder } from '../GalleryPanel';
 import type { GalleryPicture } from '@/types';
+import { waitForDialogFocus } from '@/test/dialogFocus';
 
 let role: 'GM' | 'PLAYER' = 'GM';
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -146,6 +147,9 @@ describe('GalleryPanel for the DM', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More for folder Act 2' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Rename folder' });
+    // The name, not the X: typing at once and Enter used to close the dialog.
+    await waitForDialogFocus(dialog);
+    expect(within(dialog).getByLabelText('Name')).toHaveFocus();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name' }), { target: { value: 'Act 3' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
     await waitFor(() => expect(api.renameGalleryFolder).toHaveBeenCalledWith('c1', 'Act 2', 'Act 3'));

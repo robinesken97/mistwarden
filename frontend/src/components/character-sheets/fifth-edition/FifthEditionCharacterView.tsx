@@ -13,7 +13,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
-import { Box, Minus, Plus } from 'lucide-react';
+import { Box, Check, Minus, Pencil, Plus, X } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -31,6 +31,7 @@ import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveH
 import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
+import HeadButton from './components/HeadButton';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
@@ -82,11 +83,16 @@ import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
 import { BlockHeader } from '@/components/ui/Block';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { DieIcon } from '@/components/ui/DieButton';
+import { dieForExpression } from '@/utils/rollFormula';
+import { PROFICIENCY_ICON, SAVE_ICON } from './components/skillIcons';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
   LINE_LABEL,
   PIP,
+  SHEET_COLUMN,
   SHEET_TITLE,
   SHEET_TITLE_TEXT,
   SHEET_CHIP,
@@ -94,7 +100,6 @@ import {
   SHEET_PILL_OFF,
   SHEET_PILL_ON,
   CAP,
-  EX,
   EX_LIFTED,
   SHEET_LINE,
   SHEET_TILE,
@@ -182,6 +187,15 @@ const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']
   ['WIS', 'Wisdom', 'wisdom'],
   ['CHA', 'Charisma', 'charisma'],
 ];
+
+/** A tile's label with its 14 px symbol before it, on the capitals; the label keeps its 1.15 em line. */
+function TileLabel({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div data-tile-label className={cn(TILE_LABEL, 'flex h-[1.15em] items-center justify-center gap-1')}>
+      {icon}<span className={CAP}>{children}</span>
+    </div>
+  );
+}
 
 const ROLLABLE = 'cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** The portrait's place: 72 by 90 px on a phone, 96 by 120 from 40 rem. */
@@ -281,12 +295,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const ac = token && token.characterId !== character.id ? token.statBlock?.ac : undefined;
     return typeof ac === 'number' ? ac : null;
   });
-  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
+  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose, ...damageParts) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
     if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
     // Its damage rolled: the offer is taken.
     if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
-    if (!name) return onRoll(expression, purpose);
+    if (!name) return onRoll(expression, purpose, ...damageParts);
     setCritFor(null);
     setKillFor(null);
     setHitFor(null);
@@ -448,9 +462,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       return { hd, index, die, max: hitDiceMaximum(hd), spendable: !!onRoll && canSpendHitDie(hd, con), expr: die === null ? '' : spendRoll(die, con), purpose: `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}` };
     });
     const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean }> = [];
-    const tile = (key: string, label: string, value: React.ReactNode, note?: React.ReactNode) => ({
+    const tile = (key: string, label: string, value: React.ReactNode, note?: React.ReactNode, icon?: React.ReactNode) => ({
       key,
-      node: <><div data-tile-label className={TILE_LABEL}>{label}</div><div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
+      node: <>{icon ? <TileLabel icon={icon}>{label}</TileLabel> : <div data-tile-label className={TILE_LABEL}>{label}</div>}<div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
     });
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
@@ -497,7 +511,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : onRoll ? 'roll' : undefined;
       tiles.push({ ...tile('init', 'Initiative', formatModifier(initiative.total), note), key: 'init' });
     }
-    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus), data.level ? `level ${data.level}` : undefined));
+    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus), data.level ? `level ${data.level}` : undefined, <PROFICIENCY_ICON className="size-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />));
     if (pools.length > 0) {
       const remaining = pools.reduce((sum, p) => sum + p.hd.remaining, 0);
       const max = pools.every((p) => p.max !== null) ? pools.reduce((sum, p) => sum + (p.max ?? 0), 0) : null;
@@ -507,7 +521,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         key: 'hd',
         node: (
           <>
-            <div data-tile-label className={TILE_LABEL}>Hit Dice</div>
+            <TileLabel icon={<DieIcon face={pools.map((p) => (p.die ? dieForExpression(p.die) : null)).find((f) => f !== null) ?? 20} size={14} className="shrink-0 text-ink-secondary" />}>Hit Dice</TileLabel>
             <div data-tile-value className={TILE_VALUE}>{remaining}{max !== null && <span className="text-base text-ink-secondary">/{max}</span>}</div>
             <div className={TILE_NOTE}>{[dice, single ? (single.spendable ? 'spend' : null) : 'pools'].filter(Boolean).join(' · ')}</div>
           </>
@@ -659,7 +673,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
             const ability = (
               <>
-                <b className="text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
+                {/* The symbol, 14 px, then the short name on its capitals; the line keeps its 1.2 em. */}
+                <b className="flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>
+                  <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
+                </b>
                 <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );
@@ -668,9 +685,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
-                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out. */}
+                <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
                 {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
-                <span className={EX}>Save {formatModifier(worked.total)}</span>
+                <span className={CAP}>Save {formatModifier(worked.total)}</span>
               </>
             );
             return (
@@ -730,13 +748,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
-    const COLUMN = 'flex min-w-0 flex-col gap-4';
 
     return (
-      <div className="grid gap-7 @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
-        <div className={COLUMN}>
+      <div className="grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
+        <div className={SHEET_COLUMN}>
           {skills && (
-            <section>
+            <section className="sheet-ends-in-skills">
               <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
@@ -747,7 +764,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
-        <div className={COLUMN}>
+        <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
@@ -756,9 +773,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
               {/* The section's one action sits in its header, at the right. */}
               {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'shrink-0 font-body', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
-                  <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
-                </button>
+                <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />
               )}
             </h3>
             {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
@@ -823,9 +838,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if (data.additionalFeaturesAndTraits?.trim()) parts.push(['Additional features & traits', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.additionalFeaturesAndTraits}</p>]);
     return (
       <section id={notesId} aria-label="Notes" className="rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-4">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h3 className="font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
-          <button type="button" className={SHEET_CHIP} onClick={() => setNotesOpen(false)}><span className={CAP}>Close</span></button>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <h3 className="[text-box:trim-both_cap_alphabetic] font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
+          <HeadButton icon={X} label="Close" onClick={() => setNotesOpen(false)} />
         </div>
         {parts.length === 0 ? (
           <p className="text-ink-muted">No biography yet{onEdit ? '. Use Edit to write one.' : ''}</p>

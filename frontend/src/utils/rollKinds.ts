@@ -6,6 +6,7 @@
 
 import type { DiceRollBreakdown } from '@/types';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import { damageByType, soundDamageParts, type TypedRoll } from '@/utils/rules/effects/damageParts';
 
 // The server's kinds (validators/dice.ts) and `heal`, which the log reads off a purpose only ("Cure Wounds Healing"): the server stores no heal kind.
 export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom', 'heal'] as const;
@@ -26,10 +27,11 @@ const reasonOf = (purpose: string) => purpose.match(RULED_SUFFIX)?.[1].trim();
 // Old rows (and other clients) carry only the purpose: read its kind word,
 // which ends it or comes before a variant ("(Two-handed)", " 2").
 const SUFFIXES: Array<[RegExp, RollKind]> = [
+  // First: a weapon's own name may hold the others ("Power Strike (Greatsword) Damage (slashing)").
+  [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
   [/^(.+?)\s+(?:Attack|Strike)(\s*\(.*\)|\s+\d+)?$/, 'attack'],
   [/^(.+?)\s+(?:Saving Throw|Save)(\s*\(.*\)|\s+\d+)?$/, 'save'],
   [/^(.+?)\s+Check(\s*\(.*\)|\s+\d+)?$/, 'check'],
-  [/^(.+?)\s+Damage(\s*\(.*\)|\s+\d+)?$/, 'damage'],
   // Only a healing spell's cast (healPurpose with its line: a slot level or a term), so an item named "Potion of Healing" stays a plain roll.
   [/^(.+?)\s+Healing(\s*\((?:\d+(?:st|nd|rd|th) level|[^()]*\s[+-]\d)[^()]*\))$/, 'heal'],
   [/^(.+?)\s+Initiative()$/, 'initiative'],
@@ -108,6 +110,29 @@ export function displayExpression(expression: string, breakdown?: DiceRollBreakd
   const head = dice.map(({ negative, term }, i) => `${i === 0 ? (negative ? '-' : '') : negative ? ' - ' : ' + '}${term}`).join('');
   if (dice.length === 0) return String(flat);
   return flat === 0 ? head : `${head}${flat > 0 ? ' + ' : ' - '}${Math.abs(flat)}`;
+}
+
+/** The dice terms of a plain sum, in the order written (signs and spaces ignored). */
+const diceTermsOf = (expression: string): string[] => (expression.replace(/\s+/g, '').match(SIGNED_TERM) ?? []).map((t) => t.replace(/^[+-]/, '')).filter((t) => DICE_TERM.test(t));
+
+/**
+ * The damage type of each dice term of the formula displayExpression prints, in that order: displayExpression keeps the dice
+ * terms in the order stored and only folds the flat parts, so the n-th printed term is the n-th dice term of the stored
+ * expression. A roll stored with parts (damageParts.ts) says which part each term is in (a part is a run of terms, their
+ * expressions joined are the roll's); a roll from before the parts, which damageByType reads as one type, gives every term
+ * that type. `null` for a term whose part has no type; the whole result `null` (no symbols at all) where damageByType does
+ * not read the roll whole, or the terms do not add up to the stored expression's. Never a guess.
+ */
+export function damageTermTypes(roll: TypedRoll & { expression: string }): Array<DamageType | null> | null {
+  const read = damageByType(roll);
+  if (!read) return null;
+  const expression = roll.breakdown?.expression ?? roll.expression;
+  const own = roll.breakdown?.parts == null ? null : soundDamageParts(roll.breakdown.parts, expression);
+  const terms = diceTermsOf(expression);
+  const types = own
+    ? own.flatMap((part) => diceTermsOf(part.expression).map(() => part.type))
+    : terms.map(() => read[0]?.type ?? null);
+  return types.length === terms.length ? types : null;
 }
 
 /** A roll a condition failed outright (rollModes.ts autoFailRoll): logged with no dice, its purpose naming why. */

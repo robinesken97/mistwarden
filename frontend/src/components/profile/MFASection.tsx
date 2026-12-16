@@ -24,8 +24,9 @@ import Button from '@/components/ui/Button';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
 import { BACKUP_CODE_COUNT } from '@/constants/accountLimits';
-import { BlockHeader } from '@/components/ui/Block';
+import { Block, BlockHeader } from '@/components/ui/Block';
 import { RowText } from '@/components/ui/Row';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Inline Disable Form
@@ -81,14 +82,14 @@ function DisableForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-moss-green/10 pt-4">
+    <form onSubmit={handleSubmit} className="mt-4 space-y-6 border-t border-moss-green/10 pt-4">
       {error && (
         <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">
           {error}
         </div>
       )}
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+      <Block>
+        <FieldLabel>Current Password</FieldLabel>
         <input
           type="password"
           value={password}
@@ -98,11 +99,11 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           placeholder="Enter your password"
           autoComplete="current-password"
         />
-      </div>
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">
+      </Block>
+      <Block>
+        <FieldLabel>
           Authentication Code
-        </label>
+        </FieldLabel>
         <input
           type="text"
           inputMode="numeric"
@@ -115,7 +116,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           placeholder="000000"
           autoComplete="one-time-code"
         />
-      </div>
+      </Block>
       <div className="flex gap-2">
         <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
           Cancel
@@ -210,12 +211,12 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-moss-green/10 pt-4">
+    <form onSubmit={handleSubmit} className="mt-4 space-y-6 border-t border-moss-green/10 pt-4">
       {error && (
         <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
       )}
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+      <Block>
+        <FieldLabel>Current Password</FieldLabel>
         <input
           type="password"
           value={password}
@@ -225,7 +226,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
           placeholder="Enter your password"
           autoComplete="current-password"
         />
-      </div>
+      </Block>
       <div className="flex gap-2">
         <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
           Cancel

@@ -17,7 +17,8 @@ import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirati
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
-import DiceResult from './DiceResult';
+import DiceResult, { rollColumns } from './DiceResult';
+import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -962,7 +963,7 @@ export default function DiceRoller() {
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
           // list: 12 px of air over and under each, a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          <div className="row-list" style={{ '--roll-total': `${Math.max(2, ...shownRolls.map((r) => String(r.result).length))}ch` } as React.CSSProperties}>
+          <div className="row-list" style={rollColumns(shownRolls)}>
             {[...shownRolls].reverse().map((roll) => (
               <Fragment key={rollKey(roll)}>
               <DiceResult
@@ -970,6 +971,7 @@ export default function DiceRoller() {
                 isCurrentUser={user?.id === roll.userId}
                 rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
                 dense
+                damageByType={damageByType(roll)}
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
                 <div className="flex justify-end pt-u4 pb-u12">

@@ -3,6 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { usePlayRolls } from '../usePlayRolls';
+import { damageByType } from '@/utils/rules/effects';
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
@@ -25,5 +26,30 @@ describe('usePlayRolls rollForResult', () => {
     let answer: Awaited<ReturnType<typeof result.current.rollForResult>> | undefined;
     await act(async () => { answer = await result.current.rollForResult('1d8 slashing', 'Longsword Damage'); });
     expect(answer).toEqual({ made: false, result: null });
+  });
+});
+
+describe('a damage roll made here (paused, or without a table)', () => {
+  const parts = [{ expression: '1d8+4', type: 'piercing' as const }, { expression: '1d4', type: 'radiant' as const }];
+  const PURPOSE = 'Longbow Damage (piercing, radiant, Divine Favor +1d4)';
+
+  it('keeps its typed parts as the server does, from a click and from a cast', async () => {
+    const { result } = renderHook(() => usePlayRolls({ ...options, campaignId: 'camp-1', paused: true }));
+    await act(async () => { await result.current.roll('1d8+4+1d4', PURPOSE, parts); });
+    await act(async () => { await result.current.rollTotal('1d8+4+1d4', PURPOSE, parts); });
+    expect(result.current.entries).toHaveLength(2);
+    for (const entry of result.current.entries) {
+      const roll = entry.kind === 'roll' ? entry.roll : null;
+      const typed = damageByType(roll!)!;
+      expect(typed.map((p) => p.type)).toEqual(['piercing', 'radiant']);
+      expect(typed[0].amount + typed[1].amount).toBe(roll!.result);
+    }
+  });
+
+  it('drops parts that are not the expression', async () => {
+    const { result } = renderHook(() => usePlayRolls(options));
+    await act(async () => { await result.current.roll('1d8+4+1d4', PURPOSE, parts.slice(1)); });
+    const [entry] = result.current.entries;
+    expect(entry.kind === 'roll' && entry.roll.breakdown).not.toHaveProperty('parts');
   });
 });

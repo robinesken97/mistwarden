@@ -1,5 +1,5 @@
 // ============================================
-// Field — label + control + hint/error wrapper
+// Field — label (FieldLabel) + control + hint/error wrapper, 12 px of ink apart
 //
 // Encodes the accessible form-row pattern the better modals already used
 // by hand: <label htmlFor>, aria-describedby wiring, required marker with
@@ -13,7 +13,8 @@
 // ============================================
 
 import { useId } from 'react';
-import { cn } from '@/utils/cn';
+import { Block, Hint } from './Block';
+import { FieldLabel } from './SettingsBlocks';
 
 /** Props injected into the child control so label/hint/error wire up correctly. */
 export interface FieldControlProps {
@@ -42,8 +43,8 @@ export default function Field({ label, required, hint, error, className, childre
   const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined;
 
   return (
-    <div className={className}>
-      <label htmlFor={id} className="block text-sm font-medium text-ink-muted mb-1.5">
+    <Block className={className}>
+      <FieldLabel htmlFor={id}>
         {label}
         {required && (
           <>
@@ -51,7 +52,7 @@ export default function Field({ label, required, hint, error, className, childre
             <span className="sr-only">(required)</span>
           </>
         )}
-      </label>
+      </FieldLabel>
       {children({
         id,
         'aria-describedby': describedBy,
@@ -59,15 +60,13 @@ export default function Field({ label, required, hint, error, className, childre
         invalid: !!error || undefined,
       })}
       {error && (
-        <p id={errorId} role="alert" className="mt-1 text-xs text-danger-ink font-medium">
+        <p id={errorId} role="alert" className="hint text-sm font-medium text-danger-ink">
           {error}
         </p>
       )}
       {hint && (
-        <p id={hintId} className={cn('mt-1 text-xs text-ink-muted', error && 'mt-0.5')}>
-          {hint}
-        </p>
+        <Hint id={hintId}>{hint}</Hint>
       )}
-    </div>
+    </Block>
   );
 }

@@ -24,7 +24,7 @@ import { useSheetActions } from '@/components/character/useSheetActions';
 import { EquipmentPlaces } from '@/components/character-sheets/fifth-edition/components/EquipmentPlaces';
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { libraryRowData } from '@/utils/libraryRows';
 import { armorOf } from '@/utils/rules/fifthEdition';
@@ -100,7 +100,11 @@ const characterOf = (sample: Sample): Character => ({
     characterName: 'Brann', class: 'Fighter', level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'computed', speed: 30, hp: { maximum: 44, current: 44, temporary: 0 },
     stats: { strength: score(16), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(12), charisma: score(10) },
     proficiencies: { armor: sample.armor ?? 'All armor, shields', weapons: sample.weapons ?? 'Simple weapons, martial weapons', tools: '', languages: 'Common' },
-    skills: { athletics: { proficient: true, bonus: 6 }, perception: { proficient: false, bonus: 1 } },
+    // All eighteen skills, two proficient, one with expertise; two saves proficient; one Hit Die pool (the sheet's tiles and lists at full length).
+    skills: Object.fromEntries(['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival']
+      .map((key) => [key, { proficient: ['athletics', 'perception', 'intimidation'].includes(key), expertise: key === 'perception' }])),
+    savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((key) => [key, { proficient: key === 'strength' || key === 'constitution' }])),
+    hitDice: [{ class: 'Fighter', die: 'd10', maximum: 5, remaining: 4 }],
     currency: { pp: 0, gp: 35, ep: 0, sp: 12, cp: 4 }, inventory: sample.inventory,
   } as unknown as FifthEditionCharacterData,
 }) as unknown as Character;
@@ -152,7 +156,7 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live };
   return (
-    <div data-sheet-root className="flex flex-col gap-4 lining-nums" style={sheetAccentVariables(undefined)}>
+    <div data-sheet-root className={`${SHEET_COLUMN} lining-nums`} style={sheetAccentVariables(undefined)}>
       <EquipmentPlaces {...props} />
       {sample.pack && <InventoryList {...props} currency={data.currency} showWeight={false} strengthScore={16} />}
     </div>

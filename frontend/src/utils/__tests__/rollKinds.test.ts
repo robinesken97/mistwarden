@@ -83,6 +83,9 @@ describe('rollKindLabel', () => {
   it('reads old rows off their purpose', () => {
     expect(rollKindLabel({ purpose: 'Longsword Attack (Advantage)' })).toEqual({ kind: 'attack', label: 'Longsword' });
     expect(rollKindLabel({ purpose: 'Longsword Strike' })).toEqual({ kind: 'attack', label: 'Longsword' });
+    expect(rollKindLabel({ purpose: 'Power Strike (Greatsword) Damage (slashing)' }).kind).toBe('damage');
+    expect(rollKindLabel({ purpose: 'Unarmed Strike Damage (bludgeoning)' }).kind).toBe('damage');
+    expect(rollKindLabel({ purpose: 'Power Strike (Greatsword) Attack' }).kind).toBe('attack');
     expect(rollKindLabel({ purpose: 'Dexterity Saving Throw' })).toEqual({ kind: 'save', label: 'Dexterity' });
     expect(rollKindLabel({ purpose: 'Wisdom Save (Disadvantage)' })).toEqual({ kind: 'save', label: 'Wisdom' });
     expect(rollKindLabel({ purpose: 'Perception Check' })).toEqual({ kind: 'check', label: 'Perception' });

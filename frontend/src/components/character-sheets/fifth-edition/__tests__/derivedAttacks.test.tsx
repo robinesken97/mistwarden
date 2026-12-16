@@ -85,7 +85,7 @@ describe('worked-out attacks on the sheet', () => {
     await userEvent.click(within(actions()).getByRole('button', { name: /To hit \+5/ }));
     expect(onRollForResult).toHaveBeenCalledWith('1d20+5', 'Longsword Attack');
     await userEvent.click(await screen.findByRole('button', { name: /Crit damage 2d8\+3/ }));
-    expect(onRoll).toHaveBeenLastCalledWith('2d8+3', 'Longsword Damage (slashing, Critical)');
+    expect(onRoll).toHaveBeenLastCalledWith('2d8+3', 'Longsword Damage (slashing, Critical)', [{ expression: '2d8+3', type: 'slashing' }]);
     // Once a crit's damage is rolled the chips are plain again, and an attack that is no 20 leaves them so.
     expect(screen.queryByRole('button', { name: /Crit damage/ })).not.toBeInTheDocument();
     await userEvent.click(within(actions()).getByRole('button', { name: /To hit \+5/ }));

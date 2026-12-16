@@ -8,10 +8,11 @@
  */
 
 import React from 'react';
-import { Box } from 'lucide-react';
+import { Box, type LucideIcon } from 'lucide-react';
 import { rollTarget } from '../../useSheetRolls';
 import { PIP, PIP_ON, CAP } from '../sheetStyle';
 import { BlockHeader } from '@/components/ui/Block';
+import { SKILL_ICONS } from './skillIcons';
 
 interface Skill {
   proficient: boolean;
@@ -74,16 +75,20 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
 
 const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
-const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, onRoll }) => {
+export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll }) => {
   const expression = `1d20${formatBonus(skill.bonus)}`;
   const purpose = `${name} Check`;
   const marked = skill.proficient || skill.expertise;
   const content = (
     <>
       <ProficiencyDot proficient={skill.proficient} expertise={skill.expertise} />
-      <span className={`wrap-break-word ${CAP} text-ink`}>
-        {name}
-        {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
+      {/* The skill's symbol, 14 px, then its name on the capitals; the player's own skills have none. */}
+      <span className="flex min-w-0 items-center gap-1.5">
+        {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0 text-ink-secondary" />}
+        <span className={`wrap-break-word ${CAP} text-ink`}>
+          {name}
+          {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
+        </span>
       </span>
       <Box aria-hidden="true" className={`size-[13px] text-ink-muted ${onRoll ? '' : 'invisible'}`} />
       <b className={`text-right font-semibold text-ink tabular-nums ${CAP}`}>{formatBonus(skill.bonus)}</b>
@@ -106,13 +111,12 @@ const SkillRow: React.FC<{ name: string; skill: Skill; onRoll?: (expression: str
 };
 
 export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, onRoll }) => (
-  // The list is the container: two columns where it has room for them. Under a sheet title's line (whose 12 px this replaces):
-  // the first row keeps 8.5 px of air over its pip (30 px, 4 px padding, the 1 px rule under it), 4 more make 12.5 of ink.
-  <div className="@container mt-1">
+  // The list is the container: two columns where it has room for them. Its air to the title and the next section: index.css .sheet-ends-in-skills.
+  <div className="@container">
     <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
       {/* Alphabetical, whatever order the sheet stores them in. */}
       {Object.keys(SKILL_NAMES).filter((key) => skills[key]).map((key) => (
-        <SkillRow key={key} name={SKILL_NAMES[key]} skill={skills[key]} onRoll={onRoll} />
+        <SkillRow key={key} name={SKILL_NAMES[key]} skill={skills[key]} icon={SKILL_ICONS[key]} onRoll={onRoll} />
       ))}
     </div>
     {/* The player's own, apart from the standard eighteen. */}
