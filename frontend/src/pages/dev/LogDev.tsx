@@ -25,11 +25,12 @@
 //   ?newbelow   scrolled up, a message arrives (Jump to newest)
 // Play log: ?play, then
 //   ?play&open  the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries;
+//   &half the open list as 50dvh on a phone (the branch's own is as tall as the screen allows, minus 9rem);
 //   &five the five rolls of RailDice's ?s=five (the side-by-side with the Dice panel)
 // Names: invented.
 // ============================================
 
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import { Route, Routes } from 'react-router';
 import { MessageType, type DiceRolledEvent, type Message, type MessageHistoryPage } from '@/types';
 import api from '@/services/api';
@@ -113,7 +114,8 @@ function Chat() {
 
 // ---- the play page's roll log ----
 
-const die = (sides: number, results: number[], notation = `${results.length}d${sides}`) => ({ type: 'dice' as const, notation, sides, count: results.length, results });
+/** `kept` as dice-parser.ts sets it: every die, or, with kh1 / kl1, the one that counts (the others are struck through). */
+const die = (sides: number, results: number[], notation = `${results.length}d${sides}`, kept: number[] = results) => ({ type: 'dice' as const, notation, sides, count: results.length, results, kept });
 const roll = (n: number, minutes: number, who: string, purpose: string, expression: string, rolls: object[], result: number, over: Partial<DiceRolledEvent> = {}): PlayLogEntry => ({
   key: `r${n}`, kind: 'roll',
   roll: { id: `r${n}`, userId: ME.id, userName: ME.displayName, characterName: who, expression, result, purpose, timestamp: ago(minutes), breakdown: { expression, total: result, formula: '', rolls }, ...over } as unknown as DiceRolledEvent,
@@ -122,11 +124,11 @@ const roll = (n: number, minutes: number, who: string, purpose: string, expressi
 /** Oldest first. */
 const PLAY: PlayLogEntry[] = [
   roll(1, 50, 'Tamsin', 'Initiative', '1d20+3', [die(20, [14]), { type: 'modifier', value: 3 }], 17, { kind: 'initiative', label: '' }),
-  roll(2, 45, 'Tamsin', 'Shortsword Attack (Advantage)', '2d20kh1+6', [die(20, [18, 7], '2d20kh1'), { type: 'modifier', value: 6 }], 24, { kind: 'attack', label: 'Shortsword' }),
+  roll(2, 45, 'Tamsin', 'Shortsword Attack (Advantage)', '2d20kh1+6', [die(20, [18, 7], '2d20kh1', [18]), { type: 'modifier', value: 6 }], 24, { kind: 'attack', label: 'Shortsword' }),
   roll(3, 44, 'Tamsin', 'Shortsword Damage', '1d6+4', [die(6, [5]), { type: 'modifier', value: 4 }], 9, { kind: 'damage', label: 'Shortsword' }),
   roll(4, 40, 'Tamsin', 'Dexterity Saving Throw', '1d20+5', [die(20, [11]), { type: 'modifier', value: 5 }], 16, { kind: 'save', label: 'Dexterity' }),
   { key: 'l1', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('casts', 'Fireball', '3rd level', '8d6 = 27')}`, timestamp: ago(30) },
-  roll(5, 28, 'Brann', 'Stealth Check (Disadvantage)', '2d20kl1+2', [die(20, [4, 16], '2d20kl1'), { type: 'modifier', value: 2 }], 6, { kind: 'check', label: 'Stealth', userId: 'p2', userName: 'Tomas' }),
+  roll(5, 28, 'Brann', 'Stealth Check (Disadvantage)', '2d20kl1+2', [die(20, [4, 16], '2d20kl1', [4]), { type: 'modifier', value: 2 }], 6, { kind: 'check', label: 'Stealth', userId: 'p2', userName: 'Tomas' }),
   { key: 'l2', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('uses', 'Wand of Sparks', '5 of 7 charges left', '1d4+1 = 3')}`, timestamp: ago(20) },
   roll(6, 15, 'Tamsin', 'Cure Wounds Healing (1st level, 1d8+3)', '1d8+3', [die(8, [6]), { type: 'modifier', value: 3 }], 9, { userId: 'dm', userName: 'Arlo' }),
   roll(7, 10, 'A very long character name that has to wrap inside the row', 'Perception Check · Poisoned', '1d20+1', [die(20, [9]), { type: 'modifier', value: 1 }], 10, { kind: 'check', label: 'Perception · Poisoned' }),
@@ -141,7 +143,7 @@ function Play() {
   useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
   // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
   return (
-    <main className="min-h-page pb-4 sm:px-4 sm:pt-4">
+    <main className="min-h-page pb-4 sm:px-4 sm:pt-4" style={has('half') ? ({ '--play-log-max': '50dvh' } as CSSProperties) : undefined}>
       <div className="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-1 px-3 pb-2 pt-3 sm:px-0 sm:pt-0">
         <span className="text-sm text-ink-secondary">Back</span>
       </div>

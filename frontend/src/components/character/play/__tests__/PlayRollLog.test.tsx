@@ -33,8 +33,8 @@ const entries: PlayLogEntry[] = [
   { key: 'l2', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('regains', '5 HP', 'Second Wind')}`, timestamp: new Date().toISOString() },
 ];
 
-async function open() {
-  render(<PlayRollLog entries={entries} userId="me" where="Rolls stay here." />);
+async function open(list: PlayLogEntry[] = entries) {
+  render(<PlayRollLog entries={list} userId="me" where="Rolls stay here." />);
   await userEvent.click(screen.getByRole('button', { name: /roll log/i }));
   return within(screen.getByRole('log'));
 }
@@ -65,4 +65,51 @@ it('gives a line without a roll no total', async () => {
   const card = log.getAllByRole('listitem')[2];
   expect(card).toHaveTextContent('regains');
   expect(card.querySelector('.row-trail')).toBeNull();
+});
+
+const line = (key: string, text: string): PlayLogEntry => ({ key, kind: 'line', who: 'Tamsin', text: `Tamsin ${text}`, timestamp: new Date().toISOString() });
+
+it('gives a line without a roll one text line and no expression line', async () => {
+  const log = await open([line('n1', lineText('regains', '5 HP', 'Second Wind'))]);
+  const card = log.getAllByRole('listitem')[0];
+  expect(card.querySelector('.row-trail')).toBeNull();
+  expect(card.querySelector('.font-mono')).toBeNull();
+  expect(card.querySelector('b')).toHaveTextContent('5 HP');
+});
+
+it('keeps a thing whose name holds an equals sign whole, and takes the total after the dot', async () => {
+  const log = await open([line('e1', lineText('casts', 'Rod = Power', '2nd level', '1d6 = 4'))]);
+  const card = log.getAllByRole('listitem')[0];
+  expect(card.querySelector('b')).toHaveTextContent('Rod = Power');
+  expect(card.querySelector('.row-trail')).toHaveTextContent('4');
+  expect(card).toHaveTextContent('1d6');
+});
+
+// Known limit of logParts (utils/logLine.ts): the first " · " starts the roll, so a name that holds one is cut there and the rest of the name reads as the expression.
+// it.fails turns green here, and red the day the parser tells the two apart.
+it.fails('keeps a thing whose name holds a middle dot whole, with its roll', async () => {
+  const log = await open([line('d1', lineText('uses', 'Orb · Lesser', '3 of 5 charges left', '1d4 = 2'))]);
+  const card = log.getAllByRole('listitem')[0];
+  expect(card.querySelector('b')).toHaveTextContent('Orb · Lesser');
+  expect(card.querySelector('.row-trail')).toHaveTextContent('2');
+});
+
+it('shows a three-figure total on a long line, and sizes the total column for it', async () => {
+  const long = lineText('casts', 'Meteor Swarm of the Unreasonably Long Name', '9th level', '40d6 = 140 · heals 3d8+12 = 25 and a long tail of words that has to wrap inside the card');
+  const log = await open([line('t1', long), line('t2', lineText('casts', 'Light', null, '1d4 = 3'))]);
+  const cards = log.getAllByRole('listitem');
+  expect(cards[0].querySelector('.row-trail')).toHaveTextContent('140');
+  expect(cards[0]).toHaveTextContent('40d6');
+  expect(cards[1].querySelector('.row-trail')).toHaveTextContent('3');
+  expect(cards[0].parentElement?.getAttribute('style')).toContain('--roll-total: 3ch');
+});
+
+it('names who rolled, muted, when it is not the sheet\'s own player, and only then', async () => {
+  const log = await open([
+    { key: 'a', kind: 'roll', roll: { ...roll, id: 'a', userId: 'tomas', userName: 'Tomas', characterName: 'Brann' } },
+    { key: 'b', kind: 'roll', roll: { ...roll, id: 'b' } },
+  ]);
+  const [other, own] = log.getAllByRole('listitem');
+  expect(within(other).getByText('(rolled by Tomas)')).not.toHaveClass('sr-only');
+  expect(within(own).getByText('(you rolled)')).toHaveClass('sr-only');
 });

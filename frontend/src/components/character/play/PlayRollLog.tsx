@@ -11,7 +11,7 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult from '@/components/campaign/DiceResult';
+import DiceResult, { stamp, TIME_LINE, TOTAL } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
 import { LayoutContext } from '@/contexts/LayoutContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -64,10 +64,8 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 
 /** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
 const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
-/** The lowercase time beside the name, .25 px over its middle (DiceResult's TIME_LINE). */
-const TIME_LINE = '[vertical-align:.069em]';
-/** A symbol on the cap band of the 14/20 second line (DiceResult's damage symbols sit the same way). */
-const LINE_ICON = 'mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+/** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
+const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
 /** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
 const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
 
@@ -86,18 +84,6 @@ function lineRoll(p: ReturnType<typeof logParts>): { expression: string; total: 
 function totalWidth(entries: PlayLogEntry[]): number {
   return Math.max(2, ...entries.map((e) => (e.kind === 'roll' ? String(e.roll.result).length : (lineRoll(parts(e))?.total.length ?? 0))));
 }
-
-/** How long ago, as DiceResult words it ("just now", "30s ago", "5m ago", then the time of day from an hour). */
-function stamp(timestamp: string): string {
-  const seconds = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000);
-  if (seconds < 10) return 'just now';
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-/** The total's column, one width for every card in the list (--roll-total), as the dice log's. */
-const TOTAL = 'min-w-[var(--roll-total,2ch)] text-right text-2xl leading-8 font-extrabold lining-nums tabular-nums text-ink';
 
 /**
  * A sheet line (a cast, an item used) as a card built like a roll's: the roll's die in the ring, who in the accent with the time, then the verb muted and
@@ -138,11 +124,11 @@ function LineCard({ entry }: { entry: LineEntry }) {
               <span className={cn('whitespace-nowrap text-sm font-normal text-ink-muted', entry.who && 'ml-2', TIME_LINE)}>{stamp(entry.timestamp)}</span>
             </span>
           </div>
-          <div className="row-line text-sm [overflow-wrap:anywhere]">
+          <div className="row-line [overflow-wrap:anywhere]">
             {p && verb && what ? (
               <>
                 {verb}{' '}
-                {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'size-3.5 text-ink')} />}
+                {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />}
                 <What>{what}</What>{filler}
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
@@ -198,7 +184,7 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
       </button>
       {problem && <p role="alert" className="border-t border-ink/12 px-3 py-3 text-sm text-danger-ink sm:px-6">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[50dvh] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
+        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[50dvh] flex-col max-sm:max-h-[var(--play-log-max,calc(100dvh-9rem))] border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
             <Hint className="min-w-0">{where}</Hint>
             {onClear && (
@@ -222,7 +208,7 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
                 <ul className="flex flex-col gap-2" style={{ '--roll-total': `${totalWidth(entries)}ch` } as CSSProperties}>
                   {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
                     <li key={entry.key} className={CARD}>
-                      <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense />
+                      <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} />
                     </li>
                   ))}
                 </ul>

@@ -25,7 +25,19 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 // then the label and the pill 1 px (.0625 rem) up, and the lowercase time .25 px over the name's middle.
 const MID_12 = '[vertical-align:.119em]';
 const UP = 'relative -top-[.0625rem]';
-const TIME_LINE = '[vertical-align:.069em]';
+/** The lowercase time beside a name, .25 px over its middle; the sheet's roll log sets its cards' time the same way. */
+export const TIME_LINE = '[vertical-align:.069em]';
+/** The total's column: one width for every card of a list (the list sets --roll-total to its longest). */
+export const TOTAL = 'min-w-[var(--roll-total,2ch)] text-right text-2xl leading-8 font-extrabold lining-nums tabular-nums text-ink';
+
+/** How long ago, as the dice log words it: "just now", "30s ago", "5m ago", then the time of day from an hour. */
+export function stamp(timestamp: string): string {
+  const diffSecs = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000);
+  if (diffSecs < 10) return 'just now';
+  if (diffSecs < 60) return `${diffSecs}s ago`;
+  if (diffSecs < 3600) return `${Math.floor(diffSecs / 60)}m ago`;
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -41,12 +53,14 @@ interface DiceResultProps {
   rollerIsGM?: boolean;
   /** Two lines, as the compact layout's log draws a roll; the full card otherwise. */
   dense?: boolean;
+  /** Says who pressed the button, muted after the time ("(rolled by Tomas)"), where it is not the character's own player; the dice panel leaves it for screen readers only. */
+  showRoller?: boolean;
 }
 
 /**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, showRoller = false }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
   // The phone's and the narrow tablet's log: tighter rows, so the sheet shows more of them.
   const compact = useCompactLayout();
@@ -124,20 +138,6 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     : 'A player rolled this secretly; you see it as DM';
   const secretWhose = isCurrentUser ? '' : ' (DM view)';
 
-  // Format timestamp
-  const formatTimestamp = (ts: string) => {
-    const date = new Date(ts);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSecs = Math.floor(diffMs / 1000);
-    const diffMins = Math.floor(diffSecs / 60);
-
-    if (diffSecs < 10) return 'just now';
-    if (diffSecs < 60) return `${diffSecs}s ago`;
-    if (diffMins < 60) return `${diffMins}m ago`;
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
-
   /**
    * The Dice panel's log: one grid a roll. Line 1 says whose it is and what
    * for; line 2 the expression and its working, the dice as plain text with
@@ -185,8 +185,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
               <span className="font-semibold text-brand-ink">{subject}</span>
               {hiddenMark}
-              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{formatTimestamp(timestamp)}</span>
-              {attribution && <span className="sr-only"> {attribution}</span>}
+              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
+              {attribution && (showRoller
+                // An en space (7 px, a place to break) and the words whole, so a wrapped line starts flush left.
+                ? <span className={cn('text-sm font-normal text-ink-muted', TIME_LINE)}>{'\u2002'}<span className="whitespace-nowrap">{attribution}</span></span>
+                : <span className="sr-only"> {attribution}</span>)}
             </span>
             {secret && (
               <span title={secretTitle} className="flex h-[1cap] shrink-0 items-center">
@@ -271,7 +274,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </div>
         {/* The total, one column wide for every row of the log (the list sets --roll-total to its longest): the numbers line up. */}
         <span data-dice-right className="row-trail">
-          <span className="min-w-[var(--roll-total,2ch)] text-right text-2xl leading-8 font-extrabold lining-nums tabular-nums text-ink">
+          <span className={TOTAL}>
             <span className="sr-only">= </span>
             {result}
           </span>
@@ -326,7 +329,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </div>
 
         <span className="text-xs text-ink-muted ml-2 shrink-0">
-          {formatTimestamp(timestamp)}
+          {stamp(timestamp)}
         </span>
       </div>
 
