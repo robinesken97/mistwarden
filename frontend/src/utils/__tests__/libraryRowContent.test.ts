@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
+  creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
   classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
@@ -195,6 +195,42 @@ describe("a Library tab's source filter", () => {
     expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:tome'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
       'Source', 'Own', 'Server', 'SRD', 'Imports', 'TOME',
     ]);
+  });
+});
+
+describe('the source filter choosing several', () => {
+  const titles = new Map([['custom:tol', 'Tome of Lanterns'], ['custom:wca', 'Wyrmcoil Atlas']]);
+  const editions = new Map([['custom:tol', '2014'], ['custom:wca', '2024']]);
+  const STATE = { label: 'State', state: true, choices: [{ value: 'hidden', label: 'Hidden', short: 'Hidden' }] };
+  const groups = [...sourceGroups(['campaign', 'srd'], ['srd', 'custom:wca', 'custom:tol', 'custom:new', 'custom:tol'], titles, editions), STATE];
+
+  it('groups the books by edition, one whose edition is not known under Books, and leaves an empty group out', () => {
+    expect(groups.map((g) => [g.label, g.choices.map((c) => c.label)])).toEqual([
+      ['Origin', ['Campaign', 'SRD 5.1']], ['2014 books', ['Tome of Lanterns']], ['2024 books', ['Wyrmcoil Atlas']], ['Books', ['NEW']], ['State', ['Hidden']],
+    ]);
+    expect(sourceGroups([], ['srd'], titles, editions)).toEqual([]);
+    expect(sourceGroups([], ['custom:tol'], new Map(), new Map()).map((g) => g.label)).toEqual(['Books']);
+  });
+
+  it('adds and takes away a pick, takes a group along with its head, and clears the sources but no state with All sources', () => {
+    expect(pickSource(groups, [], 'srd')).toEqual(['srd']);
+    expect(pickSource(groups, ['srd', 'custom:tol'], 'srd')).toEqual(['custom:tol']);
+    const origin = sourceHead(groups[0]);
+    expect(pickSource(groups, ['srd', 'custom:tol'], origin)).toEqual(['srd', 'custom:tol', 'campaign']);
+    expect(pickSource(groups, ['srd', 'custom:tol', 'campaign'], origin)).toEqual(['custom:tol']);
+    expect(pickSource(groups, ['srd', 'hidden'], '')).toEqual(['hidden']);
+    // A source no longer offered goes too.
+    expect(pickSource(groups, ['custom:gone'], '')).toEqual([]);
+  });
+
+  it('lets a row through for any picked source, by its scope or as stored, and every row for none', () => {
+    const srd = { source: 'srd', campaignId: null }, own = { source: 'custom', campaignId: 'c' }, server = { source: 'custom', campaignId: null }, tome = { source: 'custom:tol', campaignId: null };
+    const kept = (...picks: string[]) => [srd, own, server, tome].filter((row) => fromSources(row, picks));
+    expect(kept()).toHaveLength(4);
+    expect(kept('srd', 'custom:tol')).toEqual([srd, tome]);
+    expect(kept('campaign')).toEqual([own]);
+    expect(kept('instance')).toEqual([server]);
+    expect(kept('custom:nowhere')).toEqual([]);
   });
 });
 

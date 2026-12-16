@@ -14,7 +14,6 @@ import {
   FileAudio,
   Image as ImageIcon,
   ArrowRightLeft,
-  Loader,
   Crop,
   FileText,
   type LucideIcon,

@@ -1,11 +1,10 @@
 // Added for Mistwarden on 2026-12-13.
 // ============================================
 // MenuPanel: the app's one open menu (Robin 13.12., mock B in
-// .claude/mock-selectcmp, `.xmenu`/`.xmi`), used by Select and by the
-// Library's FilterBar. A rounded panel (radius 12, card surface, 1 px line,
+// .claude/mock-selectcmp, `.xmenu`/`.xmi`), used by Select. A rounded panel (radius 12, card surface, 1 px line,
 // shadow, 6 px inside) 8 px under its trigger, at least as wide as it, at
 // most 20 rem (or the trigger), never past the panel it sits in or the screen
-// less 16 px a side, long names wrapping (balanced); rows of 40 px (44 on a touch screen),
+// less 16 px a side, long names wrapping (balanced); rows of 32 px (44 on a touch screen),
 // 12 px in from the sides, radius 8, the row under the pointer or the keys and
 // the chosen one filled, a check in the brand colour at the right of the
 // chosen one, a long name wrapping inside its row. No heading and no lines;
@@ -36,14 +35,18 @@ export interface MenuItem {
   group?: string;
   /** A colour for the row's dot (a rarity's); a menu with any dot gives every row the dot column. */
   color?: string;
-  /** Drawn in the muted ink when not chosen (a filter's "All rarities"). */
-  muted?: boolean;
   /** A short muted word at the row's right, before the check (a book's tag). */
   hint?: string;
   /** In the hint's column instead of words: a symbol and its value, each row's centred in the column (a Select's optionValue). */
   value?: React.ReactNode;
   /** A symbol before the words (a damage type's). */
   icon?: React.ReactNode;
+  /** Words the search field also finds, never drawn (a book's tag, when the row shows only its title). */
+  match?: string;
+  /** A row that stands for its whole group (the source filter's "2014 books"): drawn as the sub-header, under the group's hairline. */
+  head?: boolean;
+  /** The menu's last row when it does something instead of being a choice ("Add or edit rolls"): under a hairline, and kept whatever is searched. */
+  action?: boolean;
 }
 
 export interface MenuPanelProps {
@@ -56,11 +59,11 @@ export interface MenuPanelProps {
   onChoose: (index: number) => void;
   'aria-label'?: string;
   'aria-labelledby'?: string;
-  /** Rows take the focus themselves (tabIndex -1); else the trigger keeps it (aria-activedescendant). */
-  focusRows?: boolean;
+  /** Several rows may be chosen (Select's `multiple`): only the row under the pointer or the keys is filled, a chosen row shows its check. */
+  'aria-multiselectable'?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
   /**
-   * Two columns (mock ride 10, the damage types): 44 px rows side by side, 4 px inside the panel and 2 px between rows,
+   * Two columns (mock ride 10, the damage types): the rows side by side, 4 px inside the panel and 2 px between rows,
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
@@ -73,13 +76,12 @@ export interface MenuPanelProps {
 }
 
 /**
- * The pilot's menu (ui-design-rules "Selects" and ROWS, Robin 14.12.): rows 32 px (44 on a touch screen), a group break
- * as every list's (a hairline with 16 px of ink on both sides, then 12 px of ink from the sub-header to the first row's
+ * The pilot's menu (ui-design-rules "Selects" and ROWS, Robin 14.12.): a group break as every list's (a hairline with 16 px of ink on both sides, then 12 px of ink from the sub-header to the first row's
  * words), a search field from 8 rows. Open values the rules do not give yet: the menu's width and the air around the
  * search field.
  */
 export interface MenuLook {
-  /** Rows without dots (a source list). */
+  /** Groups as every list's: a hairline over the sub-header (GROUP_HEAD). */
   compact?: boolean;
   /** Drawn in the page's flow, not floating (a sample beside another). */
   inline?: boolean;
@@ -94,6 +96,10 @@ export interface MenuLook {
   apart?: boolean;
   /** Ink from a group's sub-header to its first row's words (follows the headings' gap, pilot H); left out, 12. */
   subGap?: 16;
+  /** One inset (the source filter): the search field, the hairlines and the rows' highlights all 12 px inside the frame (the panel's padding). */
+  inset?: 12;
+  /** The menu's right edge on the trigger's (a filter at a row's right end), still kept inside the screen. */
+  align?: 'end';
 }
 
 /** The search field's air from the frame (the panel's 6 px padding pulled back). */
@@ -113,6 +119,14 @@ const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 const APART = 'border-y-2 border-transparent bg-clip-padding';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
+/** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
+const UNDER_SEARCH = AFTER_ROW;
+/** The break over a `head` or an `action` row: the hairline 16 px of ink under the words above and 16 px over its own (its own air counts), so 12 from a 20 px symbol beside them. */
+const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
+
+/** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
+const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
+
 const GAP = 8;
 const EDGE = 16;
 /** The widest a menu grows for its words, in rem, unless its trigger is wider. */
@@ -121,13 +135,16 @@ const MAX_REM = 26;
 const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, focusRows, onKeyDown, columns, note, fit, look, ...label },
+  { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => panelRef.current as HTMLDivElement);
   const [query, setQuery] = useState('');
   const inline = look?.inline === true;
+  const end = look?.align === 'end';
+  // An end-aligned menu is placed again when the search narrows it (null: never, any other menu).
+  const endQuery = end ? query : null;
 
   // Under the trigger, at least as wide, flipped above where there is no room, on the screen.
   useLayoutEffect(() => {
@@ -163,13 +180,15 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       const want = Math.min(panel.scrollHeight, MAX_VH * vh);
       const up = want > below && above > below;
       const space = Math.max(0, up ? above : below);
-      const height = Math.min(want, space);
       panel.style.maxHeight = `${Math.min(MAX_VH * vh, space)}px`;
-      const top = up ? r.top - GAP - height : r.bottom + GAP;
+      // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
+      const drawn = panel.getBoundingClientRect().height;
+      const top = up ? r.top - GAP - drawn : r.bottom + GAP;
       const width = panel.offsetWidth;
-      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - height))}px`;
+      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
       panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
       panel.dataset.side = up ? 'top' : 'bottom';
+      if (end && !fit) panel.style.left = `${Math.max(Math.min(left, r.right - width), Math.min(r.right, right) - width)}px`;
     };
     place();
     // The page scrolling moves the trigger; the panel's own scrolling does not.
@@ -180,7 +199,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, items, inline, fit]);
+  }, [anchor, items, inline, fit, end, endQuery]);
 
   // The row the keys are on stays in view.
   useLayoutEffect(() => {
@@ -212,18 +231,17 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               role="option"
               aria-selected={it.selected}
               aria-disabled={it.disabled || undefined}
-              tabIndex={focusRows ? -1 : undefined}
               onPointerMove={() => !it.disabled && i !== active && onActive(i)}
               onClick={() => !it.disabled && onChoose(i)}
               className={cn(
-                'flex h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
+                'flex h-8 pointer-coarse:h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
                 (i === active || it.selected) && 'bg-fill',
                 it.disabled && 'cursor-not-allowed opacity-50'
               )}
             >
               {it.icon}
               <span className={CAP}>{it.label}</span>
-              {it.selected && <Check aria-hidden="true" className="ml-auto size-4 shrink-0 text-brand-ink" />}
+              {it.selected && <RowCheck className="ml-auto" />}
             </div>
           ))}
         </div>
@@ -233,10 +251,30 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
 
   const dots = items.some((it) => it.color);
   const hints = items.some((it) => it.hint || it.value);
+  // A menu no row of which is checked while it is open (one choice closes it) keeps no column for the check: its values end at the rows' inset.
+  const checks = !!label['aria-multiselectable'] || items.some((it) => it.selected);
   const compact = look?.compact === true;
-  const search = look?.search && items.length >= 8 ? look.search : undefined;
+  const search = look?.search && items.filter((it) => !it.action).length >= 8 ? look.search : undefined;
   const q = query.trim().toLowerCase();
-  const shown = (it: MenuItem) => !q || it.label.toLowerCase().includes(q);
+  const matches = (it: MenuItem) => !q || it.label.toLowerCase().includes(q) || !!it.match?.toLowerCase().includes(q);
+  /** A head stays while the search leaves any row of its group (the rows up to the next head or the action), an action always. */
+  const shown = (it: MenuItem, i: number) => {
+    if (!it.head) return !!it.action || matches(it);
+    const next = items.findIndex((other, j) => j > i && (other.head || other.action));
+    return items.slice(i + 1, next < 0 ? undefined : next).some(matches);
+  };
+  // The search field's own keys: the arrows move over the rows it leaves, Enter chooses the one they are on.
+  const onSearchKey = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step && e.key !== 'Enter') return;
+    e.preventDefault();
+    const open = items.flatMap((it, i) => (shown(it, i) && !it.disabled ? [i] : []));
+    const at = open.indexOf(active);
+    if (!step) { if (at >= 0) onChoose(active); return; }
+    const to = at < 0 ? (step > 0 ? 0 : open.length - 1) : Math.min(Math.max(at + step, 0), open.length - 1);
+    if (open.length) onActive(open[to]);
+  };
+  const inset = look?.inset === 12;
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
   const panel = (
@@ -246,7 +284,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         role="listbox"
         data-select-menu=""
         {...label}
-        style={inline && look?.width === 'words' ? { maxWidth: `min(100%, ${MAX_REM}rem)` } : undefined}
+        style={{
+          // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
+          gridTemplateColumns: ['0', dots && '8px', 'minmax(0, 1fr)', hints && 'auto', checks && '1rem', '0'].filter(Boolean).join(' '),
+          ...(inline && look?.width === 'words' && { maxWidth: `min(100%, ${MAX_REM}rem)` }),
+        }}
         onKeyDown={onKeyDown}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => {
@@ -257,25 +299,25 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain scroll-py-1.5 rounded-xl border border-ink/10 bg-surface p-1.5 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          // Empty first and last tracks plus the 12 px gaps are the rows' side padding (a subgrid row's own padding is not kept).
-          dots ? (hints ? 'grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_8px_minmax(0,1fr)_1rem_0]') : hints ? 'grid-cols-[0_minmax(0,1fr)_auto_1rem_0]' : 'grid-cols-[0_minmax(0,1fr)_1rem_0]'
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5'
         )}
       >
         {search && (
-          // shortcut: the field filters by the words only; the arrow keys stay on the trigger. Upgrade when a live menu takes it.
-          <div className={cn('col-span-full', SEARCH_AIR[search.air])}>
+          <div className={cn('col-span-full', !inset && SEARCH_AIR[search.air])}>
             <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
               <Search className="size-4" aria-hidden="true" />
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={search.label} aria-label={search.label}
+              <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); onActive(-1); }} onKeyDown={onSearchKey} placeholder={search.label} aria-label={search.label}
+                aria-controls={id} aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
                 className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
             </label>
           </div>
         )}
         {items.map((it, i) => {
-          if (!shown(it)) return null;
+          if (!shown(it, i)) return null;
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
+          const lone = dots && !it.hint && !it.icon;
           return (
             <Fragment key={i}>
               {heading !== undefined && (compact ? (
@@ -289,25 +331,29 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
                 </div>
               ))}
+              {(it.head ? search || i !== firstShown : it.action && i !== firstShown) && <div aria-hidden="true" className={cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
               <div
                 id={`${id}-${i}`}
                 role="option"
                 aria-selected={it.selected}
                 aria-disabled={it.disabled || undefined}
-                tabIndex={focusRows ? -1 : undefined}
-                onPointerMove={() => !it.disabled && i !== active && onActive(i)}
+                // Several chosen: a touch is no hover, so a tapped row is toggled but never left filled.
+                onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'col-span-full grid cursor-pointer select-none grid-cols-subgrid content-center items-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
-                  compact ? 'min-h-8 py-1.5' : 'min-h-10 py-2',
                   look?.apart && APART,
-                  (i === active || it.selected) && 'bg-ink/[.08]',
-                  it.muted && !it.selected && 'text-ink-secondary',
+                  // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
+                  lone ? 'items-end' : 'items-center',
+                  search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
+                  // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
+                  (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
+                  it.head && 'font-semibold text-brand-ink',
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
               >
-                {dots && <i aria-hidden="true" className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} />}
+                {dots && <span aria-hidden="true" className={cn('flex items-center', lone && 'h-[1ex]')}><i className="size-2 rounded-full" style={{ background: it.color ?? 'transparent' }} /></span>}
                 {/* The row's words on their cap band (x-height beside a dot); a long name wraps inside the row. */}
                 {it.icon ? (
                   // A symbol before the words (a Select's optionIcon): the words on their cap band, centred on it.
@@ -317,7 +363,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 ) : (
                   // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).
-                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', dots && !it.hint ? EX : CAP)}>{it.label}</span>
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', lone ? EX : CAP)}>{it.label}</span>
                 )}
                 {/*
                   The tag in the words' size, muted: two text parts share baseline and cap top (Robin 14.12.; a 13 px tag sat 2.5 px low at
@@ -330,7 +376,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 )}
                 {/* As tall as a capital, the 16 px check centred on it, so a one-line row's track is the words' box. */}
-                <span className="flex h-[1cap] w-4 items-center">{it.selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}</span>
+                {checks && <span className="flex h-[1cap] w-4 items-center">{it.selected && <RowCheck />}</span>}
               </div>
             </Fragment>
           );
