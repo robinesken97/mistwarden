@@ -1460,3 +1460,6 @@ select:not([multiple], [size]) {
 .log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
 .log-tl-turn2 { padding-top: 1.5rem; }
 .log-tl-turn-end { border-top: 1px solid var(--row-rule); }
+/* Three steps of air tell the levels apart: 12 px of ink over a row's hairline (the rows'), 16 over a turn's, 24 over a round's. */
+.row + :is(.log-tl-turn, .log-tl-turn-end) { margin-top: calc(var(--sub-gap) - var(--row-air)); }
+.log-tl-group:has(+ .log-tl-group) { margin-bottom: .5rem; }

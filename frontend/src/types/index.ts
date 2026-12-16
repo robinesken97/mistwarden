@@ -1801,8 +1801,14 @@ export interface DiceRolledEvent {
   turnId?: string | null;
   turnName?: string | null;
   turnRealName?: string | null;
-  /** Whom the roll is aimed at, as this viewer may know it (draft: the server does not store it yet). */
-  targetName?: string | null;
+  /** The log's facts line, as this viewer may know it (draft: the server does not store it yet). */
+  aim?: {
+    /** "on Skeleton", "vs Fireball", "for Concentration". Left out where the roll is against a number alone (a death save). */
+    what?: { word: 'on' | 'vs' | 'for'; name: string } | null;
+    /** What the total is compared with: "DC 14", "AC 13", the other side's total in a contest. Left out for a viewer who may not know it. */
+    versus?: string | null;
+    outcome?: { text: string; good: boolean } | null;
+  } | null;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {

@@ -298,8 +298,6 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {label && (
               <span>
                 <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
-                {/* The target wraps whole under the label. */}
-                {roll.targetName && <>{' '}<span className="inline-block max-w-full">on <span className="font-semibold text-brand-ink">{roll.targetName}</span></span></>}
                 {mode && (
                   <>
                     {' '}
@@ -321,6 +319,16 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             )}
             {nameInTurnLine && showRoller && shownRoller && <span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span>}
           </div>
+          {/* Whom or what the roll is against, the number it is compared with and how it ended: the rows' second line, its parts behind short hairlines. */}
+          {roll.aim && (
+            <div data-dice-line="aim" className="row-line text-sm">
+              <span className="library-row-parts">
+                {roll.aim.what && <span>{roll.aim.what.word} <span className={cn('font-semibold', roll.aim.what.word === 'on' ? 'text-brand-ink' : 'text-ink')}>{roll.aim.what.name}</span></span>}
+                {roll.aim.versus && <span>{roll.aim.versus}</span>}
+                {roll.aim.outcome && <span className={cn('font-semibold', roll.aim.outcome.good ? 'text-success-ink' : 'text-danger-ink')}>{roll.aim.outcome.text}</span>}
+              </span>
+            </div>
+          )}
           {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
