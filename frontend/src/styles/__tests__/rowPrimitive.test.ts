@@ -205,6 +205,16 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
+  it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
+    const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');
+    expect(chat).not.toMatch(/italic|border-moss-green|mt-2 pt-2 border-t|space-y-2/);
+    expect(chat).toMatch(/PanelHeader/);
+    const log = src('PlayRollLog.tsx');
+    expect(log).toMatch(/<Row\b/);
+    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|flex flex-col gap-2/);
+  });
+
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
     expect(src('MapManager')).not.toMatch(/listLabel|text-xs font-medium text-stone-gray|sceneGridInfo|text-\[0\.8125rem\] leading-\[18px\]/);
