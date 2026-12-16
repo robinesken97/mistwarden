@@ -12,7 +12,7 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Button, DIALOG_ACTIONS, Modal, Field, Input, Textarea, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
@@ -106,7 +106,7 @@ export default function CreateCampaignModal({
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Block>
+        <BlockStack>
           <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
             {(field) => (
               <Input
@@ -186,7 +186,7 @@ export default function CreateCampaignModal({
               />
             )}
           </Field>
-        </Block>
+        </BlockStack>
 
         {/* Info Box */}
         <div className="rounded-lg p-4 bg-brand/10 border border-brand/30">

@@ -35,7 +35,7 @@ export const EX = '[text-box:trim-both_ex_alphabetic]';
 //   body   24 px under the heading or the note, to its first ink; it ends at its last ink (index.css .card-body)
 //   next   the next section's heading 60 px under that (BLOCKS), no hairline
 //   row    the app's one row (ui/Row, index.css ROWS): 12 px of ink above and below, title 16/20, grey line 14/20 12 px of ink under it, a hairline between rows; the control at the right, centred on the text block
-//   field  SettingsField: label, control and hint 12 px apart, the next field 12 px below
+//   field  SettingsField: label, control and hint 12 px apart, the next field 24 px below
 // Hairlines have the same space above and below. ui-check SPACING reads all of it.
 export const CARD = 'flex flex-col';
 /** A column of sections: the one gap between blocks. Two columns: add `md:grid md:grid-cols-2`, a row's gap then counts from its taller section. */
@@ -200,10 +200,10 @@ interface SettingsFieldProps {
   children: React.ReactNode;
 }
 
-/** Label (FieldLabel), control and hint, 12 px of ink apart; the next field 12 px below. */
+/** Label (FieldLabel), control and hint, 12 px of ink apart; the next field 24 px below. */
 export function SettingsField({ label, htmlFor, hint, grow, className, children }: SettingsFieldProps) {
   return (
-    <Block className={cn('[&+&]:mt-(--row-in)', grow && 'flex-1', className)}>
+    <Block className={cn('[&+&]:mt-6', grow && 'flex-1', className)}>
       <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
       {hint && <Hint>{hint}</Hint>}

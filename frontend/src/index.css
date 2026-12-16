@@ -1134,9 +1134,6 @@ select:not([multiple], [size]) {
 .field-label > * { margin-block: calc((.61rem - 1cap) / 2); text-box: trim-both cap alphabetic; min-width: 0; }
 /* Safari 17 has no text-box: the same 10 px line out of the 20 px line box. */
 @supports not (text-box: trim-both cap alphabetic) { .field-label > * { margin-block: -.3125rem; } }
-/* One field after another in a stack of blocks (BlockStack): 12 px of ink from a control or its note to the next label, not the
-   stack's 24. A field under text or under rows, or under a group that has a sub-header and no line of its own, keeps the 24. */
-.block-stack > :has(input, button):not(.row, .row-list, :has(> .row-list:last-child), :has(> .row-sub:first-child):not(.block-group)) + .block-col:has(> .field-label:first-child) { margin-top: calc(var(--row-in) - 1.5rem); }
 .field-label > b { font-weight: 600; color: var(--color-ink-secondary); font-variant-numeric: tabular-nums lining-nums; }
 /* Over a slider: its 4 px track sits in the middle of the 40 px hit area, 12 px of ink under the label. */
 .field-label.field-label-slider { margin-bottom: -1.125rem; }

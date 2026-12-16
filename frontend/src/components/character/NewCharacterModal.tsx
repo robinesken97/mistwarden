@@ -343,7 +343,7 @@ export default function NewCharacterModal({
               )}
 
               {/* Form */}
-              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
                 {/* Character Name */}
                 <Block>
                   <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
