@@ -74,12 +74,12 @@ export function Hint({ children, className, id, role, as: Tag = 'p' }: { childre
 }
 
 /**
- * One fact on the one fill (rules §1, no frame): a 20 px symbol, what it is, the value under it. Two or more stand in a `FactTiles` grid, for a few numbers
+ * One fact on the sheet tiles' surface (no frame, not a button's fill): a 20 px symbol, what it is, the value under it. Two or more stand in a `FactTiles` grid, for a few numbers
  * that belong together and are read at a glance (what an archive holds). Labels stay on one line: keep them to one word.
  */
 export function FactTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-fill p-4">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-ink/5 p-4">
       <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
       <div className="min-w-0">
         <Hint>{label}</Hint>
