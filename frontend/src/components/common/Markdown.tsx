@@ -91,3 +91,6 @@ export default function Markdown({ children }: MarkdownProps) {
     </ReactMarkdown>
   );
 }
+
+// The descriptions pilot (common/RulesText.tsx) renders rules text with these same plugins and the same link and picture handling.
+export { components as markdownComponents, plugins as markdownPlugins };

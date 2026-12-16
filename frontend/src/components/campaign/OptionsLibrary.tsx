@@ -303,7 +303,7 @@ const NO_SOURCE: RowSource = { label: '', own: true };
 const optionSourceOf = (e: OptionEntry): RowSource => (e.kind === 'condition' ? NO_SOURCE : optionSource(e.from));
 
 /** An option's description and its features' texts; null texts are an imported book's, which this reader may not read. */
-function OptionText({ description, featureTexts, omit }: { description: string | null; featureTexts: Record<string, string> | null; omit?: Set<string> }) {
+export function OptionText({ description, featureTexts, omit }: { description: string | null; featureTexts: Record<string, string> | null; omit?: Set<string> }) {
   if (description === null) return <p className="italic text-stone-gray">Description available to the DM</p>;
   const features = Object.entries(featureTexts ?? {}).filter(([name, text]) => text.trim() !== '' && !omit?.has(name));
   if (!description.trim() && features.length === 0) return null;
@@ -316,7 +316,7 @@ function OptionText({ description, featureTexts, omit }: { description: string |
 }
 
 /** A class's text, read when its row opens: the list holds numbers and feature names only. */
-function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
+export function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
   const { id } = row;
   const full = useQuery({ queryKey: ['campaign-class', campaignId, id], queryFn: () => api.getCampaignClass(campaignId, id) });
   if (full.isLoading) return <p className="text-stone-gray">Loading description...</p>;

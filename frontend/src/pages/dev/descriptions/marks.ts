@@ -1,0 +1,49 @@
+// Added for Mistwarden on 2026-12-16 (descriptions pilot, dev page only).
+// ============================================
+// The elements of the pilot's texts, marked BY HAND (no matcher): the exact words, in reading order, what they are (common/RulesText.tsx Mark). A bare
+// word that is also an element's name stays unmarked on purpose (and the action economy, "bonus action" and "reaction", and the "Attack action", have no symbol in the app to mark with): the "fire" of "The fire spreads", the "force" of "magical force", "light" in bright
+// light, a "shield" or "help" anywhere. descriptions.test.tsx holds every mark to its text.
+// ============================================
+
+import type { Mark } from '@/components/common/RulesText';
+
+const abl = (find: string, key: string): Mark => ({ find, kind: 'abl', key });
+const dmg = (find: string, key = find, skip?: number): Mark => ({ find, kind: 'dmg', key, skip });
+const dice = (find: string, key: string): Mark => ({ find, kind: 'dice', key });
+const skill = (find: string, key: string): Mark => ({ find, kind: 'skill', key });
+const cond = (find: string, key: string): Mark => ({ find, kind: 'cond', key });
+const num = (find: string): Mark => ({ find, kind: 'num' });
+const lead = (find: string): Mark => ({ find, kind: 'lead' });
+
+export const MARKS: Record<string, Mark[]> = {
+  'fighter:fact:Saving Throws': [abl('Strength', 'str'), abl('Constitution', 'con')],
+  // "Animal, Handling" is how Open5e's text of the Fighter reads (a split in the source); the mark takes the words as they are.
+  'fighter:fact:Skills': [
+    skill('Acrobatics', 'acrobatics'), skill('Animal, Handling', 'animalHandling'), skill('Athletics', 'athletics'), skill('History', 'history'),
+    skill('Insight', 'insight'), skill('Intimidation', 'intimidation'), skill('Perception', 'perception'), skill('Survival', 'survival'),
+  ],
+  'fighter:fact:Hit Dice': [dice('1d10', 'd10')],
+  'fighter:fact:Hit Points at 1st Level': [abl('Constitution', 'con')],
+  'fighter:fact:Hit Points at Higher Levels': [dice('1d10', 'd10'), abl('Constitution', 'con')],
+  'fighter:feature:Fighting Style': [num('+2'), num('+1'), num('+2')],
+  'fighter:feature:Second Wind': [dice('1d10', 'd10')],
+
+  'flame-tongue': [dice('2d6', 'd6'), dmg('fire')],
+
+  // "explosion of flame" and "The fire spreads" stay plain: the spell names no damage type there.
+  fireball: [abl('dexterity', 'dex'), dice('8d6', 'd6'), dmg('fire'), dice('1d6', 'd6')],
+  // "magical force" is no damage type here, "AC" has no symbol, "magic missile" is a spell's name.
+  shield: [num('+5'), { find: 'magic missile', kind: 'spell' }],
+
+  'spider:fact:Hit Points': [dice('26 (4d10+4)', 'd10')],
+  'spider:fact:Skills': [skill('Stealth', 'stealth')],
+  'spider:fact:Senses': [skill('Perception', 'perception')],
+  'spider:action:Bite': [
+    lead('Melee Weapon Attack:'), num('+5 to hit'), lead('Hit:'), dice('7 (1d8 + 3)', 'd8'), dmg('piercing'), num('DC 11'), abl('Constitution', 'con'),
+    dice('9 (2d8)', 'd8'), dmg('poison'), dmg('poison'), cond('poisoned', 'poisoned'), cond('paralyzed', 'paralyzed'), cond('poisoned', 'poisoned'),
+  ],
+  'spider:action:Web (Recharge 5-6)': [
+    lead('Ranged Weapon Attack:'), num('+5 to hit'), lead('Hit:'), cond('restrained', 'restrained'), num('DC 12'), abl('Strength', 'str'),
+    dmg('fire'), dmg('bludgeoning'), dmg('poison'), dmg('psychic'),
+  ],
+};
