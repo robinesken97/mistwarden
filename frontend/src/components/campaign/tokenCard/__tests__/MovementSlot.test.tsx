@@ -71,40 +71,40 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     fight({ movementFt: 0 });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
     expect(screen.queryByRole('switch', { name: 'Dash' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Dash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Dash' }));
     await waitFor(() => expect(socketMock.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'tok-ogre', action: 'dash' }));
     cleanup();
     fight({ movementFt: 0, dashed: true, action: true });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
     expect(screen.getByText('Left 80 ft')).toBeInTheDocument();
     expect(screen.getByText('Action used')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Dash' })).toHaveTextContent('Undo');
+    expect(screen.getByRole('button', { name: 'Undo Dash' })).toHaveTextContent('Undo');
   });
 
   it('disables Dash and says why while the action is used', () => {
     fight({ movementFt: 0, action: true });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    expect(screen.getByRole('button', { name: 'Dash' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use Dash' })).toBeDisabled();
     expect(screen.getByText('The action is used this turn')).toBeInTheDocument();
   });
 
   it('undoes Dash and gives the action back when the bonus action is not used', async () => {
     fight({ movementFt: 0, dashed: true, action: true });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Dash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Dash' }));
     await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { dashed: false, action: false } }));
   });
 
   it('undoes Dash alone when the bonus action is used too (the source is unknown)', async () => {
     fight({ movementFt: 0, dashed: true, action: true, bonus: true });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Dash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Dash' }));
     await waitFor(() => expect(socketMock.setEconomy).toHaveBeenCalledWith({ tokenId: 'tok-ogre', patch: { dashed: false } }));
   });
 
   it('lets only someone who may move the token, in the card that stays open, switch Dash', () => {
     fight({ movementFt: 0 });
     render(<MovementSlot token={ogre} gmView={false} interactive docked={false} mayMove={false} />);
-    expect(screen.getByRole('button', { name: 'Dash' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use Dash' })).toBeDisabled();
   });
 });

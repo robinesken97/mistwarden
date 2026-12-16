@@ -21,6 +21,7 @@
 import { useState } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
+import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -89,7 +90,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         tone="sub"
         as="div"
         count={budget === null ? `Moved ${movedFt} ft` : `${movedFt} of ${budget} ft`}
-        end={left && <span className={LEFT_TONE[left.tone]}>{left.text}</span>}
+        end={left && <span className={cn('text-sm leading-5', LEFT_TONE[left.tone])}>{left.text}</span>}
       >
         Movement
       </BlockHeader>
@@ -112,7 +113,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         lead={<ActionDisc name="dash" />}
         title="Dash"
         line={<Parts parts={dashRefusal ? [dashRefusal] : [dashed ? 'Action used' : 'Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}
-        trailing={<Button variant="soft" className={SLOT_BUTTON} aria-label="Dash" disabled={!canDash || busy || !!dashRefusal} onClick={() => void (dashed ? undoDash() : takeDash())}>{dashed ? 'Undo' : 'Use'}</Button>}
+        trailing={<Button variant="soft" className={SLOT_BUTTON} aria-label={dashed ? 'Undo Dash' : 'Use Dash'} disabled={!canDash || busy || !!dashRefusal} onClick={() => void (dashed ? undoDash() : takeDash())}>{dashed ? 'Undo' : 'Use'}</Button>}
       />
       {prone && (
         <Row
