@@ -560,7 +560,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
               {/* HP Max */}
               <Block className="mb-u12">
-                <FieldLabel>HP Max <span className="font-normal">(0 = no HP bar)</span></FieldLabel>
+                <FieldLabel>HP Max <span className="font-normal text-ink-muted">(0 = no HP bar)</span></FieldLabel>
                 <input
                   type="number"
                   min={0}
@@ -577,7 +577,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
               {/* Initiative */}
               <Block className="mb-u12">
-                <FieldLabel>Initiative <span className="font-normal">(optional)</span></FieldLabel>
+                <FieldLabel>Initiative <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                 <input
                   type="number"
                   value={initiative}
@@ -589,7 +589,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
               {/* GM Notes */}
               <Block className="mb-u12">
-                <FieldLabel>DM Notes <span className="font-normal">(not shown to players)</span></FieldLabel>
+                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -615,7 +615,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <>
               {/* GM Notes */}
               <Block className="mb-u12">
-                <FieldLabel>DM Notes <span className="font-normal">(not shown to players)</span></FieldLabel>
+                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}

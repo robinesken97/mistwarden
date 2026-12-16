@@ -212,7 +212,7 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
 }
 
 /**
- * A label over the one control it names, in a block or a rail card (index.css .field-label): muted 14, its capitals one
+ * A label over the one control it names, in a block or a rail card (index.css .field-label): 14 semibold in full ink, its capitals one
  * 10 px line, so the column's 12 px gap runs ink to ink; a value may sit at its right (hidden from a label's name: the control says it itself, aria-valuetext). `slider`: over a slider, whose
  * track sits in the middle of its 40 px hit area.
  */

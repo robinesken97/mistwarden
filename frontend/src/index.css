@@ -1127,10 +1127,10 @@ select:not([multiple], [size]) {
 .library-filter > * { grid-area: 1 / 1; }
 .library-filter-widest { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; padding: 0 2.125rem 0 .75rem; }
 .library-filter-widest::before { content: attr(data-words); }
-/* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): muted 14,
-   its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. A label that wraps
+/* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): 14 semibold in full ink
+   (an "(optional)" in it muted), its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. A label that wraps
    grows by its lines (.61: a hair under the 10 px, so one line is exactly 10). */
-.field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }
+.field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: .625rem; line-height: 1.25rem; font-weight: 600; color: var(--color-ink); }
 .field-label > * { margin-block: calc((.61rem - 1cap) / 2); text-box: trim-both cap alphabetic; min-width: 0; }
 /* Safari 17 has no text-box: the same 10 px line out of the 20 px line box. */
 @supports not (text-box: trim-both cap alphabetic) { .field-label > * { margin-block: -.3125rem; } }

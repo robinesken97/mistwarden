@@ -12,7 +12,8 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import { Block } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Button, DIALOG_ACTIONS, Modal, Field, Input, Textarea, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -141,11 +142,8 @@ export default function CreateCampaignModal({
           </Field>
 
           {gameSystem === GameSystem.FIFTH_EDITION && (
-            <div role="group" aria-labelledby="create-ruleset" className="space-y-2">
-              <div>
-                <div id="create-ruleset" className="text-sm font-medium text-ink">Ruleset</div>
-                <p className="mt-1 text-sm text-ink-muted">Sets the rule parameters and the books the Library lists. Custom lets you change each one.</p>
-              </div>
+            <Block role="group" aria-labelledby="create-ruleset">
+              <FieldLabel as="div" id="create-ruleset">Ruleset</FieldLabel>
               <RulesetSegments
                 className="bg-canvas! ring-1 ring-inset ring-ink/10"
                 value={ruleset}
@@ -154,6 +152,7 @@ export default function CreateCampaignModal({
                   else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
                 }}
               />
+              <Hint>Sets the rule parameters and the books the Library lists. Custom lets you change each one.</Hint>
               {ruleset === 'custom' && (
                 <div>
                   <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
@@ -171,7 +170,7 @@ export default function CreateCampaignModal({
                   </div>
                 </div>
               )}
-            </div>
+            </Block>
           )}
 
           <Field label="Description" hint="Brief overview of your campaign's story and setting">

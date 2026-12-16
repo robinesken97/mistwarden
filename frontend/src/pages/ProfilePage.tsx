@@ -831,7 +831,7 @@ export default function ProfilePage() {
 
               {/* Bio */}
               <Block>
-                <FieldLabel>Bio (optional)</FieldLabel>
+                <FieldLabel>Bio <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                 {editingProfile ? (
                   <>
                     <textarea
