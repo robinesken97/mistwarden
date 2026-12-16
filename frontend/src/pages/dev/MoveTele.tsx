@@ -39,7 +39,16 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
 // Grid cells, y from the bottom of the 12 by 9 stage (the mock's rows from the top, turned over).
 const ILSE = token('ilse', 'Ilse', 1, 4, TokenType.PLAYER, TokenDisposition.FRIENDLY, { statBlock: { speed: '30 ft.' } as Token['statBlock'] });
 // ?prone: the card's Stand up row.
-const PRONE = new URLSearchParams(window.location.search).has('prone');
+const QUERY = new URLSearchParams(window.location.search);
+const PRONE = QUERY.has('prone');
+// ?conds: three conditions; ?fx: and two effects (F14 states); ?nofight: no condition.
+const CONDS = QUERY.has('conds') || QUERY.has('fx');
+const FX = QUERY.has('fx');
+const CARD_TOKEN = PRONE ? { ...ILSE, conditions: ['Prone'] } : CONDS ? { ...ILSE, conditions: ['Prone', 'Poisoned', 'Frightened'] } : ILSE;
+const SAMPLE_EFFECTS = [
+  { id: 'e1', targetTokenId: 'ilse', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [], tone: 'beneficial' } },
+  { id: 'e2', targetTokenId: 'ilse', remainingRounds: 3, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Slowed', source: { kind: 'spell', name: 'Slow' }, modifiers: [], tone: 'harmful' } },
+];
 const SKELETON = token('skeleton', 'Skeleton', 7, 6, TokenType.NPC, TokenDisposition.HOSTILE);
 const DIFFICULT = [{ x: 4, y: 5 }, { x: 5, y: 5 }, { x: 4, y: 4 }, { x: 5, y: 4 }, { x: 5, y: 3 }];
 const ILSE_T = { ...ILSE, position: { x: 2, y: 4 } } as Token;
@@ -121,6 +130,7 @@ export default function MoveTele() {
     useGameStore.setState({
       tokens: Object.fromEntries([ILSE, SKELETON, ODO].map((t) => [t.id, t])),
       combat: { active: true, round: 2, currentTokenId: 'ilse', combatants: [{ tokenId: 'ilse', mapId: 'dev', initiative: 18, economy: { action: false, bonus: false, reaction: false, movementFt: 20 } }] },
+      effects: FX ? SAMPLE_EFFECTS : [],
     } as never);
     return null;
   });
@@ -137,8 +147,8 @@ export default function MoveTele() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
-            <div className="relative h-[24rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={PRONE ? { ...ILSE, conditions: ['Prone'] } : ILSE} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
+            <div className="relative h-[90rem] rounded-xl bg-[#14161b]">
+              <TokenDetailsCard token={CARD_TOKEN} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
             </div>
           </section>
         </div>
