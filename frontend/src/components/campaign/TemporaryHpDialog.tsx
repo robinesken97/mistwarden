@@ -79,7 +79,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
   return (
     <Modal open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm" footer={footer}>
       {choice ? (
-        <Hint id={questionId} className="!text-ink-secondary">
+        <Hint id={questionId} className="text-ink-secondary!">
           {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
           {choice.keep} they have, or take the {choice.take} new ones.
         </Hint>

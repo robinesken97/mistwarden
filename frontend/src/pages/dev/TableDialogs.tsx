@@ -129,7 +129,7 @@ const INVITATION = {
 } as unknown as CampaignInvitation;
 
 function Invite() {
-  useDrive(STATE === 'long' ? [{ press: 'Aria Moonshadow' }] : STATE === 'processing' ? [{ press: 'Accept Invitation' }] : []);
+  useDrive(STATE === 'long' ? [{ press: 'Aria Moonshadow' }] : STATE === 'processing' ? [{ press: 'Accept' }] : []);
   // ?state=long: every character chosen.
   useEffect(() => {
     if (STATE !== 'long') return undefined;

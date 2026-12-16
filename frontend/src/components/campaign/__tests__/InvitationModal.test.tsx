@@ -94,7 +94,7 @@ describe('InvitationModal', () => {
     expect(box).toBeChecked();
     expect(screen.getByRole('heading', { name: 'Select Characters (Optional)', level: 3 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Decline' })).toHaveAttribute('type', 'button');
-    expect(screen.getByRole('button', { name: 'Accept Invitation' })).toHaveAttribute('type', 'button');
+    expect(screen.getByRole('button', { name: 'Accept' })).toHaveAttribute('type', 'button');
   });
 
   // Several can come along: choose two, take one back, and exactly the one left is sent.
@@ -112,17 +112,17 @@ describe('InvitationModal', () => {
     fireEvent.click(dwarf);
     expect(dwarf).not.toBeChecked();
     expect(screen.getByRole('group', { name: 'Characters to bring' })).toContainElement(elf);
-    fireEvent.click(screen.getByRole('button', { name: 'Accept Invitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     await vi.waitFor(() => expect(onAccept).toHaveBeenCalled());
     expect(acceptInvitation).toHaveBeenCalledWith('inv-1', ['c-Elf']);
   });
 
-  // The footer is one child in every state, so its layout cannot flip with the label.
+  // The Modal's own footer row: two short labels share it at equal width on a phone.
   it('keeps both footer buttons in one wrapper, Decline soft with danger words and Accept the only filled one', async () => {
     render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
     await screen.findByRole('checkbox', { name: /Dwarf/ });
     const decline = screen.getByRole('button', { name: 'Decline' });
-    const accept = screen.getByRole('button', { name: 'Accept Invitation' });
+    const accept = screen.getByRole('button', { name: 'Accept' });
     expect(decline.parentElement).toBe(accept.parentElement);
     expect(decline.className).toMatch(/bg-fill/);
     expect(decline.className).toMatch(/text-danger-ink!/);
@@ -138,5 +138,7 @@ describe('InvitationModal', () => {
     expect(alert).toHaveTextContent('Your characters could not be loaded');
     expect(alert.closest('.overflow-y-auto')).toBeNull();
     expect(alert.closest('p')?.className).toMatch(/text-danger-ink!/);
+    // The group's note already says the player can join without characters: no second sentence for it.
+    expect(screen.queryByText('You can still join without characters and add them later.')).toBeNull();
   });
 });

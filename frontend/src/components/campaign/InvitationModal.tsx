@@ -113,20 +113,17 @@ export default function InvitationModal({
         closeDisabled={processing}
         fitContent
         footer={
-          // One child, so the layout cannot flip with the label: "Accept Invitation" does not fit half a phone's row (181 px of button in 150),
-          // so below 640 px the two stand one over the other in every state, from there up side by side at the right, as every Modal footer.
-          <div className="flex flex-col gap-u12 sm:flex-row sm:justify-end">
+          // The Modal's footer rule: a row of two equal columns on a phone (the labels are short enough for half a row), side by side at the right from 640 px.
+          <>
             <Button type="button" variant="soft" className="text-danger-ink!" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
-            <Button type="button" variant="soft-accent" className="sm:min-w-46!" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept Invitation'}</Button>
-          </div>
+            <Button type="button" variant="soft-accent" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
+          </>
         }
       >
         {/* The body scrolls between the head and the buttons, and fades where there is more (as AssignCharacterModal's); 12 px of room each side for a row's fill (CheckList), 4 above and below so the trimmed first line keeps its tops. The Block spaces the error line, outside the scroller, 12 px under it. */}
         <Block className="min-h-0 flex-1">
         <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
         <BlockStack>
-          <Hint>You've been invited to join a campaign</Hint>
-
           {/* The campaign is the thing offered, so it stands in the settings' frame, apart from the words around it: its name, what it is played with and by whom, then what it is about. */}
           <SettingsCard frame title={campaignName ?? 'Campaign'} titleSize={20} titleBold className="[overflow-wrap:anywhere] [&>.card-body:empty]:hidden"
             note={
@@ -147,9 +144,7 @@ export default function InvitationModal({
           >
             {loading ? (
               <Hint>Loading characters</Hint>
-            ) : loadError ? (
-              <Hint>You can still join without characters and add them later.</Hint>
-            ) : characters.length === 0 ? (
+            ) : loadError ? null : characters.length === 0 ? (
               <Row flush title="No compatible characters available" line="Create a new character or unassign one from another campaign to bring it here." />
             ) : (
               <CheckList label="Characters to bring">
