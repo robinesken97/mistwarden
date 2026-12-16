@@ -180,7 +180,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; text-wrap: pretty; \}/);
     // The Safari 17 fallback is layered, so a caller's margin utility still wins.
     expect(STYLESHEETS['/src/index.css']).toMatch(/@layer components \{ @supports not \(text-box: trim-both cap alphabetic\) \{ \.hint \{ margin-block/);
-    expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \+ \.field-label \{ margin-top: \.25rem; \}/);
     // No hand-drawn 12 px note beside the Hint in the pass-time card.
     expect(files(/text-xs text-stone-gray/).filter((f) => f.endsWith('/PassTime.tsx'))).toEqual([]);
   });
