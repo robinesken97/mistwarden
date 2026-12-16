@@ -39,6 +39,9 @@ export function stamp(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts), whole on a wrapped line. */
+const ROLLER = "relative inline-block whitespace-nowrap pl-4 text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
+
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
 
@@ -53,7 +56,7 @@ interface DiceResultProps {
   rollerIsGM?: boolean;
   /** Two lines, as the compact layout's log draws a roll; the full card otherwise. */
   dense?: boolean;
-  /** Says who pressed the button, muted after the time ("(rolled by Tomas)"), where it is not the character's own player; the dice panel leaves it for screen readers only. */
+  /** Names who pressed the button, muted after the time ("28m ago | Tomas", "DM"), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
 }
 
@@ -96,6 +99,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     : isCurrentUser
       ? '(You)'
       : null;
+
+  // The short form of who rolled, for the log: a GM is "DM"; a roll by the character's own name needs no repeat.
+  const shownRoller = isCurrentUser ? null : rollerIsGM ? 'DM' : roller !== subject ? roller : null;
 
   /**
    * `breakdown` is a JSON column, so its type is a promise rather than a
@@ -186,10 +192,10 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               <span className="font-semibold text-brand-ink">{subject}</span>
               {hiddenMark}
               <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
-              {attribution && (showRoller
-                // An en space (7 px, a place to break) and the words whole, so a wrapped line starts flush left.
-                ? <span className={cn('text-sm font-normal text-ink-muted', TIME_LINE)}>{'\u2002'}<span className="whitespace-nowrap">{attribution}</span></span>
-                : <span className="sr-only"> {attribution}</span>)}
+              {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
+              {showRoller && shownRoller
+                ? <><span className="sr-only"> {attribution}</span><span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span></>
+                : attribution && <span className="sr-only"> {attribution}</span>}
             </span>
             {secret && (
               <span title={secretTitle} className="flex h-[1cap] shrink-0 items-center">

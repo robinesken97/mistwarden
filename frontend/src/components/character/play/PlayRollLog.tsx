@@ -14,8 +14,6 @@ import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import DiceResult, { stamp, TIME_LINE, TOTAL } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
 import { LayoutContext } from '@/contexts/LayoutContext';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -148,8 +146,6 @@ function LineCard({ entry }: { entry: LineEntry }) {
 export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  // The play page has no table layout above it, so DiceResult would draw its wide card at every width; the phone's is drawn below 1,024 px, as the dice panel does.
-  const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
   const newest = entries[entries.length - 1];
 
   // The newest entry is in view when the list opens and as each one arrives (a longer list than the room scrolls; a short one does not).
@@ -184,7 +180,7 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
       </button>
       {problem && <p role="alert" className="border-t border-ink/12 px-3 py-3 text-sm text-danger-ink sm:px-6">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[50dvh] flex-col max-sm:max-h-[var(--play-log-max,calc(100dvh-9rem))] border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
+        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
             <Hint className="min-w-0">{where}</Hint>
             {onClear && (
@@ -203,8 +199,8 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              // One total column for the log, as the dice panel's: the longest total sets it.
-              <LayoutContext.Provider value={compact ? 'phone' : 'wide'}>
+              // One total column for the log, as the dice panel's: the longest total sets it. The phone's two-line card at every width: a roll's dice and modifier share one line.
+              <LayoutContext.Provider value="phone">
                 <ul className="flex flex-col gap-2" style={{ '--roll-total': `${totalWidth(entries)}ch` } as CSSProperties}>
                   {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
                     <li key={entry.key} className={CARD}>

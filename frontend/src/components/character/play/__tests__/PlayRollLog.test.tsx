@@ -33,8 +33,8 @@ const entries: PlayLogEntry[] = [
   { key: 'l2', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('regains', '5 HP', 'Second Wind')}`, timestamp: new Date().toISOString() },
 ];
 
-async function open(list: PlayLogEntry[] = entries) {
-  render(<PlayRollLog entries={list} userId="me" where="Rolls stay here." />);
+async function open(list: PlayLogEntry[] = entries, gmUserIds?: ReadonlySet<string>) {
+  render(<PlayRollLog entries={list} userId="me" gmUserIds={gmUserIds} where="Rolls stay here." />);
   await userEvent.click(screen.getByRole('button', { name: /roll log/i }));
   return within(screen.getByRole('log'));
 }
@@ -85,9 +85,7 @@ it('keeps a thing whose name holds an equals sign whole, and takes the total aft
   expect(card).toHaveTextContent('1d6');
 });
 
-// Known limit of logParts (utils/logLine.ts): the first " · " starts the roll, so a name that holds one is cut there and the rest of the name reads as the expression.
-// it.fails turns green here, and red the day the parser tells the two apart.
-it.fails('keeps a thing whose name holds a middle dot whole, with its roll', async () => {
+it('keeps a thing whose name holds a middle dot whole, with its roll', async () => {
   const log = await open([line('d1', lineText('uses', 'Orb · Lesser', '3 of 5 charges left', '1d4 = 2'))]);
   const card = log.getAllByRole('listitem')[0];
   expect(card.querySelector('b')).toHaveTextContent('Orb · Lesser');
@@ -104,12 +102,17 @@ it('shows a three-figure total on a long line, and sizes the total column for it
   expect(cards[0].parentElement?.getAttribute('style')).toContain('--roll-total: 3ch');
 });
 
-it('names who rolled, muted, when it is not the sheet\'s own player, and only then', async () => {
+it('names who rolled, muted and short, when it is not the sheet\'s own player, and only then', async () => {
   const log = await open([
     { key: 'a', kind: 'roll', roll: { ...roll, id: 'a', userId: 'tomas', userName: 'Tomas', characterName: 'Brann' } },
+    { key: 'c', kind: 'roll', roll: { ...roll, id: 'c', userId: 'dm', userName: 'Arlo' } },
     { key: 'b', kind: 'roll', roll: { ...roll, id: 'b' } },
-  ]);
-  const [other, own] = log.getAllByRole('listitem');
-  expect(within(other).getByText('(rolled by Tomas)')).not.toHaveClass('sr-only');
+  ], new Set(['dm']));
+  const [other, dm, own] = log.getAllByRole('listitem');
+  expect(within(other).getByText('Tomas')).not.toHaveClass('sr-only');
+  expect(within(other).getByText('(rolled by Tomas)')).toHaveClass('sr-only');
+  expect(within(dm).getByText('DM')).not.toHaveClass('sr-only');
+  expect(within(dm).queryByText('Arlo')).toBeNull();
   expect(within(own).getByText('(you rolled)')).toHaveClass('sr-only');
+  expect(within(own).queryByText('Ilse')).toBeNull();
 });

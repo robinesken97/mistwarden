@@ -116,16 +116,18 @@ function Chat() {
 
 /** `kept` as dice-parser.ts sets it: every die, or, with kh1 / kl1, the one that counts (the others are struck through). */
 const die = (sides: number, results: number[], notation = `${results.length}d${sides}`, kept: number[] = results) => ({ type: 'dice' as const, notation, sides, count: results.length, results, kept });
+/** The sheet's own player (Ilse): the log's viewer, so a roll by the DM or by Tomas is "someone else" (ME is the DM unless ?player). */
+const OWNER = { id: 'p1', displayName: 'Ilse' };
 const roll = (n: number, minutes: number, who: string, purpose: string, expression: string, rolls: object[], result: number, over: Partial<DiceRolledEvent> = {}): PlayLogEntry => ({
   key: `r${n}`, kind: 'roll',
-  roll: { id: `r${n}`, userId: ME.id, userName: ME.displayName, characterName: who, expression, result, purpose, timestamp: ago(minutes), breakdown: { expression, total: result, formula: '', rolls }, ...over } as unknown as DiceRolledEvent,
+  roll: { id: `r${n}`, userId: OWNER.id, userName: OWNER.displayName, characterName: who, expression, result, purpose, timestamp: ago(minutes), breakdown: { expression, total: result, formula: '', rolls }, ...over } as unknown as DiceRolledEvent,
 });
 
 /** Oldest first. */
 const PLAY: PlayLogEntry[] = [
   roll(1, 50, 'Tamsin', 'Initiative', '1d20+3', [die(20, [14]), { type: 'modifier', value: 3 }], 17, { kind: 'initiative', label: '' }),
   roll(2, 45, 'Tamsin', 'Shortsword Attack (Advantage)', '2d20kh1+6', [die(20, [18, 7], '2d20kh1', [18]), { type: 'modifier', value: 6 }], 24, { kind: 'attack', label: 'Shortsword' }),
-  roll(3, 44, 'Tamsin', 'Shortsword Damage', '1d6+4', [die(6, [5]), { type: 'modifier', value: 4 }], 9, { kind: 'damage', label: 'Shortsword' }),
+  roll(3, 44, 'Tamsin', 'Shortsword Damage', '1d6+4', [die(6, [5]), { type: 'modifier', value: 4 }], 9, { kind: 'damage', label: 'Shortsword', userId: 'p4', userName: 'Wilhelma' }),
   roll(4, 40, 'Tamsin', 'Dexterity Saving Throw', '1d20+5', [die(20, [11]), { type: 'modifier', value: 5 }], 16, { kind: 'save', label: 'Dexterity' }),
   { key: 'l1', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('casts', 'Fireball', '3rd level', '8d6 = 27')}`, timestamp: ago(30) },
   roll(5, 28, 'Brann', 'Stealth Check (Disadvantage)', '2d20kl1+2', [die(20, [4, 16], '2d20kl1', [4]), { type: 'modifier', value: 2 }], 6, { kind: 'check', label: 'Stealth', userId: 'p2', userName: 'Tomas' }),
@@ -149,7 +151,7 @@ function Play() {
       </div>
       <PlayRollLog
         entries={entries}
-        userId={ME.id}
+        userId={has('five') ? ME.id : OWNER.id}
         gmUserIds={new Set(['dm'])}
         where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}
         problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
