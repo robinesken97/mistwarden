@@ -123,6 +123,9 @@ const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-in
 const VITAL_VALUE = 'font-heading text-[2rem] leading-none font-semibold text-ink lining-nums tabular-nums';
 /** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
 const VITAL_VALUE_ROW = 'mt-3 flex w-full justify-center';
+// The capitals' boxes are 8.45 and 22.58 px high; 8.5 and 22.5 px lines make a tile a whole number of pixels (75, the Hit Points tile 92), so the sheet below the tiles lands on whole pixels too.
+const VITAL_LABEL = `${TILE_LABEL} ${CAP} h-[0.53125rem]`;
+const VITAL_LINE = 'h-[1.40625rem]';
 /** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
 const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
 /** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
@@ -488,8 +491,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       flagText: extra.flag?.text,
       node: (
         <>
-          <div data-tile-label className={cn(TILE_LABEL, CAP)}>{label}</div>
-          <div className={VITAL_VALUE_ROW}><div data-tile-value className={cn(VITAL_VALUE, CAP)}>{value}</div></div>
+          <div data-tile-label className={VITAL_LABEL}>{label}</div>
+          <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}><div data-tile-value className={cn(VITAL_VALUE, CAP)}>{value}</div></div>
           {extra.flag?.node}
         </>
       ),
@@ -519,8 +522,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         said: [`Hit Points ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
         node: (
           <>
-            <div data-tile-label className={cn(TILE_LABEL, CAP)}>Hit Points</div>
-            <div className={VITAL_VALUE_ROW}>
+            <div data-tile-label className={VITAL_LABEL}>Hit Points</div>
+            <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
               <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
                 <span className={CAP}>{data.hp.current}<span className={VITAL_UNIT}> / {max}</span></span>
                 {data.hp.temporary > 0 && <span className={cn(CAP, 'text-sm font-normal text-info-ink')}>+{data.hp.temporary} temp</span>}
@@ -569,8 +572,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         said: `Hit Dice ${remaining}${max === null ? '' : ` of ${max}`}${dice ? `, ${dice}` : ''}`,
         node: (
           <>
-            <div data-tile-label className={cn(TILE_LABEL, CAP)}>Hit Dice</div>
-            <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
+            <div data-tile-label className={VITAL_LABEL}>Hit Dice</div>
+            <div className={cn('@container/tile', VITAL_VALUE_ROW, kinds <= 2 && !(kinds > 1 && long) && VITAL_LINE)}>
               <div data-tile-value className={cn(VITAL_VALUE, 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
                 <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
                 {faces.length > 0 && (
