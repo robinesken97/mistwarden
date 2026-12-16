@@ -132,8 +132,8 @@ const MACROS: DiceMacro[] = [
 ].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
 
 // ?s=tl: a fight as the timeline shows it (?tl=rounds|turns). Four creatures: Brann, Ilse, Odo (a long name) and a hidden one that the table knows
-// as "Unknown creature" (the GM's copy carries Shadow Assassin). Rolls before and after the fight have no round. Oldest first.
-const SHADOW = 'Shadow Assassin';
+// as "Unknown creature" (the GM's copy carries Veiled Assassin). Rolls before and after the fight have no round. Oldest first.
+const SHADOW = 'Veiled Assassin';
 const UNKNOWN = 'Unknown creature';
 const TK = { brann: 'tk-brann', ilse: 'tk-ilse', odo: 'tk-odo', shadow: 'tk-shadow' };
 /** A sample roll made in a fight: `round`, whose turn it is, and the token the roll is for. */

@@ -27,9 +27,9 @@ describe('turnRuns', () => {
   it('opens a run for each change of turn, and none for a roll with no turn', () => {
     const [group] = timelineGroups([
       roll('a', { round: 1, turnId: 't1', turnName: 'Brann' }), roll('b', { round: 1, turnId: 't1', turnName: 'Brann' }),
-      roll('c', { round: 1, turnId: 't2', turnName: 'Unknown creature', turnRealName: 'Shadow Assassin' }), roll('d', { round: 1 }),
+      roll('c', { round: 1, turnId: 't2', turnName: 'Unknown creature', turnRealName: 'Veiled Assassin' }), roll('d', { round: 1 }),
     ]);
-    expect(turnRuns(group).map((run) => [run.turn?.name ?? null, run.turn?.realName ?? null, run.rolls.length])).toEqual([['Brann', null, 2], ['Unknown creature', 'Shadow Assassin', 1], [null, null, 1]]);
+    expect(turnRuns(group).map((run) => [run.turn?.name ?? null, run.turn?.realName ?? null, run.rolls.length])).toEqual([['Brann', null, 2], ['Unknown creature', 'Veiled Assassin', 1], [null, null, 1]]);
   });
 
   it('knows an entry of the creature whose turn it is', () => {
