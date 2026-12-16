@@ -995,10 +995,14 @@ select:not([multiple], [size]) {
 .row.row-fill { position: relative; isolation: isolate; }
 .row.row-fill::before { content: ''; position: absolute; inset: .25rem -.5rem; z-index: -1; border-radius: .5rem; transition: background-color .15s; }
 .row-text { display: flex; flex-direction: column; min-width: 0; }
-/* A one-line text block is as tall as a two-line one (--row-tb), so single and double rows line up; a two-line block keeps its
-   ink height, so its 12 px of air is exact at every scale (--row-tb is rounded up from it). */
+/* A row with a ring: a one-line text block is as tall as a two-line one (--row-tb), so single and double rows line up; a two-line
+   block keeps its ink height, so its 12 px of air is exact at every scale (--row-tb is rounded up from it). A row without a ring
+   has nothing to line up with: its text's own ink counts (12 px of air above and below), and a row that can be pressed (a label,
+   a button, a link, or one with a control at its right) is at least 44 px tall, so a finger finds it and the switches' hit
+   areas do not overlap. */
 .row > .row-text { justify-content: center; }
-.row > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
+.row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
+.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
 .row-lead .row-title { font-weight: 700; }
 /* A status word (Coming) at the start of the second line: plain words, no pill, so nothing reaches over the capitals; a short
@@ -1165,8 +1169,6 @@ select:not([multiple], [size]) {
   .card-body > p:last-child, .card-body > :last-child > p:last-child, .card-body > :last-child > :last-child > p:last-child,
   .card-body > :last-child > :last-child > :last-child > p:last-child { text-box: trim-end cap alphabetic; }
 }
-/* A one-line text alone in its row ("No open invitations") has nothing beside it to line up with: its ink. */
-.card-body .row > .row-text:only-child:not(:has(> .row-line)) { min-height: 0; }
 .row.row-end { align-items: end; }
 /* Under a sheet section's title line (sheetStyle SHEET_TITLE): 12 px of ink to the section's first ink, as above the line. Text
    starts at its capitals; a list of rows brings its own 12 px of air and adds nothing. In the components layer, so a part's own trim (a cap-trimmed note) wins. */
