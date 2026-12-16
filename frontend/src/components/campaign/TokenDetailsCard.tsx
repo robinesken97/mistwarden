@@ -123,7 +123,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The sections under the card's head, 24 px apart: in the corner 24rem wide
+ * The sections under the card's head, a hairline between every two (16 px of ink on both sides, index.css .block-stack-ruled): in the corner 24rem wide
  * (rows size to the card, not their words, so the corner card takes this
  * width once it has any), docked the dock's width. None at all for a token
  * with nothing to show.
@@ -133,7 +133,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   return (
     // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card lets them through to the map).
     // 4 px of room each side, so the scroller does not clip the discs' rings and the buttons' focus rings.
-    <BlockStack className={`mt-4 -mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 pointer-events-auto empty:hidden ${className}`}>
+    <BlockStack className={`block-stack-ruled mt-4 -mx-1 min-h-0 overflow-y-auto overscroll-contain px-1 pointer-events-auto empty:hidden ${className}`}>
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />
       <HpDamageSlot {...slot} />

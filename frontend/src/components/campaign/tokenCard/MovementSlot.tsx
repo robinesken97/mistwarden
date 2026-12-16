@@ -22,7 +22,7 @@ import { useState } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
-import { Block, BlockRows, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import StatusPill from '@/components/ui/StatusPill';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { OnOff } from '@/components/ui/SettingsBlocks';
@@ -81,6 +81,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
   const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
   return (
     <Block aria-label="Movement this turn">
+      <BlockHeader tone="sub" as="div">Movement</BlockHeader>
       <div className="flex flex-wrap gap-1.5">
         <StatusPill size="md" tone="brand">{`Moved ${movedFt} ft`}</StatusPill>
         {left && <StatusPill size="md" tone={left.tone}>{left.text}</StatusPill>}
