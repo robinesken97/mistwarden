@@ -198,7 +198,7 @@ function Invite() {
         await wait(1200);
       }
       if (STATE === 'chosen' || STATE === 'sending') { await press('Ilya'); await wait(300); }
-      if (STATE === 'sending') { await press('Send Invitation'); await wait(300); }
+      if (STATE === 'sending') { await press('Invite'); await wait(300); }
       await wait(300); ready();
     })();
   }, []);
