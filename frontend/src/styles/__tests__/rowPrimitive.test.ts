@@ -185,7 +185,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
     // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
@@ -205,6 +205,18 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
+  });
+
+  it('sets every gap between two lines of a dice entry from --row-l2, with no mt-u8, no px and no mono expression line', () => {
+    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
+    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4|py-\[\.1em\]|flex-\[1_1_4rem\]/);
+    expect(dice).toMatch(/LINE_GAP = 'mt-\(--row-l2\)'/);
+    expect(dice).toMatch(/gap-y-\(--row-l2\)/);
+    // One layout (the formula after the dice) and one total column for the dice panel and the sheet's log: no layout switch, no mono expression line of the log's own.
+    expect(dice).not.toMatch(/DiceLogDev|DiceLogLayout|layout === /);
+    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayRollLog.tsx'))?.[1] ?? '';
+    expect(log).not.toMatch(/font-mono|mt-u8|LayoutContext/);
+    expect(log).toMatch(/rollColumns/);
   });
 
   it('has one note-to-first-row rule in the block and no prop for it (24 px, Robin 15.12.)', () => {

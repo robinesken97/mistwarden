@@ -26,7 +26,8 @@
 // Play log: ?play, then
 //   ?play&open  the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries;
 //   &half the open list as 50dvh on a phone (the branch's own is as tall as the screen allows, minus 9rem);
-//   &five the five rolls of RailDice's ?s=five (the side-by-side with the Dice panel)
+//   &five the five rolls of RailDice's ?s=five (the side-by-side with the Dice panel);
+//   &types the rolls of its ?s=types and a cast: every shape of the right column
 // Names: invented.
 // ============================================
 
@@ -38,7 +39,7 @@ import ChatPanel from '@/components/campaign/ChatPanel';
 import { PlayRollLog } from '@/components/character/play/PlayRollLog';
 import type { PlayLogEntry } from '@/components/character/play/usePlayRolls';
 import { lineText } from '@/utils/logLine';
-import { FIVE_ROLLS } from './RailDice';
+import { FIVE_ROLLS, LOG_TYPES } from './RailDice';
 import { ago, button, CAMPAIGN_ID, FAKE_SOCKET, Harness, has, ME, PanelFrame, QUERY, type, useDrive, wait, waitFor } from './logNotesHarness';
 
 const msg = (id: string, userId: string | null, name: string | null, type: MessageType, content: string, minutes: number, extra: Partial<Message> = {}): Message => ({
@@ -138,10 +139,16 @@ const PLAY: PlayLogEntry[] = [
 ];
 /** The same five rolls as the Dice panel's ?s=five, for the side-by-side (play: ?play&five). */
 const PLAY_FIVE: PlayLogEntry[] = FIVE_ROLLS.map((r) => ({ key: r.id as string, kind: 'roll', roll: r }));
+/** ?play&types: every shape of the right column (0, 1, 2, 3 and 4 types, a heal, 8d6, advantage) and a cast between them, from the Dice panel's ?s=types. */
+const PLAY_TYPES: PlayLogEntry[] = [
+  ...LOG_TYPES.slice(0, 3).map((r) => ({ key: r.id as string, kind: 'roll' as const, roll: r })),
+  { key: 'l1', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('casts', 'Fireball', '3rd level', '8d6 = 27')}`, timestamp: ago(30) },
+  ...LOG_TYPES.slice(3).map((r) => ({ key: r.id as string, kind: 'roll' as const, roll: r })),
+];
 const PLAY_LONG: PlayLogEntry[] = Array.from({ length: 50 }, (_, i) => ({ ...PLAY[i % PLAY.length], key: `p${i}` }) as PlayLogEntry);
 
 function Play() {
-  const entries = useMemo(() => (has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : PLAY), []);
+  const entries = useMemo(() => (has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('types') ? PLAY_TYPES : PLAY), []);
   useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
   // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
   return (
@@ -151,7 +158,7 @@ function Play() {
       </div>
       <PlayRollLog
         entries={entries}
-        userId={has('five') ? ME.id : OWNER.id}
+        userId={has('five') || has('types') ? ME.id : OWNER.id}
         gmUserIds={new Set(['dm'])}
         where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}
         problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}

@@ -7,18 +7,18 @@
  * it. A roll never opens it. Added for Mistwarden on 2026-12-11.
  */
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { stamp, TIME_LINE, TOTAL } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalLine, TOTAL } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
-import { LayoutContext } from '@/contexts/LayoutContext';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
 import { DieIcon } from '@/components/ui/DieButton';
 import { dieForExpression } from '@/utils/rollFormula';
-import { KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
+import { displayExpression, KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
+import { damageByType } from '@/utils/rules/effects/damageParts';
 import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
@@ -78,10 +78,11 @@ function lineRoll(p: ReturnType<typeof logParts>): { expression: string; total: 
   return m ? { expression: `${m[1]}${m[3]}`.trim(), total: m[2] } : null;
 }
 
-/** Figures in the longest total of the entries (a line's too), at least two. */
-function totalWidth(entries: PlayLogEntry[]): number {
-  return Math.max(2, ...entries.map((e) => (e.kind === 'roll' ? String(e.roll.result).length : (lineRoll(parts(e))?.total.length ?? 0))));
-}
+/** The log's own total column (the dice panel's, DiceResult.rollColumns): the longest total of the entries, a line's too. */
+const columnsOf = (entries: PlayLogEntry[]) => rollColumns(
+  entries.flatMap((e) => (e.kind === 'roll' ? [e.roll] : [])),
+  entries.flatMap((e) => (e.kind === 'line' ? [lineRoll(parts(e))?.total ?? ''] : [])),
+);
 
 /**
  * A sheet line (a cast, an item used) as a card built like a roll's: the roll's die in the ring, who in the accent with the time, then the verb muted and
@@ -131,11 +132,11 @@ function LineCard({ entry }: { entry: LineEntry }) {
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
           </div>
-          {expression && <div className="mt-u8 font-mono text-xs leading-4 text-ink-muted [text-box:trim-end_cap_alphabetic] [overflow-wrap:anywhere]">{expression}</div>}
+          {expression && <div className="row-line text-sm lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={TOTAL}><span className="sr-only">= </span>{total}</span>
+            <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}><span className="sr-only">= </span>{total}</span></TotalLine></span>
           </span>
         )}
       </motion.div>
@@ -199,16 +200,14 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              // One total column for the log, as the dice panel's: the longest total sets it. The phone's two-line card at every width: a roll's dice and modifier share one line.
-              <LayoutContext.Provider value="phone">
-                <ul className="flex flex-col gap-2" style={{ '--roll-total': `${totalWidth(entries)}ch` } as CSSProperties}>
-                  {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
-                    <li key={entry.key} className={CARD}>
-                      <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} />
-                    </li>
-                  ))}
-                </ul>
-              </LayoutContext.Provider>
+              // One total column for the log, as the dice panel's: the longest total sets it.
+              <ul className="flex flex-col gap-2" style={columnsOf(entries)}>
+                {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
+                  <li key={entry.key} className={CARD}>
+                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} />
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </div>

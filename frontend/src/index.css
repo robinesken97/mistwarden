@@ -949,6 +949,8 @@ select:not([multiple], [size]) {
   --row-air: .75rem;
   --row-l2: .75rem;
   --row-l2-lh: 1.25rem;
+  /* A log entry's label stands this far over the small kind word beside it (Robin 15.12., variant C); its line is set this much lower, so the label's capitals keep the 12 px. */
+  --row-lift: .0625rem;
   --row-tb: 2.125rem;
   --row-ring: 2.5rem;
   --row-col-gap: 1rem;

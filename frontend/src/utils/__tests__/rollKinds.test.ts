@@ -16,8 +16,46 @@ describe('rollMode', () => {
     expect(rollMode(d('1d20', 20, [12]))).toBeNull();
   });
   it('prints an advantage roll as 1d20', () => {
-    expect(displayExpression('2d20kh1+5', d('2d20kh1', 20, [17, 6], [17]))).toBe('1d20+5');
+    expect(displayExpression('2d20kh1+5', d('2d20kh1', 20, [17, 6], [17]))).toBe('1d20 + 5');
     expect(displayExpression('4d6kh3', d('4d6kh3', 6, [6, 5, 4, 1], [6, 5, 4]))).toBe('4d6kh3');
+  });
+  it('writes the dice terms first and adds the flat parts into one number', () => {
+    expect(displayExpression('2d8+4+1d6')).toBe('2d8 + 1d6 + 4');
+    expect(displayExpression('4+2d6+3')).toBe('2d6 + 7');
+    expect(displayExpression('1d20+3-1')).toBe('1d20 + 2');
+    expect(displayExpression(' 2d6 + 1d4 ')).toBe('2d6 + 1d4');
+  });
+  it('keeps a minus, a leading minus and a negative flat sum', () => {
+    expect(displayExpression('1d20-1')).toBe('1d20 - 1');
+    expect(displayExpression('2d6-1d4+2')).toBe('2d6 - 1d4 + 2');
+    expect(displayExpression('-1d4+1d8')).toBe('-1d4 + 1d8');
+    expect(displayExpression('1d8+2-5')).toBe('1d8 - 3');
+  });
+  it('never turns a minus into a plus', () => {
+    expect(displayExpression('1d20+5-1d4')).toBe('1d20 - 1d4 + 5');
+    expect(displayExpression('2d6-3')).toBe('2d6 - 3');
+    expect(displayExpression('1d8-1d4-2')).toBe('1d8 - 1d4 - 2');
+    expect(displayExpression('1d20+2-2')).toBe('1d20');
+    expect(displayExpression('-3+1d6')).toBe('1d6 - 3');
+    expect(displayExpression('-1d4-1d6')).toBe('-1d4 - 1d6');
+    expect(displayExpression('-2')).toBe('-2');
+  });
+  it('shows no bonus for a flat part of 0, and a number alone as that number', () => {
+    expect(displayExpression('1d20+0')).toBe('1d20');
+    expect(displayExpression('1d20+3-3')).toBe('1d20');
+    expect(displayExpression('16+3+4')).toBe('23');
+    expect(displayExpression('7')).toBe('7');
+  });
+  it('keeps the keep and drop suffixes of a term', () => {
+    expect(displayExpression('4d6kh3+2')).toBe('4d6kh3 + 2');
+    expect(displayExpression('4d6dl1')).toBe('4d6dl1');
+    expect(displayExpression('d20+2')).toBe('d20 + 2');
+  });
+  it('shows an expression it cannot read as a sum as written', () => {
+    expect(displayExpression('2d6*2+1')).toBe('2d6*2+1');
+    expect(displayExpression('(1d6+2)*2')).toBe('(1d6+2)*2');
+    expect(displayExpression('adv')).toBe('adv');
+    expect(displayExpression('1d20+x')).toBe('1d20+x');
   });
 });
 
