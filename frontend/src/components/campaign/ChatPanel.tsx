@@ -1017,10 +1017,11 @@ export default function ChatPanel() {
 
           {goesTo && (
             <Hint className={`flex items-center justify-center gap-1 text-center ${goesTo.gone ? 'text-warning-ink!' : 'text-accent-ink!'}`}>
-              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <Lock className="-my-px w-3 h-3 shrink-0" aria-hidden="true" />
               {/* The shield the log shows beside a GM's message, for the campaign's GM by user id. */}
-              {goesTo.id === gmUserId && <Shield className="w-3 h-3 shrink-0 text-warning-ink" aria-hidden="true" />}
-              <span>{goesTo.gone ? `${goesTo.name} is no longer in the campaign.` : `Only you and ${goesTo.name} can see this.`}</span>
+              {goesTo.id === gmUserId && <Shield className="-my-px w-3 h-3 shrink-0 text-warning-ink" aria-hidden="true" />}
+              {/* A flex note is not trimmed itself, so its words are. */}
+              <span className="[text-box:trim-both_cap_alphabetic]">{goesTo.gone ? `${goesTo.name} is no longer in the campaign.` : `Only you and ${goesTo.name} can see this.`}</span>
               {goesTo.id === gmUserId && <span className="sr-only">{goesTo.name} is the DM.</span>}
             </Hint>
           )}

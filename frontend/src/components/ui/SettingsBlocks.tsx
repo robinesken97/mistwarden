@@ -213,7 +213,7 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
 
 /**
  * A label over the one control it names, in a block or a rail card (index.css .field-label): muted 14, its capitals one
- * 10 px line, so the column's 12 px gap runs ink to ink; a value may sit at its right. `slider`: over a slider, whose
+ * 10 px line, so the column's 12 px gap runs ink to ink; a value may sit at its right (hidden from a label's name: the control says it itself, aria-valuetext). `slider`: over a slider, whose
  * track sits in the middle of its 40 px hit area.
  */
 export function FieldLabel({ children, value, slider, as: Tag = 'label', htmlFor, id, className }: {
@@ -222,7 +222,7 @@ export function FieldLabel({ children, value, slider, as: Tag = 'label', htmlFor
   return (
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('field-label text-sm', slider && 'field-label-slider', className)}>
       <span>{children}</span>
-      {value !== undefined && value !== null && <b>{value}</b>}
+      {value !== undefined && value !== null && <b aria-hidden={Tag === 'label' || undefined}>{value}</b>}
     </Tag>
   );
 }
