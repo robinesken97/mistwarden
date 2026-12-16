@@ -23,6 +23,18 @@ describe('timelineGroups', () => {
   });
 });
 
+describe('keys', () => {
+  const rolls = [roll('a'), roll('b', { round: 1, turnId: 't1' }), roll('c', { round: 2, turnId: 't1' }), roll('d'), roll('e', { round: 1, turnId: 't1' })];
+  it('name a section by its round, not its place, so the oldest rolls dropping off keeps the others', () => {
+    expect(timelineGroups(rolls).map((g) => g.key)).toEqual(['before', 'r1', 'r2', 'after-r2', 'r1-e']);
+    expect(timelineGroups(rolls.slice(1)).map((g) => g.key).slice(0, 2)).toEqual(['r1', 'r2']);
+  });
+  it('name a turn by its creature', () => {
+    const [group] = timelineGroups([roll('a', { round: 1, turnId: 't1' }), roll('b', { round: 1 }), roll('c', { round: 1, turnId: 't1' })]);
+    expect(turnRuns(group).map((run) => run.key)).toEqual(['t1', 'free', 't1-c']);
+  });
+});
+
 describe('turnRuns', () => {
   it('opens a run for each change of turn, and none for a roll with no turn', () => {
     const [group] = timelineGroups([

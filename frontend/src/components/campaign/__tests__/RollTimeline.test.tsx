@@ -35,4 +35,16 @@ describe('RollTimeline', () => {
     expect(screen.queryByRole('heading', { name: 'Round 2' })).toBeNull();
     expect(screen.getAllByRole('heading')).toHaveLength(2);
   });
+
+  it('gives a turn the viewer is not told of no turn header, and the entries under it keep their name', () => {
+    render(<RollTimeline mode="turns" renderRoll={entry} rolls={[
+      roll('a', { round: 1, turnId: 't1', turnName: 'Brann', tokenId: 't1' }),
+      roll('b', { round: 1, turnId: null, turnName: null, tokenId: null }), roll('c', { round: 1, turnId: null, tokenId: 't1' }),
+      roll('d', { round: 1, turnId: 't2', turnName: 'Ilse', tokenId: 't2' }),
+    ]} />);
+    expect(screen.getAllByText("'s turn")).toHaveLength(2);
+    expect(screen.queryByText(/Unknown creature/)).toBeNull();
+    expect(screen.getByTestId('b')).toHaveAttribute('data-own', 'false');
+    expect(screen.getByTestId('c')).toHaveAttribute('data-own', 'false');
+  });
 });

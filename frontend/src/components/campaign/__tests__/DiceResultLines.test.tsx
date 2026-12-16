@@ -143,3 +143,14 @@ it('shows no empty bonus and no formula for an automatic failure', () => {
   expect(card).not.toHaveTextContent('+ 0');
   expect(card).toHaveTextContent('Automatic failure');
 });
+
+it('in the turn look starts with the kind and label: name and time for screen readers only, the Secret pill behind the label', () => {
+  const { text } = draw({ nameInTurnLine: true, roll: { ...hit, characterName: 'Brann', secret: true } });
+  const name = text.querySelector('[data-dice-line="name"]') as HTMLElement;
+  expect(name).toHaveClass('sr-only');
+  expect(name).toHaveTextContent(/^Brann/);
+  const what = text.querySelector('[data-dice-line="what"]') as HTMLElement;
+  expect(text.firstElementChild).toBe(name);
+  expect(what).toHaveTextContent('Secret');
+  expect(what.className).not.toContain('mt-');
+});

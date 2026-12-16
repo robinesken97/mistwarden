@@ -106,7 +106,7 @@ interface DiceResultProps {
   damageByType?: readonly HitPart[] | null;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
-  /** The timeline's turn look: this entry's creature is the one whose turn it is, and the turn line names it, so line 1 holds the time alone (the name stays for screen readers). */
+  /** The timeline's turn look: this entry's creature is the one whose turn it is, and the turn header names it with the time, so the entry starts with its kind and label (name and time stay for screen readers; the Secret pill and the roller follow the label). */
   nameInTurnLine?: boolean;
   /** The timeline's rail: where this entry stands among the rings of its round (the line runs from the first ring to the last). */
   rail?: 'first' | 'mid' | 'last';
@@ -249,12 +249,14 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         <div className="row-text">
           {/* Line 1: who in the accent, semibold; the time muted after it. The Secret pill overhangs the capitals by 4 px above and
               below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
+          {nameInTurnLine ? (
+            // The turn look: the turn line over the entries names the creature and the time, so this entry starts with its kind and label; screen readers still hear both.
+            <span data-dice-line="name" className="sr-only">{subject}{realName && ' (hidden)'} {stamp(timestamp)}{attribution && ` ${attribution}`}</span>
+          ) : (
           <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-              {nameInTurnLine
-                ? <span className="sr-only">{subject}{realName && ' (hidden)'} </span>
-                : <><span className="font-semibold text-brand-ink">{subject}</span>{hiddenMark}</>}
-              <span className={cn(!nameInTurnLine && 'ml-2', 'whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
+              <span className="font-semibold text-brand-ink">{subject}</span>{hiddenMark}
+              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
               {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
               {showRoller && shownRoller
                 ? <><span className="sr-only"> {attribution}</span><span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span></>
@@ -269,13 +271,14 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </span>
             )}
           </div>
+          )}
           {/* Line 2: the kind word or the damage types, the label and the mode, in parts. A part that does not fit goes whole under the
               one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The small words stand on the
               middle of the label's capitals, 1 px (--row-lift) under it (the label and the pill stand that much over them); the label's
               capitals are --row-l2 under the name. */}
           <div
             data-dice-line="what"
-            className={cn(LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
+            className={cn(!nameInTurnLine && LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
           >
             {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word; a hit with riders names each type, 8 px apart. */}
             {typesInLine
@@ -305,6 +308,16 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 )}
               </span>
             )}
+            {/* The turn look: what line 1 held after the name moves behind the label, whole (a pill never wraps in two) or not at all. */}
+            {nameInTurnLine && secret && (
+              <>
+                {' '}
+                <span title={secretTitle} className={cn('-my-1 inline-flex text-xs', MID_12)}>
+                  <StatusPill tone="brand">Secret{secretWhose && <span className="sr-only">{secretWhose}</span>}</StatusPill>
+                </span>
+              </>
+            )}
+            {nameInTurnLine && showRoller && shownRoller && <span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span>}
           </div>
           {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
