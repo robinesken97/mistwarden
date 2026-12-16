@@ -14,6 +14,7 @@ import type {
   TokenMoveStartEvent,
   TokenMoveEvent,
   TokenMoveEndEvent,
+  TokenMoveRefusedEvent,
   TokenMovedEvent,
   DiceRollEvent,
   DiceRolledEvent,
@@ -536,6 +537,11 @@ class SocketClient {
 
   onTokenMoved(callback: EventCallback<TokenMovedEvent>) {
     this.addListener('token.moved', callback);
+  }
+
+  /** The DM's drop went past the creature's speed (a player reads why through `error`). */
+  onTokenMoveRefused(callback: EventCallback<TokenMoveRefusedEvent>) {
+    this.addListener('token.move.refused', callback);
   }
 
   // ============================================

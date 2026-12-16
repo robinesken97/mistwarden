@@ -5,11 +5,12 @@
  * member rolls for with its bonus; the reaction card spends the reaction and rolls the weapon's attack.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, cleanup } from '@testing-library/react';
+import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList } from '../components/AttacksList';
-import { ContestCard, ReactionCard, turnSheetKey } from '@/components/campaign/TurnPrompts';
+import { ContestCard, MoveRefusedCard, ReactionCard, TableTurnPrompts, turnSheetKey } from '@/components/campaign/TurnPrompts';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
@@ -20,9 +21,16 @@ import { activeUntil, checkExpression, contestBonus } from '@/utils/turnActions'
 const ok = vi.fn(async () => ({ ok: true }));
 const socket = {
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
-  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, emitEffectEnd: vi.fn(),
+  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, emitEffectEnd: vi.fn(), emitTokenMoveEnd: vi.fn(),
 };
-vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
+const table = vi.hoisted(() => ({ automation: {} as Record<string, string> }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { automation: table.automation }, userRole: 'PLAYER' }) }));
+const heard: Record<string, (data: unknown) => void> = {};
+const listen = (event: string) => (cb: (data: never) => void) => { heard[event] = cb as (data: unknown) => void; };
+const listening = {
+  ...socket, off: vi.fn(), onTokenMoveRefused: listen('refused'), onTokenMoved: listen('moved'), onReactionOffer: listen('offer'), onReactionResolved: listen('resolved'), onContestState: listen('contest'),
+};
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }), useWebSocket: () => ({ socket: listening, joinedEpoch: 0 }) }));
 
 const SHEET = { level: 5, proficiencyBonus: 3, speed: 30, stats: { strength: { score: 16 } }, skills: { athletics: { proficient: true } },
   attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }] } as unknown as FifthEditionCharacterData;
@@ -56,7 +64,7 @@ describe('the turn card', () => {
   });
 
   it('offers the ten actions in a fight, takes one, and sets a chip by hand', async () => {
-    fight({ action: false, bonus: true, reaction: false, movementFt: 10 });
+    fight({ action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 });
     wrap(sheetList());
     const rows = screen.getByRole('list', { name: 'Standard actions' });
     expect(within(rows).getAllByRole('listitem')).toHaveLength(10);
@@ -65,6 +73,18 @@ describe('the turn card', () => {
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'dash' });
     await userEvent.click(screen.getByRole('button', { name: 'Bonus action used. Mark it ready' }));
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { bonus: false } });
+  });
+
+  it('says the feet moved alone where the server tells no budget, and no feet with the movement rule off', () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 10 });
+    wrap(sheetList());
+    expect(screen.getByText('Moved 10 ft')).toBeTruthy();
+    cleanup();
+    table.automation = { movement: 'manual' };
+    wrap(sheetList());
+    table.automation = {};
+    expect(screen.queryByText(/^Moved? \d+ ft$/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reaction ready. Mark it used' })).toBeTruthy();
   });
 
   it('asks Ready for its trigger and Shove for prone or push, against the selected creature', async () => {
@@ -110,6 +130,45 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     expect(socket.resolveReaction).toHaveBeenCalledWith('r1', 'use');
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
+  });
+});
+
+describe('the DM\'s drop past the speed', () => {
+  const move = { tokenId: 'fanatic', mapId: 'm1', x: 4, y: 2, with: [{ tokenId: 'brann', x: 9, y: 2 }], reason: 'That is 40 ft, 30 ft left this turn' };
+  it('names the creature held back and the reason, and Place anyway sends the same drop again', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    const close = vi.fn();
+    wrap(<MoveRefusedCard move={move} onClose={close} />);
+    expect(screen.getByText('Brann')).toBeTruthy();
+    expect(screen.getByText('That is 40 ft, 30 ft left this turn')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Place anyway' }));
+    const { reason: _reason, ...drop } = move;
+    expect(socket.emitTokenMoveEnd).toHaveBeenCalledWith({ ...drop, placeAnyway: true });
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('comes up at the table when the server refuses, stays through the correction, and goes once the token moves or the turn passes', () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    wrap(<><TableNoticeHost /><TableTurnPrompts userId="gm" isGm /></>);
+    const asked = () => screen.queryByRole('button', { name: 'Place anyway' }) !== null;
+    const tell = (event: string, data: unknown) => act(() => heard[event]!(data));
+    expect(asked()).toBe(false);
+    tell('refused', move);
+    tell('moved', { tokenId: 'fanatic', mapId: 'm1', x: 1, y: 1, movedBy: null });
+    expect(asked()).toBe(true);
+    tell('moved', { tokenId: 'fanatic', mapId: 'm1', x: 2, y: 1, movedBy: 'gm' });
+    expect(asked()).toBe(false);
+    tell('refused', move);
+    act(() => useGameStore.setState((s) => ({ combat: { ...s.combat, currentTokenId: 'fanatic' } })));
+    expect(asked()).toBe(false);
+  });
+
+  it('is left with nothing sent', async () => {
+    const close = vi.fn();
+    wrap(<MoveRefusedCard move={move} onClose={close} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Leave it' }));
+    expect(socket.emitTokenMoveEnd).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
   });
 });
 

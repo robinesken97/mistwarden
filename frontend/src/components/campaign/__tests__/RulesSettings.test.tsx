@@ -181,7 +181,8 @@ describe('the automation', () => {
     fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Auto' }));
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: {
-      ...AUTOMATION_DEFAULTS, attackDamage: 'auto', deathSaves: 'manual',
+      // Every rule this campaign had stored was by hand: the Movement rule came in off.
+      ...AUTOMATION_DEFAULTS, attackDamage: 'auto', deathSaves: 'manual', movement: 'manual',
     } }));
   });
 

@@ -12,12 +12,13 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { RowLabel, SEG_ROW, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import {
-  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
+  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
 import type { AutomationKey, AutomationValues } from '@/constants/automation';
 import { cn } from '@/utils/cn';
 
 const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
+const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
 const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 /** The segments of one rule: 240 px wide from the tablet up, the row's width on a phone. */
@@ -42,7 +43,7 @@ export function AutomationPresetControl({ values, onPick }: { values: Automation
   );
 }
 
-/** One rule: its three modes, or In app and At the table for the dice. */
+/** One rule: its three modes (two where Suggest has no meaning), or In app and At the table for the dice. */
 export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
   ruleKey: AutomationKey; label: string; note: string; values: AutomationValues; onChange: (next: AutomationValues) => void;
 }) {
@@ -56,7 +57,7 @@ export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
         <ChoiceSegments label={label} hideLabel value={values.dice} options={DICE_OPTIONS} className={RULE_SEG} onChange={(dice) => onChange({ ...values, dice })} />
       ) : (
         // The whole map each time: the server stores what it is sent.
-        <ChoiceSegments label={label} hideLabel value={values[ruleKey]} options={AUTOMATION_MODES} className={RULE_SEG} onChange={(mode) => onChange({ ...values, [ruleKey]: mode })} />
+        <ChoiceSegments label={label} hideLabel value={values[ruleKey]} options={AUTOMATION_TWO_STATE.has(ruleKey) ? TWO_STATE_MODES : AUTOMATION_MODES} className={RULE_SEG} onChange={(mode) => onChange({ ...values, [ruleKey]: mode })} />
       )}
     </div>
   );

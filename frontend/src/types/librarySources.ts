@@ -68,7 +68,7 @@ export interface AdminLibrary {
 }
 
 export type AutomationRule = 'attackDamage' | 'conditionsOnRolls' | 'concentration' | 'deathSaves' | 'slotsOnCast' | 'ammoCharges'
-  | 'effectClock' | 'damageDefenses' | 'standardActions' | 'opportunityAttacks' | 'reactions' | 'effects' | 'equipSlots';
+  | 'effectClock' | 'damageDefenses' | 'standardActions' | 'opportunityAttacks' | 'reactions' | 'effects' | 'equipSlots' | 'movement';
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
 /** Where dice are rolled: in the app, or at the table (players type the result). */
 export type AutomationDice = 'app' | 'table';

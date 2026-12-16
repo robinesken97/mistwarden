@@ -16,7 +16,6 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { afterTokenMoved } from '../../services/tokenMoved';
 import { clearOffers } from '../../services/reactions';
 import { clearContests, type Contest } from '../../services/turnEconomy';
 import { clearVanished, type TeleportCheck } from '../../services/teleport';
@@ -56,15 +55,19 @@ const placeTokens = () => prisma.map.update({ where: { id: mapId }, data: { wall
   tok('far', 10, { disposition: 'friendly' }),
 ]) } });
 const tokenOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
-/** Move a token as token.move.end does: stored, then the hook. */
-async function move(tokenId: string, to: { x: number; y: number }): Promise<void> {
-  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
-  const tokens = readTokens(map.tokens);
-  const t = tokens.find((k) => k.id === tokenId)!;
-  const from = { ...t.position };
-  t.position = to;
-  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-  await afterTokenMoved({ campaignId, mapId, tokenId, from, to, kind: 'move' });
+/** Drop a token as the map does (token.move.end, by the DM), and wait for what follows it. Resolves with the refusal, if any. */
+async function move(tokenId: string, to: { x: number; y: number }): Promise<string | null> {
+  const answer = new Promise<string | null>((resolve) => {
+    const moved = (e: { tokenId: string; movedBy: string | null }) => { if (e.tokenId === tokenId && e.movedBy) done(null); };
+    const refused = (e: { reason: string }) => done(e.reason);
+    const done = (reason: string | null) => { gm.off('token.moved', moved); gm.off('token.move.refused', refused); resolve(reason); };
+    gm.on('token.moved', moved);
+    gm.on('token.move.refused', refused);
+  });
+  gm.emit('token.move.end', { tokenId, mapId, ...to });
+  const reason = await answer;
+  await sleep(150);
+  return reason;
 }
 const teleport = (socket: ClientSocket, payload: Record<string, unknown>) => call(socket, 'token.teleport', { tokenId: 'brann', mapId, spell: 'Misty Step', ...payload });
 
@@ -122,7 +125,7 @@ describe('the feet moved on a turn', () => {
     await move('brann', { x: 6, y: 1 });
     expect(moved('brann')).toBe(30); // 10 ft into the difficult square, 5 ft out of it
     await move('brann', { x: 6, y: 4 }); // a diagonal-free 3 squares up
-    expect(moved('brann')).toBe(45); // past a 30 ft speed: counted, not refused
+    expect(moved('brann')).toBe(45); // his sheet names no speed: counted, no limit
 
     await next();
     await move('brann', { x: 1, y: 1 }); // the cultist's turn: Brann moved by the DM costs nothing

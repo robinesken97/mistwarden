@@ -12,7 +12,6 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { afterTokenMoved } from '../../services/tokenMoved';
 import { clearOffers } from '../../services/reactions';
 import { clearContests, type Contest } from '../../services/turnEconomy';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
@@ -48,15 +47,19 @@ const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
 const placeTokens = () => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
   tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId }), tok('cultist', 2, { statBlock: { speed: '30 ft., climb 30 ft.' } }),
 ]) } });
-/** Move a token as token.move.end does: stored, then the hook. */
-async function move(tokenId: string, x: number): Promise<void> {
-  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
-  const tokens = readTokens(map.tokens);
-  const t = tokens.find((k) => k.id === tokenId)!;
-  const from = { ...t.position };
-  t.position = { x, y: 1 };
-  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-  await afterTokenMoved({ campaignId, mapId, tokenId, from, to: t.position, kind: 'move' });
+/** Drop a token as the map does (token.move.end, by the DM), and wait for what follows it. Resolves with the refusal, if any. */
+async function move(tokenId: string, x: number): Promise<string | null> {
+  const answer = new Promise<string | null>((resolve) => {
+    const moved = (e: { tokenId: string; movedBy: string | null }) => { if (e.tokenId === tokenId && e.movedBy) done(null); };
+    const refused = (e: { reason: string }) => done(e.reason);
+    const done = (reason: string | null) => { gm.off('token.moved', moved); gm.off('token.move.refused', refused); resolve(reason); };
+    gm.on('token.moved', moved);
+    gm.on('token.move.refused', refused);
+  });
+  gm.emit('token.move.end', { tokenId, mapId, x, y: 1 });
+  const reason = await answer;
+  await sleep(150);
+  return reason;
 }
 const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
 const effects = () => prisma.activeEffect.findMany({ where: { campaignId } });
@@ -160,11 +163,9 @@ describe('climbing and swimming', () => {
     await start();
     expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { moving: 'climb' } })).economy?.moving).toBe('climb');
     await move('brann', 0);
-    await sleep(150);
     expect(economy('brann')?.movementFt).toBe(10);
     expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { moving: null } })).economy?.moving).toBeUndefined();
     await move('brann', 1);
-    await sleep(150);
     expect(economy('brann')?.movementFt).toBe(15);
   });
 
@@ -173,7 +174,6 @@ describe('climbing and swimming', () => {
     await next();
     expect((await call(gm, 'economy.set', { tokenId: 'cultist', patch: { moving: 'climb' } })).ok).toBe(true);
     await move('cultist', 4);
-    await sleep(150);
     expect(economy('cultist')?.movementFt).toBe(10);
   });
 });

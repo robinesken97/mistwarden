@@ -38,10 +38,10 @@ describe('the measured path (mock move-tele 2)', () => {
 });
 
 describe('the token card chip Left', () => {
-  it('is green, yellow once a third or less is left, and red past the budget', () => {
+  it('is green, yellow once a third or less is left, and never below 0', () => {
     expect(leftChip(30, 0)).toEqual({ tone: 'ok', text: 'Left 30 ft' });
     expect(leftChip(30, 20)).toEqual({ tone: 'warn', text: 'Left 10 ft' });
-    expect(leftChip(30, 45)).toEqual({ tone: 'danger', text: 'Over by 15 ft' });
+    expect(leftChip(30, 45)).toEqual({ tone: 'warn', text: 'Left 0 ft' });
   });
 });
 

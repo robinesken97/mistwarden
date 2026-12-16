@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (movement on a turn: a limit, or nothing)
+- New automation rule "Movement" (`automation.movement`, Combat): on, the creature whose turn it is cannot be moved farther than its speed, with Dash twice that; off, the table moves by feel and the app shows no feet, no Dash, Climb or Swim on the token card, no "Move" on the turn card and no budget on the ruler. Digital and Hybrid have it on, Table off. A campaign stored before it keeps its preset: off where every rule it stored is by hand, else on.
+- The server judges the drop under the map's lock, before it is written (`services/movement.ts` `reserveMove`), with the cost it counts. A move past the speed goes back for everyone. A player reads why ("That is 45 ft, 20 ft left this turn"), the DM gets a card with "Place anyway" (`token.move.refused`, then `token.move.end` with `placeAnyway`), which is not counted and gives no opportunity attack.
+- Several tokens dropped together are one `token.move.end` with `with`, moved all or none.
+- The turn's budget comes from the server (`economy.budgetFt`, to the DM and the token's player): the best of walking, flying and burrowing, effects and conditions counted. The token card, the turn card, the ruler and the distance of a carried token read it. An unknown speed is no limit.
+- Dash cannot be taken back once its feet are used. While the rule is on, only the DM sets the feet moved by hand. A token the DM moves over REST is not counted.
+
 ### Changed (dice log: formula and damage by type)
 - Every entry of the dice panel and of the sheet's roll log writes its formula after the dice ("2d8 + 1d6 + 4": dice terms first, flat parts added), and a damage roll shows its damage type's symbol directly behind each dice term of that type. The right column holds the total and, for a damage roll of several types, one line per type (symbol and sum); the numbers are centred on one line down the log. A roll whose types are not known shows the total alone and keeps the types in its label line. Casts and charges in the sheet's log use the same formula line.
 

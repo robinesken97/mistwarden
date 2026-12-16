@@ -46,6 +46,7 @@ import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tem
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { followEffects } from './effectFollow';
+import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
 import { readControl, takeControl } from './effectControl';
@@ -273,6 +274,8 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
   if (!only) await dropEndedEffectTempHp(io, campaignId);
+  // An effect may change a speed (Haste, Slow), so a fight's order goes out again with the movement budgets (services/movement.ts).
+  if (!only && getCombatState(campaignId).active) await resendInitiativeState(io, campaignId);
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) return;
   // Dropping expired proposals changes what everyone sees, not only the one asking.

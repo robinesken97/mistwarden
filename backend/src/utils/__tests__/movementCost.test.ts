@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-14 (C-p08).
-import { difficultCellSet, gridFeet, movementBudgetFt, movementLeftFt, pathCostFt, stepCosts, straightPath } from '../movementCost';
+import { difficultCellSet, gridFeet, movementBudgetFt, movementLeftFt, movementRule, pathCostFt, stepCosts, straightPath } from '../movementCost';
 import { sightLineBlocked } from '../raycasting';
 import { areaDifficultCells } from '../areaGeometry';
 import type { WallSegment } from '../../types/walls';
@@ -43,12 +43,24 @@ describe('path costs', () => {
 });
 
 describe('the budget', () => {
-  it('is the speed, doubled by Dash, and goes below 0 past it', () => {
+  it('is the speed, doubled by Dash, and goes below 0 where the speed dropped after the move', () => {
     expect(movementBudgetFt(30, {})).toBe(30);
     expect(movementBudgetFt(30, { dashed: true })).toBe(60);
     expect(movementLeftFt(30, { movementFt: 20 })).toBe(10);
     expect(movementLeftFt(30, { movementFt: 45 })).toBe(-15);
     expect(movementLeftFt(30, { movementFt: 45, dashed: true })).toBe(15);
+  });
+});
+
+describe('the movement rule', () => {
+  it('is on or off, a stored suggest on', () => {
+    expect([movementRule({ movement: 'auto' }), movementRule({ movement: 'suggest' }), movementRule({ movement: 'manual' })]).toEqual(['auto', 'auto', 'manual']);
+  });
+
+  it('is off for a campaign from before it only where every rule it stored is by hand', () => {
+    expect([movementRule(undefined), movementRule(null), movementRule({}), movementRule({ dice: 'table' })]).toEqual(['auto', 'auto', 'auto', 'auto']);
+    expect(movementRule({ deathSaves: 'manual', effects: 'manual', dice: 'table', reactionTimeout: '30s' })).toBe('manual');
+    expect(movementRule({ deathSaves: 'manual', effects: 'suggest', dice: 'table' })).toBe('auto');
   });
 });
 

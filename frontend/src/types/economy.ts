@@ -8,14 +8,19 @@
 /**
  * What a combatant has spent since its turn began: `initiative.state`
  * combatants[].economy. `action`, `bonus` and `reaction` are true once spent;
- * `movementFt` is the feet moved this turn (the budget is the speed, doubled
- * while `dashed`). All are cleared at the combatant's own turn start.
+ * `movementFt` is the feet moved this turn, counted while the campaign's
+ * movement rule is on. All are cleared at the combatant's own turn start.
  */
 export interface TurnEconomy {
   action: boolean;
   bonus: boolean;
   reaction: boolean;
   movementFt: number;
+  /**
+   * The feet it may move this turn, its speed with Dash, as the server holds it to them; null for an unknown speed.
+   * Sent in a running fight to the DM and the token's player alone, and only while the movement rule is on.
+   */
+  budgetFt?: number | null;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */

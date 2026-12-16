@@ -2,7 +2,8 @@
 /**
  * The turn card of the act mock (cards 1 to 5), in the sheet's Actions
  * section while the character is in a fight: what it still has this turn as
- * chips (green ready, yellow used, grey the feet of movement left; a tapped
+ * chips (green ready, yellow used, grey the feet of movement left, gone
+ * while the campaign's movement rule is off; a tapped
  * chip changes it by hand, `economy.set`), then the ten standard actions as
  * library rows with Use in a fixed slot (`economy.use`; Grapple and Shove
  * start a contest against the creature selected on the map). An action in
@@ -13,7 +14,6 @@
  */
 
 import { useState, type ReactNode } from 'react';
-import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { TurnEconomy } from '@/types/economy';
 import type { CombatantEntry } from '@/types';
 import type { socketClient } from '@/services/socket';
@@ -28,7 +28,7 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
 import { Input } from '@/components/ui/Input';
-import { movementLeftFt } from '@/utils/movementCost';
+import { movementRule } from '@/utils/movementCost';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 
@@ -55,7 +55,6 @@ function SlotChip({ slot, spent, onToggle }: { slot: Slot; spent: boolean; onTog
 }
 
 export interface StandardActionsProps {
-  data: FifthEditionCharacterData;
   characterId: string | null | undefined;
   /** The creature selected on the map (useAttackTarget): Grapple and Shove go against it. */
   target?: { tokenId?: string; name: string };
@@ -70,7 +69,7 @@ export default function StandardActions({ fallback, ...props }: StandardActionsP
   return combatant && socket ? <TurnCard {...props} combatant={combatant} socket={socket} /> : <>{fallback}</>;
 }
 
-function TurnCard({ data, characterId, target, combatant, socket }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
+function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -106,17 +105,21 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
     else if (key === 'dodge' && dodging?.canEnd) socket.emitEffectEnd(dodging.id);
   };
 
-  const speed = typeof data.speed === 'number' ? data.speed : null;
+  const counted = movementRule(campaign?.campaign?.automation) === 'auto';
+  const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
     <RowGroup data-turn-actions="" as="div" title="Standard actions" note={`What ${name} still has this turn. Green is ready, yellow is used.`} className="row-group-ruled">
-      <div className="grid grid-cols-2 gap-3">
+      {/* Three chips without the feet: the last one takes the whole second row. */}
+      <div className="grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2">
         <SlotChip slot="action" spent={economy.action} onToggle={() => set({ action: !economy.action })} />
         <SlotChip slot="bonus" spent={economy.bonus} onToggle={() => set({ bonus: !economy.bonus })} />
         <SlotChip slot="reaction" spent={economy.reaction} onToggle={() => set({ reaction: !economy.reaction })} />
-        <StatusPill size="md" tone="muted" className="w-full justify-center">
-          {speed === null ? `Moved ${economy.movementFt} ft` : `Move ${Math.max(0, movementLeftFt(speed, economy))} ft`}
-        </StatusPill>
+        {counted && (
+          <StatusPill size="md" tone="muted" className="w-full justify-center">
+            {budget === null ? `Moved ${economy.movementFt} ft` : `Move ${Math.max(0, budget - economy.movementFt)} ft`}
+          </StatusPill>
+        )}
       </div>
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
         {TURN_ROWS.map(({ key, name: row, meta }) => {
