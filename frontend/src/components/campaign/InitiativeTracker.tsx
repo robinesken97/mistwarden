@@ -280,6 +280,7 @@ function CombatantRow({
   // (the input's blur) leaves it where the click put it.
   const refocusValue = useRef(false);
   const name = tokenDisplayName(entry);
+  const scrollInPadding = /(^|\s)\S{1,9}$/.test(name);
   // From the hit points this viewer sees, else from what the server says in their place.
   const down = entry.hp ? entry.hp.current <= 0 : entry.down === true;
   // A finger held on the row opens its menu, as a right-click does; the grip
@@ -479,10 +480,11 @@ function CombatantRow({
           onClick={onOpenStatBlock}
           className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
-          {/* The scroll stays beside the last word; under a name of one word it may take the next line, so the word is never broken for it. */}
+          {/* The scroll stands in the name's end padding, so it never wraps away from the last word; after a long last word it may
+              take the next line instead, as the padding would break that word in a narrow rail. */}
           <span className={`block ${NAME_TRIM}`}>
-            <span className="underline decoration-dotted underline-offset-4">{name}</span>{name.includes(' ') ? '\u00A0' : ' '}
-            <ScrollText className="inline-block w-4 h-4 align-[-0.125rem] text-ink-muted" aria-hidden="true" />
+            <span className={cn('underline decoration-dotted underline-offset-4', scrollInPadding && 'pr-5')}>{name}</span>{!scrollInPadding && ' '}
+            <ScrollText className={cn('inline-block w-4 h-4 align-[-0.125rem] text-ink-muted', scrollInPadding && '-ml-4')} aria-hidden="true" />
           </span>
         </button>
       ) : hasMenu ? (
