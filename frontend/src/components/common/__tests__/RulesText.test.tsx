@@ -8,7 +8,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import RulesText, { RulesFacts, RulesFactTiles, type Fact } from '../RulesText';
 import { MARKS } from '@/pages/dev/descriptions/marks';
-import { UNITS } from '@/pages/dev/descriptions/units';
+import { UNITS, equipmentParts, featureParts, skillChoice } from '@/pages/dev/descriptions/units';
+import { FIGHTER } from '@/pages/dev/descriptions/srdSamples';
 
 describe('RulesText marks', () => {
   it('every unit has a text, and every mark names words in it', () => {
@@ -53,5 +54,33 @@ describe('the head of a description', () => {
     const { container } = render(<RulesFactTiles facts={[fact('Duration', 'Instantaneous'), fact('Components', 'V, S, M (a tiny ball of bat guano)'), fact('Hit Points at 1st Level', '10')]} />);
     const tiles = [...container.firstElementChild!.children].map((t) => t.className.includes('basis-64'));
     expect(tiles).toEqual([false, true, true]);
+  });
+});
+
+describe('the parts of a class', () => {
+  const words = (text: string) => text.split(/\s+/).filter((w) => w && w !== '####' && w !== '*').join(' ');
+
+  it('a feature is cut into its text and its choices without losing a word, and one without choices stays whole', () => {
+    for (const text of Object.values(FIGHTER.featureTexts)) {
+      const { intro, choices } = featureParts(text);
+      expect(words([intro, ...choices.flatMap((c) => [c.name, c.text])].join(' '))).toBe(words(text));
+    }
+    expect(featureParts(FIGHTER.featureTexts['Fighting Style']).choices.map((c) => c.name)).toEqual(['Archery', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Protection', 'Two-Weapon Fighting']);
+    expect(featureParts(FIGHTER.featureTexts['Second Wind']).choices).toEqual([]);
+  });
+
+  it('the equipment is cut into its sentence and its choices without losing a word', () => {
+    const text = FIGHTER.description.split('**Equipment**')[1].trim();
+    const { intro, choices } = equipmentParts(text);
+    expect(choices).toHaveLength(4);
+    expect(words([intro, ...choices].join(' '))).toBe(words(text));
+  });
+
+  it('a skill choice is read only when every word of it is known', () => {
+    expect(skillChoice('Choose two skills from Acrobatics, Animal, Handling, and Survival')).toEqual({
+      lead: 'Choose two skills from', skills: [expect.objectContaining({ label: 'Acrobatics' }), expect.objectContaining({ label: 'Animal Handling' }), expect.objectContaining({ label: 'Survival' })],
+    });
+    expect(skillChoice('Choose any three')).toBeNull();
+    expect(skillChoice('Choose two from Arcana, Alchemy, and Survival')).toBeNull();
   });
 });

@@ -19,15 +19,14 @@ const area = (find: string): Mark => ({ find, kind: 'area' });
 
 export const MARKS: Record<string, Mark[]> = {
   'fighter:fact:Saving Throws': [abl('Strength', 'str'), abl('Constitution', 'con')],
-  // "Animal, Handling" is how Open5e's text of the Fighter reads (a split in the source); the mark takes the words as they are.
-  'fighter:fact:Skills': [
-    skill('Acrobatics', 'acrobatics'), skill('Animal, Handling', 'animalHandling'), skill('Athletics', 'athletics'), skill('History', 'history'),
-    skill('Insight', 'insight'), skill('Intimidation', 'intimidation'), skill('Perception', 'perception'), skill('Survival', 'survival'),
-  ],
-  'fighter:fact:Hit Dice': [dice('1d10', 'd10')],
+  // The fact's own symbol is the die, so its value is only bold.
+  'fighter:fact:Hit Dice': [num('1d10')],
   'fighter:fact:Hit Points at 1st Level': [abl('Constitution', 'con')],
   'fighter:fact:Hit Points at Higher Levels': [dice('1d10', 'd10'), abl('Constitution', 'con')],
-  'fighter:feature:Fighting Style': [num('+2'), num('+1'), num('+2')],
+  'fighter:feature:Fighting Style:Archery': [num('+2')],
+  'fighter:feature:Fighting Style:Defense': [num('+1')],
+  'fighter:feature:Fighting Style:Dueling': [num('+2')],
+  'fighter:feature:Fighting Style:Protection': [dist('5 feet')],
   'fighter:feature:Second Wind': [dice('1d10', 'd10')],
 
   // A light's radius is a distance. "within 5 feet", "reach", "range" and a sense's range are distances, a cone or a sphere an area.
@@ -42,7 +41,9 @@ export const MARKS: Record<string, Mark[]> = {
   // Speeds use the movement symbols (ActionIcon): a plain walking speed has none, the fact's own symbol says it.
   'spider:fact:Speed': [{ find: 'climb 30 ft', kind: 'act', key: 'climb' }],
   'spider:fact:Skills': [skill('Stealth', 'stealth')],
-  'spider:fact:Senses': [dist('10 ft'), dist('60 ft'), skill('Perception', 'perception')],
+  'spider:sense:blindsight 10 ft.,': [dist('10 ft')],
+  'spider:sense:darkvision 60 ft.,': [dist('60 ft')],
+  'spider:sense:passive Perception 10': [skill('Perception', 'perception')],
   'spider:action:Bite': [
     lead('Melee Weapon Attack:'), num('+5 to hit'), dist('5 ft'), lead('Hit:'), dice('7 (1d8 + 3)', 'd8'), dmg('piercing'), num('DC 11'), abl('Constitution', 'con'),
     dice('9 (2d8)', 'd8'), dmg('poison'), dmg('poison'), cond('poisoned', 'poisoned'), cond('paralyzed', 'paralyzed'), cond('poisoned', 'poisoned'),
@@ -52,3 +53,6 @@ export const MARKS: Record<string, Mark[]> = {
     dmg('fire'), dmg('bludgeoning'), dmg('poison'), dmg('psychic'),
   ],
 };
+
+/** What a feature costs on a turn, by hand like the marks: its text says "use a bonus action", no field of the app holds it. */
+export const FEATURE_ACTION: Record<string, string> = { 'Second Wind': 'Bonus action' };

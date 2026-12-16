@@ -204,15 +204,15 @@ const LONG_VALUE = 16;
 const LONG_LABEL = 12;
 const isWide = (f: Fact) => f.text.length > LONG_VALUE || f.label.length > LONG_LABEL;
 
-/** The fixed symbol column of a head, on the label's first line: 24 px, the symbol (14) on the cap band. */
-const SYMBOL_SLOT = 'inline-block w-6 indent-0';
+/** The fixed symbol column of a head, on the label's first line: the symbol (14) on the cap band and 6 px to the words. */
+const SYMBOL_SLOT = 'inline-block w-5 indent-0';
 function FactLabel({ fact }: { fact: Fact }) {
   const Symbol = FACT_SYMBOLS[fact.symbol];
   return <><span className={SYMBOL_SLOT}><Symbol size={14} className={cn(INLINE_SYMBOL, 'size-3.5 text-ink-secondary')} /></span>{fact.label}</>;
 }
 
 /**
- * HEAD 1, calm rows: the symbol in a 24 px column, the label muted, the value in ink, one fact a row. The labels' column is as wide as the longest label (up to 8rem), a
+ * HEAD 1, calm rows: the symbol in a 20 px column, the label muted, the value in ink, one fact a row. The labels' column is as wide as the longest label (up to 8rem), a
  * long label wraps under its own words. A head whose labels do not all fit that column (the class's "Hit Points at Higher Levels") sets EVERY fact as a stack instead, the
  * label over its value 12 px of ink apart, the facts 24 apart: one layout in one head, never two.
  */
@@ -224,8 +224,8 @@ export function RulesFacts({ facts, labelWidth = 'fit-content(8rem)', className 
       <dl className={cn('m-0 flex flex-col gap-6 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
         {facts.map((f) => (
           <div key={f.label} className="flex flex-col gap-3">
-            <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
-            <dd className={cn('m-0 min-w-0 pl-6 text-ink', CAP)}>{f.value}</dd>
+            <dt className={cn('pl-5 -indent-5 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
+            <dd className={cn('m-0 min-w-0 pl-5 text-ink', CAP)}>{f.value}</dd>
           </div>
         ))}
       </dl>
@@ -235,7 +235,7 @@ export function RulesFacts({ facts, labelWidth = 'fit-content(8rem)', className 
     <dl style={{ gridTemplateColumns: `${labelWidth} minmax(0, 1fr)` }} className={cn('m-0 grid gap-x-3 gap-y-3 text-sm leading-5 [overflow-wrap:anywhere]', className)}>
       {facts.map((f) => (
         <div key={f.label} className="contents">
-          <dt className={cn('pl-6 -indent-6 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
+          <dt className={cn('pl-5 -indent-5 text-ink-muted', CAP)}><FactLabel fact={f} /></dt>
           <dd className={cn('m-0 min-w-0 text-ink', CAP)}>{f.value}</dd>
         </div>
       ))}
@@ -264,6 +264,23 @@ export function RulesHead({ head, facts, labelWidth }: { head: 1 | 2; facts: rea
 
 /** One entry's box in a ruled list: a row's air, 12 px of ink above and below the hairline (the text inside is cap-trimmed). */
 export const ENTRY = 'border-t border-(--row-rule) py-3 first:border-t-0 first:pt-0 last:pb-0';
+
+/**
+ * The choices inside an entry (a Fighting Style's options) as its children: set in by 16 px, the hairlines too, so a line across the whole column is the next entry's. Each has its name
+ * in semibold secondary ink over its text. 12 px of ink round every line, the first one under the entry's own text.
+ */
+export function RulesChoices({ choices }: { choices: ReadonlyArray<{ name: string; body: ReactNode }> }) {
+  return (
+    <ul className="m-0 flex list-none flex-col p-0 pl-4 [overflow-wrap:anywhere]">
+      {choices.map((c) => (
+        <li key={c.name} className="flex flex-col gap-3 border-t border-(--row-rule) py-3 last:pb-0">
+          <p className={cn('m-0 text-sm leading-5 font-semibold text-ink-secondary', CAP)}>{c.name}</p>
+          {c.body}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /**
  * Entries (a creature's traits and actions, a class's features): a bold name, an optional muted tag beside it ("Level 1"), 12 px under it its text,

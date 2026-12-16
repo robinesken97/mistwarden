@@ -5,15 +5,18 @@
 // (parts 12 px apart), the groups 24 apart (BlockStack).
 // ============================================
 
-import { type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BlockStack } from '@/components/ui/Block';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SourceHint } from '@/components/campaign/LibraryRow';
-import RulesText, { Element, RulesEntries, RulesHead, type Fact, type RulesLook } from '@/components/common/RulesText';
+import RulesText, { Element, RulesChoices, RulesEntries, RulesHead, type Fact, type RulesLook } from '@/components/common/RulesText';
 import type { FactSymbolName } from '@/components/common/factSymbols';
 import { AREA_ELEMENT_STYLES } from '@/components/campaign/map/layers/drawAreas';
 import { areaInWords } from '@/utils/spells';
+import { knownFeatureUses } from '@/utils/featureUses';
+import { cn } from '@/utils/cn';
 import { itemType } from '@/utils/libraryRowContent';
 import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import { ABILITY_KEYS, abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
@@ -21,8 +24,8 @@ import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import type { NpcStatBlock } from '@/types';
 import { FIGHTER } from './srdSamples';
-import { MARKS } from './marks';
-import { UNITS, classParts, featuresByLevel } from './units';
+import { FEATURE_ACTION, MARKS } from './marks';
+import { FIGHTER_EQUIPMENT, SPIDER_SENSES, UNITS, classParts, featureParts, featuresByLevel, skillChoice } from './units';
 
 type SourceFrom = Parameters<typeof SourceHint>[0]['from'];
 
@@ -39,26 +42,99 @@ const DETAILS = 'library-row-details flex flex-col';
 /** The symbol of each fact of a class's head. */
 const CLASS_FACT_SYMBOL: Record<string, FactSymbolName> = {
   'Hit Dice': 'hitDice', 'Hit Points at 1st Level': 'hitPoints', 'Hit Points at Higher Levels': 'hitPoints', Armor: 'armor', Weapons: 'weapons', Tools: 'tools',
-  'Saving Throws': 'savingThrows', Skills: 'skills',
+  'Saving Throws': 'savingThrows',
 };
 
 /** A fact whose value is a unit of text with its hand-made marks. */
 const marked = (label: string, symbol: FactSymbolName, id: string, look: RulesLook, text = UNITS[id]): Fact => ({ label, symbol, text, value: <RulesText text={text} marks={MARKS[id]} look={look} /> });
 
-export function ClassLook({ look, head, from }: { look: RulesLook; head: Head; from: SourceFrom }) {
+/** The symbols and names of the skills a class chooses from, two columns: one line each, the symbols under each other. */
+function SkillGrid({ skills }: { skills: ReadonlyArray<{ key: string; label: string }> }) {
+  return (
+    <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 text-sm leading-5">
+      {skills.map((s) => <li key={s.key} className="min-w-0 [text-box:trim-both_cap_alphabetic]"><Element kind="skill" name={s.key}>{s.label}</Element></li>)}
+    </ul>
+  );
+}
+
+type Feature = ReturnType<typeof featuresByLevel>[number];
+
+/** A feature's text, its choices under it as its children. */
+function FeatureBody({ feature, look }: { feature: Feature; look: RulesLook }) {
+  const id = `fighter:feature:${feature.name}`;
+  const { choices } = featureParts(feature.text);
+  return (
+    <>
+      <Unit id={id} look={look} />
+      {choices.length > 0 && <RulesChoices choices={choices.map((c) => ({ name: c.name, body: <Unit id={`${id}:${c.name}`} look={look} /> }))} />}
+    </>
+  );
+}
+
+/** The key facts of a feature's row: its level (the class table), what it costs on a turn (marks.ts, by hand), its uses (the app's own SRD mapping) or the number of its choices. */
+function featureFacts({ name, text, level, again }: Feature): string[] {
+  const uses = knownFeatureUses(name, { className: FIGHTER.name, classLevel: level });
+  const { choices } = featureParts(text);
+  return [
+    again.length > 1 ? `Levels ${again.join(', ')}` : `Level ${level}`,
+    ...(FEATURE_ACTION[name] ? [FEATURE_ACTION[name]] : []),
+    ...(uses ? [`${uses.max} ${uses.max === 1 ? 'use' : 'uses'}`] : []),
+    ...(choices.length > 0 ? [`${choices.length} options`] : []),
+  ];
+}
+
+/** BODY 2: a feature as a row that opens (ui/Row; the chevron is the button and its press area the whole row, as the sheet's Features & Traits), its text under it on the row's text line. */
+function FeatureRow({ feature, look, initially }: { feature: Feature; look: RulesLook; initially: boolean }) {
+  const [open, setOpen] = useState(initially);
+  const panelId = useId();
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <li data-row-item="">
+      <Row className="relative hover:bg-ink/[.03]" title={<b>{feature.name}</b>}
+        line={<span className="library-row-parts">{featureFacts(feature).map((fact) => <span key={fact}>{fact}</span>)}</span>}
+        trailing={(
+          <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={feature.name} onClick={() => setOpen(!open)}
+            className={cn('-my-2 -mr-[calc(.375rem+var(--chevron-ink-in))] grid h-11 w-8 place-items-center after:absolute after:inset-0 after:content-[\'\'] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-brand', open ? 'text-ink' : 'text-ink-muted')}>
+            <Chevron className="size-5" aria-hidden="true" />
+          </button>
+        )} />
+      {open && <div id={panelId} className="flex flex-col gap-3 py-3"><FeatureBody feature={feature} look={look} /></div>}
+    </li>
+  );
+}
+
+export function ClassLook({ look, head, body, open, from }: { look: RulesLook; head: Head; body: Head; /** Body 2: the feature open at first. */ open: string; from: SourceFrom }) {
   const { facts } = classParts(FIGHTER.description);
   const features = featuresByLevel(FIGHTER.featureTexts, FIGHTER.progression.levels);
+  const factsOf = (labels: readonly string[]) => (
+    <RulesHead head={head} facts={facts.filter(([label]) => labels.includes(label)).map(([label]) => marked(label, CLASS_FACT_SYMBOL[label], `fighter:fact:${label}`, look))} />
+  );
+  const skills = skillChoice(UNITS['fighter:fact:Skills']);
   return (
     <div className={DETAILS}>
-      <RulesHead head={head} facts={facts.map(([label]) => marked(label, CLASS_FACT_SYMBOL[label], `fighter:fact:${label}`, look))} />
-      {/* A text under its head: 12 px of ink (a list of rows under one is 16). */}
-      <RowGroup as="div" headAs="h4" title="Equipment" className="row-group-ruled [--sub-gap:.75rem]">
-        <Unit id="fighter:equipment" look={look} />
+      {factsOf(['Hit Dice', 'Hit Points at 1st Level', 'Hit Points at Higher Levels'])}
+      <RowGroup as="div" headAs="h4" title="Proficiencies" className="row-group-ruled">{factsOf(['Armor', 'Weapons', 'Tools', 'Saving Throws'])}</RowGroup>
+      <RowGroup as="div" headAs="h4" title="Skills" count={skills?.lead}>
+        {skills ? <SkillGrid skills={skills.skills} /> : <Unit id="fighter:fact:Skills" look={look} />}
       </RowGroup>
-      <RowGroup as="div" headAs="h4" title="Features">
-        <RulesEntries entries={features.map((f) => ({ name: f.name, tag: `Level ${f.level}`, body: <Unit id={`fighter:feature:${f.name}`} look={look} /> }))} />
+      <RowGroup as="div" headAs="h4" title="Equipment" note={FIGHTER_EQUIPMENT.intro}>
+        <ul className="m-0 list-none p-0">
+          {FIGHTER_EQUIPMENT.choices.map((id) => <li key={id} data-row="" className="py-3"><Unit id={id} look={look} /></li>)}
+        </ul>
       </RowGroup>
-      <div className="mt-6"><SourceHint from={from} /></div>
+      {body === 1
+        ? [...new Set(features.map((f) => f.level))].map((level) => (
+          <RowGroup key={level} as="div" headAs="h4" title={`Level ${level}`}>
+            <RulesEntries entries={features.filter((f) => f.level === level).map((f) => ({ name: f.name, body: <FeatureBody feature={f} look={look} /> }))} />
+          </RowGroup>
+        ))
+        : (
+          <RowGroup as="div" headAs="h4" title="Features">
+            <ul className="m-0 list-none p-0">{features.map((f) => <FeatureRow key={f.name} feature={f} look={look} initially={f.name === open} />)}</ul>
+          </RowGroup>
+        )}
+      {/* 24 px of ink under the last text; the last row of body 2 brings 12 of it as its own air. */}
+      <div className={body === 1 ? 'mt-6' : 'mt-3'}><SourceHint from={from} /></div>
     </div>
   );
 }
@@ -121,27 +197,29 @@ export function SpellLook({ spell, id, look, head, from }: { spell: SpellSummary
 
 // ── Creature ──
 
-/**
- * The six scores as the sheet's ability block sets them (FifthEditionCharacterView: the symbol and the short name in the accent on 13 px caps, tracked, the score and
- * its modifier under them in 18 px; three in a row, six from a container of 34rem). The sheet draws it inline, so these are its classes, not a shared component.
- */
+/** The six scores in one row, as the owner ticked them: the symbol, the short name, the score, its modifier, each on its own line. */
 function AbilityTiles({ abilities }: { abilities: NpcStatBlock['abilities'] }) {
   return (
-    <div className="@container">
-      <div className="grid grid-cols-3 gap-x-2 gap-y-3 @min-[34rem]:grid-cols-6">
-        {ABILITY_KEYS.map((key) => (
-          <div key={key} className="flex min-w-0 flex-col items-center gap-0.5 py-1.5">
-            <b className="flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em] [color:var(--sheet-accent,var(--color-brand-ink))]">
-              <AbilityIcon ability={({ str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' } as const)[key]} size={14} className="shrink-0" />
-              <span className="uppercase [text-box:trim-both_cap_alphabetic]">{key}</span>
-            </b>
-            <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{abilities[key]} <span className="text-ink-secondary">({formatModifier(abilityModifier(abilities[key]))})</span></span>
-          </div>
-        ))}
-      </div>
+    <div className="grid grid-cols-6 text-center">
+      {ABILITY_KEYS.map((key) => (
+        <div key={key} className="flex flex-col items-center gap-1">
+          <AbilityIcon ability={({ str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' } as const)[key]} size={14} className="text-ink-secondary" />
+          <span className="text-xs leading-4 font-bold tracking-[.05em] text-ink-secondary uppercase [text-box:trim-both_cap_alphabetic]">{key}</span>
+          <span className="text-base leading-5 font-semibold text-ink [font-variant-numeric:lining-nums] [text-box:trim-both_cap_alphabetic]">{abilities[key]}</span>
+          <span className="text-sm leading-5 text-ink-muted [font-variant-numeric:lining-nums] [text-box:trim-both_cap_alphabetic]">{formatModifier(abilityModifier(abilities[key]))}</span>
+        </div>
+      ))}
     </div>
   );
 }
+
+/** The senses, each one unbreakable piece: a line ends between two senses, never between "darkvision" and its range. */
+const Senses = ({ look }: { look: RulesLook }) => (
+  <div className="flex flex-wrap gap-x-1 gap-y-3 whitespace-nowrap">{SPIDER_SENSES.map((sense) => <Unit key={sense} id={`spider:sense:${sense}`} look={look} />)}</div>
+);
+
+/** The label column both lists share: "Armor Class" with its symbol, so "passive Perception 10" still fits beside it on a 360 px phone. */
+const CREATURE_LABELS = '6.25rem';
 
 export function CreatureLook({ statBlock, look, head, from }: { statBlock: NpcStatBlock; look: RulesLook; head: Head; from: SourceFrom }) {
   // The row above has the challenge rating, the size and the type ("Large Beast"), so the size is not a fact here.
@@ -149,16 +227,16 @@ export function CreatureLook({ statBlock, look, head, from }: { statBlock: NpcSt
   return (
     <div className={DETAILS}>
       <BlockStack>
-        <RulesHead head={head} labelWidth="7.5rem" facts={[
+        <RulesHead head={head} labelWidth={CREATURE_LABELS} facts={[
           plain('Armor Class', 'armorClass', String(statBlock.ac)),
           unit('Hit Points', 'hitPoints', 'spider:fact:Hit Points'),
           unit('Speed', 'speed', 'spider:fact:Speed', statBlock.speed),
         ]} />
         <AbilityTiles abilities={statBlock.abilities} />
-        <RulesHead head={head} labelWidth="7.5rem" facts={[
+        <RulesHead head={head} labelWidth={CREATURE_LABELS} facts={[
           unit('Skills', 'skills', 'spider:fact:Skills'),
           plain('Alignment', 'alignment', statBlock.alignment ?? ''),
-          unit('Senses', 'senses', 'spider:fact:Senses', statBlock.senses ?? ''),
+          { label: 'Senses', symbol: 'senses', text: statBlock.senses ?? '', value: <Senses look={look} /> },
           plain('Experience', 'experience', `${statBlock.xp} XP`),
         ]} />
       </BlockStack>

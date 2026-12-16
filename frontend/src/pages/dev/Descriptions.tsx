@@ -8,6 +8,7 @@
 //   /dev/descriptions?look=a           every match with its symbol
 //   /dev/descriptions?look=b           a symbol only on the first mention of an element in a paragraph, later ones in the fixed style
 //   ?head=1|2                          the facts above the text: 1 calm rows, 2 a grid of small facts (with ?look=a|b)
+//   ?body=1|2                          the class's features: 1 by level, flat, 2 rows that open (?open=Second Wind: which one is open at first)
 //   ?wide=1                            the panel 48rem wide instead of 28rem (more tiles in a row)
 //   ?sample=class|item|creature|spell|shield|sheet|symbols   one sample alone (shield: the second spell; symbols: the sheet of fact symbols)
 // Item names are SRD 5.1 or invented.
@@ -56,6 +57,8 @@ const LOOK: RulesLook | 'today' = STATE.get('look')?.toLowerCase() === 'a' ? 'A'
 const ONE = STATE.get('sample');
 /** The head of a description (the facts above the text): 1 calm rows, 2 a grid of small facts. */
 const HEAD: 1 | 2 = STATE.get('head') === '2' ? 2 : 1;
+/** The body of the class: 1 its features by level, flat, 2 rows that open. */
+const BODY: 1 | 2 = STATE.get('body') === '2' ? 2 : 1;
 
 // ── The samples as the app's own types hold them ──
 
@@ -109,7 +112,7 @@ function ClassSample() {
   return (
     <LibraryRow name={entry.name} source={{ label: 'SRD', own: false }} line={entry.line} expanded={open} onToggle={() => setOpen(!open)}
       symbol={<OptionIcon kind="class" name={entry.name} picture={entry.picture} />}>
-      {open && LOOK !== 'today' && <ClassLook look={LOOK} head={HEAD} from={entry.from} />}
+      {open && LOOK !== 'today' && <ClassLook look={LOOK} head={HEAD} body={BODY} open={STATE.get('open') ?? 'Fighting Style'} from={entry.from} />}
       {open && LOOK === 'today' && (
         <div className="library-row-details flex flex-col gap-3">
           <div className="prose-notes text-xs text-ink empty:hidden"><ClassText campaignId={CAMPAIGN} row={CLASS_ROW} /></div>
