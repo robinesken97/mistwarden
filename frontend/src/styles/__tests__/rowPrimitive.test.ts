@@ -194,6 +194,16 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).not.toMatch(/grid-template-rows: 1fr auto/);
   });
 
+  it('draws the action rows\' symbols from the action map, not a second set in the file', () => {
+    // The standard actions carried their own lucide icons and a grey SymbolDisc ring; the token card's movement rows had no symbol at all.
+    const actions = SOURCES['/src/components/character-sheets/fifth-edition/components/StandardActions.tsx'];
+    expect(actions).not.toMatch(/lucide-react/);
+    expect(actions).not.toMatch(/SymbolDisc|GREY_RING/);
+    const movement = SOURCES['/src/components/campaign/tokenCard/MovementSlot.tsx'];
+    expect(movement).not.toMatch(/<SettingsRow/);
+    expect(movement.match(/<Row\b[^>]*lead=\{<ActionDisc/g)).toHaveLength(4);
+  });
+
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
