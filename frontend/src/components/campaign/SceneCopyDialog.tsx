@@ -13,6 +13,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { Hint } from '@/components/ui/Block';
+import { Input } from '@/components/ui/Input';
 import { DIALOG_ACTIONS } from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
@@ -95,7 +97,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           aria-modal="true"
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',
+            'flex w-full flex-col gap-3 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',
             phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
           )}
         >
@@ -132,19 +134,18 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             </div>
             <div>
               <label htmlFor={nameId} className="mb-1 block text-xs font-medium text-ink-muted">Name</label>
-              <input
+              <Input
                 id={nameId}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={MAP_LIMITS.maxNameLength}
                 required
-                className="h-10 pointer-coarse:h-11 w-full rounded-xl border border-ink/20 bg-paper px-4 text-sm text-ink focus:border-brand focus:outline-hidden focus:ring-2 focus:ring-brand/40"
               />
             </div>
             <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
             <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} />
             <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
-            <p id={helpId} className="text-[0.8125rem] leading-[18px] text-ink-muted">{help}</p>
+            <Hint id={helpId}>{help}</Hint>
             {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
             <div className={DIALOG_ACTIONS}>
               <button type="button" onClick={onClose} disabled={busy} className={SCENE_BUTTON_SECONDARY}>Cancel</button>
