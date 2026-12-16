@@ -395,11 +395,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         {/* The right column: the total, one column wide for every row of the log (the list sets --roll-total to its longest), so the
             numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
-          {/* The room of the word beside the total (from a tablet up): the words are centred in a column as wide as the longest, so a short
-              one leaves the text half of the rest. Half a word is the word at half the size. */}
-          {outcome && (
-            <span aria-hidden="true" data-word={crit ? 'Critical' : outcome.text} className="invisible -mr-[calc(1rem/6)] hidden shrink-0 whitespace-nowrap text-[.4375rem] leading-none font-semibold before:content-['Success'] after:content-[attr(data-word)] min-[46rem]:block" />
-          )}
+          {/* The column of the word beside the total (from a tablet up), as wide as the longest, "Success", less what the row's gap has over 12 px of ink. */}
+          {outcome && <span aria-hidden="true" className="hidden w-12 shrink-0 min-[46rem]:block" />}
           <span className={RIGHT_COLUMN}>
             {sums.length > 1 ? (
               <>

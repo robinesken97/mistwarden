@@ -29,14 +29,20 @@ export default function RollTimeline({ rolls, mode, renderRoll }: {
           if (group.round === null || among.length < 2) return undefined;
           return roll === among[0] ? 'first' : roll === among[among.length - 1] ? 'last' : 'mid';
         };
+        const title = group.round !== null ? `Round ${group.round}` : group.afterFight ? 'Fight ends' : undefined;
         return (
         <section
           key={group.key}
-          aria-label={group.round !== null ? `Round ${group.round}` : group.afterFight ? 'Fight ends' : undefined}
+          aria-label={title}
           className={cn('row-group log-tl-group', group.round !== null && 'log-tl-rail')}
         >
-          {group.round !== null && <BlockHeader as="h3" tone="sub" size={mode === 'rounds' ? 16 : 20} bold className="log-tl-head text-ink!">Round {group.round}</BlockHeader>}
-          {group.afterFight && <BlockHeader as="h3" tone="sub" size={mode === 'rounds' ? 16 : 20} bold className="log-tl-head text-ink!">Fight ends</BlockHeader>}
+          {title && (mode === 'rounds'
+            ? <BlockHeader as="h3" tone="sub" size={16} bold className="log-tl-head text-ink!">{title}</BlockHeader>
+            : (
+              <h3 className="log-tl-head log-tl-band flex h-9 items-center justify-center rounded-[10px] bg-fill font-body text-base leading-5 font-bold text-ink">
+                <span className="[text-box:trim-both_cap_alphabetic]">{title}</span>
+              </h3>
+            ))}
           {mode !== 'rounds'
             ? turnRuns(group).map((run, i) => (
               <Fragment key={run.key}>
