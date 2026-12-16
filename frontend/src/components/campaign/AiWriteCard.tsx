@@ -19,7 +19,8 @@ import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import Markdown from '@/components/common/Markdown';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
-import { ButtonRow, Help, Seg } from './map/cardParts';
+import { ButtonRow, Seg } from './map/cardParts';
+import { Hint } from '@/components/ui/Block';
 import { useDismiss } from './TopBarMenu';
 import '@/styles/note-markdown.css';
 
@@ -126,7 +127,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         rows={3}
         className="input-field mt-1 w-full shrink-0 resize-none text-sm pointer-coarse:text-base"
       />
-      <Help>Sent to the AI this server is set up with: your request, the campaign&apos;s name and its game system.</Help>
+      <Hint>Sent to the AI this server is set up with: your request, the campaign&apos;s name and its game system.</Hint>
       <button type="button" onClick={() => { void generate(); }} disabled={busy !== null || !prompt.trim()} className={PRIMARY}>
         {busy === 'write' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Wand className="size-4" aria-hidden="true" />}
         {busy === 'write' ? 'Writing…' : 'Generate'}
@@ -147,9 +148,9 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         </ButtonRow>
       )}
       {status ? (
-        <p role={status.error ? 'alert' : 'status'} className={cn('m-0 text-[0.8125rem] leading-[1.125rem]', status.error ? 'text-danger-ink' : 'text-ink-muted')}>{status.text}</p>
+        <p role={status.error ? 'alert' : 'status'} className={cn('hint', status.error ? 'text-danger-ink' : 'text-ink-muted')}>{status.text}</p>
       ) : preview && (
-        <Help>{openNote ? `Inserts at the cursor in “${openNote.title}”, open in Notes.` : 'No note open in Notes. Open one to insert into it.'}</Help>
+        <Hint>{openNote ? `Inserts at the cursor in “${openNote.title}”, open in Notes.` : 'No note open in Notes. Open one to insert into it.'}</Hint>
       )}
     </>
   );

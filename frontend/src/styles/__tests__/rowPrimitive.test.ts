@@ -169,6 +169,17 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(files(/<label[^>]*text-(xs|sm) font-medium/).filter((file) => /\/(ProfilePage|MFASetupPage|ChangeEmailForm|MFASection|Field|SettingsBlocks)\.tsx$/.test(file))).toEqual([]);
   });
 
+  it('draws every note under a control with the one .hint (14/20 muted, ink-trimmed), 13 px staying for tooltips and menus', () => {
+    const files = (re: RegExp) => Object.entries(SOURCES).filter(([, source]) => re.test(source)).map(([file]) => file);
+    // cardParts' own Help (13/18) is gone: Hint is the note.
+    expect(files(/<Help\b|export function Help\b/)).toEqual([]);
+    const own = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(name))?.[1] ?? '';
+    for (const name of ['/ui/Block.tsx', '/ui/Field.tsx', '/ui/SettingsBlocks.tsx', '/ui/AutomationHint.tsx']) expect(own(name), name).not.toMatch(/text-\[(13px|0\.8125rem)\]|leading-\[(1\.125rem|18px)\]/);
+    expect(own('/ui/Block.tsx')).toMatch(/'hint text-ink-muted'/);
+    expect(own('/ui/Field.tsx')).toMatch(/className="hint /);
+    expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ font-size: \.875rem; line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; \}/);
+  });
+
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
     for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {

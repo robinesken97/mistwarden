@@ -12,9 +12,8 @@
 // rows or controls inside a block: the same box in the accent (brand-ink), no icon.
 // Block: one block's parts (header, control, note), 12 px apart, ink to ink.
 // BlockStack: blocks 24 px apart (three-tier rhythm, Robin 14.12.: 12 inside a group, 24 before the next).
-// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: 13/18 muted text; it keeps its line
-// box and gives back the 4 px of air over its capitals and under its
-// baseline, so it sits 12 px from the control above it, ink to ink.
+// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: the one note under a control (.hint), 14/20 muted, cap-trimmed,
+// so it sits 12 px from the control above it, ink to ink.
 // ============================================
 
 import { isValidElement, type ReactNode } from 'react';
@@ -69,9 +68,9 @@ export function BlockStack({ children, className, ...rest }: React.HTMLAttribute
   return <div className={cn('block-stack flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
-/** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
+/** A note under a control: the one `.hint` (index.css: 14/20 muted, cap-trimmed), so the block's 12 px gap is measured from its ink. */
 export function Hint({ children, className, id, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
-  return <Tag id={id} className={cn('-my-1 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</Tag>;
+  return <Tag id={id} className={cn('hint text-ink-muted', className)}>{children}</Tag>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.
