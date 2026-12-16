@@ -7,16 +7,20 @@
 //   /dev/library?tab=items    one tab alone, as tall as the window (spells, items, creatures, options, templates)
 //   /dev/library?few          five books instead of seventeen: the Source menu has no search field
 //   /dev/library?untitled     the books' titles and editions not loaded
-//   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look)
+//   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
+//                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
 // Book names are invented, every other name is SRD 5.1's or invented.
 // ============================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Dices, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { InPanelContext } from '@/components/ui/SlideOver';
 import { Select } from '@/components/ui/Select';
+import Button from '@/components/ui/Button';
+import { MenuPanel } from '@/components/ui/MenuPanel';
 import SpellLibrary from '@/components/campaign/SpellLibrary';
 import ItemLibrary from '@/components/campaign/ItemLibrary';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
@@ -164,6 +168,27 @@ const noop = () => {};
 const TABS = [['spells', SpellLibrary], ['items', ItemLibrary], ['creatures', CreatureLibrary], ['options', OptionsLibrary], ['templates', TokenTemplateLibrary]] as const;
 const ONE = TABS.find(([tab]) => tab === STATE.get('tab'));
 
+const ROLLS = [['Ability score', '4d6kh3'], ['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball', '8d6'], ['Hit Die', '1d10+2'], ['Dagger', '1d20+4'], ['Shortbow', '1d20+4'], ['Healing', '2d4+2']].slice(0, Number(STATE.get('rolls') ?? 8));
+
+function ActionsMenu() {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  return (
+    <>
+      <Button ref={anchor} variant="soft" aria-expanded={open} onClick={() => setOpen(!open)}>Saved rolls</Button>
+      {open && (
+        <MenuPanel id="dev-rolls" anchor={anchor} aria-label="Saved rolls" active={active} onActive={setActive} onChoose={() => setOpen(false)}
+          items={[
+            ...ROLLS.map(([label, value]) => ({ label, value: <span className="text-sm leading-5">{value}</span>, selected: false, icon: <Dices className="size-5 shrink-0 text-accent-ink" aria-hidden="true" /> })),
+            { label: 'Add or edit rolls', selected: false, action: true, icon: <Plus className="size-5 shrink-0 text-ink-muted" aria-hidden="true" /> },
+          ]}
+          look={{ compact: true, search: { label: 'Search saved rolls', air: 12 } }} />
+      )}
+    </>
+  );
+}
+
 export default function LibraryDev() {
   const client = useQueryClient();
   // Answered as /api/config would be, before a tab reads it.
@@ -176,6 +201,7 @@ export default function LibraryDev() {
           <optgroup label="In session"><option value="ilse">Ilse</option><option value="odo">Odo</option></optgroup>
           <optgroup label="Not in session"><option value="mara">Mara</option></optgroup>
         </Select>
+        <div className="mt-6"><ActionsMenu /></div>
       </main>
     );
   }
