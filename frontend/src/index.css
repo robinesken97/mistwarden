@@ -1121,6 +1121,8 @@ select:not([multiple], [size]) {
 /* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). It sits in a layer so a caller's
    margin utility still wins; the text-box above stays unlayered because a last-child Hint in .card-body depends on it. */
 @layer components { @supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } } }
+/* The note ends at its baseline, so a g, p or y hangs about 3 px into the gap: a label straight after a note gets that back, and the ink between stays 12 px or more. */
+.hint + .field-label { margin-top: .25rem; }
 .card-body { margin-top: var(--head-gap); }
 .card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
   > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
