@@ -73,6 +73,8 @@ const ROLLS: DiceRolledEvent[] = [
   sample('r12', ME, 1, '1d20+0', [], 0, 0, { characterName: 'Brann', kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }),
   sample('r13', ME, 0.1, '2d20kl1+5', [{ sides: 20, results: [15, 8], kept: [8], notation: '2d20kl1' }], 5, 13, { characterName: 'Brann', kind: 'check', label: 'Stealth', purpose: 'Stealth Check (Disadvantage: Armor)' }),
 ];
+/** Five of them, for the side-by-side with the play page's roll log (LogDev ?play&five): an attack with advantage, its damage, a save, a check with disadvantage, a heal. */
+export const FIVE_ROLLS: DiceRolledEvent[] = [ROLLS[1], ROLLS[2], ROLLS[7], ROLLS[9], ROLLS[12]];
 // A free secret roll of my own.
 const MY_SECRET = sample('r14', ME, 0.05, '1d100', [{ sides: 100, results: [64] }], null, 64, { secret: true });
 
@@ -94,6 +96,7 @@ const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS
 /** The states ?s= can name. */
 const STATES: Record<string, State> = {
   busy: { role: 'PLAYER', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
+  five: { role: 'PLAYER', rolls: FIVE_ROLLS, macros: [] },
   empty: { role: 'PLAYER', rolls: [], macros: [] },
   long: { role: 'PLAYER', rolls: MANY, macros: MACROS },
   gm: { role: 'GM', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
