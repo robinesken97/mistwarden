@@ -331,8 +331,8 @@ export default function GridAlign({
           <Cap>Clear points</Cap>
         </Button>
       </div>
-      {/* The live region keeps its place when the line is empty (a Hint is 10 px of layout, as nothing is). */}
-      <div className="flow-root min-h-2.5" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
+      {/* The live region keeps its place when the line is empty (a one-line Hint is 1cap of its 14 px high, as nothing is). */}
+      <div className="flow-root min-h-[1cap] text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
 
       <div ref={wrap} className="relative min-h-48 flex-1 overflow-hidden rounded-lg border border-ink/20 bg-ink/10">
         {!image && !failed && (
