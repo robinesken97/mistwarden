@@ -7,7 +7,9 @@
 // own area for the DM tools, a dialog for the party overview and Campaign
 // info. The socket is never connected: buttons that send over it do nothing.
 //
-//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started)
+//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
+//                                           ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
+//                                           die and bin beside the row's end, else one ... menu)
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
@@ -32,9 +34,18 @@ import { Modal } from '@/components/ui';
 import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, token, usePress } from './panelHarness';
 
 const NAME_CAP = 12;
+const params = new URLSearchParams(window.location.search);
+/** ?n=24: that many fighters, whatever the state holds. */
+const COUNT = Number(params.get('n')) || 0;
+/** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */
+const LOOK = params.get('look') === 'row' ? 'row' : 'menu';
+/** With ?n, two 18-letter names: two words, and one word with no place to break. */
+const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornwhisperwarden' };
+// The tokens carry the names too, so the row's menu names the same fighter.
+if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LONG_NAMES[i]) t.name = LONG_NAMES[i]; });
 /** The fight: the player characters and what they face, in initiative order, the first not yet started in `prepared`. */
 const combat = (): CombatState => {
-  const entries = TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
+  const entries = COUNT ? TOKENS.filter((t) => t.type !== 'object').slice(0, COUNT) : TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
   return {
     active: STATE !== 'empty' && OPEN !== 'prepared', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
@@ -65,7 +76,7 @@ function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
   return (
     <Rail label={`Combat tab, ${PLAYER ? 'player' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
-      <PanelBody scrolls><InitiativeTracker /></PanelBody>
+      <PanelBody scrolls><InitiativeTracker phoneActions={LOOK} /></PanelBody>
     </Rail>
   );
 }

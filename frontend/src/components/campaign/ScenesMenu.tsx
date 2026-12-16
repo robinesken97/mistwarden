@@ -149,7 +149,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   type="button"
                   role="menuitem"
                   title={item.title}
-                  disabled={busy || undefined}
+                  disabled={busy || item.disabled || undefined}
                   aria-haspopup={item.children ? 'menu' : undefined}
                   aria-expanded={item.children ? opened : undefined}
                   onClick={(e) => {

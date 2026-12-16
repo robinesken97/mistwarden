@@ -286,9 +286,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     }
   });
 
-  it("gives a row's actions a line of their own on a touch screen, and draws its fill inside the two hairlines", () => {
+  it("keeps a row's actions at its end on a touch screen (one line, their ink on the row's line), and draws its fill inside the two hairlines", () => {
     const css = STYLESHEETS['/src/index.css'];
-    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.row > \.row-acts \{ grid-column: 1 \/ -1; justify-self: end;/);
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.row > \.row-acts \{ margin-right: -\.9375rem; \}/);
+    expect(css).not.toMatch(/\.row > \.row-acts \{[^}]*grid-column: 1 \/ -1/);
     expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 

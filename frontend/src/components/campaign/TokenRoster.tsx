@@ -33,14 +33,11 @@ import RemoveTokenDialog from './RemoveTokenDialog';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { CONDITION_PILL } from './TokenDetailsCard';
 import ScenesMenu from './ScenesMenu';
-import type { MenuItem } from '@/components/ui/menu';
+import { MORE_BUTTON, type MenuItem } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { StaticLibraryRow } from './LibraryRow';
-
-/** The ⋯ button in a row's 44 px action slot, its 8 px overhang above and below given back: the same as CampaignSettings' members rows have (one shared token is a follow-up). */
-const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 // ============================================
 // Props

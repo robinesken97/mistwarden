@@ -30,6 +30,7 @@ import {
   Eye,
   ArrowUp,
   ArrowDown,
+  Ellipsis,
   ScrollText,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -54,7 +55,7 @@ import { cn } from '@/utils/cn';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
-import type { FlatMenuItem } from '@/components/ui/menu';
+import { MORE_BUTTON, type FlatMenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import PassTime from '@/components/campaign/PassTime';
@@ -163,8 +164,11 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 /** The name's cap trim inside its button, so its second line is 12 px of ink below it (the button's 44 px overhang: touch-hit). */
 const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
+/** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
+const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
+
 /** What moved a combatant one place, which keeps the cursor after the move. */
-type MoveControl = 'grip' | 'up' | 'down';
+type MoveControl = 'grip' | 'up' | 'down' | 'menu';
 
 interface CombatantRowProps {
   /** The token on screen, for its symbol; absent for a combatant on another map. */
@@ -202,8 +206,10 @@ interface CombatantRowProps {
   hasMenu: boolean;
   /** Double-clicking the row opens the combatant's character sheet. */
   hasSheet: boolean;
-  /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
-  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
+  /** Open the row's menu at a point; `byKeyboard` puts the cursor in it; `fromMore` is the row's ... button, where the cursor comes back. */
+  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean, fromMore?: boolean) => void;
+  /** On a touch screen the GM's die and bin are one ... button, which opens the row's menu (the tracker's `phoneActions`, 'menu' by default). */
+  moreButton: boolean;
   onOpenSheet: (tokenId: string) => void;
   /** Given (the GM, on a creature with a stat block), a press on the name opens its stat block card. */
   onOpenStatBlock?: () => void;
@@ -268,7 +274,7 @@ function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onRemove,
   onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet, onOpenStatBlock, controller,
+  hasMenu, hasSheet, onOpenMenu, moreButton, onOpenSheet, onOpenStatBlock, controller,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   // The GM's hit points by hand under the row, opened from its HP (the token card's form).
@@ -315,27 +321,31 @@ function CombatantRow({
   }
 
   /** Rolling and removing are gated separately: a player may roll for their own combatant, but only the DM decides who is in the fight. */
-  const actions = (canRoll || isGM) && (
+  const actions = (canRoll || isGM) && (moreButton ? (
+    // One button for the GM's whole menu (Move up and down, roll, remove).
+    <button
+      type="button"
+      data-combatant-more={entry.tokenId}
+      aria-haspopup="menu"
+      aria-label={`Actions for ${name}`}
+      title="Move, roll initiative or remove"
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0, true);
+      }}
+      className={MORE_BUTTON}
+    >
+      <Ellipsis className="size-5" aria-hidden="true" />
+    </button>
+  ) : (
     <>
-      {/* The grip's Up and Down arrow keys, as buttons, where a finger is
-          the pointer: a drag by touch may not work in every browser. */}
-      {isGM && coarsePointer && (
-        <MoveButtons
-          tokenId={entry.tokenId}
-          name={name}
-          isFirst={isFirst}
-          isLast={isLast}
-          onMove={onMove}
-          className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors disabled:opacity-40"
-        />
-      )}
       {canRoll && (
         <button
           type="button"
           onClick={() => onRoll(entry.tokenId)}
           aria-label={`Roll initiative for ${name}`}
           title={isGM ? 'Roll initiative for this token' : 'Roll your initiative'}
-          className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors"
+          className={cn(ACTION_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
         >
           <Dices className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
@@ -346,13 +356,13 @@ function CombatantRow({
           onClick={() => onRemove(entry.tokenId)}
           aria-label={`Remove ${name} from initiative`}
           title="Remove from initiative"
-          className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-danger/10 text-stone-gray hover:text-danger-ink transition-colors"
+          className={cn(ACTION_BUTTON, 'hover:bg-danger/10 hover:text-danger-ink')}
         >
           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       )}
     </>
-  );
+  ));
 
   /** Drag handle (GM). The handle also takes the Up and Down arrow keys, which move the row one place. It drags with every pointer, and is the only part of the row a finger drags. */
   const grip = isGM && (
@@ -575,7 +585,14 @@ function CombatantRow({
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
 
-export default function InitiativeTracker() {
+export default function InitiativeTracker({ phoneActions = 'menu' }: {
+  /**
+   * Where a touch screen puts the GM's die and bin: in one ... button at the row's end that opens the row's menu ('menu'),
+   * or beside the value there as with a mouse ('row'). Both leave the row one line; /dev/combat?look=row shows the second.
+   * 'menu' is the app's: at 360 px, 'row' leaves the name about 70 px, so an 18-letter name takes three lines or breaks inside a word.
+   */
+  phoneActions?: 'row' | 'menu';
+} = {}) {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -623,7 +640,7 @@ export default function InitiativeTracker() {
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
   // the one open.
-  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
+  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; fromMore: boolean; opening: number } | null>(null);
   const menuOpenings = useRef(0);
   const [sheet, setSheet] = useState<{ character: Character; tokenId: string } | null>(null);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
@@ -671,6 +688,18 @@ export default function InitiativeTracker() {
         },
       });
     }
+    // Where a finger has no arrows and no mouse to drag with, the GM's row actions too: one menu, as a long-press opens it.
+    if (isGM && coarsePointer) {
+      const index = combatState.combatants.findIndex((c) => c.tokenId === entry.tokenId);
+      if (items.length > 0) items.push({ kind: 'separator', id: 'row-sep' });
+      items.push(
+        { kind: 'command', id: 'move-up', icon: ArrowUp, label: 'Move up', disabled: index <= 0, run: () => moveCombatant(entry.tokenId, -1, 'menu') },
+        { kind: 'command', id: 'move-down', icon: ArrowDown, label: 'Move down', disabled: index === combatState.combatants.length - 1, run: () => moveCombatant(entry.tokenId, 1, 'menu') },
+        { kind: 'command', id: 'roll-initiative', icon: Dices, label: 'Roll initiative', run: () => handleRollForToken(entry.tokenId) },
+        { kind: 'separator', id: 'remove-sep' },
+        { kind: 'command', id: 'remove', icon: Trash2, label: 'Remove from initiative', tone: 'danger', run: () => handleRemove(entry.tokenId) },
+      );
+    }
     return items;
   };
 
@@ -691,9 +720,9 @@ export default function InitiativeTracker() {
   const closeMenu = () => {
     const opened = menu;
     setMenu(null);
-    // From the keyboard, the cursor goes back to the name it came from.
+    // From the keyboard, the cursor goes back to the name or the ... button it came from.
     if (opened?.byKeyboard) {
-      listRef.current?.querySelector<HTMLElement>(`[data-combatant-name="${CSS.escape(opened.tokenId)}"]`)?.focus();
+      listRef.current?.querySelector<HTMLElement>(`[${opened.fromMore ? 'data-combatant-more' : 'data-combatant-name'}="${CSS.escape(opened.tokenId)}"]`)?.focus();
     }
   };
 
@@ -845,7 +874,7 @@ export default function InitiativeTracker() {
     if (!moved) return;
     refocusAfterMove.current = null;
     const id = CSS.escape(moved.tokenId);
-    const button = moved.from === 'grip' ? null
+    const button = moved.from === 'grip' || moved.from === 'menu' ? null
       : listRef.current?.querySelector<HTMLButtonElement>(`[data-move-token="${id}"][data-move="${moved.from}"]`);
     const target = button && !button.disabled ? button : listRef.current?.querySelector<HTMLElement>(`[data-grip-token="${id}"]`);
     if (target && document.activeElement !== target) target.focus();
@@ -944,9 +973,10 @@ export default function InitiativeTracker() {
                       return isGM && combatant?.statBlock && !combatant.characterId
                         ? () => useStatBlockCards.getState().open(entry.tokenId) : undefined;
                     })()}
-                    onOpenMenu={(tokenId, x, y, byKeyboard) => {
+                    moreButton={isGM && coarsePointer && phoneActions === 'menu'}
+                    onOpenMenu={(tokenId, x, y, byKeyboard, fromMore = false) => {
                       menuOpenings.current += 1;
-                      setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
+                      setMenu({ tokenId, x, y, byKeyboard, fromMore, opening: menuOpenings.current });
                     }}
                     controller={controllerOf(entry)}
                     onOpenSheet={(tokenId) => {

@@ -37,7 +37,7 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   trailing?: ReactNode;
   /** The leading slot holds a grip beside its picture: as wide as both, as high as every ring. */
   grip?: boolean;
-  /** The last slot, a group of small icon buttons (p-1 round a 14 px icon, touch-target): beside the others with a mouse, on a line of its own at the right on a touch screen, where each is 44 px. */
+  /** The last slot, a group of small icon buttons (p-1 round a 14 px icon, touch-target): at the row's end, 22 px each with a mouse and 44 px on a touch screen, the row staying one line. */
   actions?: ReactNode;
   /** The row's colour when it is active, pointed at or hovered, as `before:` classes: a rounded fill between the two hairlines, 4 px from each, reaching 8 px past the text line. */
   fill?: string;
