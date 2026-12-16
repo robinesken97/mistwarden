@@ -1069,7 +1069,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {tokenType !== TokenType.OBJECT && (
           <section>
             <BlockStack>
-              {/* 16 px to the first field, as under every sub-header; the fields stay a block apart (24). */}
+              {/* 16 px to the first field, as under every sub-header; the fields 12 px apart (BlockStack). */}
               <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Sight and senses</BlockHeader>
               {SENSES.map(({ sense, field }) => (
                 <TokenVisionField
