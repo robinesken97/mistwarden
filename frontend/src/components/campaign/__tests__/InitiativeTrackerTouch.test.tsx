@@ -92,6 +92,25 @@ it("makes a combatant's name tall enough for a finger", () => {
   expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('touch-hit');
 });
 
+// The finger-controls rule of the phone's panel (index.css) gives every button 44 px of height, which would stand the name 44 px
+// tall and push the hit points away from it, and the value's 44 px would make a one-line row 4 px taller than the ring's: the name
+// and the value keep their drawn height (min-h-0!), their 44 px are touch-hit's.
+it("keeps the name's and the value's drawn height where the phone's panel gives every button 44 px", () => {
+  render(<InitiativeTracker />);
+
+  expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('min-h-0!');
+  expect(classesOf(screen.getByRole('button', { name: /^Initiative for Goblin/ }))).toEqual(expect.arrayContaining(['touch-hit', 'min-h-0!']));
+});
+
+// The grip's 44 px reach 15 px past the row's left line and, on the right, over the gap and the picture's edge (drawn over it), so
+// the ink stands 8 px from the picture, as with a mouse, and the name column is 11 px wider.
+it("draws the grip's hit area over the gap and the picture's edge, its ink 8 px from the picture", () => {
+  render(<InitiativeTracker />);
+
+  expect(classesOf(screen.getByRole('button', { name: 'Move Goblin' })))
+    .toEqual(expect.arrayContaining(['pointer-coarse:-ml-[0.9375rem]', 'pointer-coarse:-mr-[0.6875rem]', 'pointer-coarse:z-10', 'touch-target']));
+});
+
 /** A primary pointer that is a finger, as on a phone or a tablet. */
 function onATouchScreen() {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -398,7 +417,7 @@ describe("the GM's row actions on a touch screen", () => {
   it("name the ... button, not the die, in the GM's hint before the fight", () => {
     onATouchScreen();
     const { container, unmount } = render(<InitiativeTracker />);
-    expect(container.textContent).toContain('for more');
+    expect(container.textContent).toContain('Actions on a row: move, roll or remove');
     expect(container.textContent).not.toContain('to roll');
     unmount();
     const row = render(<InitiativeTracker phoneActions="row" />);

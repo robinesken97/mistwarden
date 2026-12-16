@@ -384,8 +384,9 @@ function CombatantRow({
           onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
         }
       }}
-      // Its ink on the row's left line; a finger's 44 px overhang the slot.
-      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+      // Its ink on the row's left line; a finger's 44 px overhang the slot: 15 px past the line on the left, and on the right (-mr)
+      // over the gap and 7 px of the picture, which the grip is drawn over, so the ink stands 8 px from the picture as with a mouse.
+      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.6875rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
     >
       <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
     </button>
@@ -497,7 +498,7 @@ function CombatantRow({
           data-combatant-name={entry.tokenId}
           title="Open the stat block"
           onClick={onOpenStatBlock}
-          className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`block max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
           {/* The scroll stands in the name's end padding, so it never wraps away from the last word; after a long last word it may
               take the next line instead, as the padding would break that word in a narrow rail. */}
@@ -520,7 +521,7 @@ function CombatantRow({
             const rect = e.currentTarget.getBoundingClientRect();
             onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
           }}
-          className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`block max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
           {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
           <span className={`block ${NAME_TRIM}`}>{name}</span>
@@ -529,13 +530,18 @@ function CombatantRow({
         <span className={nameClasses}>{name}</span>
       )}
       pill={controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
-      tag={down ? <span className="text-danger-ink">Down</span> : undefined}
-      line={entry.hp && (isGM && token ? (
-        <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
-          className="touch-hit whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
-          {`HP ${entry.hp.current}/${entry.hp.max}`}
-        </button>
-      ) : `HP ${entry.hp.current}/${entry.hp.max}`)}
+      // Whole parts (Down, the hit points): one that does not fit beside the other wraps to the next line, never into the symbols.
+      line={(down || entry.hp) && (
+        <span className="library-row-parts">
+          {down && <span className="font-semibold text-danger-ink">Down</span>}
+          {entry.hp && <span>{isGM && token ? (
+            <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
+              className="touch-hit whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
+              {`HP ${entry.hp.current}/${entry.hp.max}`}
+            </button>
+          ) : `HP ${entry.hp.current}/${entry.hp.max}`}</span>}
+        </span>
+      )}
       trailing={(
         <div className="flex items-center">
           {/* Disposition icon */}
@@ -563,7 +569,7 @@ function CombatantRow({
               <button
                 ref={valueButtonRef}
                 type="button"
-                className={`touch-hit inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+                className={`touch-hit min-h-0! inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
                 onClick={() => setEditing(true)}
                 aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
                 title="Click to edit initiative value"
@@ -1065,7 +1071,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
               <Hint className="text-center">
                 {coarsePointer && phoneActions === 'menu'
                   // The die is in the row's menu there.
-                  ? <>Drag to reorder · Click a value to edit · <Ellipsis className="w-3 h-3 inline" /> for more</>
+                  ? <>Drag to reorder · Click a value to edit · <span className="whitespace-nowrap"><Ellipsis className="w-3 h-3 inline" /> Actions</span> on a row: move, roll or remove</>
                   : <>Drag to reorder · Click a value to edit · <Dices className="w-3 h-3 inline" /> to roll</>}
               </Hint>
             )}

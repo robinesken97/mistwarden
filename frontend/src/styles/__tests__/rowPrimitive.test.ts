@@ -289,7 +289,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
     expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
     // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
-    expect(src('InitiativeTracker.tsx')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
+    // The one `!` allowed is the name button's `min-h-0!`: it keeps its drawn size where the phone's panel gives every button 44 px (.finger-controls, unlayered).
+    expect(src('InitiativeTracker.tsx').replace(/touch-hit min-h-0!/g, 'touch-hit')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
     expect(src('GmToolPanelContainer.tsx')).not.toMatch(/uppercase tracking-wider/);
     for (const file of ['VibeTracker.tsx', 'SessionControls.tsx']) {
       expect(src(file)).not.toMatch(/text-sm font-semibold text-brand-ink|text-xs text-warm-gray|italic|bg-parchment\/60/);
