@@ -402,8 +402,8 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 {/* Error / success */}
                 {moveError && <Hint role="alert" className="text-danger-ink!">{moveError}</Hint>}
                 {moveSuccess && (
-                  <Hint role="status" className="flex min-h-[1.125rem] items-center gap-1 text-brand-ink!">
-                    <Check className="size-4 shrink-0" aria-hidden="true" />
+                  <Hint role="status" className="flex items-center gap-1 text-brand-ink!">
+                    <Check className="-my-1 size-4 shrink-0" aria-hidden="true" />
                     <span className="[text-box:trim-both_cap_alphabetic]">Asset moved successfully.</span>
                   </Hint>
                 )}
