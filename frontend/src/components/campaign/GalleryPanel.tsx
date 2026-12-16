@@ -545,7 +545,7 @@ function NameDialog({ naming, onSubmit, onClose }: { naming: Naming; onSubmit: (
     >
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Name" hint={naming.kind === 'folder' ? 'Every picture in the folder moves with it. A folder that has this name already takes them in.' : undefined} error={error}>
-          {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={naming.kind === 'picture' ? 120 : 80} autoComplete="off" autoFocus />}
+          {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={naming.kind === 'picture' ? 120 : 80} autoComplete="off" data-autofocus />}
         </Field>
       </form>
     </Modal>
