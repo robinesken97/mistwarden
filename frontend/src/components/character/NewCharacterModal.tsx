@@ -7,7 +7,7 @@ import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
 import { Block, Hint, Modal, Select } from '@/components/ui';
 import { RowGroup } from '@/components/ui/Row';
-import RadioRow from './RadioRow';
+import RadioRow, { RadioList } from './RadioRow';
 import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
@@ -174,19 +174,26 @@ export default function NewCharacterModal({
 
   /**
    * When true, the sheet is also published as a shared template after the
-   * character is created. Held in a ref rather than state because the second
-   * submit button sets it immediately before the form submits, and a state
-   * update would not have landed by the time handleSubmit reads it.
+   * character is created. Set only while the publish button's requestSubmit
+   * runs the submit handler (synchronously), so a submit the form blocks
+   * cannot leave it set for the next one.
    */
   const alsoPublishTemplate = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const publishAndCreate = () => {
+    alsoPublishTemplate.current = true;
+    try {
+      formRef.current?.requestSubmit();
+    } finally {
+      alsoPublishTemplate.current = false;
+    }
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
-    // Read once and cleared for every way this submit ends, so a create that
-    // fails or is stopped here does not publish on the next plain Create.
     const publishTemplate = alsoPublishTemplate.current;
-    alsoPublishTemplate.current = false;
 
     // Validation
     if (name.trim().length < 2) {
@@ -298,18 +305,6 @@ export default function NewCharacterModal({
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
             Cancel
           </Button>
-          {/* Publish the same sheet for others to copy, in one step. */}
-          <Button
-            type="submit"
-            form={FORM_ID}
-            variant="secondary"
-            disabled={loading || !isFormValid}
-            onClick={() => { alsoPublishTemplate.current = true; }}
-            title="Create this character and also publish it as a template others can copy"
-            className="disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Create &amp; Publish as Template
-          </Button>
           <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid} className="disabled:opacity-50 disabled:cursor-not-allowed">
             {loading ? (
               <>
@@ -322,6 +317,17 @@ export default function NewCharacterModal({
                 Create Character
               </>
             )}
+          </Button>
+          {/* Publish the same sheet for others to copy, in one step. Not a submit button: Enter must only create. */}
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={loading || !isFormValid}
+            onClick={publishAndCreate}
+            title="Create this character and also publish it as a template others can copy"
+            className="disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Create &amp; Publish as Template
           </Button>
         </>
       }
@@ -336,7 +342,7 @@ export default function NewCharacterModal({
               )}
 
               {/* Form */}
-              <form id={FORM_ID} onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-3">
                 {/* Character Name */}
                 <Block>
                   <label
@@ -426,7 +432,7 @@ export default function NewCharacterModal({
                 {/* Template Selection (only if game system is selected) */}
                 {gameSystem && (
                   <RowGroup title="Character Template" className="row-group-ruled" note="Templates pre-fill the character sheet with example data">
-                    <div role="radiogroup" aria-label="Character Template" className="row-list">
+                    <RadioList label="Character Template">
                       {getTemplateOptions().map((template) => (
                         <RadioRow
                           key={template.value}
@@ -435,13 +441,12 @@ export default function NewCharacterModal({
                           checked={selectedTemplate === template.value}
                           onChange={() => setSelectedTemplate(template.value)}
                           disabled={loading}
-                          label={template.label}
                           title={template.label}
                           line={template.description}
                           trailing={template.value !== 'blank' && <Sparkles className="size-5 text-accent-ink" aria-hidden="true" />}
                         />
                       ))}
-                    </div>
+                    </RadioList>
                   </RowGroup>
                 )}
 
