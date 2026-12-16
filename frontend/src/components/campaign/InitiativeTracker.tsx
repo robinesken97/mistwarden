@@ -384,9 +384,9 @@ function CombatantRow({
           onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
         }
       }}
-      // Its ink on the row's left line; a finger's 44 px overhang the slot: 15 px past the line on the left, and on the right (-mr)
-      // over the gap and 7 px of the picture, which the grip is drawn over, so the ink stands 8 px from the picture as with a mouse.
-      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.6875rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+      // Its box on the row's left line; a finger's 44 px overhang the slot: 15 px past the line on the left, and on the right (-mr)
+      // over the gap and 11 px of the picture, which the grip is drawn over, so the dots stand as far from the picture as a mouse's.
+      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.9375rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
     >
       <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
     </button>

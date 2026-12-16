@@ -102,13 +102,13 @@ it("keeps the name's and the value's drawn height where the phone's panel gives 
   expect(classesOf(screen.getByRole('button', { name: /^Initiative for Goblin/ }))).toEqual(expect.arrayContaining(['touch-hit', 'min-h-0!']));
 });
 
-// The grip's 44 px reach 15 px past the row's left line and, on the right, over the gap and the picture's edge (drawn over it), so
-// the ink stands 8 px from the picture, as with a mouse, and the name column is 11 px wider.
-it("draws the grip's hit area over the gap and the picture's edge, its ink 8 px from the picture", () => {
+// The grip's 44 px reach 15 px past the row's left line and, on the right, over the gap and 11 px of the picture (drawn over it), so
+// the dots stand 8.7 px from the picture, as a mouse's do, and the name column is 15 px wider than with the box beside the picture.
+it("draws the grip's hit area over the gap and the picture's edge, its dots as far from the picture as a mouse's", () => {
   render(<InitiativeTracker />);
 
   expect(classesOf(screen.getByRole('button', { name: 'Move Goblin' })))
-    .toEqual(expect.arrayContaining(['pointer-coarse:-ml-[0.9375rem]', 'pointer-coarse:-mr-[0.6875rem]', 'pointer-coarse:z-10', 'touch-target']));
+    .toEqual(expect.arrayContaining(['pointer-coarse:-ml-[0.9375rem]', 'pointer-coarse:-mr-[0.9375rem]', 'pointer-coarse:z-10', 'touch-target']));
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */
