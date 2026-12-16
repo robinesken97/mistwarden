@@ -12,6 +12,7 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
+import { Block } from '@/components/ui/Block';
 import { Button, DIALOG_ACTIONS, Modal, Field, Input, Textarea, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -104,87 +105,89 @@ export default function CreateCampaignModal({
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
-          {(field) => (
-            <Input
-              {...field}
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="The Lantern Road"
-              maxLength={CAMPAIGN_LIMITS.maxNameLength}
-              disabled={loading}
-              data-autofocus
-              required
-            />
-          )}
-        </Field>
-
-        <Field label="Game System" hint="Select the game system for this campaign. This determines character sheet layouts and validation.">
-          {(field) => (
-            <Select
-              {...field}
-              value={gameSystem || ''}
-              onChange={(e) => setGameSystem((e.target.value as GameSystem) || null)}
-              disabled={loading}
-            >
-              <option value="">Flexible (No System)</option>
-              {GAME_SYSTEM_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-
-        {gameSystem === GameSystem.FIFTH_EDITION && (
-          <div role="group" aria-labelledby="create-ruleset" className="space-y-2">
-            <div>
-              <div id="create-ruleset" className="text-sm font-medium text-ink">Ruleset</div>
-              <p className="mt-1 text-sm text-ink-muted">Sets the rule parameters and the books the Library lists. Custom lets you change each one.</p>
-            </div>
-            <RulesetSegments
-              className="bg-canvas! ring-1 ring-inset ring-ink/10"
-              value={ruleset}
-              onPick={(v) => {
-                if (v === 'custom') setCustomOpen(true);
-                else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
-              }}
-            />
-            {ruleset === 'custom' && (
-              <div>
-                <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
-                <div className="flex min-h-[52px] flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink">
-                  <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
-                  <ChoiceSegments
-                    label="Content policy"
-                    hideLabel
-                    value={ruleValues.contentPolicy}
-                    onChange={(contentPolicy) => setRuleValues((v) => ({ ...v, contentPolicy }))}
-                    options={CONTENT_POLICY_OPTIONS}
-                    disabled={loading}
-                    className="w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10"
-                  />
-                </div>
-              </div>
+        <Block>
+          <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
+            {(field) => (
+              <Input
+                {...field}
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="The Lantern Road"
+                maxLength={CAMPAIGN_LIMITS.maxNameLength}
+                disabled={loading}
+                data-autofocus
+                required
+              />
             )}
-          </div>
-        )}
+          </Field>
 
-        <Field label="Description" hint="Brief overview of your campaign's story and setting">
-          {(field) => (
-            <Textarea
-              {...field}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="A classic fantasy adventure where heroes search for a forgotten temple..."
-              maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
-              rows={4}
-              disabled={loading}
-            />
+          <Field label="Game System" hint="Select the game system for this campaign. This determines character sheet layouts and validation.">
+            {(field) => (
+              <Select
+                {...field}
+                value={gameSystem || ''}
+                onChange={(e) => setGameSystem((e.target.value as GameSystem) || null)}
+                disabled={loading}
+              >
+                <option value="">Flexible (No System)</option>
+                {GAME_SYSTEM_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+
+          {gameSystem === GameSystem.FIFTH_EDITION && (
+            <div role="group" aria-labelledby="create-ruleset" className="space-y-2">
+              <div>
+                <div id="create-ruleset" className="text-sm font-medium text-ink">Ruleset</div>
+                <p className="mt-1 text-sm text-ink-muted">Sets the rule parameters and the books the Library lists. Custom lets you change each one.</p>
+              </div>
+              <RulesetSegments
+                className="bg-canvas! ring-1 ring-inset ring-ink/10"
+                value={ruleset}
+                onPick={(v) => {
+                  if (v === 'custom') setCustomOpen(true);
+                  else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
+                }}
+              />
+              {ruleset === 'custom' && (
+                <div>
+                  <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
+                  <div className="flex min-h-[52px] flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink">
+                    <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
+                    <ChoiceSegments
+                      label="Content policy"
+                      hideLabel
+                      value={ruleValues.contentPolicy}
+                      onChange={(contentPolicy) => setRuleValues((v) => ({ ...v, contentPolicy }))}
+                      options={CONTENT_POLICY_OPTIONS}
+                      disabled={loading}
+                      className="w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
-        </Field>
+
+          <Field label="Description" hint="Brief overview of your campaign's story and setting">
+            {(field) => (
+              <Textarea
+                {...field}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="A classic fantasy adventure where heroes search for a forgotten temple..."
+                maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
+                rows={4}
+                disabled={loading}
+              />
+            )}
+          </Field>
+        </Block>
 
         {/* Info Box */}
         <div className="rounded-lg p-4 bg-brand/10 border border-brand/30">

@@ -37,6 +37,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import AutomationHint from '@/components/ui/AutomationHint';
 import StateIcon from '@/components/ui/StateIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
 import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
@@ -339,7 +340,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       )}
       {attack && ctx && coverLevel && (
         <Block className={SECTION}>
-          <BlockHeader as="div">Cover</BlockHeader>
+          <FieldLabel as="div">Cover</FieldLabel>
           <ChoiceSegments<CoverLevel>
             label="Cover"
             hideLabel

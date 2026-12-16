@@ -1113,9 +1113,15 @@ select:not([multiple], [size]) {
 .library-filter-widest { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; padding: 0 2.125rem 0 .75rem; }
 .library-filter-widest::before { content: attr(data-words); }
 /* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): muted 14,
-   its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. */
-.field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }
-.field-label > * { text-box: trim-both cap alphabetic; min-width: 0; }
+   its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. A label that wraps
+   grows by its lines (.61: a hair under the 10 px, so one line is exactly 10). */
+.field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: .625rem; line-height: 1.25rem; color: var(--color-ink-muted); }
+.field-label > * { margin-block: calc((.61rem - 1cap) / 2); text-box: trim-both cap alphabetic; min-width: 0; }
+/* Safari 17 has no text-box: the same 10 px line out of the 20 px line box. */
+@supports not (text-box: trim-both cap alphabetic) { .field-label > * { margin-block: -.3125rem; } }
+/* One field after another in a stack of blocks (BlockStack): 12 px of ink from a control or its note to the next label, not the
+   stack's 24. A field under text or under rows, or under a group that has a sub-header and no line of its own, keeps the 24. */
+.block-stack > :has(input, button):not(.row, .row-list, :has(> .row-list:last-child), :has(> .row-sub:first-child):not(.block-group)) + .block-col:has(> .field-label:first-child) { margin-top: calc(var(--row-in) - 1.5rem); }
 .field-label > b { font-weight: 600; color: var(--color-ink-secondary); font-variant-numeric: tabular-nums lining-nums; }
 /* Over a slider: its 4 px track sits in the middle of the 40 px hit area, 12 px of ink under the label. */
 .field-label.field-label-slider { margin-bottom: -1.125rem; }
@@ -1144,11 +1150,6 @@ select:not([multiple], [size]) {
 }
 /* A one-line text alone in its row ("No open invitations") has nothing beside it to line up with: its ink. */
 .card-body .row > .row-text:only-child:not(:has(> .row-line)) { min-height: 0; }
-/* A field in a block (SettingsField): label, control and hint 12 px of ink apart, the hint 14/20 as any note (its class). In a dialog
-   (ItemEditor, TokenVisionField) it keeps its 6 px and its 12 px hint for now. */
-.card-body .settings-field > label { margin-bottom: var(--row-in); }
-.card-body .settings-field > label > span { text-box: trim-both cap alphabetic; }
-.card-body .settings-field > .settings-hint { margin-top: var(--row-in); text-box: trim-both cap alphabetic; }
 .row.row-end { align-items: end; }
 /* Under a sheet section's title line (sheetStyle SHEET_TITLE): 12 px of ink to the section's first ink, as above the line. Text
    starts at its capitals; a list of rows brings its own 12 px of air and adds nothing. In the components layer, so a part's own trim (a cap-trimmed note) wins. */

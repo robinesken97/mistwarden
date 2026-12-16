@@ -37,7 +37,8 @@ import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import { fromSources, itemDisplayName, itemMeta, itemSymbol, itemType, libraryItemFacts, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
-import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
@@ -403,14 +404,14 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
     <>
       {family ? (
         <Block>
-          <BlockHeader as="div">Give as</BlockHeader>
+          <FieldLabel as="div">Give as</FieldLabel>
           <ChoiceSegments label="Give as" hideLabel describedBy={hintId} value={String(variant.bonus) as (typeof BONUS_CHOICES)[number][0]} options={BONUS_CHOICES}
             onChange={(v) => onChange({ bonus: Number(v) as Variant['bonus'], base: null })} />
           <Hint id={hintId}>The bonus the copy gets. Base is the plain item</Hint>
         </Block>
       ) : (
         <Block>
-          <BlockHeader as="div">Base {noun}</BlockHeader>
+          <FieldLabel as="div">Base {noun}</FieldLabel>
           <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
             symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base ? itemDisplayName(base.name) : undefined} parts={base ? baseParts(base) : []} />
           <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC' : 'The base gives the damage'}</Hint>
@@ -526,14 +527,14 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
           {characters.length > 0 && (
             <>
               <Block>
-                <BlockHeader as="label" htmlFor={characterField}>Character</BlockHeader>
+                <FieldLabel htmlFor={characterField}>Character</FieldLabel>
                 <Select id={characterField} value={chosen?.id ?? ''} onChange={(e) => setCharacterId(e.target.value)} aria-describedby={`${characterField}-hint`}>
                   {characters.map((c) => <option key={c.id} value={c.id} data-hint={c.player}>{c.name}</option>)}
                 </Select>
                 {chosen && <Hint id={`${characterField}-hint`}>Played by {chosen.player}</Hint>}
               </Block>
               <Block>
-                <BlockHeader as="label" htmlFor={quantityField}>Quantity</BlockHeader>
+                <FieldLabel htmlFor={quantityField}>Quantity</FieldLabel>
                 <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
                   aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
                 <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped</Hint>

@@ -269,7 +269,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <BlockHeader as="label" htmlFor={ids.slot}>Slot level</BlockHeader>
+            <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={GHOST_IN_BLOCK}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>
@@ -301,7 +301,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         </Block>
 
         <Block>
-          <BlockHeader as="label" htmlFor={ids.duration}>Duration</BlockHeader>
+          <FieldLabel htmlFor={ids.duration}>Duration</FieldLabel>
           <SpanField id={ids.duration} label="Duration" span={duration} onChange={setDuration} none="Until ended" />
           {durationHint && <Hint>{durationHint}</Hint>}
         </Block>

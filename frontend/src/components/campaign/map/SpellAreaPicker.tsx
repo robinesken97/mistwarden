@@ -13,6 +13,7 @@ import { Backpack, WandSparkles } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { Select } from '@/components/ui';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -58,8 +59,7 @@ export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = 
   return (
     <Block>
       {trigger
-        // A trigger's field label, muted 14 as the card's other labels in Trigger mode.
-        ? <div className="flex h-2.5 items-center text-sm text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">Effect</span></div>
+        ? <FieldLabel as="div">Effect</FieldLabel>
         : <BlockHeader as="div" icon={WandSparkles}>From spell</BlockHeader>}
       <LibraryField
         aria-label={chosen ? `${trigger ? 'Effect' : 'From spell'}: ${chosen.label}` : trigger ? 'Effect' : 'From spell'}
