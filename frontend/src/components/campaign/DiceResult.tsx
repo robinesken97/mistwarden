@@ -386,7 +386,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         <span data-dice-right className="row-trail">
           {/* How it ended, beside the total from a tablet up, under it on a phone (Robin 16.12.). */}
           {outcome && (
-            <span data-dice-outcome="beside" className={cn('hidden flex-col items-end gap-y-(--row-l2) text-sm leading-5 font-semibold min-[46rem]:flex', outcomeInk)}>
+            <span data-dice-outcome="beside" className={cn('hidden flex-col items-center gap-y-(--row-l2) text-sm leading-5 font-semibold min-[46rem]:flex', outcomeInk)}>
               {crit && <span className={CAP}>Critical</span>}
               <span className={CAP}>{outcome.text}</span>
             </span>
@@ -413,9 +413,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             ) : <TotalLine>{total}</TotalLine>}
             {/* How it ended, under the total: the same place for an attack, a save and a check. Flush right and out of the column's width, so the totals keep one line. */}
             {outcome && (
-              <span data-dice-outcome="under" className={cn('flex w-0 min-w-full flex-col items-end gap-y-(--row-l2) whitespace-nowrap text-sm leading-5 font-semibold min-[46rem]:hidden', outcomeInk)}>
-                {crit && <span className={CAP}>Critical</span>}
-                <span className={CAP}>{outcome.text}</span>
+              <span data-dice-outcome="under" className={cn('flex w-0 min-w-full justify-end whitespace-nowrap text-sm leading-5 font-semibold min-[46rem]:hidden', outcomeInk)}>
+                <span className="flex flex-col items-center gap-y-(--row-l2)">
+                  {crit && <span className={CAP}>Critical</span>}
+                  <span className={CAP}>{outcome.text}</span>
+                </span>
               </span>
             )}
           </span>
