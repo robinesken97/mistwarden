@@ -119,15 +119,16 @@ describe('InvitePlayerModal', () => {
     expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [false, true]]);
   });
 
-  it('scrolls in the dialog\'s body, never in the list: the search field and the buttons stay in place', async () => {
+  // Only the list of matches scrolls: the note about the first 20 matches and the email switch stay in sight under it.
+  it('scrolls only the list of matches: the search field, the note, the email switch and the buttons stay in place', async () => {
+    listInvitableUsers.mockResolvedValue({ users: [alice], hasMore: true });
     open();
     fireEvent.change(searchBox(), { target: { value: 'ali' } });
     const group = await screen.findByRole('radiogroup', { name: 'People who match' });
-    expect(group.className).not.toMatch(/overflow|max-h/);
-    const scroller = group.closest('.overflow-y-auto');
-    expect(scroller).not.toBeNull();
-    expect(scroller?.contains(searchBox())).toBe(false);
-    expect(scroller?.contains(screen.getByRole('button', { name: /send invitation/i }))).toBe(false);
+    expect(group.className).toMatch(/overflow-y-auto/);
+    for (const outside of [searchBox(), screen.getByText(/Showing the first 20 matches/), screen.getByRole('switch', { name: 'Also email them an invitation' }), screen.getByRole('button', { name: /send invitation/i })]) {
+      expect(group.contains(outside)).toBe(false);
+    }
   });
 
   it('keeps an error outside the scroller, and the footer the same while it sends', async () => {

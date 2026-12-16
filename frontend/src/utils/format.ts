@@ -51,7 +51,7 @@ export function formatRelativeTime(date: string | Date, options: RelativeTimeOpt
 /**
  * How a length of time is written:
  * - `largest`: its largest whole unit, "45s", "5m", "3h", "2d".
- * - `hoursMinutes`: to the nearest minute, "3h 30m", "45m", or "<1m" under half a minute.
+ * - `hoursMinutes`: to the nearest minute, "3h 30m", "3h" on the hour, "45m", or "<1m" under half a minute.
  */
 export type DurationStyle = 'largest' | 'hoursMinutes';
 
@@ -68,7 +68,8 @@ export function formatDuration(ms: number, style: DurationStyle): string {
   const minutes = Math.round(ms / 60000);
   if (minutes < 1) return '<1m';
   const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+  if (hours === 0) return `${minutes}m`;
+  return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
 }
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;

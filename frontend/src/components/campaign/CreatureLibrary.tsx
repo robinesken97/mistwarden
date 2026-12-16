@@ -657,7 +657,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         )}
       </div>
       {mayListSrdCreature && (
-        <SrdCredit className="p-4" />
+        <SrdCredit className="border-t border-ink/12 p-4" />
       )}
       </LibraryScroll>
       </div>{/* the list */}

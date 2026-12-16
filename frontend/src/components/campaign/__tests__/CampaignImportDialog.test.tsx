@@ -139,7 +139,7 @@ describe('CampaignImportDialog done screen', () => {
       const main = await screen.findByRole('button', { name: /Import Campaign/ });
       const footer = main.parentElement;
       fireEvent.click(main);
-      await screen.findByText('Importing campaign...');
+      await screen.findByText('Importing campaign');
       const again = screen.getByRole('button', { name: /Import Campaign/ });
       expect(again.parentElement).toBe(footer);
       expect(again.getAttribute('aria-busy')).toBe('true');
@@ -246,7 +246,7 @@ describe('CampaignImportDialog while an import is running', () => {
     render(<CampaignImportDialog isOpen onClose={onClose} />);
     chooseArchive();
     fireEvent.click(await screen.findByRole('button', { name: /Import Campaign/ }));
-    await screen.findByText('Importing campaign...');
+    await screen.findByText('Importing campaign');
     return finish;
   }
 
@@ -261,7 +261,7 @@ describe('CampaignImportDialog while an import is running', () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
-    expect(screen.getByText('Importing campaign...')).toBeTruthy();
+    expect(screen.getByText('Importing campaign')).toBeTruthy();
   });
 
   it('can be closed again once the import has finished', async () => {

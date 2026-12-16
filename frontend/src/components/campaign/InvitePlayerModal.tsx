@@ -161,117 +161,117 @@ export default function InvitePlayerModal({
             icon={Mail}
             className="min-w-42!"
           >
-            {sending ? 'Sending...' : 'Send Invitation'}
+            {sending ? 'Sending' : 'Send Invitation'}
           </Button>
         </>
       }
     >
-      <BlockStack className="min-h-0">
-        <Field
-          className="shrink-0"
-          label="Search by display name"
-          hint="Type at least 2 letters of their display name, or the whole name if it is one letter long."
-        >
-          {(field) => (
-            <Input
-              {...field}
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              maxLength={50}
-              autoComplete="off"
-              data-autofocus
-              disabled={sending}
-            />
-          )}
-        </Field>
-
-        {/* The body scrolls between the search field and the buttons and fades where there is more; 12 px of room each side for a row's fill (RadioList), 4 above and below so the trimmed first line keeps its tops. */}
-        <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 scroll-py-12 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
-          <BlockStack>
-            {searching && (
-              <div className="flex items-center justify-center py-4" aria-live="polite">
-                <Loader2 className="w-6 h-6 text-brand-ink animate-spin" aria-label="Searching" />
-              </div>
-            )}
-
-            {!searching && (users.length > 0 || hasMore) && (
-              <Block>
-                {users.length > 0 && (
-                  <RadioList label="People who match">
-                    {users.map((user) => (
-                      <RadioRow
-                        key={user.id}
-                        name="invitee"
-                        value={user.id}
-                        checked={selectedUserId === user.id}
-                        onChange={() => { setSelectedUserId(user.id); setError(''); }}
-                        disabled={sending}
-                        // The picture is how two people with the same name are told apart.
-                        lead={user.avatarUrl ? (
-                          <img src={user.avatarUrl} alt="" className="size-10 rounded-full object-cover" />
-                        ) : (
-                          <span className="grid size-10 place-items-center rounded-full bg-moss-green/20" aria-hidden="true">
-                            <UserIcon className="size-5 text-brand-ink" />
-                          </span>
-                        )}
-                        title={user.displayName}
-                      />
-                    ))}
-                  </RadioList>
-                )}
-
-                {hasMore && (
-                  <Hint>
-                    Showing the first {INVITE_SEARCH_MAX_RESULTS} matches. Type more of the name to narrow it down.
-                  </Hint>
-                )}
-              </Block>
-            )}
-
-            {showNoMatches && wholeNameOnly && (
-              <Hint>
-                No one called “{term}” can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
-              </Hint>
-            )}
-
-            {showNoMatches && !wholeNameOnly && (
-              <Hint>
-                No one by that name can be invited. They need an account on this server, and cannot
-                already be in this campaign or have an invitation waiting.
-              </Hint>
-            )}
-
-            {/* Email is opt-in. The invitation shows up on the player's dashboard
-                regardless, so most of the time telling them yourself is enough.
-                Note the label cannot name their email address — the invitable-users
-                endpoint withholds addresses so a DM cannot harvest them. */}
-            <SettingsRow
-              bare
-              label="Also email them an invitation"
-              hint={emailAvailable
-                ? "They'll see the invitation on their dashboard either way."
-                : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
-              hintId="invite-email-hint"
+      {/* Only the list of matches scrolls (RadioList `scrolls`, as the transfer dialog's): the search field, the note about the first 20 matches and the email switch stay in sight. The outer box scrolls only where even the list at its smallest does not fit (a window a few lines high), so nothing is out of reach; 12 px of room each side for a row's fill, 4 above and below. */}
+      <Block className="min-h-0 flex-1">
+      <div ref={bodyRef} className={cn('-mx-3 -my-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
+        <BlockStack className="min-h-0 flex-1">
+          {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
+          <Block className="min-h-0">
+            <Field
+              className="shrink-0"
+              label="Search by display name"
+              hint="Type at least 2 letters of their display name, or the whole name if it is one letter long."
             >
-              <OnOff
-                label="Also email them an invitation"
-                checked={sendEmail && emailAvailable}
-                onChange={setSendEmail}
-                disabled={sending || !emailAvailable}
-                describedBy="invite-email-hint"
-              />
-            </SettingsRow>
-          </BlockStack>
-        </div>
+              {(field) => (
+                <Input
+                  {...field}
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  maxLength={50}
+                  autoComplete="off"
+                  data-autofocus
+                  disabled={sending}
+                />
+              )}
+            </Field>
 
-        {/* Outside the scroller: a refusal shows wherever the list stands. */}
-        {error && (
-          <div role="alert" className="shrink-0 p-3 rounded-lg bg-danger/10 border border-danger/30">
-            <p className="text-sm text-danger-ink">{error}</p>
-          </div>
-        )}
-      </BlockStack>
+            {!searching && users.length > 0 && (
+              <RadioList label="People who match" scrolls="min-h-33">
+                {users.map((user) => (
+                  <RadioRow
+                    key={user.id}
+                    name="invitee"
+                    value={user.id}
+                    checked={selectedUserId === user.id}
+                    onChange={() => { setSelectedUserId(user.id); setError(''); }}
+                    disabled={sending}
+                    // The picture is how two people with the same name are told apart.
+                    lead={user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="size-10 rounded-full object-cover" />
+                    ) : (
+                      <span className="grid size-10 place-items-center rounded-full bg-moss-green/20" aria-hidden="true">
+                        <UserIcon className="size-5 text-brand-ink" />
+                      </span>
+                    )}
+                    title={user.displayName}
+                  />
+                ))}
+              </RadioList>
+            )}
+
+            {!searching && hasMore && (
+              <Hint className="shrink-0">
+                Showing the first {INVITE_SEARCH_MAX_RESULTS} matches. Type more of the name to narrow it down.
+              </Hint>
+            )}
+          </Block>
+
+          {searching && (
+            <div className="flex shrink-0 items-center justify-center py-4" aria-live="polite">
+              <Loader2 className="w-6 h-6 text-brand-ink animate-spin" aria-label="Searching" />
+            </div>
+          )}
+
+          {showNoMatches && wholeNameOnly && (
+            <Hint className="shrink-0">
+              No one called “{term}” can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
+            </Hint>
+          )}
+
+          {showNoMatches && !wholeNameOnly && (
+            <Hint className="shrink-0">
+              No one by that name can be invited. They need an account on this server, and cannot
+              already be in this campaign or have an invitation waiting.
+            </Hint>
+          )}
+
+          {/* Email is opt-in. The invitation shows up on the player's dashboard
+              regardless, so most of the time telling them yourself is enough.
+              Note the label cannot name their email address — the invitable-users
+              endpoint withholds addresses so a DM cannot harvest them. */}
+          <SettingsRow
+            bare
+            className="shrink-0"
+            label="Also email them an invitation"
+            hint={emailAvailable
+              ? "They'll see the invitation on their dashboard either way."
+              : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
+            hintId="invite-email-hint"
+          >
+            <OnOff
+              label="Also email them an invitation"
+              checked={sendEmail && emailAvailable}
+              onChange={setSendEmail}
+              disabled={sending || !emailAvailable}
+              describedBy="invite-email-hint"
+            />
+          </SettingsRow>
+        </BlockStack>
+      </div>
+
+      {/* Outside the scroller: a refusal shows wherever the list stands. */}
+      {error && (
+        <div role="alert" className="shrink-0 p-3 rounded-lg bg-danger/10 border border-danger/30">
+          <p className="text-sm text-danger-ink">{error}</p>
+        </div>
+      )}
+      </Block>
     </Modal>
   );
 }

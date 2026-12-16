@@ -356,7 +356,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
             </Button>
             {/* [C] 8rem: as wide as "Save Periods", so Cancel stays where it is while it saves. */}
             <Button onClick={handleSave} disabled={isSaving || periods.length === 0} className="min-w-32!">
-              {isSaving ? 'Saving...' : 'Save Periods'}
+              {isSaving ? 'Saving' : 'Save Periods'}
             </Button>
           </>
         }

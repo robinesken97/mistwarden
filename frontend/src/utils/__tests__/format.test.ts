@@ -167,7 +167,7 @@ describe('formatDuration', () => {
 
   it('gives hours and minutes to the nearest minute, as the session history does', () => {
     expect(lengths.map((ms) => formatDuration(ms, 'hoursMinutes'))).toEqual(
-      ['<1m', '<1m', '1m', '1m', '2m', '1h 0m', '1h 1m', '2h 2m', '24h 0m'],
+      ['<1m', '<1m', '1m', '1m', '2m', '1h', '1h 1m', '2h 2m', '24h'],
     );
   });
 });

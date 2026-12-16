@@ -242,7 +242,7 @@ export default function CampaignImportDialog({
               {loading ? (
                 <div className="flex flex-col items-center gap-3">
                   <Loader2 className="w-10 h-10 text-brand-ink animate-spin" />
-                  <p className="text-sm text-stone-gray">Reading archive...</p>
+                  <p className="text-sm text-stone-gray">Reading archive</p>
                 </div>
               ) : (
                 <Block className="items-center">
@@ -310,7 +310,7 @@ export default function CampaignImportDialog({
         {step === 'importing' && (
           <Block className="items-center py-8 text-center">
             <Loader2 className="w-12 h-12 text-brand-ink animate-spin" />
-            <p className="text-sm font-medium text-stone-gray">Importing campaign...</p>
+            <p className="text-sm font-medium text-stone-gray">Importing campaign</p>
             <Hint>This may take a moment for large archives.</Hint>
           </Block>
         )}
