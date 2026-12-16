@@ -64,9 +64,9 @@ export function Block({ children, className, loose = false, ...rest }: React.HTM
   return <div className={cn('block-col flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
-/** Blocks 24 px apart, ink to ink. */
+/** Blocks 24 px apart, ink to ink; a field's label 12 px under the field before it (index.css .block-stack). */
 export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-6', className)} {...rest}>{children}</div>;
+  return <div className={cn('block-stack flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
 /** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
