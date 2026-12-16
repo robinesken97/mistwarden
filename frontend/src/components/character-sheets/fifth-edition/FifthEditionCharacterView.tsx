@@ -115,7 +115,7 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
  * its capitals in the space between the label and the bottom padding, nothing else in the normal case. 16 px of padding all round, 104 px at least.
  * A tile with a worked-out number is a button, so a flag on it is a symbol with a styled tooltip, never a second control.
  */
-const VITAL_TILE = 'relative flex min-h-26 min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center';
+const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center';
 // 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
 // container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
 const VITAL_VALUE = 'font-heading text-[2rem] leading-none font-semibold text-ink lining-nums tabular-nums';
@@ -491,6 +491,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       return { hd, index, die, max: hitDiceMaximum(hd), spendable: !!onRoll && canSpendHitDie(hd, con), expr: die === null ? '' : spendRoll(die, con), purpose: `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}` };
     });
     // `note` is a fact worth a line (another speed, advantage); `flag` a mark on the tile (typed by hand, armor data missing).
+    let tallTiles = 'min-h-26';
     const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean; note?: string; foot?: React.ReactNode }> = [];
     const tile = (key: string, label: string, value: React.ReactNode, extra: { note?: string; flag?: React.ReactNode } = {}) => ({
       key,
@@ -569,7 +570,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const kinds = faces.length;
       const short = `${remaining}/${max ?? ''}`.length <= 3;
       const UNDER = 'absolute top-full left-1/2 mt-1 -translate-x-1/2';
-      const dieSpot = kinds > 2 ? `${UNDER} gap-0.5` : short ? '-space-x-1.5' : `${UNDER} -space-x-1.5 @min-[8rem]/tile:static @min-[8rem]/tile:mt-0 @min-[8rem]/tile:translate-x-0`;
+      const overlap = kinds > 1 ? '-space-x-1' : '';
+      const dieSpot = kinds > 2 ? `${UNDER} gap-0.5` : short ? overlap : `${UNDER} ${overlap} @min-[8rem]/tile:static @min-[8rem]/tile:mt-0 @min-[8rem]/tile:translate-x-0`;
+      // Symbols under the count hang below its baseline, so every tile is taller by 24 px (the symbols keep 16 px from the bottom edge): always for
+      // three kinds, for a long count in the seven-column layout (from 45 rem) while the sheet is narrower than 144 px tiles need (75 rem: 8 tiles of 144 px and the gaps).
+      tallTiles = kinds > 2 ? 'min-h-32' : short ? 'min-h-26' : 'min-h-26 @min-[45rem]:@max-[75rem]:min-h-32';
       const dieSize = kinds > 2 ? 20 : kinds > 1 ? 24 : 28;
       tiles.push({
         key: 'hd',
@@ -599,14 +604,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const singlePool = pools.length === 1 ? pools[0] : null;
     // A fact's line is kept in every tile of its row once any tile has one, so the values of a row stay on one line. The Hit Points tile has a row
     // of its own on a phone, so there only its own fact counts; from 45 rem all six share a row and any fact counts. The line is 0, 1 or 2 lines
-    // high: two while a note of more than 11 characters can wrap in a narrow tile (under 60 rem of sheet), else one.
+    // high: two while a note of more than 11 characters can wrap in one of the narrow tiles (under 60 rem of sheet; the double-width Hit Points tile never wraps), else one.
     const noteHp = tiles.some((t) => t.hp && t.note);
     const noteOthers = tiles.some((t) => !t.hp && t.note);
     const long = (group: typeof tiles) => group.some((t) => (t.note?.length ?? 0) > 11);
     const body = (t: (typeof tiles)[number]) => {
       const own = t.hp ? noteHp : noteOthers;
       const phone = own ? (!t.hp && long(tiles.filter((x) => !x.hp)) ? 2 : 1) : 0;
-      const mid = noteHp || noteOthers ? (long(tiles) ? 2 : 1) : 0;
+      const mid = noteHp || noteOthers ? (long(tiles.filter((x) => !x.hp)) ? 2 : 1) : 0;
       const wide = mid ? 1 : 0;
       return (
         <>
@@ -621,7 +626,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <div className="@container">
         <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
-            const cls = cn(VITAL_TILE, spanOf(t));
+            const cls = cn(VITAL_TILE, tallTiles, spanOf(t));
             if (t.key === 'init' && onRoll) {
               const advantage = fifthEditionInitiativeAdvantage(data);
               const bonus = fifthEditionInitiativeBreakdown(data, tableMods);
@@ -666,7 +671,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             if (t.key === 'hd' && pools.length > 1) {
               return (
                 <div key={t.key} className={cn('relative', spanOf(t))}>
-                  <button type="button" className={cn(VITAL_TILE, 'w-full h-full', ROLLABLE)} aria-expanded={poolsOpen} title={`Choose a Hit Die pool to spend: ${[...new Set(pools.map((p) => p.die).filter(Boolean))].join(' and ')}`} onClick={() => setPoolsOpen(!poolsOpen)}>
+                  <button type="button" className={cn(VITAL_TILE, tallTiles, 'w-full h-full', ROLLABLE)} aria-expanded={poolsOpen} title={`Choose a Hit Die pool to spend: ${[...new Set(pools.map((p) => p.die).filter(Boolean))].join(' and ')}`} onClick={() => setPoolsOpen(!poolsOpen)}>
                     {body(t)}
                   </button>
                   {poolsOpen && (
