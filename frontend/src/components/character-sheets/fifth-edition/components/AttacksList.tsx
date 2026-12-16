@@ -166,8 +166,8 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
       // The spell's symbol in a ring of its school's colour, grey where the sheet does not name the school (ride mock `.ring.r-div`).
       symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>}
       name={(
-        <span className="flex min-h-5 items-center gap-1.5">
-          {face !== null && <DieIcon face={face} size={20} label={dice!} />}
+        <span className="flex items-center gap-1.5">
+          {face !== null && <DieIcon face={face} size={20} label={dice!} className="-my-1" />}
           <span className={CAP}>{rider.name}</span>
         </span>
       )}

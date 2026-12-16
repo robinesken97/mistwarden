@@ -209,7 +209,12 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
       for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
     }
-    expect(file('FeaturePointer')).not.toMatch(/StatusPill/);
+    expect(file('FeaturePointer')).not.toMatch(/StatusPill|CHIP_LINK/);
+    // 12 px over every head's line, 16 at the standard actions' group line, 12 between the turn's chips.
+    expect(file('SpellcastingBlock').match(/const HEAD_ROW = .*/)?.[0]).toMatch(/pb-3'/);
+    expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
+    expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-ink\/12 pt-3'/);
+    expect(file('StandardActions')).not.toMatch(/grid-cols-2 gap-2"|mt-2\.5 border-t/);
   });
 
   it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {

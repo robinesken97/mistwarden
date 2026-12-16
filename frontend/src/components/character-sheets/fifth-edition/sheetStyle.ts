@@ -87,7 +87,7 @@ export const SHEET_ROWS = 'sheet-rows';
 export const SHEET_COLUMN = 'sheet-col flex min-w-0 flex-col gap-(--sheet-gap)';
 
 /** A worded button in a sub-header's line ("4 / 7 prepared", "Class"): a ghost as HeadButton, as tall as its words, its 44 px hit area over the line. */
-export const HEAD_GHOST = 'hit-44 inline-flex shrink-0 items-center gap-2 rounded-sm whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--sheet-accent)';
+export const HEAD_GHOST = 'hit-44 inline-flex shrink-0 items-center gap-2 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--sheet-accent)';
 
 export const SECTION_HEADING = 'mb-2 flex flex-wrap gap-y-1 font-body items-baseline justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2 text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase';
 /** What a heading says on its right, in plain text: "1 / 3 attuned · 38 / 120 lb". */
