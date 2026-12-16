@@ -8,6 +8,7 @@
 import { useId, useState } from 'react';
 import type { GridType } from '@/utils/tokenCentre';
 import { MAP_LIMITS } from '@/constants/mapLimits';
+import { Hint } from '@/components/ui/Block';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 // Short labels keep the three segments on one line; the title says it in full.
@@ -93,9 +94,9 @@ export default function MapGridShapeFields({
           ))}
         </div>
         {gridType !== 'square' && (
-          <p className="text-xs text-stone-gray mt-1">
-            Grid Size is the distance between neighbouring hex centres. Fog stays in squares, and templates are placed freely.
-          </p>
+          <div className="mt-3">
+            <Hint>Grid Size is the distance between neighbouring hex centres. Fog stays in squares, and templates are placed freely.</Hint>
+          </div>
         )}
       </div>
 
@@ -111,7 +112,9 @@ export default function MapGridShapeFields({
             <OffsetBox id={yId} value={offsetY} onChange={onOffsetY} />
           </label>
         </div>
-        <p className="text-xs text-stone-gray mt-1">Where the grid starts, from the picture&apos;s top-left corner.</p>
+        <div className="mt-3">
+          <Hint>Where the grid starts, from the picture&apos;s top-left corner.</Hint>
+        </div>
       </div>
     </>
   );
