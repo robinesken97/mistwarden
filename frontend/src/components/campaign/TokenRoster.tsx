@@ -35,6 +35,12 @@ import { CONDITION_PILL } from './TokenDetailsCard';
 import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
+import { BlockHeader } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
+import { StaticLibraryRow } from './LibraryRow';
+
+/** The ⋯ button in a row's 44 px action slot, its 8 px overhang above and below given back: the same as CampaignSettings' members rows have (one shared token is a follow-up). */
+const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 // ============================================
 // Props
@@ -152,61 +158,51 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
     { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: isDeleting, label: 'Removing…' } },
   ];
 
+  // What the row says under the name: the hit points, and who cannot see the token (the hide and obscure flags).
+  const parts = [hp, !token.visible && 'Hidden', token.obscured && 'Obscured'].filter(Boolean) as string[];
+
   return (
-    <div className="flex items-center gap-u8 pr-u16 pl-[2.125rem] py-1.5 rounded-ui hover:bg-moss-green/5 group">
-      {/* Token image */}
-      {token.imageUrl ? (
+    <StaticLibraryRow
+      symbol={token.imageUrl ? (
         <FramedPicture
           src={token.imageUrl}
           alt={token.name}
-          className={`w-7 h-7 rounded-full object-cover border border-moss-green/20 shrink-0 ${
-            !token.visible ? 'opacity-40' : ''
-          }`}
+          className={cn('size-full rounded-full object-cover border border-ink/20', !token.visible && 'opacity-55')}
         />
       ) : (
-        <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={`w-7 h-7 ${!token.visible ? 'opacity-40' : ''}`} />
+        <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={cn('size-full', !token.visible && 'opacity-55')} />
       )}
-
-      {/* Name + HP + conditions */}
-      <div className="flex-1 min-w-0">
-        <p title={token.name} className={`text-xs font-medium truncate ${!token.visible ? 'text-stone-gray' : 'text-charcoal'}`}>
-          {token.name}
-          {!token.visible && <span className="ml-u4 text-xs text-stone-gray">(hidden)</span>}
-          {token.obscured && <span className="ml-u4 text-xs text-stone-gray">(obscured)</span>}
-        </p>
-        {hp && (
-          <p className="text-xs text-stone-gray">{hp}</p>
-        )}
-        {/* Written out, as on the selected token's card: the map's two-letter badges are not for learning. */}
-        {conditions.length > 0 && (
-          <div className="mt-0.5 flex flex-wrap gap-1" aria-label={`Conditions of ${token.name}`}>
-            {conditions.map((condition) => <span key={condition} className={CONDITION_PILL}>{condition}</span>)}
-          </div>
-        )}
-      </div>
-
-      {/* Every action in one framed ⋯, as a popover with a mouse and a sheet on a touch screen: five icons
-          beside the name cut it short, and wrapped under it they made a second, sparse row per token. */}
-      <ScenesMenu
-        label={`Actions for ${token.name}`}
-        sheetTitle={token.name}
-        title={`Actions for ${token.name}`}
-        items={menuItems}
-        buttonClassName={cn(
-          'touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-ink/20 text-warm-gray',
-          'hover:bg-warm-amber/10 hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-brand',
-          'aria-expanded:border-brand aria-expanded:bg-brand/15 aria-expanded:text-brand-ink',
-        )}
-      >
-        {isDeleting || isDuplicating ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Ellipsis className="size-4" aria-hidden="true" />}
-      </ScenesMenu>
-
+      name={<span className={cn(!token.visible && 'text-ink-muted')}>{token.name}</span>}
+      parts={parts}
+      // Written out, as on the selected token's card: the map's two-letter badges are not for learning.
+      extra={conditions.length > 0 && (
+        <div className="flex min-w-0 flex-wrap gap-1.5" aria-label={`Conditions of ${token.name}`}>
+          {conditions.map((condition) => <span key={condition} className={CONDITION_PILL}>{condition}</span>)}
+        </div>
+      )}
+      // Every action in one framed ⋯, as a popover with a mouse and a sheet on a touch screen: five icons
+      // beside the name cut it short, and wrapped under it they made a second, sparse row per token.
+      slots={[{
+        width: 44,
+        node: (
+          <ScenesMenu
+            label={`Actions for ${token.name}`}
+            sheetTitle={token.name}
+            title={`Actions for ${token.name}`}
+            items={menuItems}
+            buttonClassName={MORE_BUTTON}
+          >
+            {isDeleting || isDuplicating ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <Ellipsis className="size-5" aria-hidden="true" />}
+          </ScenesMenu>
+        ),
+      }]}
+    >
       <RemoveTokenDialog
         token={confirmingRemove ? token : null}
         onConfirm={handleDelete}
         onCancel={() => setConfirmingRemove(false)}
       />
-    </div>
+    </StaticLibraryRow>
   );
 }
 
@@ -234,18 +230,17 @@ function TokenGroup({ label, kind, tokens, campaignId, mapId, onEditToken, defau
   if (tokens.length === 0) return null;
 
   return (
-    <div>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        // Rounded as the card is, so its focus ring stays inside the card's corners (Objects, the last, sits on them).
-        className="touch-target w-full flex items-center gap-1.5 rounded-ui px-u16 py-u4 text-xs font-semibold text-stone-gray tracking-wide hover:text-stone-gray transition-colors"
-      >
-        {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-        <span className={`size-2.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden="true" />
-        {label} ({tokens.length})
-      </button>
+    <RowGroup as="div">
+      {/* The group's sub-header, as RowGroup draws its own, but a button: it folds the group. */}
+      <BlockHeader as="h3" tone="sub" size={16} count={tokens.length} className={cn(!isOpen && 'mb-0!')}>
+        <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="hit-44 flex items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand after:[clip-path:inset(.28rem_0_0_0)]">
+          {isOpen ? <ChevronDown className="-my-1 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-1 size-4 shrink-0 text-ink-muted" />}
+          <span className={`size-2.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden="true" />
+          {label}
+        </button>
+      </BlockHeader>
       {isOpen && (
-        <div>
+        <ul>
           {tokens.map((t) => (
             <TokenRow
               key={t.id}
@@ -255,9 +250,9 @@ function TokenGroup({ label, kind, tokens, campaignId, mapId, onEditToken, defau
               onEditToken={onEditToken}
             />
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </RowGroup>
   );
 }
 
@@ -294,28 +289,20 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
   if (tokens.length === 0) return null;
 
   return (
-    // Not overflow-hidden, which cut off the focus rings of the full-width buttons: the
-    // header rounds its own hover tint to the card's corners instead.
-    <div data-tour="token-roster" className="glass-panel">
-      {/* Header */}
+    <div data-tour="token-roster" className="glass-panel p-4">
+      {/* The head is the title line; its 44 px button overhangs it (hit-44) and adds no height. The clip on this area and on the first group head's cuts the overlap at the middle between the two titles' ink (the nearest head takes the press). */}
       <button
+        type="button"
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className={`touch-target w-full flex items-center justify-between px-u16 py-2.5 hover:bg-moss-green/5 transition-colors ${isCollapsed ? 'rounded-[inherit]' : 'rounded-t-[inherit]'}`}
+        aria-expanded={!isCollapsed}
+        className="hit-44 flex w-full items-center justify-between gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand after:[clip-path:inset(0_0_.25rem_0)]"
       >
-        <div className="flex items-center gap-u8">
-          <span className="text-sm font-semibold text-brand-ink">Token Roster</span>
-          <span className="text-xs text-stone-gray">({tokens.length})</span>
-        </div>
-        {isCollapsed ? (
-          <ChevronRight className="w-4 h-4 text-stone-gray" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-stone-gray" />
-        )}
+        <BlockHeader as="div" count={tokens.length}>Token roster</BlockHeader>
+        {isCollapsed ? <ChevronRight className="-my-1 size-5 shrink-0 text-ink-muted" /> : <ChevronDown className="-my-1 size-5 shrink-0 text-ink-muted" />}
       </button>
 
-      {/* Token list */}
       {!isCollapsed && (
-        <div className="border-t border-moss-green/10 py-1 space-y-0.5">
+        <div className="card-body">
           {GROUPS.map(({ kind, label, open }) => (
             <TokenGroup
               key={kind}
