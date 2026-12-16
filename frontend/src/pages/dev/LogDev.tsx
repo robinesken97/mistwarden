@@ -24,7 +24,8 @@
 //   ?clear      the GM's eraser pressed (confirm dialog)
 //   ?newbelow   scrolled up, a message arrives (Jump to newest)
 // Play log: ?play, then
-//   ?play&open  the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries
+//   ?play&open  the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries;
+//   &five the five rolls of RailDice's ?s=five (the side-by-side with the Dice panel)
 // Names: invented.
 // ============================================
 
@@ -36,6 +37,7 @@ import ChatPanel from '@/components/campaign/ChatPanel';
 import { PlayRollLog } from '@/components/character/play/PlayRollLog';
 import type { PlayLogEntry } from '@/components/character/play/usePlayRolls';
 import { lineText } from '@/utils/logLine';
+import { FIVE_ROLLS } from './RailDice';
 import { ago, button, CAMPAIGN_ID, FAKE_SOCKET, Harness, has, ME, PanelFrame, QUERY, type, useDrive, wait, waitFor } from './logNotesHarness';
 
 const msg = (id: string, userId: string | null, name: string | null, type: MessageType, content: string, minutes: number, extra: Partial<Message> = {}): Message => ({
@@ -123,17 +125,19 @@ const PLAY: PlayLogEntry[] = [
   roll(2, 45, 'Tamsin', 'Shortsword Attack (Advantage)', '2d20kh1+6', [die(20, [18, 7], '2d20kh1'), { type: 'modifier', value: 6 }], 24, { kind: 'attack', label: 'Shortsword' }),
   roll(3, 44, 'Tamsin', 'Shortsword Damage', '1d6+4', [die(6, [5]), { type: 'modifier', value: 4 }], 9, { kind: 'damage', label: 'Shortsword' }),
   roll(4, 40, 'Tamsin', 'Dexterity Saving Throw', '1d20+5', [die(20, [11]), { type: 'modifier', value: 5 }], 16, { kind: 'save', label: 'Dexterity' }),
-  { key: 'l1', kind: 'line', who: 'Tamsin', text: lineText('casts', 'Fireball', '3rd level', '8d6 = 27'), timestamp: ago(30) },
+  { key: 'l1', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('casts', 'Fireball', '3rd level', '8d6 = 27')}`, timestamp: ago(30) },
   roll(5, 28, 'Brann', 'Stealth Check (Disadvantage)', '2d20kl1+2', [die(20, [4, 16], '2d20kl1'), { type: 'modifier', value: 2 }], 6, { kind: 'check', label: 'Stealth', userId: 'p2', userName: 'Tomas' }),
-  { key: 'l2', kind: 'line', who: 'Tamsin', text: lineText('uses', 'Wand of Sparks', '5 of 7 charges left', '1d4+1 = 3'), timestamp: ago(20) },
+  { key: 'l2', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('uses', 'Wand of Sparks', '5 of 7 charges left', '1d4+1 = 3')}`, timestamp: ago(20) },
   roll(6, 15, 'Tamsin', 'Cure Wounds Healing (1st level, 1d8+3)', '1d8+3', [die(8, [6]), { type: 'modifier', value: 3 }], 9, { userId: 'dm', userName: 'Arlo' }),
   roll(7, 10, 'A very long character name that has to wrap inside the row', 'Perception Check · Poisoned', '1d20+1', [die(20, [9]), { type: 'modifier', value: 1 }], 10, { kind: 'check', label: 'Perception · Poisoned' }),
   roll(8, 2, 'Tamsin', 'Mysterious die', '1d100', [die(100, [63])], 63),
 ];
+/** The same five rolls as the Dice panel's ?s=five, for the side-by-side (play: ?play&five). */
+const PLAY_FIVE: PlayLogEntry[] = FIVE_ROLLS.map((r) => ({ key: r.id as string, kind: 'roll', roll: r }));
 const PLAY_LONG: PlayLogEntry[] = Array.from({ length: 50 }, (_, i) => ({ ...PLAY[i % PLAY.length], key: `p${i}` }) as PlayLogEntry);
 
 function Play() {
-  const entries = useMemo(() => (has('empty') ? [] : has('long') ? PLAY_LONG : PLAY), []);
+  const entries = useMemo(() => (has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : PLAY), []);
   useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
   // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
   return (

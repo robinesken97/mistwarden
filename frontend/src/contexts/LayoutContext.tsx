@@ -22,7 +22,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import type { TableLayout } from '@/constants/layout';
 
-const LayoutContext = createContext<TableLayout>('wide');
+export const LayoutContext = createContext<TableLayout>('wide');
 
 /**
  * Gives the components under it the arrangement the campaign page draws:

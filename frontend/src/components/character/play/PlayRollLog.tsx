@@ -2,20 +2,25 @@
  * The play page's roll log: one bar at the top of the screen, kept there while
  * the sheet scrolls. Closed it is a single line, the newest roll or cast with
  * its total at the right; it opens to the list, oldest at the top and newest at
- * the bottom as the table's log, in rows of one compact line pair each (the
- * table's DiceResult card is four lines, too heavy for a page). A roll never
- * opens it. Added for Mistwarden on 2026-12-11.
+ * the bottom as the table's log, each entry a card: a roll is the dice panel's
+ * own DiceResult (dense) in a framed card, a sheet line (a cast) is built like
+ * it. A roll never opens it. Added for Mistwarden on 2026-12-11.
  */
 
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Trash2 } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { motion } from 'framer-motion';
+import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import { KIND_INK } from '@/components/campaign/DiceResult';
-import { Row } from '@/components/ui/Row';
+import DiceResult from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
+import { LayoutContext } from '@/contexts/LayoutContext';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
-import { KIND_WORD, rollKindLabel, rollMode, splitReason } from '@/utils/rollKinds';
+import { DieIcon } from '@/components/ui/DieButton';
+import { dieForExpression } from '@/utils/rollFormula';
+import { KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
 import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
@@ -57,38 +62,108 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
   );
 }
 
-/** One entry as a row (ui/Row): who over what at the left, the total in a fixed slot at the right. */
-function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: string; gmUserIds?: ReadonlySet<string> }) {
-  if (entry.kind === 'line') return <Row as="li" title={<LineText text={entry.text} who={entry.who} />} />;
-  const { roll } = entry;
-  const mode = rollMode(roll.breakdown);
-  const who = roll.characterName || roll.userName || 'A deleted account';
-  const name = splitReason(rollName(roll), roll.purpose);
-  const { kind } = rollKindLabel(roll);
-  const word = kind && kind !== 'custom' && name.what.startsWith(KIND_WORD[kind]) ? KIND_WORD[kind] : '';
-  const what = name.what.slice(word.length).trim();
-  const by = roll.userId === userId ? null : roll.userId !== null && gmUserIds?.has(roll.userId) ? 'GM' : roll.userName;
+/** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
+const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
+/** The lowercase time beside the name, .25 px over its middle (DiceResult's TIME_LINE). */
+const TIME_LINE = '[vertical-align:.069em]';
+/** A symbol on the cap band of the 14/20 second line (DiceResult's damage symbols sit the same way). */
+const LINE_ICON = 'mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+/** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
+const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
+
+type LineEntry = Extract<PlayLogEntry, { kind: 'line' }>;
+const parts = (entry: LineEntry) => logParts(entry.text, entry.who);
+
+/** The roll a line's text carries after its " · ": its expression (with what follows the total) and the total; null without a total. */
+function lineRoll(p: ReturnType<typeof logParts>): { expression: string; total: string } | null {
+  const rest = p?.slice(3) ?? [];
+  const roll = rest.length >= 2 && rest[rest.length - 2].text.trim() === '·' ? rest[rest.length - 1].text : null;
+  const m = roll?.match(LINE_ROLL);
+  return m ? { expression: `${m[1]}${m[3]}`.trim(), total: m[2] } : null;
+}
+
+/** Figures in the longest total of the entries (a line's too), at least two. */
+function totalWidth(entries: PlayLogEntry[]): number {
+  return Math.max(2, ...entries.map((e) => (e.kind === 'roll' ? String(e.roll.result).length : (lineRoll(parts(e))?.total.length ?? 0))));
+}
+
+/** How long ago, as DiceResult words it ("just now", "30s ago", "5m ago", then the time of day from an hour). */
+function stamp(timestamp: string): string {
+  const seconds = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000);
+  if (seconds < 10) return 'just now';
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/** The total's column, one width for every card in the list (--roll-total), as the dice log's. */
+const TOTAL = 'min-w-[var(--roll-total,2ch)] text-right text-2xl leading-8 font-extrabold lining-nums tabular-nums text-ink';
+
+/**
+ * A sheet line (a cast, an item used) as a card built like a roll's: the roll's die in the ring, who in the accent with the time, then the verb muted and
+ * the thing in bold ink with its symbol where one exists, then the roll's expression in the dice log's mono line; the total,
+ * when the text carries one, at the right in the dice log's total style.
+ */
+function LineCard({ entry }: { entry: LineEntry }) {
+  const p = parts(entry);
+  const verb = p?.[1]?.text.trim();
+  const what = p?.[2]?.text;
+  const rest = p?.slice(3) ?? [];
+  // The parenthesis after the thing; the roll after the " · " is the expression line and the total.
+  const filler = rest.filter((part) => part.kind === 'filler' && part.text.trim() !== '·').map((part) => part.text).join('');
+  const rolled = lineRoll(p);
+  const lastWhat = rest.length >= 2 && rest[rest.length - 2].text.trim() === '·' ? rest[rest.length - 1].text : null;
+  const total = rolled?.total ?? null;
+  const expression = rolled?.expression ?? lastWhat;
+  const face = expression ? dieForExpression(expression) : null;
   return (
-    <Row
-      as="li"
-      title={<Who>{who}</Who>}
-      line={
-        <span className="library-row-parts">
-          {/* The kind's word in the kind's colour, as in the dice log. */}
-          <span>{word && <b className={cn('font-bold', KIND_INK[kind!]?.text ?? 'text-ink')}>{word}</b>}{word && what && ' '}{what && <What>{what}</What>}</span>
-          {name.reason && <span>{name.reason}</span>}
-          {mode && <span>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</span>}
-          {by && by !== who && <span>{by}</span>}
+    <li className={CARD}>
+      <motion.div
+        initial={{ opacity: 0, y: -10, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        data-log-line
+        className="row row-lead"
+      >
+        {/* The ring holds the roll's die where the line has one, and stays empty otherwise, so every card's words start in one column. */}
+        <span aria-hidden="true" className="row-ring">
+          {face !== null && (
+            <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted"><DieIcon face={face} size={24} /></span>
+          )}
         </span>
-      }
-      trailing={<span className={cn('w-12 text-right text-xl font-bold leading-none text-ink [font-variant-numeric:lining-nums_tabular-nums]', CAP)}>{roll.result}</span>}
-    />
+        <div className="row-text">
+          <div className="row-title flex items-start gap-2 text-base">
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
+              {entry.who && <Who>{entry.who}</Who>}
+              <span className={cn('whitespace-nowrap text-sm font-normal text-ink-muted', entry.who && 'ml-2', TIME_LINE)}>{stamp(entry.timestamp)}</span>
+            </span>
+          </div>
+          <div className="row-line text-sm [overflow-wrap:anywhere]">
+            {p && verb && what ? (
+              <>
+                {verb}{' '}
+                {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'size-3.5 text-ink')} />}
+                <What>{what}</What>{filler}
+              </>
+            ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
+          </div>
+          {expression && <div className="mt-u8 font-mono text-xs leading-4 text-ink-muted [text-box:trim-end_cap_alphabetic] [overflow-wrap:anywhere]">{expression}</div>}
+        </div>
+        {total !== null && (
+          <span className="row-trail">
+            <span className={TOTAL}><span className="sr-only">= </span>{total}</span>
+          </span>
+        )}
+      </motion.div>
+    </li>
   );
 }
 
 export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  // The play page has no table layout above it, so DiceResult would draw its wide card at every width; the phone's is drawn below 1,024 px, as the dice panel does.
+  const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
   const newest = entries[entries.length - 1];
 
   // The newest entry is in view when the list opens and as each one arrives (a longer list than the room scrolls; a short one does not).
@@ -142,9 +217,16 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              <ul className="row-list list-none">
-                {entries.map((entry) => <LogRow key={entry.key} entry={entry} userId={userId} gmUserIds={gmUserIds} />)}
-              </ul>
+              // One total column for the log, as the dice panel's: the longest total sets it.
+              <LayoutContext.Provider value={compact ? 'phone' : 'wide'}>
+                <ul className="flex flex-col gap-2" style={{ '--roll-total': `${totalWidth(entries)}ch` } as CSSProperties}>
+                  {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
+                    <li key={entry.key} className={CARD}>
+                      <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense />
+                    </li>
+                  ))}
+                </ul>
+              </LayoutContext.Provider>
             )}
           </div>
         </div>
