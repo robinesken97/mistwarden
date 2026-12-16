@@ -91,6 +91,14 @@ describe('a Library row (LibraryRow)', () => {
     expect(container.querySelector('.library-row-l2 b')).toBeNull();
   });
 
+  it('names its source to a screen reader only, whatever it is: no source pill', () => {
+    for (const source of [{ label: 'SRD', own: false }, { label: 'TOME', own: false }, { label: 'Campaign', own: true }]) {
+      const { getByText, unmount } = render(<LibraryRow symbol={null} name="Dwarf" source={source} line={{ value: 'Medium', facts: [] }} expanded={false} onToggle={() => {}} />);
+      expect(getByText(source.label)).toHaveClass('sr-only');
+      unmount();
+    }
+  });
+
   it('marks a hairline in front of a column only where a value stands to its left', () => {
     expect(sep({ value: 'Medium', facts: ['25 ft', 'Darkvision'] })).toEqual([false, true, true]);
     // Nothing follows the speed: no trailing hairline.

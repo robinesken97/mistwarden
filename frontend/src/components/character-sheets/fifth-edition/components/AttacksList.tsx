@@ -166,8 +166,8 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
       // The spell's symbol in a ring of its school's colour, grey where the sheet does not name the school (ride mock `.ring.r-div`).
       symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>}
       name={(
-        <span className="flex min-h-5 items-center gap-1.5">
-          {face !== null && <DieIcon face={face} size={20} label={dice!} />}
+        <span className="flex items-center gap-1.5">
+          {face !== null && <DieIcon face={face} size={20} label={dice!} className="-my-1" />}
           <span className={CAP}>{rider.name}</span>
         </span>
       )}
@@ -306,7 +306,7 @@ const AttackEntry: React.FC<{
   const reach = attack.range == null ? '' : isMelee(attack) ? `, reach ${attack.range} ft.` : `, range ${attack.range} ft.`;
   const properties = attack.properties?.filter(Boolean) ?? [];
   return (
-    <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3">
+    <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3 not-first:[&>p:first-child]:[text-box:trim-start_cap_alphabetic]">
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
         <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
         {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
@@ -356,7 +356,7 @@ const AttackEntry: React.FC<{
       )}
       {offers.length > 0 && (
         // Last, its rows give their air back, so the next block or separator measures from the ring.
-        <RowGroup as="div" headAs="h4" title="Options" className={cn('mt-4', shown.length === 0 && '-mb-(--row-air)')}>
+        <RowGroup as="div" headAs="h4" title="Options" className={cn('row-group-ruled', shown.length === 0 && '-mb-(--row-air)')}>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (
               <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name} refused={o.reckless ? reckless!.refused : null}
@@ -366,13 +366,13 @@ const AttackEntry: React.FC<{
         </RowGroup>
       )}
       {shown.length > 0 && (
-        <RowGroup as="div" headAs="h4" title="Riders" className={cn(offers.length === 0 && 'mt-4')}>
+        <RowGroup as="div" headAs="h4" title="Riders" className={cn(offers.length === 0 && 'row-group-ruled', !showRiderHint && '-mb-(--row-air)')}>
           <ul aria-label={`Riders on ${attack.name}`}>
             {shown.map((r) => (
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
             ))}
           </ul>
-          {showRiderHint && <Hint className="mt-2">A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits.</Hint>}
+          {showRiderHint && <Hint>A rider adds its dice to this weapon&apos;s damage while its spell runs. On by default when the target fits.</Hint>}
         </RowGroup>
       )}
     </div>
@@ -422,7 +422,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   };
   const firstWithRiders = riders.some((r) => r.effectId) ? 0 : -1;
   // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
-  const standardLine = <p className={cn(SHEET_LINE, 'mt-3 border-t border-ink/12 pt-3')}><span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>;
+  const standardLine = <p className={cn(SHEET_LINE, 'row-group row-group-ruled [text-box:trim-both_cap_alphabetic]')}><span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>;
   return (
     <>
       <section>

@@ -24,7 +24,7 @@ import { useSheetActions } from '@/components/character/useSheetActions';
 import { EquipmentPlaces } from '@/components/character-sheets/fifth-edition/components/EquipmentPlaces';
 import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { libraryRowData } from '@/utils/libraryRows';
 import { armorOf } from '@/utils/rules/fifthEdition';
@@ -156,7 +156,7 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live };
   return (
-    <div data-sheet-root className="flex flex-col gap-4 lining-nums" style={sheetAccentVariables(undefined)}>
+    <div data-sheet-root className={`${SHEET_COLUMN} lining-nums`} style={sheetAccentVariables(undefined)}>
       <EquipmentPlaces {...props} />
       {sample.pack && <InventoryList {...props} currency={data.currency} showWeight={false} strengthScore={16} />}
     </div>

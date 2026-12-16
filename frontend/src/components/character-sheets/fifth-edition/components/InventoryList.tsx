@@ -18,7 +18,7 @@ import { chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechan
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { Backpack, Check, Minus, Plus } from 'lucide-react';
+import { ArrowDownWideNarrow, Backpack, Check, Minus, Plus } from 'lucide-react';
 import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
@@ -115,7 +115,7 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
   const coin = COINS.find((c) => c.key === editing);
   return (
     <>
-      <div className="mb-1.5 grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-5 gap-2">
         {COINS.map(({ key, name, tile }) => {
           const inside = (
             <>
@@ -297,25 +297,25 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
   ) : undefined;
 
   return (
-    <section data-head-ctx="flat">
-      {/* The head of the equipment block (BlockHeader 16 bold, an icon in the accent): the Sort field, a ghost select, at its right with its 44 px hit area over the line (a head never grows with a control). */}
-      <div className="flex items-center justify-between gap-x-3">
+    <section data-head-ctx="flat" className="sheet-ends-in-rows">
+      {/* The Sort field, a ghost select, at the head's right: its symbol and value, its 44 px hit area over the line (a head never grows with a control). Where a long weight and the value do not fit side by side, the symbol stands alone; the groups and the menu's check say the value. */}
+      <div className="@container"><div className="flex items-center justify-between gap-x-3">
         <BlockHeader size={16} bold icon={Backpack} count={weightNote}>Inventory</BlockHeader>
         <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
-          display={<><span className="text-ink-muted">Sort:</span> {SORT_LABELS[sort]}</>}
-          className="-my-4 -mr-3 min-h-11! w-auto gap-1.5 py-0! pr-2! pl-3! text-base">
+          display={<span className="flex items-center gap-2"><ArrowDownWideNarrow className="size-4 text-ink-muted" aria-hidden="true" /><span className={cn(CAP, '@max-[22rem]:sr-only')}>{SORT_LABELS[sort]}</span></span>}
+          className="-my-4 -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
-      </div>
-      {currency && <div className="mt-6"><Coins currency={currency} live={live} /></div>}
+      </div></div>
+      {currency && <div className="mt-6 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
-        // The rows' columns follow the section's width, not the screen's. The first group is 24 px under the head or its note; under the coins 16 (their tiles keep 6 of their own).
+        // The rows' columns follow the section's width, not the screen's. The first group starts with a group line under the coins, 16 / line / 16; without coins it stands 24 px under the head, no line.
         <div className="@container">
           {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
           {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'mt-2.5' : 'mt-6'))}>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-6'))}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;
