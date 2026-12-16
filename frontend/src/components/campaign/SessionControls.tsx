@@ -166,6 +166,8 @@ export default function SessionControls() {
         <BlockHeader
           id="session-controls-title"
           icon={Clock}
+          size={16}
+          bold
           count={activeSession ? (
             <span className="inline-flex items-center gap-2">
               <Hash className="size-3" aria-hidden="true" />

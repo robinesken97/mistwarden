@@ -191,10 +191,18 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
     expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
     expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
+    // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
+    expect(src('InitiativeTracker.tsx')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
     expect(src('GmToolPanelContainer.tsx')).not.toMatch(/uppercase tracking-wider/);
     for (const file of ['VibeTracker.tsx', 'SessionControls.tsx']) {
       expect(src(file)).not.toMatch(/text-sm font-semibold text-brand-ink|text-xs text-warm-gray|italic|bg-parchment\/60/);
     }
+  });
+
+  it("gives a row's actions a line of their own on a touch screen, and draws its fill inside the two hairlines", () => {
+    const css = STYLESHEETS['/src/index.css'];
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.row > \.row-acts \{ grid-column: 1 \/ -1; justify-self: end;/);
+    expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {

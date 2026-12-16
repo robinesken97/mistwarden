@@ -71,20 +71,20 @@ it("makes a combatant's die and bin big enough for a finger, with their icons in
   }
 });
 
-it('lets the die and bin go to a line of their own, on the right, on a touch screen', () => {
-  onATouchScreen();
+// The slot's line of its own under a finger is the row's (index.css .row-acts; rowPrimitive.test.ts).
+it("puts the die and bin in the row's actions slot", () => {
   render(<InitiativeTracker />);
 
   const actions = screen.getByTitle('Remove from initiative').parentElement;
-  expect(classesOf(actions?.parentElement ?? null)).toEqual(expect.arrayContaining(['col-span-full', 'justify-end']));
-  vi.unstubAllGlobals();
+  expect(classesOf(actions)).toEqual(['row-acts']);
+  expect(screen.getByTitle('Roll initiative for this token').parentElement).toBe(actions);
 });
 
-// The name, which opens the combatant's menu, was a line of text.
+// The name, which opens the combatant's menu, was a line of text. Its 44 px overhang the line (touch-hit), so they do not push the hit points down.
 it("makes a combatant's name tall enough for a finger", () => {
   render(<InitiativeTracker />);
 
-  expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('touch-target');
+  expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('touch-hit');
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */

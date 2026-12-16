@@ -979,6 +979,19 @@ select:not([multiple], [size]) {
 }
 .row.row-lead { grid-template-columns: var(--row-ring) minmax(0, 1fr) auto; column-gap: var(--row-lead-gap); }
 .row > .row-ring { display: grid; place-items: center; width: var(--row-ring); height: var(--row-ring); }
+/* ui/Row `grip`: a grip stands in the leading slot beside the picture. */
+.row.row-lead.row-grip { grid-template-columns: auto minmax(0, 1fr) auto; }
+.row.row-grip > .row-ring { width: auto; }
+/* ui/Row `actions`: small icon buttons after the trailing slots, their last icon's ink on the row's right line (p-1). On a touch
+   screen they are 44 px and take a line of their own: its boxes end at the row's edge, so the icons' ink has the 15 px of air
+   under it that a one-line title beside a 40 px ring has over it. */
+.row > .row-acts { grid-column: 4; display: flex; align-items: center; margin-right: -.25rem; }
+@media (pointer: coarse) {
+  .row > .row-acts { grid-column: 1 / -1; justify-self: end; margin-right: -.9375rem; margin-bottom: calc(-1 * var(--row-air)); }
+}
+/* ui/Row `fill`: the rounded fill is drawn inside the row, so the hairlines stay straight and the air to both is the same. */
+.row.row-fill { position: relative; isolation: isolate; }
+.row.row-fill::before { content: ''; position: absolute; inset: .25rem -.5rem; z-index: -1; border-radius: .5rem; transition: background-color .15s; }
 .row-text { display: flex; flex-direction: column; min-width: 0; }
 /* A one-line text block is as tall as a two-line one (--row-tb), so single and double rows line up; a two-line block keeps its
    ink height, so its 12 px of air is exact at every scale (--row-tb is rounded up from it). */

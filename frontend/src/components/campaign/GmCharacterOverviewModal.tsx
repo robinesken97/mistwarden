@@ -397,7 +397,7 @@ export default function GmCharacterOverviewModal({
                 <article
                   key={character.id}
                   data-testid={`overview-card-${character.id}`}
-                  className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid p-u16')}
+                  className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid gap-y-0 p-u16')}
                 >
                   {/* Row 1: who. The whole row opens the sheet, one 44 px target. */}
                   {onOpenCharacter ? (
@@ -448,7 +448,8 @@ export default function GmCharacterOverviewModal({
                   {/* Row 4: spell slots, the sheet's strip read-only in the character's colour */}
                   <Section label="Spell slots">
                     {hasSlots && sheet?.spellcasting ? (
-                      <div style={sheetAccentVariables(sheet.themeColor)}>
+                      // The strip brings 12 px of its own over its chips, for the sheet; the group's 16 are enough here.
+                      <div className="-mt-u12" style={sheetAccentVariables(sheet.themeColor)}>
                         <SpellSlotStrip spellcasting={sheet.spellcasting} />
                       </div>
                     ) : (

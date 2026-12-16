@@ -111,7 +111,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 
   return (
     <Modal open={open} onClose={onClose} title="Add Combatant" size="sm">
-      <div className="row-list -mx-u8 max-h-80 overflow-y-auto">
+      <div className="row-list -mx-u8 px-u8 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">
             All visible tokens are already in initiative.
@@ -122,7 +122,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
               <button
                 type="button"
                 onClick={() => { onAdd(token); onClose(); }}
-                className="row row-lead w-full rounded-lg px-u8 text-left transition-colors hover:bg-moss-green/10"
+                className="row row-lead row-fill w-full text-left hover:before:bg-moss-green/10"
               >
                 <span className="row-ring">
                   {token.imageUrl ? (
@@ -159,6 +159,9 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 // ---------------------------------------------------------------------------
 // CombatantRow
 // ---------------------------------------------------------------------------
+
+/** The name's cap trim inside its button, so its second line is 12 px of ink below it (the button's 44 px overhang: touch-hit). */
+const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down';
@@ -312,7 +315,7 @@ function CombatantRow({
 
   /** Rolling and removing are gated separately: a player may roll for their own combatant, but only the DM decides who is in the fight. */
   const actions = (canRoll || isGM) && (
-    <div className="flex items-center gap-1 shrink-0">
+    <>
       {/* The grip's Up and Down arrow keys, as buttons, where a finger is
           the pointer: a drag by touch may not work in every browser. */}
       {isGM && coarsePointer && (
@@ -347,7 +350,7 @@ function CombatantRow({
           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       )}
-    </div>
+    </>
   );
 
   /** Drag handle (GM). The handle also takes the Up and Down arrow keys, which move the row one place. It drags with every pointer, and is the only part of the row a finger drags. */
@@ -367,7 +370,8 @@ function CombatantRow({
           onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
         }
       }}
-      className="shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+      // Its ink on the row's left line; a finger's 44 px overhang the slot.
+      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
     >
       <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
     </button>
@@ -405,27 +409,26 @@ function CombatantRow({
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
-      // On a touch screen the die and bin are 44 pixels each, too wide to
-      // sit beside everything else in a narrow rail: they go to a line of
-      // their own, on the right.
       // No text selection or callout from a held finger; a value being
-      // typed stays selectable. The fill reaches past the row's text line.
+      // typed stays selectable. "Down" and the hit points stay on one line.
       className={cn(
-        'group/combatant -mx-u8 rounded-lg px-u8 transition-colors select-none [-webkit-touch-callout:none] [&_input]:select-text',
-        isDragOver
-          ? 'border-t-2! border-moss-green!'
-          : isActive
-            ? 'bg-warm-amber/20 ring-1 ring-inset ring-warm-amber/40'
-            : isPeeked
-              // Mirrors the map: hovering a token there tints its row here.
-              ? 'bg-moss-green/10 ring-1 ring-inset ring-moss-green/40'
-              : 'hover:bg-moss-green/5',
+        'group/combatant select-none [-webkit-touch-callout:none] [&_input]:select-text [&_.row-line]:whitespace-nowrap',
+        isDragOver && 'shadow-[inset_0_2px_0_0_var(--color-moss-green)]',
         rowDrags && 'cursor-grab active:cursor-grabbing',
-        // The GM's grip stands in the leading slot beside the picture: the slot is as wide as both.
-        isGM && 'grid-cols-[auto_minmax(0,1fr)_auto]! [&>.row-ring]:w-auto!',
+        // The hit points are a control for the GM: 16 px under a finger, the whole line with them, so its air stays 12 px.
+        isGM && 'pointer-coarse:[&_.row-line]:text-base',
       )}
+      fill={isDragOver
+        ? ''
+        : isActive
+          ? 'before:bg-warm-amber/20 before:ring-1 before:ring-inset before:ring-warm-amber/40'
+          : isPeeked
+            // Mirrors the map: hovering a token there tints its row here.
+            ? 'before:bg-moss-green/10 before:ring-1 before:ring-inset before:ring-moss-green/40'
+            : 'hover:before:bg-moss-green/5'}
+      grip={isGM}
       lead={(
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
         {grip}
         {/* Token image. */}
         <div className="relative shrink-0">
@@ -474,10 +477,13 @@ function CombatantRow({
           data-combatant-name={entry.tokenId}
           title="Open the stat block"
           onClick={onOpenStatBlock}
-          className={`inline-flex max-w-full touch-target items-center gap-2 text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
-          <span className="[overflow-wrap:anywhere] underline decoration-dotted underline-offset-4">{name}</span>
-          <ScrollText className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          {/* The scroll stays beside the last word; under a name of one word it may take the next line, so the word is never broken for it. */}
+          <span className={`block ${NAME_TRIM}`}>
+            <span className="underline decoration-dotted underline-offset-4">{name}</span>{name.includes(' ') ? '\u00A0' : ' '}
+            <ScrollText className="inline-block w-4 h-4 align-[-0.125rem] text-ink-muted" aria-hidden="true" />
+          </span>
         </button>
       ) : hasMenu ? (
         // A button, so the menu opens from a click, a tap or the keyboard,
@@ -493,30 +499,31 @@ function CombatantRow({
             const rect = e.currentTarget.getBoundingClientRect();
             onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
           }}
-          className={`block max-w-full touch-target text-left [overflow-wrap:anywhere] rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`block max-w-full touch-hit text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
-          {name}
+          {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
+          <span className={`block ${NAME_TRIM}`}>{name}</span>
         </button>
       ) : (
-        <span className={`[overflow-wrap:anywhere] ${nameClasses}`}>{name}</span>
+        <span className={nameClasses}>{name}</span>
       )}
       pill={controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
       tag={down ? <span className="text-danger-ink">Down</span> : undefined}
       line={entry.hp && (isGM && token ? (
         <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
-          className="touch-hit whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm pointer-coarse:text-base hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
+          className="touch-hit whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
           {`HP ${entry.hp.current}/${entry.hp.max}`}
         </button>
       ) : `HP ${entry.hp.current}/${entry.hp.max}`)}
       trailing={(
-        <div className="flex items-center gap-1">
+        <div className="flex items-center">
           {/* Disposition icon */}
           <span className={`shrink-0 ${dispositionColor(entry)}`}>
             {dispositionIcon(entry)}
           </span>
 
           {/* Initiative value: editable for the GM; 20 px, as large as the side symbol (ctrl mock 12) */}
-          <div className="shrink-0 w-12 text-right">
+          <div className="shrink-0 w-8 text-right">
             {isGM && editing ? (
               <input
                 ref={inputRef}
@@ -529,13 +536,13 @@ function CombatantRow({
                   if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
                 }}
                 aria-label={`Initiative for ${name}`}
-                className="w-12 text-center text-xl font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
+                className="input-field-number w-8 text-center text-xl font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
               />
             ) : isGM ? (
               <button
                 ref={valueButtonRef}
                 type="button"
-                className={`touch-target inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+                className={`touch-hit inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
                 onClick={() => setEditing(true)}
                 aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
                 title="Click to edit initiative value"
@@ -548,15 +555,13 @@ function CombatantRow({
               </span>
             )}
           </div>
-          {!coarsePointer && actions}
         </div>
       )}
-    >
-      {/* On a touch screen the die and bin go to a line of their own. */}
-      {coarsePointer && actions && <div className="col-span-full flex justify-end">{actions}</div>}
-    </Row>
+      actions={actions}
+    />
     {hpOpen && token && (
-      <div className="ml-[calc(var(--row-ring)+var(--row-lead-gap))] pb-u12">
+      // In the text column (the grip, the picture and the gap before it); on a touch screen, where that leaves too little, the row's full width.
+      <div className="ml-[3.625rem] pointer-coarse:ml-0 pb-u12">
         <HitPointsControl token={token} startMode="damage" />
       </div>
     )}
@@ -887,13 +892,13 @@ export default function InitiativeTracker() {
         {/* The panel's header names it (DesktopTable); the round, or the
             count ready, stands alone above the list. */}
         {(combatState.active || hasCombatants) && (
-          <div className="flex items-center gap-2 px-3 pt-3">
+          <div className="flex items-center gap-2 pb-3">
             {statusBadges}
           </div>
         )}
 
         {(
-          <div className="p-3 space-y-3">
+          <div className="space-y-3">
             {/* Active turn banner */}
             {combatState.active && currentCombatant && (
               <div className="flex items-center gap-2 px-3 py-2 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
@@ -906,7 +911,7 @@ export default function InitiativeTracker() {
 
             {/* Combatant list */}
             {hasCombatants ? (
-              <div ref={listRef} className="row-list">
+              <div ref={listRef} className="row-list row-list-note">
                 {combatState.combatants.map((entry, index) => (
                   <CombatantRow
                     token={tokenOf(entry.tokenId)}

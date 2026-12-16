@@ -70,7 +70,7 @@ export default function VibeTracker() {
       <section data-card="" aria-labelledby="time-of-day-title" className="flex flex-col">
         {/* Header: the gear has no height of its own, so it never changes the head's */}
         <div className="flex items-center justify-between gap-3">
-          <BlockHeader id="time-of-day-title" icon={Sun}>Time of Day</BlockHeader>
+          <BlockHeader id="time-of-day-title" icon={Sun} size={16} bold>Time of Day</BlockHeader>
 
           {userRole === 'GM' && (
             <div className="flex h-0 items-center">
