@@ -968,7 +968,7 @@ export default function InitiativeTracker() {
             {/* GM controls */}
             {isGM && (
               <div>
-                <RowGroup as="div" className="row-group-ruled space-y-2">
+                {(viewedMapId || hasCombatants) && <RowGroup as="div" className="row-group-ruled space-y-2">
                 {/* Add combatant */}
                 {viewedMapId && (
                   <button
@@ -1012,7 +1012,7 @@ export default function InitiativeTracker() {
                   </div>
                 )}
 
-                </RowGroup>
+                </RowGroup>}
 
                 {/* Time outside a fight: counts the rounds of the table's effects */}
                 <PassTime />
