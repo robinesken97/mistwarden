@@ -277,6 +277,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       <LibraryScroll>
         <LibraryFilterRow>
           <FilterSelect
+            widest={['Objects', 'NPCs', 'Players']}
             short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}

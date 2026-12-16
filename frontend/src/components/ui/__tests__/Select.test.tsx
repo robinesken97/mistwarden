@@ -215,6 +215,136 @@ describe('Select', () => {
     expect(box).toHaveFocus();
   });
 
+  describe('multiple', () => {
+    function Many({ onPick = () => {} }: { onPick?: (v: string[]) => void }) {
+      const [value, setValue] = useState<string[]>(['Bear']);
+      return (
+        <Select aria-label="Creatures" multiple value={value} display={`${value.length} chosen`} menuLook={{ search: { label: 'Search creatures', air: 12 } }}
+          onChange={(e) => { const next = Array.from(e.target.selectedOptions, (o) => o.value); setValue(next); onPick(next); }}>
+          {[...CREATURES, 'Elk', 'Hawk', 'Owl'].map((c) => <option key={c} value={c}>{c}</option>)}
+        </Select>
+      );
+    }
+
+    it('is a multiselectable listbox; a click toggles a row and the menu stays open', () => {
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      fireEvent.click(box);
+      const list = screen.getByRole('listbox');
+      expect(list).toHaveAttribute('aria-multiselectable', 'true');
+      fireEvent.click(within(list).getByRole('option', { name: 'Wolf' }));
+      expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Wolf']);
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      expect(within(screen.getByRole('listbox')).getAllByRole('option', { selected: true }).map((o) => o.textContent)).toEqual(['Bear', 'Wolf']);
+      fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Bear' }));
+      expect(onPick).toHaveBeenLastCalledWith(['Wolf']);
+      expect(box).toHaveTextContent('1 chosen');
+    });
+
+    it('toggles the row the keys are on with Space and with Enter, and closes on Escape', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      box.focus();
+      await user.keyboard('{Enter}');
+      // Opens with no row active; the first arrow key activates the first chosen row (Bear), the next one Boar.
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      await user.keyboard(' ');
+      expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Boar']);
+      await user.keyboard('{ArrowDown}{Enter}');
+      expect(onPick).toHaveBeenLastCalledWith(['Bear', 'Boar', 'Cat']);
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('{Escape}');
+      expect(box).toHaveAttribute('aria-expanded', 'false');
+      expect(box).toHaveFocus();
+    });
+
+    it('opens with no row active (nothing filled); the first arrow key, down or up, activates the first chosen row; Enter before it toggles nothing', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      const active = () => document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.textContent;
+      box.focus();
+      await user.keyboard('{Enter}');
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      expect(box).not.toHaveAttribute('aria-activedescendant');
+      await user.keyboard('{Enter}');
+      expect(onPick).not.toHaveBeenCalled();
+      await user.keyboard('{ArrowUp}');
+      expect(active()).toBe('Bear');
+      await user.keyboard('{ArrowUp}');
+      expect(active()).toBe('Bat');
+    });
+
+    it('a touch on a row toggles it but never makes it the active (filled) row; a mouse over it does', () => {
+      render(<Many />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      fireEvent.click(box);
+      const wolf = within(screen.getByRole('listbox')).getByRole('option', { name: 'Wolf' });
+      fireEvent.pointerMove(wolf, { pointerType: 'touch' });
+      expect(box).not.toHaveAttribute('aria-activedescendant');
+      fireEvent.pointerMove(wolf, { pointerType: 'mouse' });
+      expect(box).toHaveAttribute('aria-activedescendant', wolf.id);
+    });
+
+    it('keeps a space typed in its search field, and Escape there closes the menu', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      fireEvent.click(box);
+      const field = screen.getByRole('searchbox', { name: 'Search creatures' });
+      await user.click(field);
+      await user.keyboard('b a');
+      expect(field).toHaveValue('b a');
+      expect(onPick).not.toHaveBeenCalled();
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('{Escape}');
+      expect(box).toHaveAttribute('aria-expanded', 'false');
+      expect(box).toHaveFocus();
+    });
+
+    it('takes the keys into its search field: Tab goes there, the arrows move over the rows it leaves, Enter toggles, Tab closes and gives the focus back', async () => {
+      const user = userEvent.setup();
+      const onPick = vi.fn();
+      render(<Many onPick={onPick} />);
+      const box = screen.getByRole('combobox', { name: 'Creatures' });
+      box.focus();
+      await user.keyboard('{Enter}');
+      await user.tab();
+      const field = screen.getByRole('searchbox', { name: 'Search creatures' });
+      expect(field).toHaveFocus();
+      // "w": Wolf, Hawk and Owl, in the list's order; Enter before an arrow toggles nothing.
+      await user.keyboard('w{Enter}');
+      expect(onPick).not.toHaveBeenCalled();
+      const left = screen.getAllByRole('option').map((o) => o.textContent);
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      expect(document.getElementById(field.getAttribute('aria-activedescendant') ?? '')?.textContent).toBe(left[1]);
+      await user.keyboard('{Enter}');
+      expect(onPick).toHaveBeenLastCalledWith(expect.arrayContaining(['Bear', left[1]]));
+      expect(box).toHaveAttribute('aria-expanded', 'true');
+      await user.tab({ shift: true });
+      expect(box).toHaveAttribute('aria-expanded', 'false');
+      expect(box).toHaveFocus();
+    });
+
+    it("finds a row by its option's data-short too (a book's tag), which the row does not show", async () => {
+      const user = userEvent.setup();
+      render(
+        <Select aria-label="Source" multiple value={[]} onChange={() => {}} menuLook={{ search: { label: 'Search sources', air: 12 } }}>
+          {['Codex', 'Almanac', 'Bestiary', 'Gazetteer', 'Field Guide', 'Primer', 'Atlas'].map((b) => <option key={b} value={b}>{b}</option>)}
+          <option value="custom:tol" data-short="TOL">Tome of Lanterns</option>
+        </Select>
+      );
+      fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search sources' }), 'tol');
+      expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Tome of Lanterns']);
+    });
+  });
+
   it('closes when the focus leaves for anything outside its menu, but stays open while it moves into the menu (a search field)', () => {
     const books = ['Codex', 'Almanac', 'Bestiary', 'Gazetteer', 'Field Guide', 'Primer', 'Tome', 'Atlas'];
     render(
@@ -245,5 +375,33 @@ describe('Select', () => {
     expect(box).toBeDisabled();
     fireEvent.click(box);
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('draws an option with data-head as its group\'s head, a row the keys and a click reach', () => {
+    render(
+      <Select aria-label="Source" multiple value={['a']} onChange={() => undefined}>
+        <option value="group" data-head="">Books</option>
+        <option value="a">Almanac</option>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+    const head = screen.getByRole('option', { name: 'Books' });
+    expect(head).toHaveClass('text-brand-ink');
+    expect(head).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('option', { name: 'Almanac' })).not.toHaveClass('text-brand-ink');
+  });
+
+  it('keeps a head while the search leaves a row of its group, and drops a group without one', () => {
+    render(
+      <Select aria-label="Source" multiple value={[]} onChange={() => undefined} menuLook={{ search: { label: 'Search sources', air: 12 } }}>
+        <option value="g1" data-head="">Old books</option>
+        {['Almanac', 'Bestiary', 'Codex'].map((n) => <option key={n} value={n}>{n}</option>)}
+        <option value="g2" data-head="">New books</option>
+        {['Dossier', 'Epic', 'Fable'].map((n) => <option key={n} value={n}>{n}</option>)}
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search sources' }), { target: { value: 'codex' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Old books', 'Codex']);
   });
 });

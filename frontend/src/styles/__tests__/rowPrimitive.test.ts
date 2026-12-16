@@ -170,14 +170,59 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
+    // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
+    expect(css).not.toMatch(/grid-template-rows: 1fr auto/);
   });
 
   it('places the dice line\'s words in em or rem, so they scale at 1920 (no px offset)', () => {
     const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
+  });
+
+  it('has one note-to-first-row rule in the block and no prop for it (24 px, Robin 15.12.)', () => {
+    const tsx = Object.entries(SOURCES).filter(([, source]) => /\bafterNote\b/.test(source)).map(([file]) => file);
+    expect(tsx).toEqual([]);
+    const css = STYLESHEETS['/src/index.css'];
+    expect(css).not.toMatch(/row-list-note/);
+    expect(css).toMatch(/\.hint \+ \.row-list/);
+    expect(css).toMatch(/p \+ \.sheet-rows \{ margin-top: calc\(var\(--head-gap\)/);
+  });
+
+  it('spaces the sheet\'s sections by one token, with no hairline between them', () => {
+    const view = Object.entries(SOURCES).find(([file]) => file.endsWith('/FifthEditionCharacterView.tsx'))?.[1] ?? '';
+    expect(view).not.toMatch(/'flex min-w-0 flex-col gap-4'|grid gap-7/);
+    expect(view).toMatch(/gap-y-\(--sheet-gap\)/);
+    expect(view).toMatch(/className=\{SHEET_COLUMN\}/);
+    const places = Object.entries(SOURCES).find(([file]) => file.endsWith('/EquipmentPlaces.tsx'))?.[1] ?? '';
+    expect(places).not.toMatch(/not-first:border-t|not-last:border-b/);
+    const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
+    expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
+    expect(inventory).toMatch(/row-group-ruled/);
+  });
+
+  it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
+    const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
+    expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);
+    for (const name of ['FifthEditionCharacterView', 'FeatureGroups', 'AttacksList', 'ActiveEffects', 'SpellcastingBlock', 'SkillsList']) {
+      const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
+      for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
+    }
+    expect(file('FeaturePointer')).not.toMatch(/StatusPill|CHIP_LINK/);
+    // 12 px over every head's line, 16 at the standard actions' group line, 12 between the turn's chips.
+    expect(file('SpellcastingBlock').match(/const HEAD_ROW = .*/)?.[0]).toMatch(/pb-3'/);
+    expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
+    expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-ink\/12 pt-3'/);
+    expect(file('StandardActions')).not.toMatch(/grid-cols-2 gap-2"|mt-2\.5 border-t/);
+  });
+
+  it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {
+    for (const name of ['RideSheet', 'ActTurn', 'EquipmentSheet']) {
+      const source = Object.entries(SOURCES).find(([path]) => path.endsWith(`/dev/${name}.tsx`))?.[1];
+      if (source !== undefined) expect(source, name).not.toMatch(/flex flex-col gap-4/);
+    }
   });
 
   it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under one hairline', () => {
@@ -221,5 +266,15 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('SceneCopyDialog')).not.toMatch(/leading-\[18px\]|h-10 pointer-coarse:h-11 w-full/);
     expect(src('MapGridShapeFields')).not.toMatch(/text-xs text-stone-gray mt-1/);
     expect(src('GridAlign')).not.toMatch(/min-h-5 text-sm|truncate text-xs|border-brand bg-brand\/15 font-semibold text-brand-ink' : 'border-ink\/20 text-ink-muted',\n\s*\)\}\n\s*>\n\s*<Cap>\{v\}/);
+  });
+
+  it('keeps the session history, Campaign info, token roster and token fields on the shared blocks (no hand row, group head, note, divider, middle dot or label over one control)', () => {
+    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
+    expect(src('SessionHistory')).not.toMatch(/border-warm-amber|border-moss-green|text-\[11px\]|text-xs|italic|` · `/);
+    expect(src('CampaignInfo')).not.toMatch(/pt-2 border-t|border-b border-moss-green|text-xs text-warm-gray|text-stone-gray font-medium/);
+    expect(src('TokenRoster')).not.toMatch(/pl-\[2\.125rem\]|border-t border-moss-green|text-xs font-semibold|\(hidden\)|\(obscured\)/);
+    expect(src('TokenRotationField')).not.toMatch(/<label|text-xs text-stone-gray/);
+    expect(src('TokenManager')).not.toMatch(/<label[^>]*text-xs text-stone-gray font-medium block mb-u4/);
+    expect(src('TokenVisionField')).not.toMatch(/text-xs text-stone-gray|text-xs medium|mt-u4|mt-1/);
   });
 });

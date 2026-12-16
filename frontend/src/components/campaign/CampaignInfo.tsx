@@ -13,6 +13,15 @@ import GameSystemBadge from '../common/GameSystemBadge';
 import InvitePlayerModal from './InvitePlayerModal';
 import LeaveCampaign from './LeaveCampaign';
 import { AboutButton } from '../common/AboutDialog';
+import Button from '@/components/ui/Button';
+import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
+import { SettingsCard } from '@/components/ui/SettingsBlocks';
+
+/** A detail row's symbol: the grey disc of the invite row in the campaign settings, the icon 20 px. */
+const RING = 'grid size-full place-items-center rounded-full bg-fill text-ink-secondary';
+/** A detail row's value, at its right. */
+const VALUE = 'text-base text-ink';
 
 interface CampaignInfoProps {
   /** Told when the member has left the campaign from here (useAccessRevoked). */
@@ -29,13 +38,9 @@ export function InvitePlayerButton() {
   const [inviteKey, setInviteKey] = useState(0);
   return (
     <>
-      <button
-        onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}
-        className="touch-target flex items-center gap-2 px-4 py-2 w-full rounded-[10px] bg-moss-green/10 text-brand-ink hover:bg-moss-green/15 transition-colors text-sm font-medium"
-      >
-        <UserPlus className="w-4 h-4" />
+      <Button variant="soft" icon={UserPlus} className="w-full" onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}>
         Invite Player
-      </button>
+      </Button>
       {/* Mounted from its first opening on, so it fades out on close. */}
       {campaign && inviteKey > 0 && (
         <InvitePlayerModal
@@ -108,103 +113,75 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
   const ownerName = campaignOwnerName(campaign);
 
   return (
-    <div className="glass-panel p-4 space-y-4">
-      {/* Header */}
-      <div className="flex items-center gap-2 pb-2 border-b border-moss-green/20">
-        <Info className="w-5 h-5 text-brand-ink" />
-        <h3 className="text-lg font-semibold text-brand-ink">
-          Campaign Info
-        </h3>
-      </div>
-
-      {/* Campaign Name */}
-      <div>
-        <h2 className="text-xl font-bold text-brand-ink mb-1">
-          {campaign.name}
-        </h2>
-        {campaign.description && (
-          <p className="text-sm text-warm-gray line-clamp-3">
-            {campaign.description}
-          </p>
-        )}
-      </div>
-
-      {/* Status and Game System Badges */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <span
-          className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${statusBadge.class}`}
-        >
-          {statusBadge.label}
-        </span>
-        <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />
-      </div>
-
-      {/* Details */}
-      <div className="space-y-2 text-sm">
-        <div className="flex items-center gap-2 text-stone-gray">
-          <Crown className="w-4 h-4 text-brand-ink" />
-          <span className="text-warm-gray">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}:</span>
-          <span className="text-stone-gray font-medium">{gmName}</span>
-        </div>
-
-        {/* Only worth saying once the two have come apart — while the creator
-            still runs the game, naming them twice is noise. */}
-        {showOwner && (
-          <div className="flex items-center gap-2 text-stone-gray">
-            <KeyRound className="w-4 h-4 text-accent-ink" />
-            <span className="text-warm-gray">Owner:</span>
-            <span className="text-stone-gray font-medium">{ownerName}</span>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 text-stone-gray">
-          <Users className="w-4 h-4 text-spirit-ink" />
-          <span className="text-warm-gray">Members:</span>
-          <span className="text-stone-gray font-medium">{memberCount}</span>
-        </div>
-
-        {campaign.lastPlayedAt && (
-          <div className="flex items-center gap-2 text-stone-gray">
-            <Calendar className="w-4 h-4 text-accent-ink" />
-            <span className="text-warm-gray">Last played:</span>
-            <span className="text-stone-gray font-medium">
-              {new Date(campaign.lastPlayedAt).toLocaleDateString()}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* GM Actions - Invite Player Button */}
-      {userRole === 'GM' && (
-        <div className="pt-2 border-t border-moss-green/20">
-          <InvitePlayerButton />
-        </div>
-      )}
-
-      {/* User Role Badge, and the way out of the campaign */}
-      {userRole && (
-        <div className="pt-2 border-t border-moss-green/20 space-y-3">
-          <div>
-            <span className="text-xs text-warm-gray">Your role:</span>
-            <div
-              className={`inline-block ml-2 px-2.5 py-1 rounded-full border text-xs font-medium ${
-                userRole === 'GM'
-                  ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
-                  : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
-              }`}
+    <SettingsCard frame title="Campaign info" icon={Info}>
+      <BlockStack>
+        {/* Campaign Name: the title may be long, so its box grows with its lines (h-auto) */}
+        <Block>
+          <BlockHeader as="h3" size={20} bold className="h-auto leading-6">{campaign.name}</BlockHeader>
+          {campaign.description && <Hint className="line-clamp-3">{campaign.description}</Hint>}
+          {/* Status and Game System Badges */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${statusBadge.class}`}
             >
-              {CAMPAIGN_ROLE_LABEL[userRole]}
-            </div>
+              {statusBadge.label}
+            </span>
+            <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />
           </div>
-          <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} />
+        </Block>
+
+        {/* Details */}
+        <BlockRows>
+          <Row lead={<span className={RING}><Crown className="size-5" aria-hidden="true" /></span>} title={CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} trailing={<span className={VALUE}>{gmName}</span>} />
+
+          {/* Only worth saying once the two have come apart — while the creator
+              still runs the game, naming them twice is noise. */}
+          {showOwner && (
+            <Row lead={<span className={RING}><KeyRound className="size-5" aria-hidden="true" /></span>} title="Owner" trailing={<span className={VALUE}>{ownerName}</span>} />
+          )}
+
+          <Row lead={<span className={RING}><Users className="size-5" aria-hidden="true" /></span>} title="Members" trailing={<span className={VALUE}>{memberCount}</span>} />
+
+          {campaign.lastPlayedAt && (
+            <Row lead={<span className={RING}><Calendar className="size-5" aria-hidden="true" /></span>} title="Last played" trailing={<span className={VALUE}>{new Date(campaign.lastPlayedAt).toLocaleDateString()}</span>} />
+          )}
+        </BlockRows>
+
+        {/* GM Actions - Invite Player Button */}
+        {userRole === 'GM' && (
+          <div className="block-group">
+            <InvitePlayerButton />
+          </div>
+        )}
+
+        {/* User Role Badge, and the way out of the campaign */}
+        {userRole && (
+          <Block className="block-group">
+            <BlockRows>
+              <Row
+                title="Your role"
+                trailing={(
+                  <span
+                    className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${
+                      userRole === 'GM'
+                        ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
+                        : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
+                    }`}
+                  >
+                    {CAMPAIGN_ROLE_LABEL[userRole]}
+                  </span>
+                )}
+              />
+            </BlockRows>
+            <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} />
+          </Block>
+        )}
+
+        {/* The credits for the game rules the sheets and creatures here use. */}
+        <div className="block-group flex justify-center">
+          <AboutButton />
         </div>
-      )}
-
-      {/* The credits for the game rules the sheets and creatures here use. */}
-      <div className="pt-2 border-t border-moss-green/20 flex justify-center">
-        <AboutButton />
-      </div>
-
-    </div>
+      </BlockStack>
+    </SettingsCard>
   );
 }
