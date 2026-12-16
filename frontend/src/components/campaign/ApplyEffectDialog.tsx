@@ -34,6 +34,7 @@ import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import LibraryField from '@/components/ui/LibraryField';
+import { Row } from '@/components/ui/Row';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
 import { CAP, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -268,7 +269,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <BlockHeader as="label" htmlFor={ids.slot}>Slot level</BlockHeader>
+            <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={GHOST_IN_BLOCK}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>
@@ -300,18 +301,23 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         </Block>
 
         <Block>
-          <BlockHeader as="label" htmlFor={ids.duration}>Duration</BlockHeader>
+          <FieldLabel htmlFor={ids.duration}>Duration</FieldLabel>
           <SpanField id={ids.duration} label="Duration" span={duration} onChange={setDuration} none="Until ended" />
           {durationHint && <Hint>{durationHint}</Hint>}
         </Block>
 
         <BlockRows>
-          <SettingsRow label="Concentration" hint={`Ends when ${sourceName}'s concentration breaks`}>
-            <OnOff label="Concentration" checked={concentration} onChange={setConcentration} />
-          </SettingsRow>
-          <SettingsRow label="Hidden" hint="Players do not see the effect">
-            <OnOff label="Hidden" checked={hidden} onChange={setHidden} />
-          </SettingsRow>
+          <Row
+            lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="concentrating" size={20} /></SymbolDisc>}
+            title="Concentration" line={`Ends when ${sourceName}'s concentration breaks`}
+            trailing={<OnOff label="Concentration" checked={concentration} onChange={setConcentration} />}
+          />
+          {/* A ring too, so the two rows of the list read alike [C]: the symbol the map uses for hidden. */}
+          <Row
+            lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="eyeoff" size={20} /></SymbolDisc>}
+            title="Hidden" line="Players do not see the effect"
+            trailing={<OnOff label="Hidden" checked={hidden} onChange={setHidden} />}
+          />
         </BlockRows>
 
         {condition && (

@@ -87,6 +87,8 @@ import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/Sl
 import { SectionHeader } from '@/components/ui/PanelHeader';
 import { tabKeyTarget } from '@/utils/tabKeys';
 import StatusPill from '@/components/ui/StatusPill';
+import { Block, Hint } from '@/components/ui/Block';
+import { ROW_LINE, ROW_TITLE, RowGroup } from '@/components/ui/Row';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { assetAddressVersion, extractAssetId } from '@/utils/assetUrl';
 import { pictureIsDrawn, rememberPictureAsset } from './map/paint/mapPicture';
@@ -120,9 +122,6 @@ export const SCENE_VIEW_KEY = 'mistwarden.sceneView';
 
 /** The scene folders folded in a campaign, kept per device. */
 const foldedFoldersKey = (campaignId: string) => `mistwarden.sceneFolders.${campaignId}`;
-
-/** A scene's grid in short: "24×18 · 70 px". */
-export const sceneGridInfo = (map: CampaignMap) => `${map.width}×${map.height} · ${map.gridSize} px`;
 
 // ============================================
 // Scene card
@@ -183,17 +182,18 @@ function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneC
     >
       <div className="flex items-center gap-2.5">
         <SceneThumb map={map} className="h-[54px] w-[84px] rounded-lg" />
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-          <div className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+        <div className="flex min-w-0 flex-1 flex-col items-start">
+          {/* A card with a picture: the row's bold title over its second line, 12 px of ink apart; a pill or spinner overhangs the capitals as in a row's title (ui/Row). */}
+          <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-3">
             {/* Wrapped, never cut short: the card grows with a long name. */}
-            <h3 id={headingId} className="min-w-0 font-body text-sm leading-5 font-medium text-ink [overflow-wrap:anywhere]">{map.name}</h3>
-            {state === 'active' && <StatusPill tone="accent">Active</StatusPill>}
-            {state === 'preparing' && <StatusPill tone="info">Preparing</StatusPill>}
-            {busy && <Loader2 className="w-4 h-4 animate-spin text-stone-gray" aria-label="Opening" />}
+            <h3 id={headingId} className={cn(ROW_TITLE, 'min-w-0 font-body font-bold text-ink [overflow-wrap:anywhere]')}>{map.name}</h3>
+            {state === 'active' && <span className="-my-1 flex shrink-0"><StatusPill tone="accent">Active</StatusPill></span>}
+            {state === 'preparing' && <span className="-my-1 flex shrink-0"><StatusPill tone="info">Preparing</StatusPill></span>}
+            {busy && <Loader2 className="-my-1 w-4 h-4 animate-spin text-stone-gray" aria-label="Opening" />}
           </div>
-          <p className="whitespace-nowrap text-xs text-stone-gray">{sceneGridInfo(map)}</p>
+          <p className={ROW_LINE}><span className="library-row-parts text-sm"><span>{map.width}×{map.height}</span><span>{map.gridSize} px</span></span></p>
           {showFolder && map.folder && (
-            <p className="flex max-w-full items-center gap-1 text-xs text-stone-gray">
+            <p className={cn(ROW_LINE, 'flex max-w-full items-center gap-1')}>
               <Folder className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="sr-only">In folder</span>
               <span className="[overflow-wrap:anywhere]">{map.folder}</span>
@@ -816,11 +816,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     setTab(tabs[next].id);
     document.getElementById(`${tabsId}-${tabs[next].id}`)?.focus();
   };
-  /** A group's label in the list: 16 px in, as the folder rows' chevrons. */
-  const listLabel = (title: string, icon?: ReactNode) => (
-    <h3 className="flex items-center gap-1.5 px-1 font-body pt-2.5 pb-1.5 text-xs font-medium text-stone-gray">{icon}{title}</h3>
-  );
-
   /** As the Library's Tokens · Creatures · Spells · Items · Options tiles (LibraryTabs), the line 14 px under them. */
   const sceneTabs = (
     <div className="pb-1.5">
@@ -939,19 +934,21 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               </AnimatePresence>
             </section>
           ) : tab === 'templates' ? (
-            <div className="flex shrink-0 flex-col gap-2 pt-2.5">
-              {templates.length === 0 && (
-                <LibraryEmpty icon={LayoutTemplate} title="No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign." />
-              )}
-              <AnimatePresence>
-                {templates.map((map) => (
-                  <SceneCard key={map.id} map={map} state="template" menu={templateMenu(map)}>
-                    {templateButton(map)}
-                  </SceneCard>
-                ))}
-              </AnimatePresence>
-              <p className="px-1 text-[0.8125rem] leading-[18px] text-stone-gray">Templates are never active and never reach players.</p>
-            </div>
+            <Block className="shrink-0 pt-2.5">
+              <div className="flex flex-col gap-2">
+                {templates.length === 0 && (
+                  <LibraryEmpty icon={LayoutTemplate} title="No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign." />
+                )}
+                <AnimatePresence>
+                  {templates.map((map) => (
+                    <SceneCard key={map.id} map={map} state="template" menu={templateMenu(map)}>
+                      {templateButton(map)}
+                    </SceneCard>
+                  ))}
+                </AnimatePresence>
+              </div>
+              <Hint className="px-1">Templates are never active and never reach players.</Hint>
+            </Block>
           ) : isLoading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label="Loading scenes" />
@@ -961,8 +958,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           ) : (
             <>
               {pinsShown && (
-                <section aria-label="Pinned" className="flex shrink-0 flex-col pb-2">
-                  {listLabel('Pinned', <Pin className="w-[13px] h-[13px]" fill="currentColor" aria-hidden="true" />)}
+                <RowGroup title="Pinned" className="shrink-0 pt-4">
                   <div className="flex flex-col gap-2">
                     <div className="grid grid-cols-2 gap-2">
                       {pins.map((map) => (
@@ -978,27 +974,25 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                     </div>
                     {pins.map((map) => switchQuestion(map))}
                   </div>
-                </section>
+                </RowGroup>
               )}
               {flat ? (
-                <>
-                  {pinsShown && listLabel('All scenes')}
-                  <div className={cn('flex shrink-0 flex-col gap-2', !pinsShown && 'pt-2.5')}>
+                <RowGroup as="div" title={pinsShown ? 'All scenes' : undefined} className={cn('shrink-0', pinsShown ? 'pt-4' : 'pt-2.5')}>
+                  <div className="flex flex-col gap-2">
                     <AnimatePresence>
                       {[...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })).map((map) => renderScene(map, true))}
                     </AnimatePresence>
                   </div>
-                </>
+                </RowGroup>
               ) : (
-                <>
-                  {noFolderShown && listLabel('No folder')}
-                  <div className={cn('flex shrink-0 flex-col gap-2', !pinsShown && !noFolderShown && 'pt-2.5')}>
+                <RowGroup as="div" title={noFolderShown ? 'No folder' : undefined} className={cn('shrink-0', noFolderShown ? 'pt-4' : 'pt-2.5')}>
+                  <div className="flex flex-col gap-2">
                     <AnimatePresence>
                       {scenes.filter((m) => !m.folder).map((map) => renderScene(map))}
                       {folderTree(null)}
                     </AnimatePresence>
                   </div>
-                </>
+                </RowGroup>
               )}
             </>
           )}
