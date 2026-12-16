@@ -169,8 +169,8 @@ function Import() {
 }
 
 function End() {
-  useEffect(() => { void wait(500).then(() => { if (STATE === 'busy') ready(); else ready(); }); }, []);
-  const started = new Date(Date.now() - (STATE === 'long' ? 1000 * 60 * 60 * 26 + 1000 * 60 * 17 : 1000 * 60 * 95)).toISOString();
+  useEffect(() => { void wait(500).then(ready); }, []);
+  const [started] = useState(() => new Date(Date.now() - (STATE === 'long' ? 1000 * 60 * 60 * 26 + 1000 * 60 * 17 : 1000 * 60 * 95)).toISOString());
   return <EndSessionModal session={{ id: 's', sessionNumber: STATE === 'long' ? 12480 : 7, startedAt: started }} onConfirm={async () => {}} onClose={noop} isSubmitting={STATE === 'busy'} />;
 }
 
@@ -184,7 +184,7 @@ function Invite() {
         await type('input[type=search]', term);
         await wait(1200);
       }
-      if (STATE === 'chosen' || STATE === 'sending') { await press(STATE === 'chosen' ? 'Ilya' : 'Ilya'); await wait(300); }
+      if (STATE === 'chosen' || STATE === 'sending') { await press('Ilya'); await wait(300); }
       if (STATE === 'sending') { await press('Send Invitation'); await wait(300); }
       await wait(300); ready();
     })();

@@ -105,7 +105,8 @@ describe('CampaignImportDialog done screen', () => {
 
     expect(screen.getByText('Left out')).toBeTruthy();
     const leftOut = screen.getByRole('list', { name: 'Left out' });
-    expect(leftOut.textContent).toBe('Vast (map): Map width must be a whole number from 1 to 500 squares');
+    // The row: the name, its kind as the second line's tag, then the reason.
+    expect(leftOut.textContent).toBe('VastmapMap width must be a whole number from 1 to 500 squares');
     expect(screen.getByRole('list', { name: 'Changed to fit' }).textContent).toBe(
       'Map "Cellar": shortened the notes of 1 token to 5,000 characters.'
     );
@@ -122,7 +123,7 @@ describe('CampaignImportDialog done screen', () => {
   it('counts the maps that were made, not the ones the archive held', async () => {
     await importArchive({ warnings: [], skipped: [] });
 
-    expect(screen.getByText('Maps:').nextElementSibling?.textContent).toBe('2');
+    expect(screen.getByText('Maps').closest('.row')?.querySelector('.row-trail')?.textContent).toBe('2');
     expect(screen.queryByText('Left out')).toBeNull();
     expect(screen.queryByText('Changed to fit')).toBeNull();
   });
@@ -246,7 +247,9 @@ describe('CampaignImportDialog sends the archive once', () => {
     fireEvent.change(input, { target: { files: [new File([bytes as BlobPart], 'keep.cozyvtt', { type: 'application/zip' })] } });
 
     expect(await screen.findByDisplayValue('The Sunken Keep')).toBeTruthy();
-    expect(screen.getByText('Total tokens: 14 | Assets: 4')).toBeTruthy();
+    const total = (name: string) => screen.getByText(name).closest('.row')?.querySelector('.row-trail')?.textContent;
+    expect(total('Tokens')).toBe('14');
+    expect(total('Assets')).toBe('4');
     fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
     await screen.findByText('Import Complete!');
 

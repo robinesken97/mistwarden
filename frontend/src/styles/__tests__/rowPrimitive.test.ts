@@ -40,7 +40,6 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
-  '/src/components/campaign/ConfigureVibeModal.tsx': [1, 'the dialog footer (actions), not a row'],
   '/src/components/campaign/GmCharacterOverviewModal.tsx': [1, 'the overview card footer (actions), not a row'],
   '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
@@ -189,6 +188,20 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
+  it('keeps the GM dialogs on the shared blocks (groups, rows, notes, the Modal footer): no hand hairline, stat tile, radio card or note', () => {
+    const files = ['ConfigureVibeModal', 'CampaignImportDialog', 'EndSessionModal', 'InvitePlayerModal'].map((n) => `/${n}.tsx`);
+    for (const [file, source] of Object.entries(SOURCES).filter(([f]) => files.some((n) => f.endsWith(n)))) {
+      expect(source, `${file}: the action row by hand, use the Modal footer`).not.toMatch(/DIALOG_ACTIONS/);
+      expect(source, `${file}: a hairline by hand, use RowGroup or the row rule`).not.toMatch(/border-t border-moss-green|pt-2 border-t/);
+      expect(source, `${file}: a stat tile or a radio card by hand, use Row`).not.toMatch(/StatCard|bg-parchment\/50|RADIO_MARK|border-brand-ink\/50/);
+      expect(source, `${file}: a note by hand, use Hint or a group note`).not.toMatch(/<p[^>]*className="[^"]*text-xs[^"]*text-(warm-gray|ink-muted)/);
+      expect(source, `${file}: a label by hand, use FieldLabel`).not.toMatch(/<label[^>]*className="[^"]*text-(xs|sm)[^"]*"/);
+      expect(source, `${file}: a middle dot or a bar between parts of a line`).not.toMatch(/ \| Assets|·/);
+    }
+    const creatures = Object.entries(SOURCES).find(([file]) => file.endsWith('/CreatureLibrary.tsx'))?.[1] ?? '';
+    expect(creatures, 'CreatureLibrary: the credit and the notes are Hint, not italic or hand-ruled text').not.toMatch(/\bitalic\b|px-4 py-2 border-t|<p className="(mt-[14] )?text-xs text-stone-gray( mt-1)?">/);
+  });
+
   it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
     const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');

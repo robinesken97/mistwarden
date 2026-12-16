@@ -13,13 +13,13 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
 import type { VibePeriod, VibeSettings } from '@/types';
-import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
-import { cn } from '@/utils/cn';
+import { Block, BlockHeader, BlockStack, Button, Hint, Input, Modal } from '@/components/ui';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { periodPicture } from '@/utils/periodPicture';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Slider } from '@/components/campaign/map/cardParts';
 
 // ============================================
 // Default presets (mirrors backend vibe-presets.ts)
@@ -83,6 +83,8 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
   const filterVals = parseFilter(period.filter ?? '');
   const pictureHelpId = useId();
   const lightsHelpId = useId();
+  const nameId = useId();
+  const hueId = useId();
 
   const updateFilterVal = (key: keyof FilterValues, val: number) => {
     const updated = { ...filterVals, [key]: val };
@@ -90,172 +92,118 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
   };
 
   return (
-    <div className="p-4 rounded-lg bg-parchment border border-moss-green/20 space-y-4">
-      {/* Period name + delete */}
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <label className="block text-xs font-medium text-stone-gray mb-1">Period Name</label>
-          <input
-            type="text"
-            value={period.name}
-            maxLength={CAMPAIGN_LIMITS.maxVibePeriodNameLength}
-            onChange={(e) => onChange(index, { ...period, name: e.target.value })}
-            className="input-field w-full"
-            placeholder="e.g. dawn, midday, twilight..."
+    <div className="p-4 rounded-lg bg-parchment border border-moss-green/20">
+      <BlockStack>
+        {/* Period name + delete */}
+        <Block>
+          <FieldLabel htmlFor={nameId}>Period Name</FieldLabel>
+          <div className="flex items-center gap-3">
+            <Input
+              id={nameId}
+              type="text"
+              value={period.name}
+              maxLength={CAMPAIGN_LIMITS.maxVibePeriodNameLength}
+              onChange={(e) => onChange(index, { ...period, name: e.target.value })}
+              placeholder="e.g. dawn, midday, twilight..."
+            />
+            <button
+              onClick={() => onDelete(index)}
+              disabled={!canDelete}
+              title={canDelete ? 'Remove this period' : 'Cannot remove the only period'}
+              className="touch-target inline-flex shrink-0 items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </Block>
+
+        {/* Which picture of a map it shows */}
+        <Block>
+          <ChoiceSegments
+            label="Map picture"
+            value={periodPicture(period)}
+            options={PICTURE_CHOICES}
+            onChange={(picture) => onChange(index, { ...period, picture })}
+            describedBy={pictureHelpId}
           />
-        </div>
-        <button
-          onClick={() => onDelete(index)}
-          disabled={!canDelete}
-          title={canDelete ? 'Remove this period' : 'Cannot remove the only period'}
-          className="touch-target mt-5 inline-flex items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
-      </div>
+          <Hint id={pictureHelpId}>
+            Night shows a map&apos;s night picture without this tint; a map without one shows its picture under the tint.
+          </Hint>
+        </Block>
 
-      {/* Which picture of a map it shows */}
-      <div>
-        <ChoiceSegments
-          label="Map picture"
-          value={periodPicture(period)}
-          options={PICTURE_CHOICES}
-          onChange={(picture) => onChange(index, { ...period, picture })}
-          describedBy={pictureHelpId}
-        />
-        <p id={pictureHelpId} className="mt-1 text-xs text-ink-muted">
-          Night shows a map&apos;s night picture without this tint; a map without one shows its picture under the tint.
-        </p>
-      </div>
-
-      {/* Global light off on every scene while it is in force */}
-      <div>
+        {/* Global light off on every scene while it is in force */}
         <SettingsRow bare label="Lights decide" hint="On: Global light is off on every scene while this period is active, so only lights and darkvision show players the map. Only on scenes with dynamic lighting." hintId={lightsHelpId}>
           <OnOff label="Lights decide" checked={period.lightsDecide === true} onChange={(v) => onChange(index, { ...period, lightsDecide: v })} describedBy={lightsHelpId} />
         </SettingsRow>
-      </div>
 
-      {/* Hue color + preview */}
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-2">Hue Color</label>
-        <div className="flex items-center gap-3">
-          <input
-            type="color"
-            value={period.hue}
-            onChange={(e) => onChange(index, { ...period, hue: e.target.value })}
-            className="w-10 h-10 rounded-lg border border-moss-green/20 cursor-pointer bg-transparent"
-          />
-          <input
-            type="text"
-            value={period.hue}
-            maxLength={7}
-            pattern="^#[0-9A-Fa-f]{6}$"
-            onChange={(e) => {
-              const v = e.target.value;
-              if (/^#[0-9A-Fa-f]{0,6}$/.test(v)) {
-                onChange(index, { ...period, hue: v });
-              }
-            }}
-            className="input-field w-32 font-mono text-sm"
-            placeholder="#FF9966"
-          />
-          {/* Preview swatch */}
-          <div className="flex-1 h-8 rounded-lg ring-1 ring-black/10" style={{ backgroundColor: period.hue }} />
-        </div>
-      </div>
-
-      {/* Filter sliders */}
-      <div className="space-y-3">
-        <p className="text-xs font-medium text-stone-gray">Visual Filter</p>
-
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          {/* Brightness */}
-          <div>
-            <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Brightness</span>
-              <span>{filterVals.brightness.toFixed(2)}</span>
-            </div>
+        {/* Hue color + preview */}
+        <Block>
+          <FieldLabel htmlFor={hueId}>Hue Color</FieldLabel>
+          <div className="flex items-center gap-3">
             <input
-              type="range"
-              min={0.3} max={1.5} step={0.05}
-              value={filterVals.brightness}
-              onChange={(e) => updateFilterVal('brightness', parseFloat(e.target.value))}
-              className="w-full accent-moss-green"
+              type="color"
+              value={period.hue}
+              aria-label="Hue Color picker"
+              onChange={(e) => onChange(index, { ...period, hue: e.target.value })}
+              className="w-10 h-10 rounded-lg border border-moss-green/20 cursor-pointer bg-transparent"
             />
+            <input
+              id={hueId}
+              type="text"
+              value={period.hue}
+              maxLength={7}
+              pattern="^#[0-9A-Fa-f]{6}$"
+              onChange={(e) => {
+                const v = e.target.value;
+                if (/^#[0-9A-Fa-f]{0,6}$/.test(v)) {
+                  onChange(index, { ...period, hue: v });
+                }
+              }}
+              className="input-field w-32 font-mono text-sm"
+              placeholder="#FF9966"
+            />
+            {/* Preview swatch */}
+            <div className="flex-1 h-8 rounded-lg ring-1 ring-black/10" style={{ backgroundColor: period.hue }} />
+          </div>
+        </Block>
+
+        {/* Filter sliders */}
+        <Block>
+          <BlockHeader as="p" tone="sub">Visual Filter</BlockHeader>
+
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <Block><Slider label="Brightness" valueText={filterVals.brightness.toFixed(2)} min={0.3} max={1.5} step={0.05} value={filterVals.brightness} onChange={(v) => updateFilterVal('brightness', v)} /></Block>
+            <Block><Slider label="Saturation" valueText={filterVals.saturate.toFixed(2)} min={0} max={2} step={0.05} value={filterVals.saturate} onChange={(v) => updateFilterVal('saturate', v)} /></Block>
+            <Block><Slider label="Contrast" valueText={filterVals.contrast.toFixed(2)} min={0.5} max={1.5} step={0.05} value={filterVals.contrast} onChange={(v) => updateFilterVal('contrast', v)} /></Block>
+            <Block><Slider label="Hue Shift" valueText={`${Math.round(filterVals.hueRotate)}°`} min={-90} max={90} step={5} value={filterVals.hueRotate} onChange={(v) => updateFilterVal('hueRotate', v)} /></Block>
           </div>
 
-          {/* Saturation */}
-          <div>
-            <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Saturation</span>
-              <span>{filterVals.saturate.toFixed(2)}</span>
-            </div>
-            <input
-              type="range"
-              min={0} max={2} step={0.05}
-              value={filterVals.saturate}
-              onChange={(e) => updateFilterVal('saturate', parseFloat(e.target.value))}
-              className="w-full accent-moss-green"
+          {/* Computed filter string */}
+          <p className="text-xs font-mono text-stone-gray bg-parchment px-2 py-1 rounded-sm border border-moss-green/20 truncate">
+            {period.filter || 'brightness(1.0) saturate(1.0)'}
+          </p>
+        </Block>
+
+        {/* Filter preview */}
+        <Block>
+          <FieldLabel as="div">Preview</FieldLabel>
+          <div className="relative h-16 rounded-lg overflow-hidden ring-1 ring-moss-green/20">
+            {/* Simulated map background */}
+            <div
+              className="absolute inset-0 bg-linear-to-br/srgb from-success via-success to-warning"
+              style={{ filter: period.filter || undefined }}
             />
-          </div>
-
-          {/* Contrast */}
-          <div>
-            <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Contrast</span>
-              <span>{filterVals.contrast.toFixed(2)}</span>
-            </div>
-            <input
-              type="range"
-              min={0.5} max={1.5} step={0.05}
-              value={filterVals.contrast}
-              onChange={(e) => updateFilterVal('contrast', parseFloat(e.target.value))}
-              className="w-full accent-moss-green"
+            {/* Hue overlay */}
+            <div
+              className="absolute inset-0"
+              style={{ backgroundColor: period.hue, opacity: 0.15, mixBlendMode: 'multiply' }}
             />
+            <span className="absolute bottom-1 right-2 text-xs text-white/80 drop-shadow-sm capitalize">
+              {period.name}
+            </span>
           </div>
-
-          {/* Hue rotate */}
-          <div>
-            <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Hue Shift</span>
-              <span>{Math.round(filterVals.hueRotate)}°</span>
-            </div>
-            <input
-              type="range"
-              min={-90} max={90} step={5}
-              value={filterVals.hueRotate}
-              onChange={(e) => updateFilterVal('hueRotate', parseFloat(e.target.value))}
-              className="w-full accent-moss-green"
-            />
-          </div>
-        </div>
-
-        {/* Computed filter string */}
-        <p className="text-xs font-mono text-stone-gray bg-parchment px-2 py-1 rounded-sm border border-moss-green/20 truncate">
-          {period.filter || 'brightness(1.0) saturate(1.0)'}
-        </p>
-      </div>
-
-      {/* Filter preview */}
-      <div>
-        <p className="text-xs font-medium text-stone-gray mb-2">Preview</p>
-        <div className="relative h-16 rounded-lg overflow-hidden ring-1 ring-moss-green/20">
-          {/* Simulated map background */}
-          <div
-            className="absolute inset-0 bg-linear-to-br/srgb from-success via-success to-warning"
-            style={{ filter: period.filter || undefined }}
-          />
-          {/* Hue overlay */}
-          <div
-            className="absolute inset-0"
-            style={{ backgroundColor: period.hue, opacity: 0.15, mixBlendMode: 'multiply' }}
-          />
-          <span className="absolute bottom-1 right-2 text-xs text-white/80 drop-shadow-sm capitalize">
-            {period.name}
-          </span>
-        </div>
-      </div>
-
+        </Block>
+      </BlockStack>
     </div>
   );
 }
@@ -386,45 +334,24 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         closeDisabled={isSaving}
         fitViewport
         footer={
-          // Below sm the row may not fit (a phone has about 310 px for it),
-          // so Cancel and Save Periods wrap onto a line of their own, held at
-          // the right. From sm up it stays on one line.
-          <div className="flex flex-wrap sm:flex-nowrap w-full items-center justify-between gap-3 border-t border-moss-green/20 pt-4">
-            <button
-              onClick={handleRestoreDefaults}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-stone-gray hover:bg-parchment transition-colors"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Restore Defaults
-            </button>
-
-            <div className={cn(DIALOG_ACTIONS, 'max-sm:w-full sm:ml-auto')}>
-              <Button
-                onClick={onClose}
-                disabled={isSaving}
-                variant="secondary"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={isSaving || periods.length === 0}
-              >
-                {isSaving ? 'Saving...' : 'Save Periods'}
-              </Button>
-            </div>
-          </div>
+          <>
+            <Button onClick={onClose} disabled={isSaving} variant="secondary">
+              Cancel
+            </Button>
+            <Button onClick={handleSave} disabled={isSaving || periods.length === 0}>
+              {isSaving ? 'Saving...' : 'Save Periods'}
+            </Button>
+          </>
         }
       >
-        {/* Outside the scrolling list: its -mt-4 tucks it under the title,
-            which inside an overflow box would cut its first line off; 52 px in
-            (the 40-px icon chip and its 12-px gap) puts it under the title's text. */}
-        <p className="shrink-0 text-sm text-ink-muted -mt-4 mb-6 pl-[52px]">
-          Define the time-of-day periods and their visual effects.
-        </p>
-        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-          {/* Period Editors */}
-          <div className="space-y-4 mb-6">
+        {/* Outside the scrolling list, so it stays in sight. */}
+        <div className="shrink-0 pb-6">
+          <Hint>Define the time-of-day periods and their visual effects.</Hint>
+        </div>
+        {/* The room round the list (-m-1 p-1) is for the focus rings, which the scrolling box would cut. */}
+        <div className="flex-1 min-h-0 overflow-y-auto -m-1 p-1">
+          <BlockStack>
+            {/* Period Editors */}
             {periods.map((period, index) => (
               <PeriodEditor
                 key={index}
@@ -435,14 +362,19 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
                 onDelete={handleDeletePeriod}
               />
             ))}
-          </div>
 
-          {/* Add Period */}
-          {periods.length < 20 && (
-            <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full mb-6">
-              Add Period
-            </Button>
-          )}
+            {/* Add Period, and at the very end Restore Defaults, which replaces the list */}
+            <Block>
+              {periods.length < 20 && (
+                <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full">
+                  Add Period
+                </Button>
+              )}
+              <Button variant="soft-ghost" icon={RotateCcw} onClick={handleRestoreDefaults} className="w-full">
+                Restore Defaults
+              </Button>
+            </Block>
+          </BlockStack>
         </div>
       </Modal>
 

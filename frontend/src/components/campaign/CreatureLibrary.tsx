@@ -68,7 +68,7 @@ import { sizeOnMap } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
-import { BlockHeader } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -92,12 +92,12 @@ const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
  * creature. GAME_CONTENT_NOTICES.md has the full notices, and About CozyVTT
  * shows every system's credits.
  */
-function SrdCredit({ className = '' }: { className?: string }) {
+function SrdCredit({ className }: { className?: string }) {
   return (
-    <div className={`space-y-1 ${className}`}>
-      <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
-      <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
-    </div>
+    <Block className={className}>
+      <Hint as="div"><NoticeText text={SRD_ATTRIBUTION} /></Hint>
+      <Hint as="div"><NoticeText text={SRD_MODIFIED} /></Hint>
+    </Block>
   );
 }
 
@@ -543,6 +543,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           </button>
           {showFavorites && (
             <div className="bg-warning/2">
+              {/* The note explains the whole group, so it stands under the sub-header. */}
+              <div className="px-4 pb-3"><Hint>Favorites are per campaign</Hint></div>
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -566,9 +568,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   />
                 ))}</ul>
               )}
-              <p className="text-xs text-stone-gray px-4 py-1.5 italic">
-                Favorites are per campaign
-              </p>
             </div>
           )}
         </div>
@@ -584,16 +583,18 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         ) : creatures.length === 0 ? (
           <LibraryEmpty icon={Skull} title={searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}>
             {!searchQuery && srdCount === 0 && !canSeed && (
-              <p className="mt-4 text-xs text-stone-gray">
-                The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
-                Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
-              </p>
+              <div className="mt-4">
+                <Hint>
+                  The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
+                  Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
+                </Hint>
+              </div>
             )}
             {!searchQuery && srdCount === 0 && canSeed && (
-              <div className="mt-4 space-y-2">
-                <p className="text-xs text-stone-gray">
+              <Block className="mt-4 items-center">
+                <Hint>
                   Import ~320 {SRD_SYSTEM_LABEL} SRD creatures with full stat blocks, for every campaign on this server.
-                </p>
+                </Hint>
                 <Button
                   onClick={handleSeedSrd}
                   disabled={isSeeding}
@@ -606,12 +607,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   )}
                 </Button>
                 <SrdCredit />
-              </div>
+              </Block>
             )}
             {!searchQuery && (srdCount === null || srdCount > 0) && (
-              <p className="text-xs text-stone-gray mt-1">
-                Try adjusting your filters, or create a custom creature.
-              </p>
+              <div className="mt-3">
+                <Hint>Try adjusting your filters, or create a custom creature.</Hint>
+              </div>
             )}
           </LibraryEmpty>
         ) : (
@@ -656,7 +657,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         )}
       </div>
       {mayListSrdCreature && (
-        <SrdCredit className="px-4 py-2 border-t border-moss-green/10" />
+        <SrdCredit className="p-4" />
       )}
       </LibraryScroll>
       </div>{/* the list */}
@@ -1387,9 +1388,9 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       </div>
 
       {!isEdit && (
-        <p className="text-xs text-stone-gray">
+        <Hint>
           Expand "Advanced Stats" to add traits, actions, and detailed stat block fields.
-        </p>
+        </Hint>
       )}
     </div>
   );

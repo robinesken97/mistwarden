@@ -22,12 +22,14 @@ import {
 import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
-import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import { cn } from '@/utils/cn';
+import Modal from '@/components/ui/Modal';
+import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
 import { formatFileSize } from '@/utils/format';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Input } from '@/components/ui/Input';
 
 interface CampaignImportDialogProps {
   isOpen: boolean;
@@ -153,6 +155,42 @@ export default function CampaignImportDialog({
     }
   };
 
+  // The footer's buttons, by step: the main one last.
+  const footer =
+    step === 'preview' && preview ? (
+      <>
+        <Button onClick={handleClose} variant="secondary">
+          Cancel
+        </Button>
+        <Button onClick={handleImport} disabled={!campaignName.trim()} icon={Upload}>
+          Import Campaign
+        </Button>
+      </>
+    ) : step === 'done' && result ? (
+      <>
+        <Button onClick={handleClose} variant="secondary">
+          Close
+        </Button>
+        <Button
+          onClick={() => {
+            handleClose();
+            navigate(`/campaigns/${result.campaignId}`);
+          }}
+        >
+          Open Campaign
+        </Button>
+      </>
+    ) : step === 'error' ? (
+      <>
+        <Button onClick={handleClose} variant="secondary">
+          Close
+        </Button>
+        <Button onClick={resetState}>
+          Try Again
+        </Button>
+      </>
+    ) : undefined;
+
   // The shared dialog: announced to a screen reader by its title, keeping
   // keyboard focus inside it, and closed by Escape, the backdrop or its X,
   // none of which work while the import runs: the request carries on without
@@ -165,8 +203,11 @@ export default function CampaignImportDialog({
       icon={FileArchive}
       size="md"
       closeDisabled={step === 'importing'}
+      footer={footer}
+      fitContent
     >
-      <div>
+      {/* fitContent keeps the buttons in sight while the archive's rows scroll; the room round the body (-m-1 p-1) is for the focus rings the scrolling box would cut. */}
+      <div className="min-h-0 flex-1 overflow-y-auto -m-1 p-1">
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>
@@ -193,13 +234,13 @@ export default function CampaignImportDialog({
                   <p className="text-sm text-stone-gray">Reading archive...</p>
                 </div>
               ) : (
-                <>
-                  <Upload className="w-10 h-10 text-brand-ink/50 mx-auto mb-3" />
-                  <p className="text-sm font-medium text-stone-gray mb-1">
+                <Block className="items-center">
+                  <Upload className="w-10 h-10 text-brand-ink/50" />
+                  <p className="text-sm font-medium text-stone-gray">
                     Drop a <span className="font-mono text-brand-ink">.mistwarden</span> file here
                   </p>
-                  <p className="text-xs text-warm-gray">or click to browse</p>
-                </>
+                  <Hint>or click to browse</Hint>
+                </Block>
               )}
             </div>
             <input
@@ -217,131 +258,87 @@ export default function CampaignImportDialog({
 
         {/* ── PREVIEW STEP ── */}
         {step === 'preview' && preview && (
-          <div className="space-y-5">
-            {/* Archive summary */}
-            <div className="grid grid-cols-2 gap-3">
-              <StatCard icon={<MapIcon className="w-4 h-4" />} label="Scenes" value={preview.mapCount} />
-              <StatCard icon={<Skull className="w-4 h-4" />} label="Creatures" value={preview.creatureCount} />
-              <StatCard icon={<Stamp className="w-4 h-4" />} label="Token Templates" value={preview.tokenTemplateCount} />
-              <StatCard icon={<Music className="w-4 h-4" />} label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
-            </div>
-
-            <div className="text-xs text-warm-gray flex items-center justify-between">
-              <span>Total tokens: {preview.tokenCount} | Assets: {preview.assetCount}</span>
-              <span>{formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}</span>
-            </div>
-
-            <div className="text-xs text-warm-gray">
-              Exported from {preview.exportedFrom} on{' '}
-              {new Date(preview.exportedAt).toLocaleDateString()}
+          <BlockStack>
+            {/* What the archive holds */}
+            <div>
+              <RowGroup
+                as="div"
+                headAs="div"
+                title="Archive"
+                note={`Exported from ${preview.exportedFrom} on ${new Date(preview.exportedAt).toLocaleDateString()}`}
+              >
+                <Row lead={<MapIcon className="size-5 text-brand-ink" aria-hidden="true" />} title="Scenes" trailing={preview.mapCount} />
+                <Row lead={<Skull className="size-5 text-brand-ink" aria-hidden="true" />} title="Creatures" trailing={preview.creatureCount} />
+                <Row lead={<Stamp className="size-5 text-brand-ink" aria-hidden="true" />} title="Token Templates" trailing={preview.tokenTemplateCount} />
+                <Row lead={<Music className="size-5 text-brand-ink" aria-hidden="true" />} title="Audio" trailing={preview.includesAudio ? 'Yes' : 'No'} />
+              </RowGroup>
+              <RowGroup as="div" headAs="div" title="Totals" className="row-group-ruled">
+                <BlockRows>
+                  <Row title="Tokens" trailing={preview.tokenCount} />
+                  <Row title="Assets" trailing={preview.assetCount} />
+                  <Row title="Size" trailing={formatFileSize(preview.totalSizeBytes, { largest: 'MB' })} />
+                </BlockRows>
+              </RowGroup>
             </div>
 
             {/* Options */}
-            <div className="space-y-3 pt-2 border-t border-moss-green/10">
-              <div>
-                <label htmlFor="import-name" className="block text-sm font-semibold text-stone-gray mb-1">
-                  Campaign Name
-                </label>
-                <input
-                  id="import-name"
-                  type="text"
-                  value={campaignName}
-                  onChange={(e) => setCampaignName(e.target.value)}
-                  maxLength={200}
-                  className="input-field w-full"
-                  placeholder={preview.campaignName}
-                />
-              </div>
-
+            <Block>
+              <FieldLabel htmlFor="import-name">Campaign Name</FieldLabel>
+              <Input
+                id="import-name"
+                type="text"
+                value={campaignName}
+                onChange={(e) => setCampaignName(e.target.value)}
+                maxLength={200}
+                placeholder={preview.campaignName}
+              />
               <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps">
                 <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
               </SettingsRow>
-            </div>
-
-            {/* Actions */}
-            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
-              <Button
-                onClick={handleClose}
-                variant="secondary"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleImport}
-                disabled={!campaignName.trim()}
-                className="flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Upload className="w-4 h-4" />
-                Import Campaign
-              </Button>
-            </div>
-          </div>
+            </Block>
+          </BlockStack>
         )}
 
         {/* ── IMPORTING STEP ── */}
         {step === 'importing' && (
-          <div className="text-center py-8">
-            <Loader2 className="w-12 h-12 text-brand-ink animate-spin mx-auto mb-4" />
-            <p className="text-sm font-medium text-stone-gray mb-1">Importing campaign...</p>
-            <p className="text-xs text-warm-gray">This may take a moment for large archives.</p>
-          </div>
+          <Block className="items-center py-8 text-center">
+            <Loader2 className="w-12 h-12 text-brand-ink animate-spin" />
+            <p className="text-sm font-medium text-stone-gray">Importing campaign...</p>
+            <Hint>This may take a moment for large archives.</Hint>
+          </Block>
         )}
 
         {/* ── DONE STEP ── */}
         {step === 'done' && result && (
-          <div className="text-center py-6 space-y-4">
-            <CheckCircle2 className="w-12 h-12 text-brand-ink mx-auto" />
-            <div>
-              <p className="text-lg font-bold text-brand-ink mb-1">Import Complete!</p>
-              <p className="text-sm text-stone-gray">
-                <span className="font-semibold">{result.campaignName}</span> is ready.
-              </p>
+          <BlockStack>
+            <div className="text-center space-y-4">
+              <CheckCircle2 className="w-12 h-12 text-brand-ink mx-auto" />
+              <div>
+                <p className="text-lg font-bold text-brand-ink mb-1">Import Complete!</p>
+                <p className="text-sm text-stone-gray">
+                  <span className="font-semibold">{result.campaignName}</span> is ready.
+                </p>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-sm max-w-xs mx-auto">
-              <div className="text-warm-gray text-right">Maps:</div>
-              <div className="text-stone-gray font-medium text-left">{result.mapCount}</div>
-              <div className="text-warm-gray text-right">Tokens:</div>
-              <div className="text-stone-gray font-medium text-left">{result.tokenCount}</div>
-              <div className="text-warm-gray text-right">Creatures:</div>
-              <div className="text-stone-gray font-medium text-left">{result.creatureCount}</div>
-              <div className="text-warm-gray text-right">Templates:</div>
-              <div className="text-stone-gray font-medium text-left">{result.tokenTemplateCount}</div>
-            </div>
+            <BlockRows>
+              <Row title="Maps" trailing={result.mapCount} />
+              <Row title="Tokens" trailing={result.tokenCount} />
+              <Row title="Creatures" trailing={result.creatureCount} />
+              <Row title="Templates" trailing={result.tokenTemplateCount} />
+            </BlockRows>
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
-
-            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
-              <Button onClick={handleClose} variant="secondary">
-                Close
-              </Button>
-              <Button
-                onClick={() => {
-                handleClose();
-                navigate(`/campaigns/${result.campaignId}`);
-                }}
-              >
-                Open Campaign
-              </Button>
-            </div>
-          </div>
+          </BlockStack>
         )}
 
         {/* ── ERROR STEP ── */}
         {step === 'error' && (
-          <div className="text-center py-6 space-y-4">
+          <div className="text-center space-y-4">
             <AlertCircle className="w-12 h-12 text-danger-ink mx-auto" />
             <div>
               <p className="text-lg font-bold text-danger-ink mb-1">Import Failed</p>
               <p className="text-sm text-stone-gray">{errorMessage}</p>
-            </div>
-            <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
-              <Button onClick={handleClose} variant="secondary">
-                Close
-              </Button>
-              <Button onClick={resetState}>
-                Try Again
-              </Button>
             </div>
           </div>
         )}
@@ -353,44 +350,30 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
+  // The last list gives back its last row's air (row-list), so the block ends on its ink; a list before another group does not, the group line needs it.
   return (
-    <div className="text-left max-h-56 overflow-y-auto rounded-lg border border-moss-green/20 bg-parchment/50 p-3 space-y-3">
-      <p className="text-sm text-stone-gray">Some of the archive could not be imported as it was.</p>
-      {skipped.length > 0 && (
-        <div>
-          <p id="import-left-out" className="text-sm font-semibold text-stone-gray">Left out</p>
-          <ul aria-labelledby="import-left-out" className="mt-1 space-y-1 text-xs text-stone-gray list-disc pl-4">
-            {skipped.map((item, i) => (
-              <li key={i}>
-                <span className="font-medium">{item.name}</span> ({SKIPPED_KIND[item.kind]}): {item.reason}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {warnings.length > 0 && (
-        <div>
-          <p id="import-changed" className="text-sm font-semibold text-stone-gray">Changed to fit</p>
-          <ul aria-labelledby="import-changed" className="mt-1 space-y-1 text-xs text-stone-gray list-disc pl-4">
-            {warnings.map((warning, i) => (
-              <li key={i}>{warning}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Small stat card for preview ────────────────
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string | number }) {
-  return (
-    <div className="flex items-center gap-2 p-3 rounded-lg bg-parchment/50 border border-moss-green/10">
-      <span className="text-brand-ink">{icon}</span>
+    <Block>
+      <Hint>Some of the archive could not be imported as it was.</Hint>
       <div>
-        <p className="text-xs text-warm-gray">{label}</p>
-        <p className="text-sm font-semibold text-stone-gray">{value}</p>
+        {skipped.length > 0 && (
+          <RowGroup as="div" headAs="div" title="Left out">
+            <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
+              {skipped.map((item, i) => (
+                <Row key={i} as="li" title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
+              ))}
+            </ul>
+          </RowGroup>
+        )}
+        {warnings.length > 0 && (
+          <RowGroup as="div" headAs="div" title="Changed to fit">
+            <ul aria-label="Changed to fit" className="row-list">
+              {warnings.map((warning, i) => (
+                <Row key={i} as="li" title={warning} />
+              ))}
+            </ul>
+          </RowGroup>
+        )}
       </div>
-    </div>
+    </Block>
   );
 }

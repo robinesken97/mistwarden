@@ -10,16 +10,31 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Mail, Loader2, User as UserIcon } from 'lucide-react';
+import { Mail, Loader2, Check, User as UserIcon } from 'lucide-react';
 import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useToast } from '@/contexts/ToastContext';
 import type { InvitableUser } from '@/types';
-import { Button, Modal, Field, Input } from '@/components/ui';
-import { RADIO_MARK } from '@/components/ui/CheckChip';
+import { Block, BlockStack, Button, Hint, Modal, Field, Input } from '@/components/ui';
+import { Row } from '@/components/ui/Row';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { INVITE_SEARCH_MIN_LENGTH, INVITE_SEARCH_MAX_RESULTS } from '@/constants/inviteSearchLimits';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+
+/**
+ * The people who match, as rows: the row is a label over a real radio, hidden, so a click anywhere, the arrows and a screen
+ * reader work as on any radio group. The chosen row is filled, as the menu's chosen row is, and keeps its check in the
+ * trailing slot; the fill and the focus ring reach 12 px past the text, inside the list's own 12 px of room (-mx-3 px-3),
+ * which the scrolling list would cut. The hairlines beside a filled row go, as a select row's do.
+ */
+const INVITEE_LIST = 'max-h-64 overflow-y-auto -mx-3 px-3 pointer-fine:[&:not(:has(.row-line))>.row>.row-text]:min-h-0! [&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!';
+const INVITEE_ROW = cn(
+  'relative isolate cursor-pointer before:absolute before:-inset-x-3 before:inset-y-0 before:-z-10 before:rounded-lg before:content-[""]',
+  'hover:before:bg-ink/[.08] has-[:checked]:before:bg-ink/[.08]',
+  'has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand',
+  'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:disabled]:hover:before:bg-transparent',
+);
 
 /** How long typing has to pause before a search goes out. */
 const SEARCH_DELAY_MS = 300;
@@ -160,7 +175,7 @@ export default function InvitePlayerModal({
         </>
       }
     >
-      <div className="space-y-4">
+      <BlockStack>
         {/* Error */}
         {error && (
           <div role="alert" className="p-3 rounded-lg bg-danger/10 border border-danger/30">
@@ -192,59 +207,60 @@ export default function InvitePlayerModal({
           </div>
         )}
 
-        {!searching && users.length > 0 && (
-          <div role="radiogroup" aria-label="People who match" className="space-y-1 max-h-64 overflow-y-auto">
-            {users.map((user) => (
-              <label
-                key={user.id}
-                className={`group/mark flex items-center gap-3 p-2 rounded-lg cursor-pointer border ${
-                  selectedUserId === user.id
-                    ? 'border-brand-ink/50 bg-moss-green/10'
-                    : 'border-transparent hover:bg-moss-green/5'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="invitee"
-                  value={user.id}
-                  aria-label={user.displayName}
-                  checked={selectedUserId === user.id}
-                  onChange={() => { setSelectedUserId(user.id); setError(''); }}
-                  disabled={sending}
-                  className="sr-only"
-                />
-                <span aria-hidden="true" className={RADIO_MARK} />
-                {/* The picture is how two people with the same name are told apart. */}
-                {user.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" />
-                ) : (
-                  <span className="w-8 h-8 rounded-full bg-moss-green/20 flex items-center justify-center" aria-hidden="true">
-                    <UserIcon className="w-4 h-4 text-brand-ink" />
-                  </span>
-                )}
-                <span className="text-sm text-ink break-all">{user.displayName}</span>
-              </label>
-            ))}
-          </div>
-        )}
+        {!searching && (users.length > 0 || hasMore) && (
+          <Block>
+            {users.length > 0 && (
+              <div role="radiogroup" aria-label="People who match" className={INVITEE_LIST}>
+                {users.map((user) => (
+                  <Row
+                    key={user.id}
+                    as="label"
+                    // The picture is how two people with the same name are told apart.
+                    lead={user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="size-10 rounded-full object-cover" />
+                    ) : (
+                      <span className="grid size-10 place-items-center rounded-full bg-moss-green/20" aria-hidden="true">
+                        <UserIcon className="size-5 text-brand-ink" />
+                      </span>
+                    )}
+                    title={user.displayName}
+                    className={INVITEE_ROW}
+                    trailing={<span className="row-slot -my-1" aria-hidden="true">{selectedUserId === user.id && <Check className="size-5 text-brand-ink" />}</span>}
+                  >
+                    <input
+                      type="radio"
+                      name="invitee"
+                      value={user.id}
+                      aria-label={user.displayName}
+                      checked={selectedUserId === user.id}
+                      onChange={() => { setSelectedUserId(user.id); setError(''); }}
+                      disabled={sending}
+                      className="absolute inset-0 m-0 size-full appearance-none opacity-0 focus:outline-none"
+                    />
+                  </Row>
+                ))}
+              </div>
+            )}
 
-        {!searching && hasMore && (
-          <p className="text-xs text-warm-gray">
-            Showing the first {INVITE_SEARCH_MAX_RESULTS} matches. Type more of the name to narrow it down.
-          </p>
+            {hasMore && (
+              <Hint>
+                Showing the first {INVITE_SEARCH_MAX_RESULTS} matches. Type more of the name to narrow it down.
+              </Hint>
+            )}
+          </Block>
         )}
 
         {showNoMatches && wholeNameOnly && (
-          <p className="text-sm text-ink-muted text-center py-2">
+          <Hint>
             No one called “{term}” can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
-          </p>
+          </Hint>
         )}
 
         {showNoMatches && !wholeNameOnly && (
-          <p className="text-sm text-ink-muted text-center py-2">
+          <Hint>
             No one by that name can be invited. They need an account on this server, and cannot
             already be in this campaign or have an invitation waiting.
-          </p>
+          </Hint>
         )}
 
         {/* Email is opt-in. The invitation shows up on the player's dashboard
@@ -267,7 +283,7 @@ export default function InvitePlayerModal({
             describedBy="invite-email-hint"
           />
         </SettingsRow>
-      </div>
+      </BlockStack>
     </Modal>
   );
 }

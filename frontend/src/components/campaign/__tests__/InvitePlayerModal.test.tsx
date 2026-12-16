@@ -94,6 +94,20 @@ describe('InvitePlayerModal', () => {
     expect(inviteUserToCampaign).toHaveBeenCalledWith('camp-1', 'u-alicia', false, 14);
   });
 
+  it('lists the matches as one named radio group of rows, the picked one checked, and sends nothing on Enter', async () => {
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const group = await screen.findByRole('radiogroup', { name: 'People who match' });
+    expect(group.querySelectorAll('.row')).toHaveLength(2);
+    const alicia = screen.getByRole('radio', { name: 'Alicia' }) as HTMLInputElement;
+    expect(alicia.checked).toBe(false);
+    fireEvent.click(alicia);
+    expect(alicia.checked).toBe(true);
+    expect(alicia.closest('.row')?.querySelector('svg')).not.toBeNull();
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    expect(inviteUserToCampaign).not.toHaveBeenCalled();
+  });
+
   it('says when more people match than are shown', async () => {
     listInvitableUsers.mockResolvedValue({ users: [alice], hasMore: true });
     open();
