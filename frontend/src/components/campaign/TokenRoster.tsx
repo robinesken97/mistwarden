@@ -233,7 +233,7 @@ function TokenGroup({ label, kind, tokens, campaignId, mapId, onEditToken, defau
     <RowGroup as="div">
       {/* The group's sub-header, as RowGroup draws its own, but a button: it folds the group. */}
       <BlockHeader as="h3" tone="sub" size={16} count={tokens.length} className={cn(!isOpen && 'mb-0!')}>
-        <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="hit-44 flex items-center gap-2 text-left">
+        <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="hit-44 flex items-center gap-2 text-left after:[clip-path:inset(.28rem_0_0_0)]">
           {isOpen ? <ChevronDown className="-my-1 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-1 size-4 shrink-0 text-ink-muted" />}
           <span className={`size-2.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden="true" />
           {label}
@@ -290,12 +290,12 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
 
   return (
     <div data-tour="token-roster" className="glass-panel p-4">
-      {/* The head is the title line; its 44 px button overhangs it (hit-44) and adds no height. */}
+      {/* The head is the title line; its 44 px button overhangs it (hit-44) and adds no height. The clip on this area and on the first group head's cuts the overlap at the middle between the two titles' ink (the nearest head takes the press). */}
       <button
         type="button"
         onClick={() => setIsCollapsed(!isCollapsed)}
         aria-expanded={!isCollapsed}
-        className="hit-44 flex w-full items-center justify-between gap-3 text-left"
+        className="hit-44 flex w-full items-center justify-between gap-3 text-left after:[clip-path:inset(0_0_.25rem_0)]"
       >
         <BlockHeader as="div" count={tokens.length}>Token roster</BlockHeader>
         {isCollapsed ? <ChevronRight className="-my-1 size-5 shrink-0 text-ink-muted" /> : <ChevronDown className="-my-1 size-5 shrink-0 text-ink-muted" />}

@@ -197,10 +197,11 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps the session history, Campaign info, token roster and token fields on the shared blocks (no hand row, group head, note, divider, middle dot or label over one control)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/campaign/${name}.tsx`))?.[1] ?? '';
-    expect(src('SessionHistory')).not.toMatch(/border-warm-amber|text-\[11px\]|text-xs|italic|` · `/);
+    expect(src('SessionHistory')).not.toMatch(/border-warm-amber|border-moss-green|text-\[11px\]|text-xs|italic|` · `/);
     expect(src('CampaignInfo')).not.toMatch(/pt-2 border-t|border-b border-moss-green|text-xs text-warm-gray|text-stone-gray font-medium/);
     expect(src('TokenRoster')).not.toMatch(/pl-\[2\.125rem\]|border-t border-moss-green|text-xs font-semibold|\(hidden\)|\(obscured\)/);
     expect(src('TokenRotationField')).not.toMatch(/<label|text-xs text-stone-gray/);
+    expect(src('TokenManager')).not.toMatch(/<label[^>]*text-xs text-stone-gray font-medium block mb-u4/);
     expect(src('TokenVisionField')).not.toMatch(/text-xs text-stone-gray|text-xs medium|mt-u4|mt-1/);
   });
 });

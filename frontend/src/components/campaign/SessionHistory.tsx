@@ -152,7 +152,7 @@ export default function SessionHistory() {
             return (
               <article key={session.id} data-row-item="" aria-label={`Session ${session.sessionNumber}`}>
                 <Row
-                  title={`Session ${session.sessionNumber}`}
+                  title={<h4 className="inline font-body">Session {session.sessionNumber}</h4>}
                   line={(
                     <span className="library-row-parts text-sm">
                       <span>{formatDate(session.startedAt)}</span>
@@ -200,8 +200,10 @@ export default function SessionHistory() {
                           onClick={() => { setEditingId(null); setDraft(''); }}
                           disabled={savingNotes}
                         />
+                        {/* active: IconButton's brand tint, the one that tells Save from Cancel (its aria is the label). */}
                         <IconButton
                           size="hit"
+                          active
                           icon={Check}
                           label="Save notes"
                           title="Save"
