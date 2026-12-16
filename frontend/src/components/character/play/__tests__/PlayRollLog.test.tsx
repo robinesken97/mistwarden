@@ -9,7 +9,8 @@ import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { PlayRollLog } from '../PlayRollLog';
 import { lineText } from '@/utils/logLine';
-import type { DiceRolledEvent } from '@/types';
+import { CampaignRole, type DiceRolledEvent } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { PlayLogEntry } from '../usePlayRolls';
 
 vi.mock('framer-motion', () => ({
@@ -111,7 +112,7 @@ it('names who rolled, muted and short, when it is not the sheet\'s own player, a
   const [other, dm, own] = log.getAllByRole('listitem');
   expect(within(other).getByText('Tomas')).not.toHaveClass('sr-only');
   expect(within(other).getByText('(rolled by Tomas)')).toHaveClass('sr-only');
-  expect(within(dm).getByText('DM')).not.toHaveClass('sr-only');
+  expect(within(dm).getByText(CAMPAIGN_ROLE_SHORT[CampaignRole.GM])).not.toHaveClass('sr-only');
   expect(within(dm).queryByText('Arlo')).toBeNull();
   expect(within(own).getByText('(you rolled)')).toHaveClass('sr-only');
   expect(within(own).queryByText('Ilse')).toBeNull();

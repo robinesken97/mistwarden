@@ -6,7 +6,8 @@ import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useCompactLayout } from '@/contexts/LayoutContext';
-import type { DiceRollDetail, DiceRolledEvent } from '@/types';
+import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { cn } from '@/utils/cn';
 import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
@@ -56,7 +57,7 @@ interface DiceResultProps {
   rollerIsGM?: boolean;
   /** Two lines, as the compact layout's log draws a roll; the full card otherwise. */
   dense?: boolean;
-  /** Names who pressed the button, muted after the time ("28m ago | Tomas", "DM"), where it is not the viewer; the dice panel leaves it for screen readers only. */
+  /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
 }
 
@@ -100,8 +101,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       ? '(You)'
       : null;
 
-  // The short form of who rolled, for the log: a GM is "DM"; a roll by the character's own name needs no repeat.
-  const shownRoller = isCurrentUser ? null : rollerIsGM ? 'DM' : roller !== subject ? roller : null;
+  // The short form of who rolled, for the log: a GM shows the role short label; a roll by the character's own name needs no repeat.
+  const shownRoller = isCurrentUser ? null : rollerIsGM ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : roller !== subject ? roller : null;
 
   /**
    * `breakdown` is a JSON column, so its type is a promise rather than a
