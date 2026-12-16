@@ -2,6 +2,7 @@
 /** The six vital tiles: one look, no symbol on a label, the Hit Dice die beside its count, and a line or flag only where there is a fact to give. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
@@ -65,15 +66,39 @@ describe('the six tiles in the normal case', () => {
   });
 });
 
+describe('what a tap does', () => {
+  it('is in a styled tooltip and the accessible name, never a native title or a word in the tile', async () => {
+    render(<FifthEditionCharacterView character={sheet()} onRoll={vi.fn()} live={{ followSheet: vi.fn() } as never} />);
+    for (const label of ['Hit Points', 'Initiative', 'Hit Dice']) {
+      const t = tile(label);
+      expect(t.tagName).toBe('BUTTON');
+      expect(t.hasAttribute('title')).toBe(false);
+      expect(t.textContent ?? '').not.toMatch(/roll|spend|pools/i);
+      expect(t.getAttribute('aria-label')).toContain(label);
+    }
+    expect(tile('Initiative').getAttribute('aria-label')).toMatch(/Roll initiative/);
+    expect(tile('Hit Dice').getAttribute('aria-label')).toMatch(/Spend one hit die/);
+    await userEvent.hover(tile('Initiative'));
+    expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/Click to roll/);
+  });
+});
+
 describe('a fact or a flag', () => {
-  it('keeps the line of a fact in every tile of the row once one tile has it, empty in the others', () => {
+  it('gives a fact one line under the value of its own tile only, so no value moves', () => {
     render(<FifthEditionCharacterView character={sheet({ initiativeAdvantage: true })} />);
     expect(within(tile('Initiative')).getByText('With advantage')).toBeTruthy();
-    for (const label of ['Speed', 'Proficiency', 'Hit Dice']) expect(tile(label).querySelector('[data-tile-note]')!.className).not.toContain('hidden');
+    expect(document.querySelectorAll('[data-tile-note]')).toHaveLength(1);
   });
 
-  it('flags a typed Armor Class and speaks its words', () => {
+  it('keeps the fact and the temporary hit points in the accessible name of a tile that is a button', () => {
+    render(<FifthEditionCharacterView character={sheet({ initiativeAdvantage: true, hp: { maximum: 44, current: 40, temporary: 6 } })} onRoll={vi.fn()} live={{ followSheet: vi.fn() } as never} />);
+    expect(tile('Initiative').getAttribute('aria-label')).toContain('With advantage');
+    expect(tile('Hit Points').getAttribute('aria-label')).toContain('6 temporary');
+  });
+
+  it('flags a typed Armor Class in the tile\'s tooltip and accessible name, with no second control', () => {
     render(<FifthEditionCharacterView character={sheet({ armorClass: 18, inventory: [{ name: 'Leather armor', equipped: true, armor: { kind: 'light', base: 11 } }] })} />);
     expect(tile('Armor Class').querySelector('[data-tile-flag="manual"]')).not.toBeNull();
+    expect(tile('Armor Class').getAttribute('aria-label')).toContain('Typed by hand');
   });
 });

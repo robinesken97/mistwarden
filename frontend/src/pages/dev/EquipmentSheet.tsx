@@ -106,7 +106,7 @@ const pool = (cls: string, die: string, maximum: number, remaining: number) => (
 const TILE_SAMPLES: Sample[] = [
   { id: 'hd-full', caption: 'Hit Dice full', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 5, 5)] } },
   { id: 'hd-empty', caption: 'Hit Dice spent', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 5, 0)] } },
-  { id: 'hd-two', caption: 'Two Hit Die pools', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1)] } },
+  { id: 'hd-two', caption: 'Two Hit Die pools', inventory: KNIGHT, data: { classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 2 }], hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1)] } },
   { id: 'hd-three', caption: 'Three Hit Die pools of three different dice', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 8, 8), pool('Wizard', 'd6', 6, 6), pool('Cleric', 'd8', 6, 6)] } },
   { id: 'hd-20', caption: 'One pool at its most: 20 of 20', inventory: KNIGHT, data: { level: 20, hitDice: [pool('Fighter', 'd10', 20, 20)] } },
   { id: 'hd-10', caption: 'One pool of ten', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 10, 10)] } },
@@ -117,6 +117,9 @@ const TILE_SAMPLES: Sample[] = [
   { id: 'ac-missing', caption: 'Armor in use without armor data', inventory: [{ name: 'Mithral Armor', equipped: true, notes: 'AC 16, Heavy Armor' }], data: { acMode: 'computed', armorClass: 12 } },
   { id: 'speed-fly', caption: 'A flying speed from an effect', inventory: KNIGHT, data: { speedMode: 'computed', baseSpeed: 30 }, effects: [effectOn('speed-fly', 'Fly', [{ kind: 'set', target: 'speed.fly', value: 60 }])] },
   { id: 'speed-haste', caption: 'Speed doubled by an effect', inventory: KNIGHT, data: { speedMode: 'computed', baseSpeed: 30 }, effects: [effectOn('speed-haste', 'Haste', [{ kind: 'bonus', target: 'speed.walk', amount: 30 }, { kind: 'bonus', target: 'ac', amount: 2 }])] },
+  { id: 'speed-two-extra', caption: 'Two other speeds from effects (a long fact line)', inventory: KNIGHT, data: { speedMode: 'computed', baseSpeed: 30 }, effects: [effectOn('speed-two-extra', 'Fly and swim', [{ kind: 'set', target: 'speed.fly', value: 60 }, { kind: 'set', target: 'speed.swim', value: 30 }])] },
+  { id: 'speed-wide-flag', caption: 'Speed typed by hand, three figures, with its flag', inventory: KNIGHT, data: { speedMode: 'manual', speed: 120, baseSpeed: 30 } },
+  { id: 'init-cancelled', caption: 'Advantage on initiative cancelled by exhaustion', inventory: KNIGHT, data: { initiativeAdvantage: true, exhaustionLevel: 1 } },
   { id: 'hp-big', caption: 'Three-figure hit points with temporary ones', inventory: KNIGHT, data: { hp: { maximum: 312, current: 298, temporary: 15 } } },
   { id: 'exhausted', caption: 'Exhaustion level 4 halves the maximum', inventory: KNIGHT, data: { exhaustionLevel: 4, hp: { maximum: 44, current: 20, temporary: 0 } } },
 ];
