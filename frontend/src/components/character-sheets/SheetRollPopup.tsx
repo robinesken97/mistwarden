@@ -178,7 +178,7 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
   breakdownId?: string;
 }
 
-/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps the air under its baseline (mb-0!), so the hairline has 16 px of air on both sides. */
+/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
 const SECTION = 'p-4 border-t border-ink/10';
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
@@ -320,7 +320,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         )}
         {reason ? (
           <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
-        ) : modes && <Hint id={reasonId} className="mb-0!">The die rolls with the selected mode</Hint>}
+        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode</Hint>}
       </Block>
       {attack && table && (
         <div className={SECTION}>
@@ -349,7 +349,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
             options={COVER_OPTIONS}
             onChange={(level) => { if (target) setCoverPick({ targetId: target.id, level }); }}
           />
-          <Hint className="mb-0!">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
+          <Hint className="mb-1">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
         </Block>
       )}
       {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
@@ -392,7 +392,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
               </button>
             ))}
           </div>
-          <Hint className="mb-0!">Each rolls at once</Hint>
+          <Hint className="mb-1">Each rolls at once</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

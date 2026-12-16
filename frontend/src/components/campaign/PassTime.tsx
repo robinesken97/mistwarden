@@ -13,6 +13,7 @@ import { usePending } from '@/hooks/usePending';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import type { TimePassRequest } from '@/types/effects';
 import { RowGroup } from '@/components/ui/Row';
+import { Hint } from '@/components/ui/Block';
 
 interface Step { label: string; said: string; request: TimePassRequest }
 
@@ -47,7 +48,7 @@ export default function PassTime() {
         {MINUTES.map((step) => button(step, 'col-span-2'))}
         {RESTS.map((step) => button(step, 'col-span-3'))}
       </div>
-      <p className="mt-2 text-xs text-stone-gray">A minute is ten rounds. A rest also ends what lasts until it.</p>
+      <Hint className="mt-3">A minute is ten rounds. A rest also ends what lasts until it.</Hint>
       <p aria-live="polite" className="sr-only" data-pass-time-said>{said}</p>
     </RowGroup>
   );

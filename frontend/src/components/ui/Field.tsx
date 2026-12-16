@@ -13,9 +13,8 @@
 // ============================================
 
 import { useId } from 'react';
-import { cn } from '@/utils/cn';
-import { Block } from './Block';
-import { CAP, FieldLabel } from './SettingsBlocks';
+import { Block, Hint } from './Block';
+import { FieldLabel } from './SettingsBlocks';
 
 /** Props injected into the child control so label/hint/error wire up correctly. */
 export interface FieldControlProps {
@@ -61,14 +60,12 @@ export default function Field({ label, required, hint, error, className, childre
         invalid: !!error || undefined,
       })}
       {error && (
-        <p id={errorId} role="alert" className={cn('text-xs text-danger-ink font-medium', CAP)}>
+        <p id={errorId} role="alert" className="hint text-sm font-medium text-danger-ink">
           {error}
         </p>
       )}
       {hint && (
-        <p id={hintId} className={cn('text-xs text-ink-muted', CAP)}>
-          {hint}
-        </p>
+        <Hint id={hintId}>{hint}</Hint>
       )}
     </Block>
   );

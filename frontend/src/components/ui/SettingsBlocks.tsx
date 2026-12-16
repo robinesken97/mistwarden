@@ -17,7 +17,7 @@
 import { useId } from 'react';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
-import { Block } from './Block';
+import { Block, Hint } from './Block';
 import { Row, RowGroup, RowText } from './Row';
 import { SEGMENT_LABEL } from './ChoiceSegments';
 
@@ -206,7 +206,7 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
     <Block className={cn('[&+&]:mt-(--row-in)', grow && 'flex-1', className)}>
       <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
-      {hint && <p className={cn('text-xs text-ink-muted in-[.card-body]:text-sm', CAP)}>{hint}</p>}
+      {hint && <Hint>{hint}</Hint>}
     </Block>
   );
 }

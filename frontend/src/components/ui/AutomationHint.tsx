@@ -29,10 +29,10 @@ export default function AutomationHint({ ruleKey, children = 'Set by the app.' }
   const words = `Automation, ${tileLabel(ruleKey)}`;
   const routed = useInRouterContext();
   return (
-    <p className="flex items-start gap-1.5 text-[13px] leading-[18px] text-ink-muted">
-      {/* On the first line's middle when the words wrap: (18 - 14) / 2. */}
-      <GlyphIcon glyph={SPARK} size={14} className="mt-0.5 text-accent-ink" />
-      <span>
+    <p className="flex items-start gap-1.5 text-sm text-ink-muted">
+      {/* The 14 px glyph centred on the first line's capitals: its box starts half the difference above them. */}
+      <GlyphIcon glyph={SPARK} size={14} className="mt-[calc((1cap_-_14px)/2)] shrink-0 text-accent-ink" />
+      <span className="hint min-w-0 text-sm">
         {children}{' '}
         {routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>}
       </span>

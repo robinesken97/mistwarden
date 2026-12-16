@@ -65,7 +65,7 @@ function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
   return (
     <Rail label={`Combat tab, ${PLAYER ? 'player' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
-      <PanelBody><InitiativeTracker /></PanelBody>
+      <PanelBody scrolls><InitiativeTracker /></PanelBody>
     </Rail>
   );
 }
@@ -77,7 +77,7 @@ function Session({ session }: { session: 'prep' | 'running' | 'paused' }) {
   return (
     <Table status={status} activeSession={open}>
       <Rail label={`Session tab, ${PLAYER ? 'player' : 'GM'}, ${session}, history ${STATE}${OPEN === 'end' ? ', End Session open' : ''}`}>
-        <PanelBody className="space-y-4"><SessionControls /><SessionHistory /></PanelBody>
+        <PanelBody scrolls className="space-y-4"><SessionControls /><SessionHistory /></PanelBody>
       </Rail>
     </Table>
   );
