@@ -59,7 +59,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/character/AssignCharacterModal.tsx': [1, 'the campaigns (a radiogroup of shared rows), not segments'],
   '/src/components/character/NewCharacterModal.tsx': [1, 'the templates (a radiogroup of shared rows), not segments'],
-  '/src/components/character/RadioRow.tsx': [1, 'a choice in a list of rows with descriptions (a native radio over the shared row), not segments'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
   '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
   '/src/components/campaign/InvitePlayerModal.tsx': [1, 'the people who match a search (native radios in a list of names), not segments; the dialog has no role choice'],
