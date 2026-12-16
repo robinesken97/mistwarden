@@ -86,7 +86,8 @@ export default function PromptCard({ title, countdown, lead, note, row, primary,
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
       </div>
-      {children}
+      {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
+      {children && <div className="-mt-1 flex flex-col gap-3">{children}</div>}
     </section>
   );
 }

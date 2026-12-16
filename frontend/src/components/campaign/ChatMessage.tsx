@@ -9,6 +9,7 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { Bot, Lock, Shield } from 'lucide-react';
 import type { Message, MessageType } from '@/types';
 import { formatRelativeTime } from '@/utils/format';
+import { CAP } from '@/components/ui/SettingsBlocks';
 
 interface ChatMessageProps {
   message: Message;
@@ -62,7 +63,7 @@ function getMessageStyle(type: MessageType): { bg: string; textColor: string; bo
       return {
         bg: 'bg-moss-green/10',
         textColor: 'text-brand-ink',
-        borderColor: 'border-moss-green/20',
+        borderColor: 'border-brand/20',
       };
     case 'DICE_ROLL':
       return {
@@ -104,17 +105,17 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
 
   const compact = useCompactLayout();
 
-  const nameColor = isGM ? 'text-warning-ink' : isSystem || isCurrentUser ? 'text-brand-ink' : 'text-stone-gray';
+  const nameColor = isGM ? 'text-warning-ink' : isSystem || isCurrentUser ? 'text-brand-ink' : 'text-ink-muted';
   const onlyYou = `Only you and ${whisperPeer} can see this.`;
   const sentAt = message.createdAt ? new Date(message.createdAt).toLocaleString() : 'Unknown time';
 
   const notSentRow = notSentReason && (
-    <div className={`${compact ? 'mt-1' : 'mt-2'} flex flex-wrap items-center gap-2 text-xs`} role="status">
+    <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
       <span className="text-danger-ink">Not sent: {notSentReason}</span>
       <button type="button" onClick={() => onRetry?.(message)} className="font-medium text-brand-ink underline hover:no-underline">
         Retry
       </button>
-      <button type="button" onClick={() => onDiscard?.(message)} className="font-medium text-stone-gray underline hover:no-underline">
+      <button type="button" onClick={() => onDiscard?.(message)} className="font-medium text-ink-muted underline hover:no-underline">
         Discard
       </button>
     </div>
@@ -131,7 +132,7 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
     message.metadata.action !== 'session.paused' &&
     message.metadata.action !== 'session.ended' &&
     message.metadata.action !== 'session.resumed' && (
-      <div className="mt-2 pt-2 border-t">
+      <div className="border-t border-ink/12 pt-3">
         <pre className="text-xs font-mono">
           {JSON.stringify(message.metadata, null, 2)}
         </pre>
@@ -145,7 +146,7 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
    */
   if (isSystem) {
     return (
-      <div data-message-id={message.id} className="px-2 py-0.5 text-center text-xs text-ink-muted">
+      <div data-message-id={message.id} className="px-2 py-0.5 text-center text-xs leading-4 text-ink-muted">
         <Bot className="mr-1 inline h-3 w-3 align-[-0.1em]" aria-hidden="true" />
         <span className="sr-only">System: </span>
         <span className="whitespace-pre-wrap wrap-break-word">{message.content}</span>
@@ -167,7 +168,7 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
     return (
       <div
         data-message-id={message.id}
-        className={`rounded-lg border px-2.5 py-1 ${bg} ${borderColor} ${isPending ? 'opacity-60' : ''} ${notSentReason ? 'border-danger/40' : ''}`}
+        className={`flex flex-col gap-3 rounded-lg border px-2.5 py-1 ${bg} ${borderColor} ${isPending ? 'opacity-60' : ''} ${notSentReason ? 'border-danger/40' : ''}`}
       >
         <p className={`text-sm ${textColor} whitespace-pre-wrap wrap-break-word`}>
           {isSystem && <Bot className={`${icon} text-brand-ink`} />}
@@ -204,12 +205,12 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
           {notSentReason ? null : isPending ? (
             <>
               {' '}
-              <span className="whitespace-nowrap text-xs text-stone-gray italic">sending…</span>
+              <span className="whitespace-nowrap text-xs text-ink-muted">sending…</span>
             </>
           ) : (
             <>
               {' '}
-              <span className="whitespace-nowrap text-xs text-stone-gray" title={sentAt}>
+              <span className="whitespace-nowrap text-xs text-ink-muted" title={sentAt}>
                 {messageAge(message.createdAt, now)}
               </span>
             </>
@@ -225,20 +226,21 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
   return (
     <div
       data-message-id={message.id}
-      className={`p-3 rounded-lg border ${bg} ${borderColor} transition-all hover:shadow-xs ${
+      className={`flex flex-col gap-3 p-3 rounded-lg border ${bg} ${borderColor} transition-all hover:shadow-xs ${
         isPending ? 'opacity-60' : ''
       } ${notSentReason ? 'border-danger/40' : ''}`}
     >
       {/* Message Header */}
-      <div className="flex items-center gap-2 mb-1">
+      <div className="flex items-center gap-2">
         {/* Icon for special message types */}
-        {isSystem && <Bot className="w-3.5 h-3.5 text-brand-ink" />}
+        {/* 14 px beside 12 px words: the icons overhang the line, so every message head is as tall as its capitals. */}
+        {isSystem && <Bot className="-my-1 w-3.5 h-3.5 text-brand-ink" />}
         {isWhisper && (
-          <span title={onlyYou} className="inline-flex shrink-0">
+          <span title={onlyYou} className="-my-1 inline-flex shrink-0">
             <Lock className="w-3.5 h-3.5 text-accent-ink" aria-hidden="true" />
           </span>
         )}
-        {showShield && <Shield className="w-3.5 h-3.5 shrink-0 text-warning-ink" />}
+        {showShield && <Shield className="-my-1 w-3.5 h-3.5 shrink-0 text-warning-ink" />}
 
         {isWhisper ? (
           <>
@@ -247,18 +249,18 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
                 type="button"
                 onClick={() => onWhisperBack(message)}
                 title={`Whisper to ${whisperPeer}`}
-                className="touch-hit min-w-0 text-left text-xs font-semibold text-accent-ink underline-offset-2 hover:underline"
+                className={`touch-hit min-w-0 text-left text-xs font-semibold text-accent-ink underline-offset-2 hover:underline ${CAP}`}
               >
                 {whisperLabel}
               </button>
             ) : (
-              <span className="min-w-0 text-left text-xs font-semibold text-accent-ink">{whisperLabel}</span>
+              <span className={`min-w-0 text-left text-xs font-semibold text-accent-ink ${CAP}`}>{whisperLabel}</span>
             )}
             <span className="sr-only">{onlyYou}</span>
           </>
         ) : (
         /* Username */
-        <span className={`text-xs font-semibold ${nameColor}`}>
+        <span className={`text-xs font-semibold ${nameColor} ${CAP}`}>
           {displayName}
           {isCurrentUser && !isSystem && ' (You)'}
         </span>
@@ -266,16 +268,16 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
 
         {/* Timestamp / pending indicator */}
         {notSentReason ? null : isPending ? (
-          <span className="shrink-0 whitespace-nowrap text-xs text-stone-gray italic">sending…</span>
+          <span className={`shrink-0 whitespace-nowrap text-xs text-ink-muted ${CAP}`}>sending…</span>
         ) : (
-          <span className="shrink-0 whitespace-nowrap text-xs text-stone-gray" title={sentAt}>
+          <span className={`shrink-0 whitespace-nowrap text-xs text-ink-muted ${CAP}`} title={sentAt}>
             {messageAge(message.createdAt, now)}
           </span>
         )}
       </div>
 
       {/* Message Content */}
-      <p className={`text-sm ${textColor} whitespace-pre-wrap wrap-break-word`}>
+      <p className={`text-sm ${textColor} whitespace-pre-wrap wrap-break-word ${CAP}`}>
         {message.content}
       </p>
 

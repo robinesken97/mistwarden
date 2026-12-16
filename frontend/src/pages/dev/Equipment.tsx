@@ -110,7 +110,7 @@ const option = (o: Owned) => ({ value: o.name, label: o.name });
 /** A list of like places: what is in them and one free place more. Past three attuned the count says so, nothing refuses. */
 function Places({ title, count, held, from, state, onChange }: { state: (o: Owned) => string | undefined; title: string; count?: string; held: string[]; from: Owned[]; onChange: (held: string[]) => void }) {
   return (
-    <RowGroup as="div" headAs="h4" title={title} count={count} subSize={16} gap={16}>
+    <RowGroup as="div" headAs="h4" title={title} count={count}>
       <ul>
         {[...held, NOTHING].map((name, i) => (
           <Slot key={i} alike state={byName.has(name) ? state(byName.get(name)!) : undefined} slot={`${title}, place ${i + 1}`} value={name} options={from.filter((o) => o.name === name || !held.includes(o.name)).map(option)}
@@ -161,7 +161,7 @@ export function EquipmentSlots({ initial, combat, unproficient = [] }: { initial
         <WarningPill warnings={warnings} />
       </div>
       <div className="mt-6">
-      <RowGroup as="div" headAs="h4" title="Worn and held" subSize={16} gap={16}>
+      <RowGroup as="div" headAs="h4" title="Worn and held">
         <ul>
           <Slot slot="Armor" value={worn.armor} options={OWNED.filter((o) => o.facts.kind === 'armor').map(option)} onPick={(armor) => setWorn({ ...worn, armor })} warning={noProficiency(worn.armor)} />
           <Slot slot="Main hand" value={worn.main + (worn.both ? BOTH : '')} options={mainOptions} onPick={pickMain} warning={noProficiency(worn.main)} cost={combat ? COST_WEAPON : undefined} />
@@ -187,7 +187,7 @@ export function Inventory({ worn }: { worn: Worn }) {
       {[...new Set(OWNED.map((o) => o.group))].map((group) => {
         const items = OWNED.filter((o) => o.group === group);
         return (
-          <RowGroup key={group} as="div" headAs="h4" title={group} count={items.length} subSize={16} gap={16}>
+          <RowGroup key={group} as="div" headAs="h4" title={group} count={items.length}>
             <ul>
               {items.map((it) => (
                 <StaticLibraryRow key={it.name} data-item-row=""

@@ -23,7 +23,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { ActionDisc } from '@/components/campaign/tokenCard/stateTone';
-import { BlockHeader } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
@@ -46,9 +46,9 @@ function SlotChip({ slot, spent, onToggle }: { slot: Slot; spent: boolean; onTog
   const chip = <StatusPill size="md" tone={spent ? 'warn' : 'ok'} className="w-full justify-center">{words}</StatusPill>;
   if (!onToggle) return chip;
   return (
-    // 44 px to the finger around the 24 px chip; the grid's 8 px gap is part of it.
+    // 44 px to the finger around the 24 px chip; the grid's 12 px gap is part of it.
     <button type="button" onClick={onToggle} aria-label={`${words}. Mark it ${spent ? 'ready' : 'used'}`}
-      className="-my-2.5 rounded-full py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+      className="-my-2.5 flex rounded-full py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
       {chip}
     </button>
   );
@@ -109,11 +109,8 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
   const speed = typeof data.speed === 'number' ? data.speed : null;
   const name = combatant.name;
   return (
-    <div data-turn-actions className="mt-3 border-t border-ink/12 pt-3">
-      <BlockHeader tone="sub">Standard actions</BlockHeader>
-      {/* 12 px ink to ink: a 14/20 line brings 4 px of air over its capitals. */}
-      <p className="mt-2 text-sm leading-5 text-ink-muted">What {name} still has this turn. Green is ready, yellow is used.</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+    <RowGroup data-turn-actions="" as="div" title="Standard actions" note={`What ${name} still has this turn. Green is ready, yellow is used.`} className="row-group-ruled">
+      <div className="grid grid-cols-2 gap-3">
         <SlotChip slot="action" spent={economy.action} onToggle={() => set({ action: !economy.action })} />
         <SlotChip slot="bonus" spent={economy.bonus} onToggle={() => set({ bonus: !economy.bonus })} />
         <SlotChip slot="reaction" spent={economy.reaction} onToggle={() => set({ reaction: !economy.reaction })} />
@@ -121,7 +118,7 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
           {speed === null ? `Moved ${economy.movementFt} ft` : `Move ${Math.max(0, movementLeftFt(speed, economy))} ft`}
         </StatusPill>
       </div>
-      <ul aria-label="Standard actions" className="mt-2.5 border-t border-ink/12">
+      <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
         {TURN_ROWS.map(({ key, name: row, meta }) => {
           const until = activeUntil(key, economy, !!dodging);
           const gone = actionGone || (key === 'ready' && economy.reaction);
@@ -164,11 +161,11 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
           );
         })}
       </ul>
-      <div className="mt-0.5">
+      <div className="-my-1">
         <AutomationHint ruleKey="standardActions">
           {mode === 'manual' ? 'Use does not mark the action. Tap a chip to mark it by hand.' : 'Use marks the action as used above. Tap a yellow chip to undo it by hand.'}
         </AutomationHint>
       </div>
-    </div>
+    </RowGroup>
   );
 }

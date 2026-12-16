@@ -6,8 +6,8 @@
 import { useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import type { CharacterSummary, Campaign } from '@/types';
-import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
-import { cn } from '@/utils/cn';
+import { Button, Modal } from '@/components/ui';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName } from '@/constants/game-systems';
 
@@ -67,7 +67,24 @@ export default function DeleteCharacterModal({
   };
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Delete Character" icon={Trash2} size="sm" closeDisabled={loading}>
+    <Modal
+      open={isOpen}
+      onClose={handleClose}
+      title="Delete Character"
+      icon={Trash2}
+      size="sm"
+      closeDisabled={loading}
+      footer={
+        <>
+          <Button type="button" onClick={handleClose} disabled={loading} variant="secondary">
+            Cancel
+          </Button>
+          <Button type="button" onClick={handleConfirm} loading={loading} icon={Trash2} variant="danger">
+            {loading ? 'Deleting...' : 'Delete Character'}
+          </Button>
+        </>
+      }
+    >
       {/* Error Alert */}
       {error && (
         <div role="alert" className="mb-4 bg-danger/10 border border-danger/30 rounded-lg p-4">
@@ -126,50 +143,12 @@ export default function DeleteCharacterModal({
                 )}
 
                 {/* Character Info */}
-                <div className="glass-panel p-4">
-                  <h3 className="font-semibold text-brand-ink mb-2">Character Details</h3>
-                  <dl className="space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <dt className="text-warm-gray">Name:</dt>
-                      <dd className="text-stone-gray font-medium">{character.name}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-warm-gray">Game System:</dt>
-                      <dd className="text-stone-gray font-medium">
-                        {gameSystemName(character.gameSystem)}
-                      </dd>
-                    </div>
-                    {campaign && (
-                      <div className="flex justify-between">
-                        <dt className="text-warm-gray">Campaign:</dt>
-                        <dd className="text-stone-gray font-medium">{campaign.name}</dd>
-                      </div>
-                    )}
-                  </dl>
-                </div>
+                <RowGroup title="Character Details">
+                  <Row title="Name" line={character.name} />
+                  <Row title="Game System" line={gameSystemName(character.gameSystem)} />
+                  {campaign && <Row title="Campaign" line={campaign.name} />}
+                </RowGroup>
               </div>
-
-      {/* Actions */}
-      <div className={cn(DIALOG_ACTIONS, 'pt-6')}>
-        <Button
-          type="button"
-          onClick={handleClose}
-          disabled={loading}
-          variant="secondary"
-        >
-          Cancel
-        </Button>
-
-        <Button
-          type="button"
-          onClick={handleConfirm}
-          loading={loading}
-          icon={Trash2}
-          variant="danger"
-        >
-          {loading ? 'Deleting...' : 'Delete Character'}
-        </Button>
-      </div>
     </Modal>
   );
 }

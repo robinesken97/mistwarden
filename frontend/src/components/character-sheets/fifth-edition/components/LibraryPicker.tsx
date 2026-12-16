@@ -233,11 +233,11 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
           <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
-              // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 12 from the
-              // sub-header's baseline to the first row's ink (that row's own air). flow-root: the first group's margin stays inside it, under its count.
+              // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 16 from the
+              // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it, under its count.
               // The count muted 16/400 on the header's baseline, outside the heading so the heading names the group alone.
               <>
-                <BlockHeader tone="sub" as="h3" className="row-sub mt-(--grp-line) mb-0 pr-11">{group}</BlockHeader>
+                <BlockHeader tone="sub" as="h3" className="mt-(--grp-line) mb-[calc(var(--sub-gap)-var(--row-air))] pr-11">{group}</BlockHeader>
                 <span className="absolute top-(--grp-line) right-0 flex h-(--row-sub) items-center text-base leading-5 text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span></span>
               </>
             )}

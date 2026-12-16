@@ -393,7 +393,7 @@ export default function CampaignRoster() {
           {/* GM Section */}
           {groupedRoster.GM.length > 0 && (
             <div>
-              <BlockHeader as="h4" tone="sub" className="mb-3">{CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}</BlockHeader>
+              <BlockHeader as="h4" tone="sub" className="mb-(--sub-gap)">{CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}</BlockHeader>
               <div className="space-y-u8">
                 {groupedRoster.GM.map((member) => (
                   <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} onHpSet={handleHpSet} isOnline={onlineUserIds.has(member.userId)} />
@@ -405,7 +405,7 @@ export default function CampaignRoster() {
           {/* Players Section */}
           {groupedRoster.PLAYER.length > 0 && (
             <div>
-              <BlockHeader as="h4" tone="sub" className="mb-3">Players</BlockHeader>
+              <BlockHeader as="h4" tone="sub" className="mb-(--sub-gap)">Players</BlockHeader>
               <div className="space-y-u8">
                 {groupedRoster.PLAYER.map((member) => (
                   <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} onHpSet={handleHpSet} isOnline={onlineUserIds.has(member.userId)} />
@@ -417,7 +417,7 @@ export default function CampaignRoster() {
           {/* Spectators Section */}
           {groupedRoster.SPECTATOR.length > 0 && (
             <div>
-              <BlockHeader as="h4" tone="sub" className="mb-3">Spectators</BlockHeader>
+              <BlockHeader as="h4" tone="sub" className="mb-(--sub-gap)">Spectators</BlockHeader>
               <div className="space-y-u8">
                 {groupedRoster.SPECTATOR.map((member) => (
                   <MemberCard key={member.userId} member={member} getRoleIcon={getRoleIcon} onCharacterClick={handleCharacterClick} onCharacterMenu={handleCharacterMenu} coarsePointer={coarsePointer} isGM={userRole === 'GM'} currentUserId={user?.id ?? ''} canAdjustOwn={userMembership?.role === 'PLAYER'} characterHpCache={characterHpCache} onHpDelta={handleHpDelta} onHpSet={handleHpSet} isOnline={onlineUserIds.has(member.userId)} />
@@ -476,7 +476,7 @@ export default function CampaignRoster() {
           }
           anchorX={rollPicker.x}
           anchorY={rollPicker.y}
-          onRoll={(expression, purpose, characterName) => tableRoll({ expression, purpose, characterName })}
+          onRoll={(expression, purpose, characterName, damageParts) => tableRoll({ expression, purpose, characterName, damageParts })}
           onClose={() => setRollPicker(null)}
         />
       )}

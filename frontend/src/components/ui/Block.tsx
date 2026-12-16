@@ -12,9 +12,8 @@
 // rows or controls inside a block: the same box in the accent (brand-ink), no icon.
 // Block: one block's parts (header, control, note), 12 px apart, ink to ink.
 // BlockStack: blocks 24 px apart (three-tier rhythm, Robin 14.12.: 12 inside a group, 24 before the next).
-// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: 13/18 muted text; it keeps its line
-// box and gives back the 4 px of air over its capitals and under its
-// baseline, so it sits 12 px from the control above it, ink to ink.
+// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: the one note under a control (.hint), 14/20 muted, cap-trimmed,
+// so it sits 12 px from the control above it, ink to ink.
 // ============================================
 
 import { isValidElement, type ReactNode } from 'react';
@@ -59,19 +58,19 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
   );
 }
 
-/** One block: its parts 12 px apart, ink to ink. `loose` (pilot, rules [C] field step): 16 px. */
+/** One block: its parts 12 px apart, ink to ink, 16 under a sub-header (index.css .block-col). `loose` (pilot, rules [C] field step): 16 px. */
 export function Block({ children, className, loose = false, ...rest }: React.HTMLAttributes<HTMLDivElement> & { loose?: boolean }) {
-  return <div className={cn('flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
+  return <div className={cn('block-col flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
-/** Blocks 24 px apart, ink to ink. */
+/** Blocks 24 px apart, ink to ink; a field's label 12 px under the field before it (index.css .block-stack). */
 export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-6', className)} {...rest}>{children}</div>;
+  return <div className={cn('block-stack flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
-/** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
-export function Hint({ children, className, id, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
-  return <Tag id={id} className={cn('-my-1 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</Tag>;
+/** A note under a control: the one `.hint` (index.css: 14/20 muted, cap-trimmed), so the block's 12 px gap is measured from its ink. */
+export function Hint({ children, className, id, role, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** A message that appears after an action: 'status' for what was done, 'alert' for what failed. */ role?: 'status' | 'alert'; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
+  return <Tag id={id} role={role} className={cn('hint text-sm text-ink-muted', className)}>{children}</Tag>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.
@@ -86,12 +85,12 @@ export function BlockRow({ label, hint, hintId, children, className }: { label: 
 /**
  * Settings rows one after another (BlockRows) in a column with a 12 px gap (a Block, a BlockStack, a rail card's body):
  * the hairline rule of every row list (a line over every row after a row), and the first and last rows' air given back,
- * so the column's gap spaces the list like any other part (12 px of ink from a sub-header to the first row). `ruleFirst`:
- * a line above the first row too, as under a control. `afterNote`: under a note, no line, 24 px of ink from it (the row's own air kept). `underTabs`: first in a card under its tab line.
+ * so the column's gap spaces the list like any other part; a sub-header above adds its own (index.css --sub-gap). `ruleFirst`:
+ * a line above the first row too, as under a control. A list straight after a Hint has no line and stands 24 px of ink from it (index.css .hint + .row-list). `underTabs`: first in a card under its tab line.
  */
-export function BlockRows({ children, ruleFirst = false, underTabs = false, afterNote = false, className }: { children: ReactNode; ruleFirst?: boolean; underTabs?: boolean; afterNote?: boolean; className?: string }) {
+export function BlockRows({ children, ruleFirst = false, underTabs = false, className }: { children: ReactNode; ruleFirst?: boolean; underTabs?: boolean; className?: string }) {
   return (
-    <div className={cn('row-list', ruleFirst && 'row-list-ruled', underTabs && 'row-list-tabs', afterNote && 'row-list-note', className)}>
+    <div className={cn('row-list', ruleFirst && 'row-list-ruled', underTabs && 'row-list-tabs', className)}>
       {children}
     </div>
   );

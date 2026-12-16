@@ -28,12 +28,12 @@ it.each([
 ])('names the role %s as %s', (role, label) => {
   context.userRole = role;
   render(<CampaignInfo onLeft={vi.fn()} />);
-  const badge = screen.getByText('Your role:').nextElementSibling;
-  expect(badge?.textContent).toBe(label);
+  const row = screen.getByText('Your role').closest('.row');
+  expect(row?.querySelector('.row-trail')?.textContent).toBe(label);
 });
 
 it('names the person running the game as the DM', () => {
   context.userRole = CampaignRole.PLAYER;
   render(<CampaignInfo onLeft={vi.fn()} />);
-  expect(screen.getByText('DM:')).toBeTruthy();
+  expect(screen.getByText(/^DM$/)).toBeTruthy();
 });

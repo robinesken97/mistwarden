@@ -157,7 +157,8 @@ import { createTokenTurns } from './map/tokenTurns';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
-import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -169,6 +170,7 @@ import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
@@ -4609,8 +4611,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * names the token it is for, so the server names the roll by it and keeps
    * a hidden token's roll secret; otherwise `secret` is left to the server.
    */
-  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string) =>
-    tableRoll({ expression, purpose, characterName, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
+  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) =>
+    tableRoll({ expression, purpose, characterName, damageParts, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
 
   /**
    * The GM's way into a token's stat block (the token card, a double-click,
@@ -5494,7 +5496,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   const gridLook = currentMap ? gridLookOf(currentMap) : null;
   const gridPopover = (
-    <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
+    <div data-card-body="" className="flex flex-col p-4">
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
@@ -5514,7 +5516,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
         <Binary label="Grid lines" hint="Off if the map shows its own" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
         <Seg label="Snap tokens" options={GRID_OR_OFF} value={currentMap.snapTokens !== false} onChange={(v) => v !== null && setSceneGrid({ snapTokens: v })} />
-        <Help>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Help>
+        <Hint>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Hint>
         <button
           type="button"
           onClick={() => { closeRailPopover(); setGridSettingsOpen(true); }}
@@ -5551,11 +5553,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       />
       {/* Without a token a player's note stands at the map's foot instead. */}
       {!rulerNeedsToken && (
-        <Help>
+        <Hint>
           {isGM
             ? (coarsePointer ? 'Tap the start, then the end; a third tap starts again.' : 'Click the start, then move the pointer to measure.')
             : (coarsePointer ? 'Tap or slide to a square to measure from your token.' : 'Move the pointer to measure from your token.')}
-        </Help>
+        </Hint>
       )}
     </>
   );
@@ -5751,7 +5753,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
       <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
         <GroupHeading>Display</GroupHeading>
-        {lookingThrough && <Help>Looking through someone shows what that player sees; choose Nobody to change these.</Help>}
+        {lookingThrough && <Hint>Looking through someone shows what that player sees; choose Nobody to change these.</Hint>}
         {fogEnabled && (<>
           <Binary label="Fog tint" hint="Fog as players see it, as a tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
         </>)}

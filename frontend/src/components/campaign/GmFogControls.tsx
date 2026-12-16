@@ -10,9 +10,9 @@
 import { Redo2, Undo2 } from 'lucide-react';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { useAskTwice } from '@/hooks/useAskTwice';
-import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { ButtonRow, CardButton, GroupHeading, Help, Seg, Sep, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, GroupHeading, Seg, Sep, type SegOption } from './map/cardParts';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
 
@@ -108,14 +108,14 @@ export default function GmFogControls({
           <Seg label="Brush size" options={BRUSH_SIZES} value={brushSquares} onChange={(v) => v !== null && onBrushSquaresChange(v)} />
         )}
         {fogMode && (
-          <Help>
+          <Hint>
             {fogShape === 'brush'
               ? <>Paint over the map to {verb} what the brush touches.</>
               : fogShape === 'lasso'
                 ? <>Draw round an area; letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
                 : <>Drag a box over the map. The selection snaps to whole squares; click a single square to {verb} just that one.</>}
             {' '}Esc or right-drag cancels.
-          </Help>
+          </Hint>
         )}
         <Sep />
         <ButtonRow>

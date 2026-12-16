@@ -294,7 +294,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
   };
 
   return (
-    <section ref={root} data-equipment-places="" data-head-ctx="flat" className="flex flex-col border-(--row-rule) not-first:border-t not-first:pt-4 not-last:border-b not-last:pb-1">
+    <section ref={root} data-equipment-places="" data-head-ctx="flat" className="sheet-ends-in-rows flex flex-col">
       <div className="flex items-center gap-3">
         <BlockHeader size={16} bold icon={Shield}>Equipment</BlockHeader>
         <WarningPill warnings={warnings} />
@@ -303,7 +303,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-3 ${CAP}`)}>{live?.equipNote}</p>
       <div className="mt-6">
         {groups.map(({ title, rows }) => (
-          <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined} subSize={16} gap={16}>
+          <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined}>
             <ul className={live && 'select-rows'}>{rows.map(renderRow)}</ul>
           </RowGroup>
         ))}

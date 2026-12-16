@@ -36,7 +36,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard from '@/components/ui/PromptCard';
 import { Who, What } from '@/components/ui/FeedLine';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -224,7 +224,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     const known = bonus(side, of);
     const b = known ?? 0;
     return (
-      <div className="flex flex-col gap-3" data-contest-roll={side}>
+      <Block data-contest-roll={side}>
         <BlockHeader tone="sub">{`${who.name} rolls`}</BlockHeader>
         {side === 'target' && (
           <>
@@ -239,7 +239,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
             {known === null ? `Reading the bonus of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>
         </div>
-      </div>
+      </Block>
     );
   };
 
@@ -285,10 +285,10 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       {!result && <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Close</Button>}
       {result && (
         <>
-          <div className="flex flex-col gap-3">
+          <Block>
             <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
             <div className="flex flex-wrap gap-2">{chips}</div>
-          </div>
+          </Block>
           <div className={cn('grid gap-3', grappled && 'grid-cols-2')}>
             {grappled && (
               <Button variant="soft" icon={Hand} aria-label={`Release ${target.name}`}

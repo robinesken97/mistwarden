@@ -57,7 +57,7 @@ const ITEMS: ItemSummary[] = [
   item('adam', 'Adamantine Armor', { kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)', rarity: 'uncommon', costCp: 40000 }),
   item('long', 'Longsword', { kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 1500, weightLb: 3 }),
   item('shield', 'Shield', { kind: 'shield', armorClass: '+2', costCp: 1000, weightLb: 6 }),
-  item('flame', 'Flame Tongue', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', damage: '1d8 slashing', costCp: 500000, source: 'custom:xgte' }),
+  item('flame', 'Flame Tongue', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', damage: '1d8 slashing', costCp: 500000, source: 'custom:glw' }),
   item('holy', 'Holy Avenger', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'legendary', damage: '1d8 slashing', costCp: 2500000 }),
   item('potion', 'Potion of Healing', { kind: 'potion', rarity: 'common', costCp: 5000, weightLb: 0.5 }),
   // The longest weapon and armor lines (a d12, Half Plate), and one row per other kind of the meta schema (Robin 14.12.).
@@ -69,14 +69,14 @@ const ITEMS: ItemSummary[] = [
   item('ring', 'Ring of Protection', { kind: 'ring', rarity: 'rare', requiresAttunement: true }),
   item('arrows', 'Arrows', { kind: 'gear', subtype: 'Ammunition', costCp: 100, weightLb: 1 }),
   // Imported books for the Source menu: tags with a known abbreviation (erlw, mtof) and unknown ones (scx, ttp), SRD item names.
-  item('rope', 'Rope, hempen (50 feet)', { kind: 'gear', costCp: 100, weightLb: 10, source: 'custom:erlw' }),
-  item('torch', 'Torch', { kind: 'gear', costCp: 1, weightLb: 1, source: 'custom:mtof' }),
+  item('rope', 'Rope, hempen (50 feet)', { kind: 'gear', costCp: 100, weightLb: 10, source: 'custom:smo' }),
+  item('torch', 'Torch', { kind: 'gear', costCp: 1, weightLb: 1, source: 'custom:glw' }),
   item('lamp', 'Lamp', { kind: 'gear', costCp: 50, weightLb: 1, source: 'custom:scx' }),
   item('bell', 'Bell', { kind: 'gear', costCp: 100, source: 'custom:ttp' }),
   item('chalk', 'Chalk', { kind: 'gear', costCp: 1, source: 'custom:sbl' }),
 ];
 // Invented titles (no book's own): an administrator's names for the imports.
-const SOURCES = [{ tag: 'custom:erlw', name: 'Sample Book One' }, { tag: 'custom:mtof', name: 'Sample Book Two' }, { tag: 'custom:scx', name: 'Sample Book Three' }, { tag: 'custom:sbl', name: 'A Sample Book With a Long Title That Wraps' }];
+const SOURCES = [{ tag: 'custom:smo', name: 'Sample Book One' }, { tag: 'custom:glw', name: 'Sample Book Two' }, { tag: 'custom:scx', name: 'Sample Book Three' }, { tag: 'custom:sbl', name: 'A Sample Book With a Long Title That Wraps' }];
 
 const spell = (id: string, name: string, level: number, school: string, range: string, source = 'srd'): SpellSummary => ({
   id, name, source, gameSystem: null, campaignId: null, level, school, castingTime: '1 action', range, components: 'V, S', duration: 'Instantaneous',
@@ -85,7 +85,7 @@ const spell = (id: string, name: string, level: number, school: string, range: s
 const SPELLS: SpellSummary[] = [
   spell('s1', 'Fire Bolt', 0, 'evocation', '120 feet'), spell('s2', 'Magic Missile', 1, 'evocation', '120 feet'), spell('s3', 'Cure Wounds', 1, 'evocation', 'Touch'),
   spell('s4', 'Fireball', 3, 'evocation', '150 feet'), spell('s5', 'Shield', 1, 'abjuration', 'Self'),
-  spell('s6', 'Light', 0, 'evocation', 'Touch', 'custom:erlw'), spell('s7', 'Mage Hand', 0, 'conjuration', '30 feet', 'custom:scx'), spell('s8', 'Sleep', 1, 'enchantment', '90 feet', 'custom:ttp'), spell('s9', 'Thunderwave', 1, 'evocation', 'Self', 'custom:sbl'),
+  spell('s6', 'Light', 0, 'evocation', 'Touch', 'custom:smo'), spell('s7', 'Mage Hand', 0, 'conjuration', '30 feet', 'custom:scx'), spell('s8', 'Sleep', 1, 'enchantment', '90 feet', 'custom:ttp'), spell('s9', 'Thunderwave', 1, 'evocation', 'Self', 'custom:sbl'),
 ];
 
 const DESCRIPTIONS: Record<string, string> = {

@@ -4,7 +4,23 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-### Added (action symbols, pilot)
+### Changed (5E sheet: one rhythm)
+- The sheet's sections stand 40 px apart without lines, in both columns and where they stack; groups inside a section have 16 px on both sides of their line. A note on a card or a group stands 24 px over the first row.
+- The buttons in the sheet's headings are plain symbols without a frame (the pencil for Edit), so every heading is as tall as its words. The inventory's Sort field shows a symbol and its value. "Class" and "Species" carry an arrow that shows they open.
+
+### Changed (symbols on the sheet and in the libraries)
+- The six abilities and Hit Dice carry their symbol on the 5E sheet, Concentration and Hidden theirs in "Apply effect". The library tabs and the phone's library tiles show one set of symbols.
+- A tab strip too narrow for its tabs (Character Options) scrolls the chosen tab into sight.
+
+### Added (5E: which part of a damage roll is which type)
+- `dice.roll` takes `damageParts: [{ expression, type }]`, a damage roll's parts in the order of its expression (`type` null where it is not known). Sound parts (at most 8, known types, joined with `+` the expression rolled) are stored as `breakdown.parts` and come with the roll live and in the history; any others are dropped and the roll is made all the same. The 5E sheet and the Roll... picker send them with weapon damage (riders, two-handed, off-hand, critical) and spell damage. Nothing shows them yet.
+- A further damage line whose label names a damage type ("Fire") and has none of its own is of that type, not the weapon's. A critical hit doubles dice typed with a capital D ("1D12+2"). A damage roll of a weapon named like "Power Strike (Greatsword)" is logged as damage, not as an attack.
+
+### Changed (groups under a sub-header: one rhythm)
+- A sub-header stands 16 px over its first row or control and 16 px under its line, its note 12 px under it.
+- Campaign settings, Rules: "Optional rules" and "Ability scores" are groups of their own at the end of their section. On the profile page "Change Password", "Color Theme" and "Font Family" are sub-headers too.
+
+### Added (action symbols)
 - Game actions, movement kinds and turn situations get a 40 px symbol in the neutral ring, from a map of their own (`map/actionIconData.ts`, drawn by `ui/ActionIcon`; Dodge and Fly reuse the Dodging and wing glyphs): the ten standard actions on the turn card, and Dash, Stand up, Climb, Swim, Surprised and Fall on the token card. Condition names do not look them up.
 
 ### Changed (settings pages: one rhythm)

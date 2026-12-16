@@ -56,7 +56,7 @@ import { showHpBarByDefault } from '@/utils/tokenFlags';
 import FramedPicture from '@/components/assets/FramedPicture';
 import FramingDialog from '@/components/assets/FramingDialog';
 import { framingAssetId } from '@/hooks/useAssetFraming';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Select } from '@/components/ui/Input';
 
 /** A symbol's name as the editor lists it. */
@@ -874,7 +874,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── HP Section (NPC only) ── */}
         {isNpc && (
           <section>
-            <BlockHeader tone="sub" className="mb-3">Hit points</BlockHeader>
+            <BlockHeader tone="sub" className="mb-(--sub-gap)">Hit points</BlockHeader>
             {hp && hp.max > 0 ? (
               <>
                 <HpBar hp={hp} fill={hpColor} className="mb-2 h-3" />
@@ -1040,7 +1040,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Disposition (NPC only) ── */}
         {isNpc && (
           <section>
-            <BlockHeader tone="sub" className="mb-3">Disposition</BlockHeader>
+            <BlockHeader tone="sub" className="mb-(--sub-gap)">Disposition</BlockHeader>
             <ChoiceSegments
               label="Disposition"
               hideLabel
@@ -1054,7 +1054,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Initiative ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3" count="(optional)">Initiative</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)" count="(optional)">Initiative</BlockHeader>
           <input
             type="number"
             value={initiative}
@@ -1069,8 +1069,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {tokenType !== TokenType.OBJECT && (
           <section>
             <BlockStack>
-              {/* 12 px to the first field, as under every header; the fields stay a block apart (24). */}
-              <BlockHeader tone="sub" className="-mb-3">Sight and senses</BlockHeader>
+              {/* 16 px to the first field, as under every sub-header; the fields 12 px apart (BlockStack). */}
+              <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Sight and senses</BlockHeader>
               {SENSES.map(({ sense, field }) => (
                 <TokenVisionField
                   key={sense}
@@ -1099,14 +1099,14 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Carried light (a torch or lantern; objects too) ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3">Light</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Light</BlockHeader>
           <TokenLightField value={current.light} onChange={(light) => { void saveUpdate({ light }); }} />
         </section>
 
         {/* ── Flying: how high, in feet; shown in the name plate with wings ── */}
         <section>
           <div className="flex items-center justify-between gap-2">
-            <BlockHeader as="label" htmlFor={`elevation-${current.id}`}>Flying height (ft)</BlockHeader>
+            <FieldLabel htmlFor={`elevation-${current.id}`}>Flying height (ft)</FieldLabel>
             <input
               id={`elevation-${current.id}`}
               key={`elevation-${current.elevation ?? 0}`}
@@ -1126,7 +1126,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Facing ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3">Facing</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Facing</BlockHeader>
           <TokenRotationField
             value={current.rotation}
             onCommit={(degrees) => { void saveUpdate({ rotation: degrees }); }}
@@ -1135,7 +1135,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Conditions ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3">Conditions</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Conditions</BlockHeader>
 
           {/* Active conditions */}
           {conditions.length > 0 && (
@@ -1221,7 +1221,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── GM Notes ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3" count="(not shown to players)">DM notes</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)" count="(not shown to players)">DM notes</BlockHeader>
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}
@@ -1234,7 +1234,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Symbol and name (Mistwarden, 2026-11-27) ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3">Symbol and name</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Symbol and name</BlockHeader>
           <label htmlFor={`${token.id}-symbol`} className="block text-xs text-stone-gray mb-1">
             Symbol, drawn while the token has no picture
           </label>
@@ -1254,7 +1254,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Controlled By ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3">Controlled by</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Controlled by</BlockHeader>
           <Select
             aria-label="Controlled By"
             value={controlledBy ?? 'none'}
@@ -1291,7 +1291,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Quick Actions ── */}
         <section>
-          <BlockHeader tone="sub" className="mb-3">Quick actions</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Quick actions</BlockHeader>
 
           <div className="flex gap-2">
             <button

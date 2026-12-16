@@ -13,9 +13,8 @@ import { DISPOSITION_PICKED } from '@/utils/tokenColours';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
-import { creatureKind, creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
+import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { creatureKind, creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
@@ -80,6 +79,9 @@ import { BlockHeader } from '@/components/ui/Block';
 // always one the proficiency-bonus table recognises.
 const CR_OPTIONS = CHALLENGE_RATINGS;
 
+/** A type in the closed filter: "Swarm" for "Swarm of beasts", which does not fit between its neighbours on a phone. */
+const shortKind = (kind: string) => kind.replace(/^Swarm of .*/i, 'Swarm');
+
 /** The game system the SRD import seeds, whatever the campaign's. */
 const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
 
@@ -119,7 +121,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
   // ── Search & filter state ──
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('');
+  const [sources, setSources] = useState<string[]>([]);
+  /** As the server takes them: one value or several separated by commas, any of which a creature may be from. */
+  const sourceFilter = sources.join(',');
   const [crFilter, setCrFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   /** Every type this campaign's creatures have (the server's, not just the loaded pages'), for the type filter. */
@@ -134,10 +138,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings. The source pills' slot is as wide as the widest tag of the loaded creatures and the imports.
+  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS],
-    sources: [...new Set([...creatures.map(creatureSource), ...importedSources.map((source) => creatureSource({ source, campaignId: null }))].filter((src) => !src.own).map((src) => src.label))],
   });
   const [offset, setOffset] = useState(0);
   const LIMIT = 30;
@@ -183,9 +186,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // that differs, where it used to fire on opening too and load it twice.
   const searchedFor = useRef(searchQuery);
 
+  /** The newest list asked for: the Source menu stays open, so a second pick can overtake the first one's answer. */
+  const asked = useRef(0);
+
   // ── Fetch creatures ──
   const fetchCreatures = useCallback(async (resetOffset = false) => {
     if (!campaign) return;
+    const ask = ++asked.current;
     setIsLoading(true);
     setError(null);
 
@@ -205,6 +212,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         limit: LIMIT,
         offset: newOffset,
       });
+      if (ask !== asked.current) return;
       if (resetOffset) {
         setCreatures(result.creatures);
       } else {
@@ -214,9 +222,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setImportedSources(result.importedSources ?? []);
       setKinds(result.creatureKinds ?? []);
     } catch {
-      setError('Failed to load creature library');
+      if (ask === asked.current) setError('Failed to load creature library');
     } finally {
-      setIsLoading(false);
+      if (ask === asked.current) setIsLoading(false);
     }
   }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, typeFilter, sort, offset]);
 
@@ -492,21 +500,17 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <LibraryScroll ref={scrollRef}>
       {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
       <LibraryFilterRow>
-          <FilterSelect short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
+          <FilterSelect widest={['CR 1/8', 'CR 30']} short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
             <option value="">All CRs</option>
             {CR_OPTIONS.map((cr) => (
               <option key={cr} value={cr}>CR {cr}</option>
             ))}
           </FilterSelect>
-          <FilterSelect short={typeFilter || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
+          <FilterSelect widest={['Monstrosity', ...kinds.map(shortKind)]} short={shortKind(typeFilter) || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
             <option value="">All types</option>
             {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
           </FilterSelect>
-          <FilterSelect short={shortSourceFilter(sourceFilter, SCOPE_WORDS)} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source">
-            <option value="">All sources</option>
-            {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-            <ImportedSourceOptions sources={importedSources} />
-          </FilterSelect>
+          <SourceFilter sources={importedSources} picks={sources} onPicks={setSources} />
       </LibraryFilterRow>
       <div className="space-y-2 px-4 pb-3 empty:hidden">
         {seedResult && (
@@ -752,9 +756,9 @@ function CreatureRow({
     >
       {/* Expanded details */}
       {isExpanded && (
-        <div className="px-4 pb-3 space-y-2">
-          {/* Action buttons: they wrap in a narrow panel, five with the star. */}
-          <div className="flex flex-wrap gap-2">
+        <div className="library-row-details flex flex-col gap-3">
+          {/* Action buttons: they wrap in a narrow panel, five with the star; the three of a shared creature fit one line at 360 px. */}
+          <div className="flex flex-wrap gap-1.5">
             <button
               onClick={onPlace}
               disabled={isPlacing}
@@ -813,6 +817,7 @@ function CreatureRow({
               gameSystem={gameSystem}
             />
           </div>
+          <SourceHint from={creature} />
         </div>
       )}
     </LibraryRow>
@@ -1104,16 +1109,19 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Image — browse the campaign's token assets or upload a new one.
           Uploads go through the same endpoint as before, so magic-byte
           validation and the campaign scope are unchanged. */}
-      <AssetPicker
-        label="Token Image"
-        type={AssetType.TOKEN}
-        campaignId={campaignId}
-        selectedAssetId={extractAssetId(imageUrl)}
-        onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
-        columns={5}
-        searchPlaceholder="Search token images..."
-        emptyMessage="No token images yet. Upload one to get started."
-      />
+      {/* A block of its own: 24 px above, so Clear's 44 px area stays off the name field. */}
+      <div className="pt-3">
+        <AssetPicker
+          label="Token Image"
+          type={AssetType.TOKEN}
+          campaignId={campaignId}
+          selectedAssetId={extractAssetId(imageUrl)}
+          onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
+          columns={5}
+          searchPlaceholder="Search token images..."
+          emptyMessage="No token images yet. Upload one to get started."
+        />
+      </div>
 
       {/* Type & Alignment */}
       <div className="grid grid-cols-2 gap-2">

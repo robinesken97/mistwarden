@@ -11,7 +11,7 @@
  */
 
 import React, { useId, useRef, useState } from 'react';
-import { ChevronDown, Minus, Plus, WandSparkles } from 'lucide-react';
+import { Check, ChevronDown, Minus, Pencil, Plus, WandSparkles } from 'lucide-react';
 import { countsAsPrepared, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityKey, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
@@ -23,7 +23,7 @@ import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concent
 import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
-import { sheetModifiers, spellTermText, withSpellDamageMods, type SourcedModifier } from '@/utils/rules/effects';
+import { readDamageType, sheetModifiers, spellTermText, withSpellDamageMods, type DamageRollPart, type SourcedModifier } from '@/utils/rules/effects';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import { AutomationHint, Block, BlockHeader, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, StatusPill, damageTypeName, type StatusPillTone } from '@/components/ui';
@@ -33,7 +33,7 @@ import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
-import { CAP, EX, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_TITLE, SHEET_TITLE_TEXT, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, HEAD_GHOST, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_TITLE, SHEET_TITLE_TEXT, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
 import { sheetRoll } from '../../useSheetRolls';
 import type { CastRequest, SheetLive } from '../sheetLive';
 import type {
@@ -247,7 +247,7 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
           )}
           {shown.damage.map((part) => (
             <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} at={level !== null ? `at ${levelName(level)}` : undefined}
-              label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose))} dieAttrs={sheetRoll}>
+              label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll}>
               <DamageTypeName type={part.type} />
             </RollEntry>
           ))}
@@ -314,7 +314,7 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet,
         return (
           <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)}
             label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
-            onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined)))} dieAttrs={sheetRoll}>
+            onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined), typedPart(part)))} dieAttrs={sheetRoll}>
             <DamageTypeName type={part.type} />{added && <span className="text-ink-muted">{` (${added})`}</span>}
           </RollEntry>
         );
@@ -322,6 +322,9 @@ function SpellChips({ spell, linked, attackBonus, saveDC, characterLevel, sheet,
     </div>
   );
 }
+
+/** A spell's damage roll as the typed part it carries: each damage entry is a roll of its own. */
+const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): DamageRollPart[] => [{ expression: part.expression, type: readDamageType(part.type) }];
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
 function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
@@ -428,7 +431,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
         expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
         purpose: healed.purpose, ...(healsOther && healed.selfTerms.length ? { healsOther: true } : {}),
       } } : {}), ritual: slotLevel === null && spell.level > 0, spend,
-      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')) } } : {}),
+      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(slotLevel!), ...grown.terms.map(spellTermText)].join(', ')), damageParts: typedPart(grown) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
     };
   };
@@ -436,7 +439,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, prepares, 
   const castNow = () => (spell.level === 0 && !cantripAsks ? void casting.run('cast', () => live?.cast(build(null, false, false))) : picking ? commit.current?.() : setPicking(true));
   return (
     <li className="group/spell">
-      <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-2.5 [--chev:2.75rem] group-first/spell:border-t-0',
+      <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-3 [--chev:2.75rem] group-first/spell:border-t-0',
         // The Cast slot: 96 px on a phone, 118 px from 40 rem. Slots are set apart by space only (heal-chip mock: no dividers).
         live ? 'grid-cols-[2.5rem_minmax(0,1fr)_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_7.375rem_var(--chev)]'
           : 'grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)] @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_var(--chev)]')}>
@@ -655,9 +658,9 @@ const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] borde
 /**
  * The tab's section heads (Spellcasting, Cantrips, 1st level): the one block header (BlockHeader, 16/20 semibold ink, sentence case;
  * Robin round 7: no uppercase accent heads), what belongs to it on the same cap line at the right (the ability and the prepared count,
- * at will, the slot gems and what is left), a hairline 10 px under it. 20 px above a head, more than the rows' own air.
+ * at will, the slot gems and what is left), a hairline 12 px under it. 20 px above a head, more than the rows' own air.
  */
-const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-2.5';
+const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-3';
 /** The right side of a head: BlockHeader's quiet count (16 px regular, muted), its words cap-trimmed, so both share one baseline and cap top. */
 const HEAD_NOTE = 'text-base leading-5 font-normal text-ink-muted';
 
@@ -759,7 +762,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       <h2 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Spells</span></h2>
       {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
           the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
-      <h3 className={cn(HEAD_ROW, '@container mb-2.5')}>
+      <h3 className={cn(HEAD_ROW, '@container mb-3')}>
         <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
           {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
@@ -767,10 +770,10 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           {limit.prepares && (live
             ? (
               <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
-                className={cn('inline-flex min-h-7 items-center rounded-full border px-2.5 tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)',
-                  over ? 'border-warning-ink font-semibold text-warning-ink' : preparingNow ? 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold text-ink' : 'border-ink/20 text-ink-secondary hover:bg-ink/5')}
+                className={cn(HEAD_GHOST, 'tabular-nums', over ? 'font-semibold text-warning-ink' : preparingNow && 'font-semibold text-ink')}
                 onClick={() => setPreparing(!preparingNow)}>
                 <span className={CAP}>{countText}</span>
+                {preparingNow ? <Check className="-my-1 size-4" aria-hidden="true" /> : <Pencil className="-my-1 size-4" aria-hidden="true" />}
               </button>
             )
             : <span data-prepared-count className={cn('tabular-nums', over && 'font-semibold text-warning-ink')}>{countText}</span>)}
@@ -835,7 +838,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             <h4 className={cn(HEAD_ROW, 'mt-5')}>
               <BlockHeader tone="sub" as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
               {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools && (
-                <span className="inline-flex flex-wrap items-center justify-end gap-x-3">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
+                // The gems' buttons (28 px, 44 on a touch screen) overhang the head, as any head button.
+                <span className="-my-2 inline-flex flex-wrap items-center justify-end gap-x-3 pointer-coarse:-my-4">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
               )}
             </h4>
             <ul>

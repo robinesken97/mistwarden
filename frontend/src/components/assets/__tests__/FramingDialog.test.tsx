@@ -105,3 +105,10 @@ it('does not move the whole picture, which has nothing to move', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(setAssetFraming).toHaveBeenCalledWith(ID, { focusX: 0.5, focusY: 0.5, zoom: 1 });
 });
+
+it('says the zoom once: the slider is named Zoom, its value is its aria-valuetext', () => {
+  getAssetFramings.mockResolvedValue({ framings: {} });
+  setup();
+  const zoom = screen.getByRole('slider', { name: 'Zoom' });
+  expect(zoom).toHaveAttribute('aria-valuetext', '100 %');
+});
