@@ -8,8 +8,8 @@
 //   c=vibe      state: (none: the four default periods) | long (20 periods, long names) | error (the save is refused)
 //   c=import    state: (none: drop area) | reading | preview | long | importing | done | report | error | refused
 //   c=end       state: (none) | long (a long number and a long session) | busy (ending)
-//   c=invite    state: (none) | results | chosen | long | more | none | short | error | email | sending
-//   c=creatures state: (none: SRD creatures, favorites) | long | empty | admin (SRD not imported, may import) | user (not imported, may not) | error
+//   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending
+//   c=creatures state: (none: SRD creatures, favorites) | long | many (thirty creatures) | empty | admin (SRD not imported, may import) | user (not imported, may not) | error
 // Names are invented.
 // ============================================
 
@@ -101,7 +101,8 @@ const creature = (id: string, name: string, cr: string, kind: string, source: st
   statBlock: { name, armorClass: 13, hitPoints: 11, speed: '30 ft.', abilityScores: { str: 12, dex: 14, con: 11, int: 3, wis: 12, cha: 6 } },
   size: { width: 1, height: 1 }, disposition: 'HOSTILE', displayMode: 'FULL', createdById: null, campaignId: source === 'srd' ? null : CAMPAIGN_ID, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
 }) as unknown as CreatureTemplate;
-const CREATURES = ['Wolf', 'Giant Spider', 'Skeleton', 'Zombie', 'Ghoul', 'Owlbear'].map((n, i) => creature(`c${i}`, STATE === 'long' && i === 0 ? 'Ashwick-Thornbury Lantern Warden of the Seven Houses (Elite)' : n, ['1/4', '1', '1/4', '1/4', '1', '3'][i], ['beast', 'beast', 'undead', 'undead', 'undead', 'monstrosity'][i], 'srd'));
+const NAMES = ['Wolf', 'Giant Spider', 'Skeleton', 'Zombie', 'Ghoul', 'Owlbear'];
+const CREATURES = Array.from({ length: STATE === 'many' ? 30 : 6 }, (_, i) => creature(`c${i}`, STATE === 'long' && i === 0 ? 'Ashwick-Thornbury Lantern Warden of the Seven Houses (Elite)' : i < 6 ? NAMES[i] : `${NAMES[i % 6]} ${Math.floor(i / 6) + 1}`, ['1/4', '1', '1/4', '1/4', '1', '3'][i % 6], ['beast', 'beast', 'undead', 'undead', 'undead', 'monstrosity'][i % 6], 'srd'));
 
 // ── The server: every request answered from the sample data (a dev page has no server) ──
 
@@ -122,13 +123,14 @@ stub.importCampaign = async () => {
 stub.listInvitableUsers = async (_id: string, term: string) => {
   if (STATE === 'error') throw new Error('Failed to search for people to invite');
   if (STATE === 'none' || STATE === 'short') return { users: [], hasMore: false };
+  if (STATE === 'many') return { users: Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, displayName: ['Ilse', 'Ilya', 'Ina', 'Iris', 'Ivo', 'Ida', 'Ines', 'Ilka', 'Ivar', 'Ismael', 'Ilona', 'Isra'][i], avatarUrl: null })), hasMore: false };
   return { users: STATE === 'long' || STATE === 'more' ? LONG_USERS : USERS.filter((u) => u.displayName.toLowerCase().includes(term.toLowerCase())), hasMore: STATE === 'more' || STATE === 'long' };
 };
 stub.inviteUserToCampaign = async () => new Promise(() => {});
 stub.listCreatures = async () => {
   if (STATE === 'error') throw new Error('x');
   const none = STATE === 'empty' || STATE === 'admin' || STATE === 'user';
-  return { creatures: none ? [] : CREATURES, total: none ? 0 : 6, importedSources: [], creatureKinds: ['beast', 'monstrosity', 'undead'] };
+  return { creatures: none ? [] : CREATURES, total: none ? 0 : CREATURES.length, importedSources: [], creatureKinds: ['beast', 'monstrosity', 'undead'] };
 };
 stub.getSeedStatus = async () => ({ srdCount: STATE === 'admin' || STATE === 'user' ? 0 : 300, customCount: 0, seedInProgress: false, canSeed: STATE === 'admin' });
 stub.listCreatureFavorites = async () => ({ favoriteIds: STATE === 'empty' || STATE === 'admin' || STATE === 'user' ? [] : ['c0'], creatures: STATE === 'empty' || STATE === 'admin' || STATE === 'user' ? [] : [CREATURES[0]] });
@@ -180,7 +182,7 @@ function Invite() {
   useEffect(() => {
     (async () => {
       const term = STATE === 'none' ? 'zz' : STATE === 'short' ? 'q' : 'il';
-      if (['results', 'chosen', 'long', 'more', 'none', 'short', 'error', 'sending'].includes(STATE)) {
+      if (['results', 'chosen', 'many', 'long', 'more', 'none', 'short', 'error', 'sending'].includes(STATE)) {
         await type('input[type=search]', term);
         await wait(1200);
       }

@@ -583,7 +583,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         ) : creatures.length === 0 ? (
           <LibraryEmpty icon={Skull} title={searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}>
             {!searchQuery && srdCount === 0 && !canSeed && (
-              <div className="mt-4">
+              <div className="mt-3">
                 <Hint>
                   The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
                   Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
@@ -591,7 +591,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               </div>
             )}
             {!searchQuery && srdCount === 0 && canSeed && (
-              <Block className="mt-4 items-center">
+              <Block className="mt-3 items-center">
                 <Hint>
                   Import ~320 {SRD_SYSTEM_LABEL} SRD creatures with full stat blocks, for every campaign on this server.
                 </Hint>
