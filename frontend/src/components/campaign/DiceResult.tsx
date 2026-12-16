@@ -36,6 +36,8 @@ const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
+// The dice stand in boxes taller than the words beside them: 8 px to a box is 13 to the formula's capitals, as even to the eye as the 12 of two lines of words (Robin 16.12.).
+const DICE_GAP = 'mt-(--row-l2-box)';
 /** The total, in capitals only, as wide as its digits: the column's width is RIGHT_COLUMN's. */
 export const TOTAL = cn('text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 
@@ -210,8 +212,10 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     const parts = rollParts(kind, what.what);
     const mode = rollMode(breakdown);
     // 5E 2014: only an attack has a critical, so a save and a check end in success or fail alone.
-    const crit = roll.aim && kind !== 'attack' ? null : critText(kind, breakdown);
     const outcome = roll.aim?.outcome;
+    const natural = roll.aim && kind !== 'attack' ? null : critText(kind, breakdown);
+    // The word joins the outcome only where the two agree: a natural 1 never reads "Critical Hit".
+    const crit = natural && outcome && (natural.face === 20) !== outcome.good ? null : natural;
     const outcomeInk = outcome?.good ? 'text-success-ink' : 'text-danger-ink';
     // How it ended, beside the total from a tablet up, under it on a phone (Robin 16.12.).
     const beside = outcome && (
@@ -344,7 +348,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           )}
           {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
-          <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
+          <div className={cn(DICE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
             <div className="flex flex-wrap items-center gap-u4 empty:hidden">
               {detail.flatMap((group, g) => {
                 if (group.type !== 'dice') return [];

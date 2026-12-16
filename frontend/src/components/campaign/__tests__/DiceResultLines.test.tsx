@@ -66,7 +66,7 @@ it('puts the formula after the dice on their line, in the one readable form', ()
 
 it('puts a gap token between two lines, never a literal', () => {
   const { text } = draw();
-  for (const line of [...text.children].slice(1)) expect(line.className).toMatch(/mt-\(--row-l2\)|row-line/);
+  for (const line of [...text.children].slice(1)) expect(line.className).toMatch(/mt-\(--row-l2(-box)?\)|row-line/);
   expect(text.innerHTML).not.toMatch(/mt-u8|font-mono text-xs/);
 });
 
@@ -151,4 +151,17 @@ it('in the turn look starts with the kind and label: name and time for screen re
   expect(text.firstElementChild).toBe(name);
   expect(what).toHaveTextContent('Secret');
   expect(what.className).not.toContain('mt-');
+});
+
+it('joins "Critical" to the outcome of an attack alone, and only where the two agree', () => {
+  const d20 = (kind: 'attack' | 'save', face: number, text: string, good: boolean): DiceRolledEvent => ({
+    ...hit, id: `${kind}${face}${text}`, kind, label: 'Longbow', purpose: 'Longbow', expression: '1d20', result: face,
+    breakdown: { expression: '1d20', formula: '', total: face, rolls: [{ type: 'dice', notation: '1d20', count: 1, sides: 20, results: [face], total: face }] },
+    aim: { versus: 'AC 13', outcome: { text, good } },
+  });
+  const outcome = (roll: DiceRolledEvent) => draw({ roll }).right.querySelector('[data-dice-outcome=beside]')!.textContent;
+  expect(outcome(d20('attack', 20, 'Hit', true))).toBe('CriticalHit');
+  expect(outcome(d20('attack', 1, 'Miss', false))).toBe('CriticalMiss');
+  expect(outcome(d20('attack', 1, 'Hit', true))).toBe('Hit');
+  expect(outcome(d20('save', 1, 'Fail', false))).toBe('Fail');
 });
