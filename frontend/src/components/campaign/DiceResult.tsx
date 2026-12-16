@@ -343,7 +343,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {sums.length > 1 ? (
               <>
                 {sums.map(({ type, amount }, i) => (
-                  <span key={i} data-dice-type={type ?? undefined} className="flex h-[1cap] items-center justify-center gap-u8 text-base">
+                  // The line is as tall as its ink: the symbol's 14.5 px, or the sum's capitals where it has no symbol, so the 12 px between lines and the column's centre are measured on ink.
+                  <span key={i} data-dice-type={type ?? undefined} className={cn('flex items-center justify-center gap-u8 text-base', type ? 'h-[.90625rem]' : 'h-[1cap]')}>
                     {type && <><DamageTypeIcon type={type} size={16} /><span className="sr-only">{damageTypeName(type)}</span></>}
                     <span className={cn('text-base leading-5 font-semibold lining-nums tabular-nums text-ink-secondary', CAP)}>{amount}</span>
                   </span>

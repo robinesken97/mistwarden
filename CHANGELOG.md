@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (dice log: formula and damage by type)
+- Every entry of the dice panel and of the sheet's roll log writes its formula after the dice ("2d8 + 1d6 + 4": dice terms first, flat parts added), and a damage roll shows its damage type's symbol directly behind each dice term of that type. The right column holds the total and, for a damage roll of several types, one line per type (symbol and sum); the numbers are centred on one line down the log. A roll whose types are not known shows the total alone and keeps the types in its label line. Casts and charges in the sheet's log use the same formula line.
+
 ### Changed (5E sheet: one rhythm)
 - The sheet's sections stand 40 px apart without lines, in both columns and where they stack; groups inside a section have 16 px on both sides of their line. A note on a card or a group stands 24 px over the first row.
 - The buttons in the sheet's headings are plain symbols without a frame (the pencil for Edit), so every heading is as tall as its words. The inventory's Sort field shows a symbol and its value. "Class" and "Species" carry an arrow that shows they open.
