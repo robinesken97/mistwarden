@@ -87,6 +87,7 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import Tooltip from '@/components/ui/Tooltip';
 import { dieForExpression } from '@/utils/rollFormula';
+import { SAVE_ICON } from './components/skillIcons';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
@@ -100,7 +101,6 @@ import {
   SHEET_PILL_OFF,
   SHEET_PILL_ON,
   CAP,
-  EX,
   EX_LIFTED,
   SHEET_LINE,
   TILE_LABEL,
@@ -772,9 +772,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
-                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out. */}
+                <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
                 {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
-                <span className={EX}>Save {formatModifier(worked.total)}</span>
+                <span className={CAP}>Save {formatModifier(worked.total)}</span>
               </>
             );
             return (
