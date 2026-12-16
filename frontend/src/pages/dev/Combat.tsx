@@ -7,38 +7,64 @@
 // own area for the DM tools, a dialog for the party overview and Campaign
 // info. The socket is never connected: buttons that send over it do nothing.
 //
-//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started)
+//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
+//                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
+//                                           die and bin beside the row's end, else one ... menu)
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
 //   ?c=info (?player)                        Campaign info dialog
 //   ?c=roster&state=empty|filled|long        Tokens, in the Party tab (GM only)
+//   ?sheet                                   (with ?c=initiative) the phone's real panel: the Initiative tab's panel as SessionPanels draws it, in DesktopTable's phone dock (full width, from the top to the 57 px tab row,
+//                                           tall header, finger-controls), whose class strings are copied from DesktopTable (checked 2026-12-16 against dev 60ebee1e), not imported
+//   ?c=levelup                               The level-up wizard's head (title and pills, as the overview's: ui/Modal titleAside), its body the library's empty notice
 // Sample names are SRD 5.1 or invented.
 // ============================================
 
-import { useRef, useState } from 'react';
-import { CampaignStatus, TokenDisposition, TokenType, type CombatState, type Token } from '@/types';
+import { useEffect, useRef, useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { CampaignStatus, TokenDisposition, TokenType, type Character, type CombatState, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import InitiativeTracker from '@/components/campaign/InitiativeTracker';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import PaintControls from '@/components/campaign/PaintControls';
 import { DEFAULT_PAINT_SETTINGS, type PaintSettings } from '@/components/campaign/map/paint/usePaintSurface';
 import GmCharacterOverviewModal from '@/components/campaign/GmCharacterOverviewModal';
+import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import SessionControls from '@/components/campaign/SessionControls';
 import SessionHistory from '@/components/campaign/SessionHistory';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import { Modal } from '@/components/ui';
+import { PanelHeader } from '@/components/ui/PanelHeader';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
+import { ChevronDown } from 'lucide-react';
 import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, token, usePress } from './panelHarness';
 
 const NAME_CAP = 12;
+const params = new URLSearchParams(window.location.search);
+/** ?n=24: that many fighters, whatever the state holds. */
+const COUNT = Number(params.get('n')) || 0;
+/** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */
+const LOOK = params.get('look') === 'row' ? 'row' : 'menu';
+/** ?pics: every other fighter (the second, the one in turn, included) has a picture (a drawn disc) instead of the token's symbol. */
+const PICS = params.has('pics');
+/** ?sheet: the tracker in the phone's real panel (see Sheet below), not in the dev rail. */
+const SHEET = params.has('sheet');
+const picture = (i: number) => (PICS && i % 2 === 1 ? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${['#7a6a3a', '#3a6a7a', '#6a3a5a', '#4a6a3a'][i % 4]}"/><circle cx="32" cy="26" r="12" fill="#e8dcc0"/><rect x="14" y="42" width="36" height="22" rx="10" fill="#e8dcc0"/></svg>`)}` : '');
+/** With ?n, two 18-letter names: two words, and one word with no place to break. */
+const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornwhisperwarden' };
+// The tokens carry the names too, so the row's menu names the same fighter.
+if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LONG_NAMES[i]) t.name = LONG_NAMES[i]; });
 /** The fight: the player characters and what they face, in initiative order, the first not yet started in `prepared`. */
 const combat = (): CombatState => {
-  const entries = TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
+  const entries = COUNT ? TOKENS.filter((t) => t.type !== 'object').slice(0, COUNT) : TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
   return {
     active: STATE !== 'empty' && OPEN !== 'prepared', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
-      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
+      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
       ...(i === 5 ? { surprised: true as const } : {}), ...(i === 2 ? { down: true } : {}),
     })),
@@ -65,8 +91,49 @@ function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
   return (
     <Rail label={`Combat tab, ${PLAYER ? 'player' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
-      <PanelBody scrolls><InitiativeTracker /></PanelBody>
+      <PanelBody scrolls><InitiativeTracker phoneActions={LOOK} /></PanelBody>
     </Rail>
+  );
+}
+
+/**
+ * The phone's panel as DesktopTable draws it on layout 'phone': a section from the screen's top to the 57 px tab row, full
+ * width (SHEET_WIDTH), rounded top, the tall header with the fold button, and under it the session slot (`finger-controls`)
+ * holding the Initiative tab's panel as SessionPanels draws it (`absolute inset-0 p-4 overflow-y-auto scroll-py-u8`; SessionPanels itself
+ * cannot be mounted here: its Dice and Chat panels read the server). The tab row is an empty bar of its
+ * height. Mock-only: the bar's tabs.
+ */
+function Sheet() {
+  useState(() => useGameStore.setState({ sessionShown: true, sessionTab: 'initiative' }));
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    useTableChrome.setState({ panelHeader: slot ? { tab: 'initiative', el: slot } : null });
+    return () => useTableChrome.setState({ panelHeader: null });
+  }, [slot]);
+  const look = WIDE_TAB_LOOKS.initiative;
+  return (
+    <LayoutProvider compact layout="phone">
+      <section aria-label={look.label} className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]">
+        <PanelHeader
+          className="border-b border-ink/10"
+          icon={look.icon}
+          title={look.label}
+          subtitle={wideTabSubtitle('initiative', !PLAYER)}
+          actions={<>
+            <div ref={setSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />
+            <button type="button" aria-label="Fold panel" title="Fold panel" className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink">
+              <ChevronDown className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </>}
+        />
+        <div className="relative min-h-0 flex-1">
+          <div className="absolute inset-0 finger-controls">
+            <div id="session-tabpanel-initiative" role="tabpanel" aria-labelledby="session-tab-initiative" className="absolute inset-0 p-4 overflow-y-auto scroll-py-u8"><InitiativeTracker phoneActions={LOOK} /></div>
+          </div>
+        </div>
+      </section>
+      <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-brand/20 bg-surface" />
+    </LayoutProvider>
   );
 }
 
@@ -111,6 +178,17 @@ function Info() {
   );
 }
 
+const LEVEL_UP_CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const LEVEL_UP_CHARACTER = { id: 'char-aria', name: 'Aria', campaignId: CAMPAIGN_ID, gameSystem: 'FIFTH_EDITION', data: { characterName: 'Aria', class: 'Wizard', level: 5 } } as unknown as Character;
+
+function LevelUp() {
+  return (
+    <QueryClientProvider client={LEVEL_UP_CLIENT}>
+      <LevelUpWizard character={LEVEL_UP_CHARACTER} onClose={noop} onApplied={noop} />
+    </QueryClientProvider>
+  );
+}
+
 function Roster() {
   return (
     <Rail label={`Party tab: Tokens, ${PLAYER ? 'player (GM only: nothing is drawn)' : 'GM'}, state ${STATE}`}>
@@ -125,7 +203,7 @@ const INDEX: Array<[string, string]> = [
   ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'],
   ['session, preparation', '?c=session&open=prep'], ['session, running', '?c=session&open=running'], ['session, paused', '?c=session&open=paused'], ['session, end dialog', '?c=session&open=end'],
   ['session, empty history', '?c=session&open=running&state=empty'], ['session, long history', '?c=session&open=running&state=long'], ['session, history error', '?c=session&open=running&state=error'], ['session, player', '?c=session&open=running&player'],
-  ['info', '?c=info'], ['info, player', '?c=info&player'], ['roster, filled', '?c=roster'], ['roster, empty', '?c=roster&state=empty'], ['roster, long', '?c=roster&state=long'],
+  ['level-up head', '?c=levelup'], ['info', '?c=info'], ['info, player', '?c=info&player'], ['roster, filled', '?c=roster'], ['roster, empty', '?c=roster&state=empty'], ['roster, long', '?c=roster&state=long'],
 ];
 
 export default function Combat() {
@@ -134,11 +212,12 @@ export default function Combat() {
   return (
     <Table status={CampaignStatus.ACTIVE}>
       <Page title="Combat and session (dev)">
-        {which === 'initiative' && <Initiative />}
+        {which === 'initiative' && (SHEET ? <Sheet /> : <Initiative />)}
         {which === 'tools' && <Tools />}
         {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval onClose={noop} />}
         {which === 'session' && <Session session={session} />}
         {which === 'info' && <Info />}
+        {which === 'levelup' && <LevelUp />}
         {which === 'roster' && <Roster />}
         {!ONLY && (
           <nav aria-label="States" className="text-sm text-ink-muted">
