@@ -176,7 +176,7 @@ export default function InvitationModal({
         </BlockStack>
         </div>
         {/* Outside the scroller, above the buttons: a refusal shows wherever the list stands. */}
-        {loadError && <Hint className="shrink-0 text-danger-ink!"><span role="alert">Your characters could not be loaded: {loadError}</span></Hint>}
+        {loadError && <Hint role="alert" className="shrink-0 text-danger-ink!">Your characters could not be loaded: {loadError}</Hint>}
         </Block>
       </Modal>
 
