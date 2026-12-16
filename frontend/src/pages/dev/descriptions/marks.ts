@@ -34,6 +34,7 @@ export const MARKS: Record<string, Mark[]> = {
 
   // "explosion of flame" and "The fire spreads" stay plain: the spell names no damage type there.
   fireball: [area('20-foot-radius sphere'), abl('dexterity', 'dex'), dice('8d6', 'd6'), dmg('fire'), dice('1d6', 'd6')],
+  'detect-magic': [dist('30 feet')],
   // "magical force" is no damage type here, "AC" has no symbol, "magic missile" is a spell's name.
   shield: [num('+5'), { find: 'magic missile', kind: 'spell' }],
 

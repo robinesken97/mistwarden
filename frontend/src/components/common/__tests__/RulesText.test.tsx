@@ -77,6 +77,15 @@ describe('the die of the Hit Dice', () => {
   });
 });
 
+describe('the ritual fact', () => {
+  it('is the circle with a one-line five-pointed star, drawn by the app\'s own glyph set', () => {
+    const S = FACT_SYMBOLS.ritual;
+    const paths = render(<S />).container.querySelectorAll('path');
+    expect(paths).toHaveLength(2);
+    expect(paths[1].getAttribute('d')?.match(/[ML]/g)).toHaveLength(5);
+  });
+});
+
 describe('the saving throws fact', () => {
   it('takes the check shield', () => {
     const html = (S: (typeof FACT_SYMBOLS)['savingThrows']) => render(<S />).container.innerHTML;

@@ -52,6 +52,8 @@ export const STATE_ICON_GLYPHS = {
   sun: { x: 0, y: 0, parts: [{ d: 'M8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12Z' }, { d: 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5' }] },
   portal: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M8 12h8M13 9l3 3-3 3' }] },
   waves: { x: 0, y: 0, parts: [{ d: 'M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12Z' }, { d: 'M7.5 7.5a6 6 0 0 0 0 9M16.5 7.5a6 6 0 0 1 0 9M4.5 4.5a10 10 0 0 0 0 15M19.5 4.5a10 10 0 0 1 0 15' }] },
+  // A circle with a five-pointed star in one line (tip up), the ritual symbol of a spell's facts (the owner's picture, viewBox 24, circle r 9.5, star through 0, 144, 288, 72, 216 degrees). Stroke 2 in the glyph's own units (`w`) as in the picture: it thins with the size (1.2 px at 14, 1.7 at 20), so the star's inner lines stay open at 14 px; the others' 1.6 px stroke would close them.
+  ritual: { x: 0, y: 0, parts: [{ d: 'M2.5 12A9.5 9.5 0 1 0 21.5 12A9.5 9.5 0 1 0 2.5 12Z', w: 2 }, { d: 'M12 2.5L17.58 19.69L2.96 9.06L21.04 9.06L6.42 19.69Z', w: 2 }] },
   wall: { x: 0, y: 0, parts: [{ d: 'M3 5h18v14H3ZM3 12h18M9 5v7M15 12v7' }] },
 } satisfies Record<string, StateIconGlyph>;
 

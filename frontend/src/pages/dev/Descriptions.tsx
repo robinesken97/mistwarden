@@ -11,7 +11,7 @@
 //   ?hitdice=1d6 per wizard level      the class's Hit Dice value (its symbol is that die)
 //   ?senses=long                       a creature with a long sense (blindsight 60 ft. with its bracket)
 //   ?wide=1                            the panel 48rem wide instead of 28rem (more tiles in a row)
-//   ?sample=class|item|creature|spell|shield|sheet|symbols   one sample alone (shield: the second spell; symbols: the sheet of fact symbols)
+//   ?sample=class|item|creature|spell|shield|sheet|symbols   one sample alone (shield, detect: the second and third spell (Detect Magic has Concentration and Ritual); symbols: the sheet of fact symbols)
 // Item names are SRD 5.1 or invented.
 // ============================================
 
@@ -40,7 +40,7 @@ import type { ItemSummary, ItemTemplate } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import type { ClassListRow } from '@/types/classes';
 import type { FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
-import { FIGHTER, FIREBALL, SHIELD, GIANT_SPIDER, FLAME_TONGUE } from './descriptions/srdSamples';
+import { FIGHTER, FIREBALL, SHIELD, DETECT_MAGIC, GIANT_SPIDER, FLAME_TONGUE } from './descriptions/srdSamples';
 import { LONG_SENSES } from './descriptions/units';
 import { ClassLook, CreatureLook, ItemBody, ItemLook, SpellLook } from './descriptions/looks';
 import type { RulesLook } from '@/components/common/RulesText';
@@ -60,12 +60,12 @@ const ONE = STATE.get('sample');
 
 // ── The samples as the app's own types hold them ──
 
-const spellOf = (id: string, s: typeof FIREBALL | typeof SHIELD): SpellSummary => ({
+const spellOf = (id: string, s: typeof FIREBALL | typeof SHIELD | typeof DETECT_MAGIC): SpellSummary => ({
   id, name: s.name, source: 'srd', gameSystem: null, campaignId: null, level: s.level, school: s.school.toLowerCase(), castingTime: s.castingTime, range: s.range,
   components: s.components, duration: s.duration, concentration: s.concentration, ritual: s.ritual, area: s.area as SpellSummary['area'], element: s.element as SpellSummary['element'], updatedAt: AT,
 } as unknown as SpellSummary);
-const SPELLS = [spellOf('fireball', FIREBALL), spellOf('shield', SHIELD)];
-const SPELL_TEXT: Record<string, string> = { fireball: FIREBALL.description, shield: SHIELD.description };
+const SPELLS = [spellOf('fireball', FIREBALL), spellOf('shield', SHIELD), spellOf('detect-magic', DETECT_MAGIC)];
+const SPELL_TEXT: Record<string, string> = { fireball: FIREBALL.description, shield: SHIELD.description, 'detect-magic': DETECT_MAGIC.description };
 
 const ITEM: ItemSummary = {
   ...EMPTY_STRUCTURE, id: 'flame-tongue', name: FLAME_TONGUE.name, source: 'srd', gameSystem: null, campaignId: null, kind: 'weapon', subtype: FLAME_TONGUE.type, rarity: FLAME_TONGUE.rarity,
@@ -202,6 +202,7 @@ const SAMPLES = [
   ['creature', 'Giant Spider', () => <ul><CreatureSample /></ul>],
   ['spell', 'Fireball', () => <div className="library-rows-typed"><ul><SpellSample spell={SPELLS[0]} /></ul></div>],
   ['shield', 'Shield', () => <div className="library-rows-typed"><ul><SpellSample spell={SPELLS[1]} /></ul></div>],
+  ['detect', 'Detect Magic', () => <div className="library-rows-typed"><ul><SpellSample spell={SPELLS[2]} /></ul></div>],
   ['sheet', 'Flame Tongue on the sheet', () => <SheetSample />],
   ['symbols', 'The fact symbols', () => <SymbolSheet />],
 ] as const;

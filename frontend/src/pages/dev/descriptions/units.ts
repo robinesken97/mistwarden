@@ -3,7 +3,7 @@
 
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import { formatSkillList } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
-import { FIGHTER, FIREBALL, SHIELD, GIANT_SPIDER, FLAME_TONGUE } from './srdSamples';
+import { FIGHTER, FIREBALL, SHIELD, DETECT_MAGIC, GIANT_SPIDER, FLAME_TONGUE } from './srdSamples';
 
 /** A class description's "**Label:** value" lines, then the rest (the equipment: a heading, a sentence and the choices). Every line the seed writes (classSeed.ts transformClass). */
 export function classParts(description: string) {
@@ -82,6 +82,7 @@ export const UNITS: Record<string, string> = {
   'flame-tongue': FLAME_TONGUE.description,
   fireball: FIREBALL.description,
   shield: SHIELD.description,
+  'detect-magic': DETECT_MAGIC.description,
   'spider:fact:Hit Points': `${GIANT_SPIDER.hpMax} (${GIANT_SPIDER.hitDice})`,
   'spider:fact:Speed': GIANT_SPIDER.speed,
   'spider:fact:Skills': formatSkillList(GIANT_SPIDER.skills),
