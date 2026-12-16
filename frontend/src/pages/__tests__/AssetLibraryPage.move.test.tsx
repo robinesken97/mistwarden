@@ -72,7 +72,7 @@ it('fetches the library again once the move goes through', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'List view' }));
   await userEvent.click(await screen.findByRole('button', { name: /^View / }));
   // The panel's Move section, apart from the page's own scope filter.
-  const move = within((await screen.findByText('Move to…')).parentElement!);
+  const move = within((await screen.findByRole('heading', { name: 'Move to…' })).parentElement!);
   await userEvent.click(await move.findByRole('button', { name: 'Campaign' }));
   chooseOption(move.getByRole('combobox'), 'c1');
   await userEvent.click(move.getByRole('button', { name: 'Move to Campaign' }));

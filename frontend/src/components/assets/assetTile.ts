@@ -1,3 +1,9 @@
+import { Globe, User, Users, type LucideIcon } from 'lucide-react';
+import { AssetScope } from '@/types';
+
+/** The symbol of each scope, in the tile's badge, the list row, the panel's header and its Move choice. */
+export const SCOPE_SYMBOL: Record<AssetScope, LucideIcon> = { [AssetScope.GLOBAL]: Globe, [AssetScope.USER]: User, [AssetScope.CAMPAIGN]: Users };
+
 /** A tile of an asset grid, its picked state the same for every tile (a leading item such as None uses it too). */
 export const assetTileClass = (selected: boolean): string =>
   `relative rounded-ui overflow-hidden border-2 transition-all aspect-square ${

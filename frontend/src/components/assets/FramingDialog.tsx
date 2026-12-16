@@ -7,9 +7,11 @@
 // it on the asset for every table that shows it.
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import { Block, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import FramedPicture from './FramedPicture';
 import { api } from '@/services/api';
 import { useAssetFraming, rememberFraming } from '@/hooks/useAssetFraming';
@@ -39,6 +41,7 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
   const draft = edited ?? tidyFraming(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const zoomId = useId();
   const drag = useRef<{ x: number; y: number; from: Framing } | null>(null);
 
   const close = () => {
@@ -105,7 +108,7 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
         </>
       }
     >
-      <div className="flex flex-col items-center gap-u12">
+      <Block className="items-center">
         <div
           role="group"
           tabIndex={0}
@@ -127,28 +130,26 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
             className="block w-full h-full rounded-full object-cover border-2 border-warm-amber/50"
           />
         </div>
-        <p className="text-xs text-ink-muted text-center">
+        <Hint className="text-center">
           {draft.zoom > 1 ? 'Drag the picture to choose what shows in the circle.' : 'Zoom in to move the picture in the circle.'}
-        </p>
-        <label className="w-full flex items-center gap-u12 text-sm text-ink">
-          <span className="shrink-0">Zoom</span>
-          <input
-            type="range"
-            min={1}
-            max={ASSET_LIMITS.maxFramingZoom}
-            step={0.05}
-            value={draft.zoom}
-            aria-valuetext={`${percent} %`}
-            onChange={(e) => setEdited(tidyFraming({ ...draft, zoom: parseFloat(e.target.value) }))}
-            className="h-11 min-w-0 flex-1 accent-moss-green rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
-          />
-          <span className="w-12 shrink-0 text-right tabular-nums">{percent} %</span>
-        </label>
+        </Hint>
+        <FieldLabel htmlFor={zoomId} slider value={`${percent} %`} className="w-full">Zoom</FieldLabel>
+        <input
+          id={zoomId}
+          type="range"
+          min={1}
+          max={ASSET_LIMITS.maxFramingZoom}
+          step={0.05}
+          value={draft.zoom}
+          aria-valuetext={`${percent} %`}
+          onChange={(e) => setEdited(tidyFraming({ ...draft, zoom: parseFloat(e.target.value) }))}
+          className="block h-10 pointer-coarse:h-11 w-full accent-moss-green rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+        />
         <Button type="button" variant="ghost" size="sm" onClick={() => setEdited(DEFAULT_FRAMING)} className="self-start">
           Reset
         </Button>
         {error && <p role="alert" className="w-full text-sm text-danger-ink">{error}</p>}
-      </div>
+      </Block>
     </Modal>
   );
 }

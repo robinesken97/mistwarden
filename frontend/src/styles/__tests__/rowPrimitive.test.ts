@@ -266,6 +266,15 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(creatures, 'CreatureLibrary: the credit and the notes are Hint, not italic or hand-ruled text').not.toMatch(/\bitalic\b|px-4 py-2 border-t|<p className="(mt-[14] )?text-xs text-stone-gray( mt-1)?">/);
   });
 
+  it('keeps the asset files on the shared blocks (no hand heading, hand fact box, hand list gap, hand note or hand picked-asset row)', () => {
+    const src = (path: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(path))?.[1] ?? '';
+    expect(src('/assets/AssetDetailPanel.tsx')).not.toMatch(/text-lg font-semibold text-brand-ink|space-y-[0-9]|flex items-center gap-3 p-3 bg-parchment|font-mono text-sm/);
+    expect(src('/assets/AssetCard.tsx')).not.toMatch(/mt-1 text-sm text-stone-gray|justify-between text-sm text-stone-gray mb-3|text-lg font-semibold text-brand-ink/);
+    expect(src('/assets/AssetPicker.tsx')).not.toMatch(/space-y-[0-9]|gap-3 p-2 bg-fill rounded-lg|block text-sm font-medium text-stone-gray/);
+    expect(src('/assets/FramingDialog.tsx')).not.toMatch(/gap-u12|text-xs text-ink-muted text-center/);
+    expect(src('/pages/AssetLibraryPage.tsx')).not.toMatch(/flex flex-col gap-2 mb-6/);
+  });
+
   it('keeps the character dialogs on the shared blocks (rows, groups, notes, the footer)', () => {
     const files = ['Assign', 'Delete', 'Import', 'New'].map((n) => `/${n}CharacterModal.tsx`).concat('/StaleSaveDialog.tsx');
     for (const [file, source] of Object.entries(SOURCES).filter(([f]) => files.some((n) => f.endsWith(n)))) {
