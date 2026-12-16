@@ -24,9 +24,10 @@ export default function RollTimeline({ rolls, mode, renderRoll }: {
   return (
     <>
       {timelineGroups(rolls).map((group) => {
-        const railOf = (roll: DiceRolledEvent): Rail | undefined => {
-          if (group.round === null || group.rolls.length < 2) return undefined;
-          return roll === group.rolls[0] ? 'first' : roll === group.rolls[group.rolls.length - 1] ? 'last' : 'mid';
+        // The line joins the rings of `among`: a round's rolls, or one turn's.
+        const railOf = (roll: DiceRolledEvent, among: readonly DiceRolledEvent[]): Rail | undefined => {
+          if (group.round === null || among.length < 2) return undefined;
+          return roll === among[0] ? 'first' : roll === among[among.length - 1] ? 'last' : 'mid';
         };
         return (
         <section
@@ -49,10 +50,10 @@ export default function RollTimeline({ rolls, mode, renderRoll }: {
                     </div>
                   </div>
                 )}
-                {run.rolls.map((roll) => renderRoll(roll, isOwnTurn(roll), railOf(roll)))}
+                {run.rolls.map((roll) => renderRoll(roll, isOwnTurn(roll), railOf(roll, run.rolls)))}
               </Fragment>
             ))
-            : group.rolls.map((roll) => renderRoll(roll, false, railOf(roll)))}
+            : group.rolls.map((roll) => renderRoll(roll, false, railOf(roll, group.rolls)))}
         </section>
         );
       })}

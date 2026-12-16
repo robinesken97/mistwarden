@@ -23,6 +23,13 @@ describe('RollTimeline', () => {
     expect(screen.getByTestId('b')).toHaveAttribute('data-rail', 'last');
   });
 
+  it('joins the rings of one turn only, so each turn is a block of its own', () => {
+    const at = (id: string, turnId: string) => roll(id, { round: 1, turnId, turnName: turnId, tokenId: turnId });
+    render(<RollTimeline mode="turns" renderRoll={entry} rolls={[at('a', 't1'), at('b', 't1'), at('c', 't2')]} />);
+    expect(screen.getByTestId('b')).toHaveAttribute('data-rail', 'last');
+    expect(screen.getByTestId('c')).not.toHaveAttribute('data-rail');
+  });
+
   it('draws no rail for a round of one entry, and no head for rolls outside a fight', () => {
     render(<RollTimeline mode="rounds" renderRoll={entry} rolls={[roll('a'), roll('b', { round: 2 })]} />);
     expect(screen.queryByRole('heading', { name: 'Fight ends' })).toBeNull();

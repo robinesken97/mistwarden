@@ -1453,13 +1453,9 @@ select:not([multiple], [size]) {
 /* The first ring has nothing above it, the last nothing below. */
 .log-tl-rail > .row[data-rail=first] { background-image: linear-gradient(to bottom, var(--tl-below)); }
 .log-tl-rail > .row[data-rail=last] { background-image: linear-gradient(to bottom, var(--tl-above)); }
-/* The turn header (turns look), 18/700: between two hairlines from the text column to the right edge, 16 px of ink from each to the words, the first entry's
-   ink 12 under the lower one as under any row; the upper one also separates the first turn from the round's title (16 under its baseline). The lower hairline is
-   the name's ::after, so the line through the rings (the turn's ::before) runs on past it. 'turns2': no lower hairline, 24 from the upper one to the words. */
-.log-tl-turn { position: relative; padding: calc(var(--sub-gap) + 1px) 0 calc(var(--sub-gap) + 1px) var(--tl-text); }
-.log-tl-turn::after { content: ''; position: absolute; top: 0; left: var(--tl-text); right: 0; height: 1px; background: var(--row-rule); }
-.log-tl-turn-name { position: relative; }
-.log-tl-turn-name::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% + var(--sub-gap)); height: 1px; background: var(--row-rule); }
-.log-tl-turn2 { padding-block: calc(1.5rem + 1px) 0; }
-.log-tl-turn2 .log-tl-turn-name::after { display: none; }
-.log-tl-rail > .row ~ .log-tl-turn::before { content: ''; position: absolute; inset-block: 0; left: calc(var(--row-ring) / 2 - 1px); width: 2px; background: var(--tl-line); }
+/* The turn header (turns look), 18/700, flush left over its turn's rings: between two hairlines across the whole list, 16 px of ink from each to the words,
+   the first entry's ink 12 under the lower one as under any row. Each turn is a block of its own, so the line through the rings ends at the header.
+   'turns2': no lower hairline, 24 from the upper one to the words. */
+.log-tl-turn { border-top: 1px solid var(--row-rule); padding-top: var(--sub-gap); }
+.log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
+.log-tl-turn2 { padding-top: 1.5rem; }
