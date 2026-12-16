@@ -99,7 +99,7 @@ export default function EndSessionModal({
           {/* Session Notes */}
           <Block>
             <FieldLabel htmlFor={NOTES_ID}>
-              Session Notes <span className="font-normal">(optional)</span>
+              Session Notes <span className="font-normal text-ink-muted">(optional)</span>
             </FieldLabel>
             <Textarea
               id={NOTES_ID}
