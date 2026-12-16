@@ -395,6 +395,16 @@ describe("the GM's row actions on a touch screen", () => {
     expect(screen.queryByRole('button', { name: 'Actions for Ogre' })).toBeNull();
   });
 
+  it("name the ... button, not the die, in the GM's hint before the fight", () => {
+    onATouchScreen();
+    const { container, unmount } = render(<InitiativeTracker />);
+    expect(container.textContent).toContain('for more');
+    expect(container.textContent).not.toContain('to roll');
+    unmount();
+    const row = render(<InitiativeTracker phoneActions="row" />);
+    expect(row.container.textContent).toContain('to roll');
+  });
+
   it('are not there with a mouse, whose menu holds what it did', () => {
     render(<InitiativeTracker />);
 

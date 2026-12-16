@@ -449,7 +449,8 @@ function CombatantRow({
         {/* Token image. */}
         <div className="relative shrink-0">
           {entry.imageUrl ? (
-            <span className={cn('block rounded-full', isActive && TURN_RING)}>
+            // A flex box, so the picture (an inline <img>) leaves no line-height gap under it: the ring is a circle round the picture.
+            <span className={cn('flex rounded-full', isActive && TURN_RING)}>
               <FramedPicture
                 src={entry.imageUrl}
                 alt={entry.name}
@@ -1062,7 +1063,10 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
             {/* Initiative hint for GM */}
             {isGM && hasCombatants && !combatState.active && (
               <Hint className="text-center">
-                Drag to reorder · Click a value to edit · <Dices className="w-3 h-3 inline" /> to roll
+                {coarsePointer && phoneActions === 'menu'
+                  // The die is in the row's menu there.
+                  ? <>Drag to reorder · Click a value to edit · <Ellipsis className="w-3 h-3 inline" /> for more</>
+                  : <>Drag to reorder · Click a value to edit · <Dices className="w-3 h-3 inline" /> to roll</>}
               </Hint>
             )}
 

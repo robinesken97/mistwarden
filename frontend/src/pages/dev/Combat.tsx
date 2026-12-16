@@ -8,7 +8,7 @@
 // info. The socket is never connected: buttons that send over it do nothing.
 //
 //   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
-//                                           ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
+//                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
 //                                           die and bin beside the row's end, else one ... menu)
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog
@@ -42,6 +42,9 @@ const params = new URLSearchParams(window.location.search);
 const COUNT = Number(params.get('n')) || 0;
 /** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */
 const LOOK = params.get('look') === 'row' ? 'row' : 'menu';
+/** ?pics: every other fighter (the second, the one in turn, included) has a picture (a drawn disc) instead of the token's symbol. */
+const PICS = params.has('pics');
+const picture = (i: number) => (PICS && i % 2 === 1 ? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${['#7a6a3a', '#3a6a7a', '#6a3a5a', '#4a6a3a'][i % 4]}"/><circle cx="32" cy="26" r="12" fill="#e8dcc0"/><rect x="14" y="42" width="36" height="22" rx="10" fill="#e8dcc0"/></svg>`)}` : '');
 /** With ?n, two 18-letter names: two words, and one word with no place to break. */
 const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornwhisperwarden' };
 // The tokens carry the names too, so the row's menu names the same fighter.
@@ -52,7 +55,7 @@ const combat = (): CombatState => {
   return {
     active: STATE !== 'empty' && OPEN !== 'prepared', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
-      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
+      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
       ...(i === 5 ? { surprised: true as const } : {}), ...(i === 2 ? { down: true } : {}),
     })),
