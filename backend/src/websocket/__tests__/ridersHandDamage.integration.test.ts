@@ -218,8 +218,8 @@ describe('token.damage', () => {
   });
 
   it('a magical bow gets through: full damage', async () => {
-    const seen = await collect(hit(magicBowId));
-    expect(seen.answer).toMatchObject({ ok: true, amount: 14 });
+    const answer = await call(gm, 'token.damage', hit(magicBowId));
+    expect(answer).toMatchObject({ ok: true, amount: 14 });
   });
 
   it('with playersSeeDefenses on, players are told the damage and the defense, the hit points kept back or not', async () => {
