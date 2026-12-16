@@ -33,18 +33,27 @@ export const NO_ANSWER_MESSAGE = "That change didn't reach the table. Check your
 /**
  * The acknowledgement to send a wall or light edit with: it hands `handle`
  * the server's answer, or a refusal saying NO_ANSWER_MESSAGE once `ms` has
- * passed with none, whichever comes first, and nothing after that.
+ * passed with none, whichever comes first, and nothing after that. Calling
+ * a function put in `pending` stops the wait and ignores any later answer:
+ * a map that is gone has no use for either.
  */
-export function answeredWithin(ms: number, handle: (reply: unknown) => void): (reply: unknown) => void {
+export function answeredWithin(ms: number, handle: (reply: unknown) => void, pending?: Set<() => void>): (reply: unknown) => void {
   let done = false;
   const timer = setTimeout(() => {
     done = true;
+    pending?.delete(cancel);
     handle({ ok: false, error: NO_ANSWER_MESSAGE });
   }, ms);
+  const cancel = () => {
+    done = true;
+    clearTimeout(timer);
+  };
+  pending?.add(cancel);
   return (reply) => {
     if (done) return;
     done = true;
     clearTimeout(timer);
+    pending?.delete(cancel);
     handle(reply);
   };
 }

@@ -176,9 +176,10 @@ describe('an invited administrator', () => {
     await policyStartedLongAgo();
     const { user, token } = await invited(6.5, { linkLastsMs: 7 * DAY });
     // A reset link lasts an hour and was issued just now.
+    const now = Date.now(); // one reading: two can differ by a millisecond, which makes the link last longer than an hour
     await prisma.passwordResetToken.updateMany({
       where: { userId: user.id },
-      data: { createdAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 59 * 60_000) },
+      data: { createdAt: new Date(now - 60_000), expiresAt: new Date(now + 59 * 60_000) },
     });
     const days = await acceptAndReadDeadline(user.email, token);
     expect(days).toBeGreaterThan(0.4);
