@@ -29,9 +29,7 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 const MID_12 = '[vertical-align:.119em]';
 /** The lowercase time beside a name, .25 px over its middle; the sheet's roll log sets its cards' time the same way. */
 export const TIME_LINE = '[vertical-align:.069em]';
-// The small word (14 px, so the left edge of an entry's lines stays even: Robin 16.12.) is centred on the capitals of the 16 px label.
-const SMALL_DROP = '[vertical-align:.052em]';
-// One word of the kind or damage column of an entry's label line.
+// One word of the kind or damage column of an entry's label line: 14 px, so the left edge of an entry's lines stays even, on the baseline of the 16 px label (Robin 16.12.).
 const SMALL_WORD = 'text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
@@ -289,7 +287,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           )}
           {/* Line 2: the kind word or the damage types, the label and the mode, in parts. A part that does not fit goes whole under the
               one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The small words stand on the
-              middle of the label's capitals, which are --row-l2 under the name. */}
+              label's baseline; the label's capitals are --row-l2 under the name. */}
           <div
             data-dice-line="what"
             className={cn(!nameInTurnLine && LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
@@ -300,13 +298,13 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 // The space between two types (4 px of the line's own font) and 4 px of margin make the 8 px of the rules.
                 <Fragment key={type}>
                   {i > 0 && ' '}
-                <span className={cn(SMALL_WORD, SMALL_DROP, i > 0 && 'ml-1', kindInk)}>
+                <span className={cn(SMALL_WORD, i > 0 && 'ml-1', kindInk)}>
                   <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
                   {damageTypeName(type)}
                 </span>
                 </Fragment>
               ))
-              : <span className={cn(SMALL_WORD, SMALL_DROP, kindInk)}>{kindWord}</span>}
+              : <span className={cn(SMALL_WORD, kindInk)}>{kindWord}</span>}
             {' '}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
             {label && (
