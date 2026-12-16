@@ -146,7 +146,7 @@ function Cards() {
     return null;
   });
   return (
-    <section className="flex min-w-0 flex-col gap-2">
+    <section className="flex min-w-0 flex-col gap-2 min-[820px]:col-span-2">
       <p className="text-sm text-ink-muted">Stat block cards, {wide ? 'wide layout' : 'phone sheet'}, state {STATE || 'default'}</p>
       <div className="relative h-[44rem] overflow-hidden rounded-xl bg-[#14161b]">
         <StatBlockCards phone={!wide} place={{ top: 16, right: 16, bottom: 16 }} gameSystem={'FIFTH_EDITION' as never} onRoll={noop} />
