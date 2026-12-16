@@ -134,7 +134,7 @@ it('centres every entry\'s numbers on one line: one column width for the list, t
   // One type: its symbol stands beside the total, in a slot of its own; the total stays on the centre line.
   expect(rollColumns([stored([['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]])])).toMatchObject({ '--roll-group': 0, '--roll-slot': 1 });
   expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(max\(var\(--roll-total/);
-  expect(draw().right.innerHTML).toMatch(/text-center/);
+  expect(draw().right.innerHTML).toMatch(/justify-center/);
 });
 
 it('shows no empty bonus and no formula for an automatic failure', () => {

@@ -37,8 +37,8 @@ const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
-/** The total's column: one width for every card of a list (the list sets --roll-total to its longest), the number centred in it, in capitals only. */
-export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
+/** The total, in capitals only, as wide as its digits: the column's width and the centring are RIGHT_COLUMN's and TotalLine's. */
+export const TOTAL = cn('text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 
 /**
  * The right column of an entry, the same width for every entry of a list so every total is centred on one line: the area the total
@@ -68,9 +68,24 @@ export function SlotSymbol({ type }: { type?: DamageType | null }) {
   );
 }
 
-/** A number of the right column with its symbol in the slot, centred in the number column. */
-export function TotalLine({ type, children }: { type?: DamageType | null; children: ReactNode }) {
-  return <span className="relative flex justify-center"><SlotSymbol type={type} />{children}</span>;
+/**
+ * A number of the right column, centred in the number column. Its symbol, and the word before it (`before`), follow the number's own
+ * box, 12 px of ink apart whatever its digits (Robin 16.12.); the 16 px symbols carry 1/12 of air on each side. `pinned`: the symbol
+ * stays in the slot, on one line with the symbols of the sums above (a roll with several types).
+ */
+export function TotalLine({ type, before, pinned, children }: { type?: DamageType | null; before?: ReactNode; pinned?: boolean; children: ReactNode }) {
+  if (pinned) return <span className="relative flex justify-center"><SlotSymbol type={type} />{children}</span>;
+  return (
+    <span className="flex justify-center">
+      <span className="relative flex">
+        <span className="absolute inset-y-0 right-full mr-[calc(.75rem-1rem/12)] flex items-center gap-[calc(.75rem-1rem/12)]">
+          {before}
+          <span aria-hidden="true" className="flex shrink-0 items-center">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>
+        </span>
+        {children}
+      </span>
+    </span>
+  );
 }
 
 /** How long ago, as the dice log words it: "just now", "30s ago", "5m ago", then the time of day from an hour. */
@@ -214,6 +229,13 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     const crit = roll.aim && kind !== 'attack' ? null : critText(kind, breakdown);
     const outcome = roll.aim?.outcome;
     const outcomeInk = outcome?.good ? 'text-success-ink' : 'text-danger-ink';
+    // How it ended, beside the total from a tablet up, under it on a phone (Robin 16.12.).
+    const beside = outcome && (
+      <span data-dice-outcome="beside" className={cn('hidden flex-col items-center gap-y-(--row-l2) whitespace-nowrap text-sm leading-5 font-semibold min-[46rem]:flex', outcomeInk)}>
+        {crit && <span className={CAP}>Critical</span>}
+        <span className={CAP}>{outcome.text}</span>
+      </span>
+    );
     const kindInk = (kind ? KIND_INK[kind]?.text : undefined) ?? 'text-ink-muted';
     const sums = sumsByType ?? [];
     // Where the right column shows the types (damageByType), the label line names the kind instead of repeating them; where it does not know them, the label line keeps them.
@@ -384,13 +406,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         {/* The right column: the total, one column wide for every row of the log (the list sets --roll-total to its longest), so the
             numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
-          {/* How it ended, beside the total from a tablet up, under it on a phone (Robin 16.12.). */}
-          {outcome && (
-            <span data-dice-outcome="beside" className={cn('hidden flex-col items-center gap-y-(--row-l2) text-sm leading-5 font-semibold min-[46rem]:flex', outcomeInk)}>
-              {crit && <span className={CAP}>Critical</span>}
-              <span className={CAP}>{outcome.text}</span>
-            </span>
-          )}
+          {/* The room of the word beside the total (from a tablet up), as wide as the word: the word itself follows the number. */}
+          {outcome && <span aria-hidden="true" data-word={crit ? 'Critical' : outcome.text} className="invisible hidden shrink-0 pr-1 text-sm leading-5 font-semibold before:content-[attr(data-word)] min-[46rem]:block" />}
           <span className={RIGHT_COLUMN}>
             {sums.length > 1 ? (
               <>
@@ -403,14 +420,14 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                     <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
                   </span>
                 ))}
-                <TotalLine>{total}</TotalLine>
+                <TotalLine pinned>{total}</TotalLine>
               </>
             ) : sums.length === 1 && sums[0].type ? (
               <span data-dice-type={sums[0].type} className="contents">
                 <span className="sr-only">{damageTypeName(sums[0].type)}</span>
-                <TotalLine type={sums[0].type}>{total}</TotalLine>
+                <TotalLine type={sums[0].type} before={beside}>{total}</TotalLine>
               </span>
-            ) : <TotalLine>{total}</TotalLine>}
+            ) : <TotalLine before={beside}>{total}</TotalLine>}
             {/* How it ended, under the total: the same place for an attack, a save and a check. Flush right and out of the column's width, so the totals keep one line. */}
             {outcome && (
               <span data-dice-outcome="under" className={cn('flex w-0 min-w-full justify-end whitespace-nowrap text-sm leading-5 font-semibold min-[46rem]:hidden', outcomeInk)}>
