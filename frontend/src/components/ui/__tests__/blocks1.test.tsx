@@ -14,6 +14,7 @@ import DamageTypeIcon from '../DamageTypeIcon';
 import DamageTypeSelect from '../DamageTypeSelect';
 import StateIcon from '../StateIcon';
 import Price from '../Price';
+import { Row } from '../Row';
 import QuantitySelect from '../QuantitySelect';
 import Button from '../Button';
 import StatusPill from '../StatusPill';
@@ -200,5 +201,19 @@ describe('library row slots', () => {
     expect(row.style.getPropertyValue('--slots')).toBe('2.75rem 2.75rem');
     expect(row.querySelectorAll('.library-row-cell')).toHaveLength(2);
     expect(row.querySelector('.library-row-parts')).toHaveTextContent('PotionCommon');
+  });
+});
+
+describe('the row (ui/Row)', () => {
+  it('takes a grip in its leading slot, a group of actions after the trailing slots and a fill, and is the plain row without them', () => {
+    const { container, rerender } = render(<Row lead="x" title="Ogre" trailing="12" />);
+    const row = () => container.firstElementChild!;
+    expect(row().className).toBe('row row-lead');
+    expect(row().querySelector('.row-acts')).toBeNull();
+
+    rerender(<Row lead="x" title="Ogre" trailing="12" grip fill="before:bg-fill" actions={<button type="button">Roll</button>} />);
+    expect(row().className).toBe('row row-lead row-grip row-fill before:bg-fill');
+    expect([...row().children].map((child) => child.className)).toEqual(['row-ring', 'row-text', 'row-trail', 'row-acts']);
+    expect(screen.getByRole('button', { name: 'Roll' }).parentElement).toHaveClass('row-acts');
   });
 });

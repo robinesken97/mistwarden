@@ -43,7 +43,8 @@ import FramedPicture from '@/components/assets/FramedPicture';
 import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Block } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -426,12 +427,10 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* The character a Player token stands for */}
           {tokenType === TokenType.PLAYER && (
-            <div className="mb-u12">
+            <Block className="mb-u12">
               {characters.length > 0 ? (
                 <>
-                  <label htmlFor="token-manager-character" className="text-xs text-stone-gray font-medium block mb-u4">
-                    Character
-                  </label>
+                  <FieldLabel htmlFor="token-manager-character">Character</FieldLabel>
                   <Select
                     id="token-manager-character"
                     value={characterId}
@@ -451,7 +450,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   No characters are in this campaign yet. A player brings one from their Characters page.
                 </p>
               )}
-            </div>
+            </Block>
           )}
 
           {/* Asset picker grid */}
@@ -519,10 +518,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           </div>
 
           {/* Token Name */}
-          <div className="mb-u12">
-            <label className="text-xs text-stone-gray font-medium block mb-u4">
-              Token Name
-            </label>
+          <Block className="mb-u12">
+            <FieldLabel>Token Name</FieldLabel>
             <input
               type="text"
               value={tokenName}
@@ -530,7 +527,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               placeholder="e.g. Goblin, Party Wizard…"
               className="input-field w-full text-sm"
             />
-          </div>
+          </Block>
 
           {/* Display Mode Selector — all token types */}
           <div className="mb-u12">
@@ -562,10 +559,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               </div>
 
               {/* HP Max */}
-              <div className="mb-u12">
-                <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  HP Max <span className="font-normal">(0 = no HP bar)</span>
-                </label>
+              <Block className="mb-u12">
+                <FieldLabel>HP Max <span className="font-normal">(0 = no HP bar)</span></FieldLabel>
                 <input
                   type="number"
                   min={0}
@@ -578,13 +573,11 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
                   </SettingsRow>
                 )}
-              </div>
+              </Block>
 
               {/* Initiative */}
-              <div className="mb-u12">
-                <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  Initiative <span className="font-normal">(optional)</span>
-                </label>
+              <Block className="mb-u12">
+                <FieldLabel>Initiative <span className="font-normal">(optional)</span></FieldLabel>
                 <input
                   type="number"
                   value={initiative}
@@ -592,13 +585,11 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   placeholder="e.g. 14"
                   className="input-field input-field-number w-full text-sm"
                 />
-              </div>
+              </Block>
 
               {/* GM Notes */}
-              <div className="mb-u12">
-                <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  DM Notes <span className="font-normal">(not shown to players)</span>
-                </label>
+              <Block className="mb-u12">
+                <FieldLabel>DM Notes <span className="font-normal">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -606,7 +597,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   rows={2}
                   className="input-field w-full text-sm resize-none"
                 />
-              </div>
+              </Block>
             </>
           )}
 
@@ -623,10 +614,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
           {tokenType === TokenType.OBJECT && (
             <>
               {/* GM Notes */}
-              <div className="mb-u12">
-                <label className="text-xs text-stone-gray font-medium block mb-u4">
-                  DM Notes <span className="font-normal">(not shown to players)</span>
-                </label>
+              <Block className="mb-u12">
+                <FieldLabel>DM Notes <span className="font-normal">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -634,7 +623,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   rows={2}
                   className="input-field w-full text-sm resize-none"
                 />
-              </div>
+              </Block>
             </>
           )}
 
@@ -668,7 +657,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Darkvision (NPC and Player only; objects do not see) */}
           {tokenType !== TokenType.OBJECT && (
-            <div className="mb-u12"><TokenVisionField form value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} /></div>
+            <div className="mb-u12"><TokenVisionField value={sightRadius} onChange={setSightRadius} feetPerSquare={feetPerSquare} sheetFeet={pickedDarkvision} /></div>
           )}
 
           {/* A carried torch or lantern; an object can carry one too (a brazier on a cart) */}
@@ -676,10 +665,8 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
           {/* Assign to player (NPC and Player only) */}
           {tokenType !== TokenType.OBJECT && players.length > 0 && (
-            <div className="mb-u12">
-              <label htmlFor="token-manager-controller" className="text-xs text-stone-gray font-medium block mb-u4">
-                Controlled by
-              </label>
+            <Block className="mb-u12">
+              <FieldLabel htmlFor="token-manager-controller">Controlled by</FieldLabel>
               <Select
                 id="token-manager-controller"
                 value={assignTo}
@@ -693,7 +680,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   </option>
                 ))}
               </Select>
-            </div>
+            </Block>
           )}
 
           {!viewedMap && (

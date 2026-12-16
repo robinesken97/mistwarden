@@ -96,8 +96,8 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         </div>
       )}
       <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
-      {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note (afterNote). */}
-      <BlockRows afterNote>
+      {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note above (index.css .hint + .row-list). */}
+      <BlockRows>
       <SettingsRow
         label="Dash"
         hint={<Parts parts={['Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}

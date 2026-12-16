@@ -157,7 +157,8 @@ import { createTokenTurns } from './map/tokenTurns';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
-import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -5515,7 +5516,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
         <Binary label="Grid lines" hint="Off if the map shows its own" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
         <Seg label="Snap tokens" options={GRID_OR_OFF} value={currentMap.snapTokens !== false} onChange={(v) => v !== null && setSceneGrid({ snapTokens: v })} />
-        <Help>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Help>
+        <Hint>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Hint>
         <button
           type="button"
           onClick={() => { closeRailPopover(); setGridSettingsOpen(true); }}
@@ -5552,11 +5553,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       />
       {/* Without a token a player's note stands at the map's foot instead. */}
       {!rulerNeedsToken && (
-        <Help>
+        <Hint>
           {isGM
             ? (coarsePointer ? 'Tap the start, then the end; a third tap starts again.' : 'Click the start, then move the pointer to measure.')
             : (coarsePointer ? 'Tap or slide to a square to measure from your token.' : 'Move the pointer to measure from your token.')}
-        </Help>
+        </Hint>
       )}
     </>
   );
@@ -5752,7 +5753,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
       <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
         <GroupHeading>Display</GroupHeading>
-        {lookingThrough && <Help>Looking through someone shows what that player sees; choose Nobody to change these.</Help>}
+        {lookingThrough && <Hint>Looking through someone shows what that player sees; choose Nobody to change these.</Hint>}
         {fogEnabled && (<>
           <Binary label="Fog tint" hint="Fog as players see it, as a tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
         </>)}

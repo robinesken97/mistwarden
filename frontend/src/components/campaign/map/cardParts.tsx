@@ -33,11 +33,6 @@ export function GroupHeading({ children }: { children: ReactNode }) {
   return <BlockHeader tone="sub" as="div">{children}</BlockHeader>;
 }
 
-/** Help under the control it explains: 13 px, muted, left. */
-export function Help({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('m-0 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</p>;
-}
-
 /** A line between groups: 16 px of ink above and below it, as every group break (index.css ROWS, [data-card-body] > [data-sep]). */
 export function Sep({ wide = false }: { wide?: boolean }) {
   return <div aria-hidden="true" data-sep className={cn('h-px shrink-0 bg-(--row-rule)', wide && '-mx-4')} />;

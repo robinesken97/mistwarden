@@ -145,8 +145,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
             <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} />
             <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
-            {/* The labels' line boxes bring the rest of the 12 px; the note has none of its own. */}
-            <Hint id={helpId} className="mt-0">{help}</Hint>
+            {/* The labels' line boxes bring most of the 12 px; the note adds 4 px of its own, so its ink is 12 px under the segments. */}
+            <Hint id={helpId} className="mt-1">{help}</Hint>
             {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
             <div className={DIALOG_ACTIONS}>
               <button type="button" onClick={onClose} disabled={busy} className={SCENE_BUTTON_SECONDARY}>Cancel</button>

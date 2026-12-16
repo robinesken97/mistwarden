@@ -17,7 +17,7 @@
 // ============================================
 
 import { useRef, useState } from 'react';
-import { CampaignStatus, type CombatState } from '@/types';
+import { CampaignStatus, TokenDisposition, TokenType, type CombatState, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import InitiativeTracker from '@/components/campaign/InitiativeTracker';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
@@ -29,7 +29,7 @@ import SessionHistory from '@/components/campaign/SessionHistory';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import { Modal } from '@/components/ui';
-import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, usePress } from './panelHarness';
+import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, token, usePress } from './panelHarness';
 
 const NAME_CAP = 12;
 /** The fight: the player characters and what they face, in initiative order, the first not yet started in `prepared`. */
@@ -46,6 +46,15 @@ const combat = (): CombatState => {
 };
 useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: combat(), effects: [] } as never);
 
+// The roster alone also shows a token whose identity is obscured, and one hidden and obscured.
+if (ONLY === 'roster' && STATE === 'filled') {
+  const extra = [
+    token('wight', 'Wight', TokenType.NPC, TokenDisposition.HOSTILE, { obscured: true, hp: { current: 45, max: 45, temp: 0 } } as Partial<Token>),
+    token('stranger', 'Hooded stranger', TokenType.NPC, TokenDisposition.NEUTRAL, { obscured: true, visible: false } as Partial<Token>),
+  ];
+  useGameStore.setState((s) => ({ tokens: { ...s.tokens, ...Object.fromEntries(extra.map((t) => [t.id, t])) }, tokenOrder: [...s.tokenOrder, ...extra.map((t) => t.id)] }) as never);
+}
+
 // ── The session tab ──
 
 /** The open session began 95 minutes before the page. */
@@ -56,7 +65,7 @@ function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
   return (
     <Rail label={`Combat tab, ${PLAYER ? 'player' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
-      <PanelBody><InitiativeTracker /></PanelBody>
+      <PanelBody scrolls><InitiativeTracker /></PanelBody>
     </Rail>
   );
 }
@@ -68,7 +77,7 @@ function Session({ session }: { session: 'prep' | 'running' | 'paused' }) {
   return (
     <Table status={status} activeSession={open}>
       <Rail label={`Session tab, ${PLAYER ? 'player' : 'GM'}, ${session}, history ${STATE}${OPEN === 'end' ? ', End Session open' : ''}`}>
-        <PanelBody className="space-y-4"><SessionControls /><SessionHistory /></PanelBody>
+        <PanelBody scrolls className="space-y-4"><SessionControls /><SessionHistory /></PanelBody>
       </Rail>
     </Table>
   );
