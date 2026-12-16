@@ -100,11 +100,12 @@ describe('AssetCard Delete', () => {
 // the CSS transition replayed the final opacity it wrote. Hover changes only
 // the shadow, so only the shadow is transitioned.
 describe('AssetCard transitions', () => {
-  it.each(['grid', 'list'] as const)('transitions only the shadow in %s view', (viewMode) => {
+  it.each(['grid', 'list'] as const)('transitions at most the shadow in %s view', (viewMode) => {
     const { container } = renderCard(asset(AssetType.MAP, 'm.png'), viewMode);
     const card = container.firstElementChild as HTMLElement;
-    expect(card.className).toMatch(/\btransition-shadow\b/);
-    expect(card.className).not.toMatch(/\btransition-all\b/);
+    // A list row is a plain ruled row with no hover shadow, so it has no CSS transition at all.
+    if (viewMode === 'grid') expect(card.className).toMatch(/\btransition-shadow\b/);
+    expect(card.className).not.toMatch(/\btransition-(all|opacity)\b/);
   });
 });
 
@@ -168,5 +169,20 @@ describe('AssetCard grid actions', () => {
     renderCard(asset(AssetType.MAP, 'm.png'), 'list');
     expect(screen.getByRole('button', { name: 'View Thing' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download Thing' })).toBeInTheDocument();
+  });
+});
+
+// Heading navigation lists the assets by name; the tag symbol and the scope's symbol tell a tag and a scope from the facts.
+describe('AssetCard list row parts', () => {
+  it('names the asset with an h3, and puts the scope symbol and the tag symbol before the first of each', () => {
+    const { container } = renderCard({ ...asset(AssetType.MAP, 'm.png'), tags: ['road', 'night'] }, 'list');
+    expect(screen.getByRole('heading', { level: 3, name: 'Thing' })).toBeInTheDocument();
+    expect(container.querySelectorAll('svg.lucide-tag')).toHaveLength(1);
+    expect(container.querySelector('svg.lucide-user')).not.toBeNull();
+  });
+
+  it('puts the tag symbol before the first tag in the tile too', () => {
+    const { container } = renderCard({ ...asset(AssetType.MAP, 'm.png'), tags: ['road', 'night'] });
+    expect(container.querySelectorAll('svg.lucide-tag')).toHaveLength(1);
   });
 });
