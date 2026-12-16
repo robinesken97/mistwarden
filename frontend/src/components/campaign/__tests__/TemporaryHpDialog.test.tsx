@@ -8,9 +8,10 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TemporaryHpDialog from '../TemporaryHpDialog';
+import { waitForDialogFocus } from '@/test/dialogFocus';
 
 function open(current: number, system: string | null = 'FIFTH_EDITION') {
   const onTake = vi.fn();
@@ -81,7 +82,8 @@ describe('on a touch screen and from the keyboard', () => {
   it('puts the cursor on Take M, which says why it asks, and Enter takes it', async () => {
     const user = userEvent.setup();
     const { onTake } = open(10);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Close dialog' })).toHaveFocus());
+    await waitForDialogFocus();
+    expect(box()).toHaveFocus();
     await user.type(box(), '12{Enter}');
 
     const takeNew = screen.getByRole('button', { name: 'Take 12' });
@@ -95,8 +97,8 @@ describe('on a touch screen and from the keyboard', () => {
   it('grants once on Enter in the field, Cancel never submitting', async () => {
     const { onTake } = open(0);
     const user = userEvent.setup();
-    // The Modal's focus trap takes the focus to the X a moment after opening; typing before that would send the Enter there.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Close dialog' })).toHaveFocus());
+    await waitForDialogFocus();
+    expect(box()).toHaveFocus();
     await user.type(box(), '7{Enter}');
     expect(onTake).toHaveBeenCalledTimes(1);
     expect(onTake).toHaveBeenCalledWith(7);

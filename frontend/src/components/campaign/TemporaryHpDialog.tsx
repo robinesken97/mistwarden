@@ -96,7 +96,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
                 step={1}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                autoFocus
+                data-autofocus
                 className="pointer-coarse:min-h-11"
               />
             )}
