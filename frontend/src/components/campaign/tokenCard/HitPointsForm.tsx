@@ -98,23 +98,24 @@ const DEFENSE_WORD = { resistance: 'resisted', immunity: 'immune', vulnerability
 export function HitLinesView({ name, lines, className }: { name: string; lines: HitLines; className?: string }) {
   const { rows, total, reasons } = lines;
   return (
-    <span className={cn('flex flex-col gap-2 text-sm leading-5 text-ink-muted', className)}>
-      <span className="block"><Who>{name}</Who>{rows.length === 0 && <> takes <What>{total}</What></>}</span>
+    <span className={cn('flex flex-col gap-3 text-sm leading-5 text-ink-muted', className)}>
+      <span className={cn('block', ROW_VALUE)}><Who>{name}</Who>{rows.length === 0 && <> takes <What>{total}</What></>}</span>
       {rows.length > 0 && (
         <>
-          <span className="grid grid-cols-[auto_auto_auto] justify-start gap-x-3 gap-y-2">
+          <span className="grid grid-cols-[auto_auto_auto] items-center justify-start gap-3">
             {rows.map((r) => (
               <span key={r.type} className="contents">
-                <span className="flex items-center"><DamageTypeIcon type={r.type} size={14} className="mr-2 shrink-0" /><span className={ROW_WORD}>{damageTypeName(r.type)}</span></span>
-                <span className={cn(ROW_VALUE, 'tabular-nums text-ink-muted line-through')}>{r.level ? <>{r.from}<span className="sr-only">, {DEFENSE_WORD[r.level]}, </span></> : null}</span>
-                <span className={cn(ROW_VALUE, 'tabular-nums')}>{r.level === 'immunity' ? <span className="text-ink-muted">{r.amount}</span> : <What>{r.level ? r.amount : r.from}</What>}</span>
+                <span className="flex h-[1cap] items-center"><DamageTypeIcon type={r.type} size={14} className="mr-2 shrink-0" /><span className={ROW_WORD}>{damageTypeName(r.type)}</span></span>
+                <span className={cn(ROW_VALUE, 'text-right tabular-nums text-ink-muted line-through')}>{r.level ? <>{r.from}<span className="sr-only">, {DEFENSE_WORD[r.level]}, </span></> : null}</span>
+                <span className={cn(ROW_VALUE, 'text-right tabular-nums')}>{r.level === 'immunity' ? <span className="text-ink-muted">{r.amount}</span> : <What>{r.level ? r.amount : r.from}</What>}</span>
               </span>
             ))}
           </span>
-          <span className="block">Takes <What>{total}</What></span>
+          {/* One row says the sum itself, unless something else went in (effects kept by hand). */}
+          {(rows.length > 1 || rows[0].amount !== total) && <span className={cn('block', ROW_VALUE)}>Takes <What>{total}</What></span>}
         </>
       )}
-      {reasons.length > 0 && <span className="mt-1 flex flex-col gap-1">{reasons.map((r, i) => <span key={i} className="block"><Pieces pieces={r} /></span>)}</span>}
+      {reasons.map((r, i) => <span key={i} className={cn('block', ROW_VALUE)}><Pieces pieces={r} /></span>)}
     </span>
   );
 }
@@ -348,7 +349,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         // The same lines as after the hit; the DM-only mark where players are not shown defenses.
         <div className="flex items-start gap-1.5">
           <HitLinesView className="min-w-0 flex-1" name={name} lines={previewLines(preview.parts, !byHandEffects)} />
-          {!shownToPlayers && <span className="flex h-5 shrink-0 items-center" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
+          {!shownToPlayers && <span className="flex h-[1cap] shrink-0 items-center text-sm leading-5" title="DM only"><EyeOff className="size-3.5 text-warning-ink" aria-label="DM only" role="img" /></span>}
         </div>
       )}
       {attacker && <Hint>{`On ${attacker.name}'s turn: a kill counts as theirs.`}</Hint>}
