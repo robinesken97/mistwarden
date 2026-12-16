@@ -52,8 +52,7 @@ export interface ModalProps {
   /**
    * Status pills beside the title: the header becomes one centred row,
    * title and pills side by side, never stacked (Mistwarden, 2026-12-06),
-   * centred between the left padding edge and the X (2026-12-16); under a
-   * phone sheet's grab handle (below sm) on the dialog's middle, as the handle is.
+   * always on the dialog's middle.
    */
   titleAside?: React.ReactNode;
   /**
@@ -128,8 +127,9 @@ export default function Modal({
     if (!closeDisabled) onClose();
   };
 
-  /** The grab handle is drawn (below sm only): the head's title stands on the dialog's middle, not between the left edge and the X. */
   const handle = phoneSheet && phoneSheetHandle;
+  /** Only a head with a line below and no grab handle (the Party overview) stands between the left edge and the X; every other head stays on the dialog's middle. */
+  const between = titleBelow != null && !handle;
 
   const modalRef = useFocusTrap(open, handleClose);
   // The backdrop shares the dialog's layer, so a window opened from a side
@@ -187,17 +187,16 @@ export default function Modal({
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
               {titleAside != null || titleBelow != null ? (
-                // One centred row. Under a grab handle (a phone sheet, below sm) the title stands on the dialog's middle, as the handle does:
-                // a spacer as wide as the X, a gap each side. Without one the title and its pills stand in the middle of the space between the
-                // left padding edge and the X (no spacer, no gap: the column ends where the X begins), 4 px of air to the X at the very least.
-                <div className={cn('flex items-center mb-u16 shrink-0', handle && 'max-sm:gap-u8')}>
-                  {handle && <span className="w-11 shrink-0 sm:hidden" aria-hidden="true" />}
+                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
+                // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
+                <div className={cn('flex items-center mb-u16 shrink-0', !between && 'gap-u8 sm:gap-u12')}>
+                  {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
-                    <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', handle ? 'max-w-full sm:max-w-[calc(100%-0.5rem)]' : 'max-w-[calc(100%-0.5rem)]')}>
+                    <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
-                    {titleBelow != null && <div className={cn('mt-u8 flex flex-wrap items-center justify-center gap-u8', handle ? 'max-w-full sm:max-w-[calc(100%-0.5rem)]' : 'max-w-[calc(100%-0.5rem)]')}>{titleBelow}</div>}
+                    {titleBelow != null && <div className={cn('mt-u8 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}
                   </div>
                   <button
                     type="button"

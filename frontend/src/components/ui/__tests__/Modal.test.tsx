@@ -152,9 +152,8 @@ describe('Modal title icon', () => {
     expect(head.className).not.toMatch(/\bgap-/);
   });
 
-  // Under a grab handle (a phone sheet below sm) the title stands on the dialog's middle, as the handle does: a spacer as wide as the X
-  // (sm:hidden) before the column, and a gap each side below sm.
-  it("keeps the title on the dialog's middle under a grab handle, with a spacer as wide as the X", () => {
+  // A head with pills beside the title and none below (Level up) stays on the dialog's middle at every width: a spacer as wide as the X.
+  it("keeps a title with pills beside it on the dialog's middle, with a spacer as wide as the X", () => {
     render(
       <Modal open onClose={vi.fn()} title="Level up" titleAside={<span>Level 5</span>} phoneSheet>
         <p>Body</p>
@@ -164,9 +163,10 @@ describe('Modal title icon', () => {
     const head = column.parentElement!;
     const spacer = head.firstElementChild!;
     expect(spacer).not.toBe(column);
-    expect(spacer).toHaveClass('w-11', 'sm:hidden');
+    expect(spacer).toHaveClass('w-11');
+    expect(spacer).not.toHaveClass('sm:hidden');
     expect(head.children).toHaveLength(3);
-    expect(head).toHaveClass('max-sm:gap-u8');
+    expect(head).toHaveClass('gap-u8', 'sm:gap-u12');
     expect(head.lastElementChild).toBe(screen.getByRole('button', { name: 'Close dialog' }));
   });
 

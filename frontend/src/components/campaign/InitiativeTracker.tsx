@@ -165,7 +165,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 /** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
-const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
+const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 [.finger-controls_&]:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
 
 /** Whose turn it is, round the picture: 2 px of the row's own fill, then a 2 px ring in the accent. Drawn outside the picture, so a downed fighter's dimmed picture leaves it at full strength. */
 const TURN_RING = 'shadow-[0_0_0_2px_var(--color-fill-on),0_0_0_4px_var(--color-accent)]';
@@ -386,7 +386,7 @@ function CombatantRow({
       }}
       // Its box on the row's left line; a finger's 44 px overhang the slot: 15 px past the line on the left, and on the right (-mr)
       // over the gap and 11 px of the picture, which the grip is drawn over, so the dots stand as far from the picture as a mouse's.
-      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.9375rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.9375rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 [.finger-controls_&]:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
     >
       <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
     </button>
@@ -536,7 +536,7 @@ function CombatantRow({
           {down && <span className="font-semibold text-danger-ink">Down</span>}
           {entry.hp && <span>{isGM && token ? (
             <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
-              className="touch-hit whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
+              className="touch-hit min-h-0! whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
               {`HP ${entry.hp.current}/${entry.hp.max}`}
             </button>
           ) : `HP ${entry.hp.current}/${entry.hp.max}`}</span>}
@@ -1068,11 +1068,14 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
 
             {/* Initiative hint for GM */}
             {isGM && hasCombatants && !combatState.active && (
-              <Hint className="text-center">
+              // Parts wrap whole and carry no separator, so none can dangle at a line's end or start.
+              <Hint className="flex flex-wrap justify-center gap-x-u16 text-center">
+                <span>Drag to reorder</span>
+                <span>Click a value to edit</span>
                 {coarsePointer && phoneActions === 'menu'
                   // The die is in the row's menu there.
-                  ? <>Drag to reorder · Click a value to edit · <span className="whitespace-nowrap"><Ellipsis className="w-3 h-3 inline" /> Actions</span> on a row: move, roll or remove</>
-                  : <>Drag to reorder · Click a value to edit · <Dices className="w-3 h-3 inline" /> to roll</>}
+                  ? <span><Ellipsis className="w-3 h-3 inline" /> Actions on a row: move, roll or remove</span>
+                  : <span><Dices className="w-3 h-3 inline" /> to roll</span>}
               </Hint>
             )}
 
