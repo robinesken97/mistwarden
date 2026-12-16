@@ -129,10 +129,14 @@ export default function InvitationModal({
 
           {/* The campaign is the thing offered, so it stands in the settings' frame, apart from the words around it: its name, what it is played with and by whom, then what it is about. */}
           <SettingsCard frame title={campaignName ?? 'Campaign'} titleSize={20} titleBold className="[overflow-wrap:anywhere] [&>.card-body:empty]:hidden"
-            note={<>
-              <span className={cn(gmName && 'row-line-tag-sep')}>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
-              {gmName && <span className="inline-block max-w-full">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
-            </>}>
+            note={
+              <span className="row-line mt-0! block text-sm">
+                <span className="library-row-parts">
+                  <span>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
+                  {gmName && <span>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
+                </span>
+              </span>
+            }>
             {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
           </SettingsCard>
 
