@@ -105,9 +105,9 @@ describe('concentration on a cast, by mode', () => {
 describe('a cast above its level rolls its damage into the line', () => {
   it('rolls once the slot is spent and writes the total', async () => {
     const { hook, rollTotal, logLine } = setup();
-    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'Fireball Damage (4th level)' } }); });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'Fireball Damage (4th level)', damageParts: [{ expression: '9d6', type: 'fire' }] } }); });
     await flush();
-    expect(rollTotal).toHaveBeenCalledWith('9d6', 'Fireball Damage (4th level)');
+    expect(rollTotal).toHaveBeenCalledWith('9d6', 'Fireball Damage (4th level)', [{ expression: '9d6', type: 'fire' }]);
     expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6 = 12');
   });
   it('writes the dice alone when the total is unknown, and does not roll a refused cast', async () => {
