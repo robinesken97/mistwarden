@@ -117,15 +117,19 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
  * Points tile also has its bar (12 px under the figures), and where it shares the row (from 45 rem) the others are as high as it is.
  * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
  */
-const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center';
+// --vline: the figures' line, 22.5 px (32 px figures); from 60 rem of sheet 28.5 px (40 px figures).
+const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center [--vline:1.40625rem] @min-[60rem]:[--vline:1.78125rem]';
+/** From 45 rem (look B): 24 px of ink under the figures in a plain tile; the Hit Points tile keeps its bar there (8 / 4 / 12 = 24). A tile with a fact line keeps 16. */
+const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-3' : '@min-[45rem]:pb-6');
 // 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
 // container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
-const VITAL_VALUE = 'font-heading text-[2rem] leading-none font-semibold text-ink lining-nums tabular-nums';
+const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
 /** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
-const VITAL_VALUE_ROW = 'mt-3 flex w-full justify-center';
-// The capitals' boxes are 8.45 and 22.58 px high; 8.5 and 22.5 px lines make a tile a whole number of pixels (75, the Hit Points tile 92), so the sheet below the tiles lands on whole pixels too.
-const VITAL_LABEL = `${TILE_LABEL} ${CAP} h-[0.53125rem]`;
-const VITAL_LINE = 'h-[1.40625rem]';
+const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
+// The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
+// Only where text-box trims the line: without it (Safari 17) the lines keep their natural heights.
+const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem]`;
+const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
 /** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
 const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
 /** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
@@ -532,8 +536,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           </>
         ),
         foot: (
-          <div className="mt-3 h-1.25 w-4/5 rounded-full bg-ink/10" role="presentation">
-            <div className="h-1.25 rounded-full bg-success" style={{ width: `${share}%` }} />
+          <div className="mt-3 @min-[45rem]:mt-2 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10" role="presentation">
+            <div className="h-1.25 @min-[45rem]:h-1 rounded-full bg-success" style={{ width: `${share}%` }} />
           </div>
         ),
       });
@@ -565,8 +569,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // (measured: "10/10" with a 20 px die is 84 px at 14 px, 79 at 12 px with the gap 2; a 103 px tile has 87 px inside its padding, 96 px has 80).
       const kinds = faces.length;
       const long = `${remaining}/${max ?? ''}`.length >= 5;
-      const stack = kinds > 2 ? ['flex-col [&>span:first-child]:h-[1.40625rem]', 'mt-3 gap-0.5']
-        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.4rem]/tile:h-auto @max-[6.4rem]/tile:flex-col @max-[6.4rem]/tile:[&>span:first-child]:h-[1.40625rem]`, '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3']
+      const stack = kinds > 2 ? ['flex-col [&>span:first-child]:h-(--vline)', 'mt-3 gap-0.5']
+        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.4rem]/tile:h-auto! @max-[6.4rem]/tile:flex-col @max-[6.4rem]/tile:[&>span:first-child]:h-(--vline)`, '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3']
         : [VITAL_LINE, cn('-my-1', kinds > 1 && '-space-x-1')];
       const dieSize = kinds > 2 ? 20 : kinds > 1 ? 24 : 28;
       tiles.push({
@@ -607,7 +611,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // A tile that opens or rolls: the button fills its place in the grid, its words are the styled tooltip (hover and focus) and its accessible name.
     const press = (t: (typeof tiles)[number], tip: string, action: string, button: (props: { className: string; 'aria-label': string }) => React.ReactNode) => (
       <Tooltip key={t.key} side="top" content={[tip, t.flagText].filter(Boolean).join('\n')} className={cn('min-w-0', spanOf(t))}>
-        {button({ className: cn(VITAL_TILE, 'h-full w-full', ROLLABLE), 'aria-label': [`${t.said}. ${action}.`, t.flagText].filter(Boolean).join(' ') })}
+        {button({ className: cn(VITAL_TILE, vitalAir(t), 'h-full w-full', ROLLABLE), 'aria-label': [`${t.said}. ${action}.`, t.flagText].filter(Boolean).join(' ') })}
       </Tooltip>
     );
 
@@ -615,7 +619,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <div className="@container">
         <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
-            const cls = cn(VITAL_TILE, spanOf(t));
+            const cls = cn(VITAL_TILE, vitalAir(t), spanOf(t));
             if (t.key === 'init' && onRoll) {
               const advantage = fifthEditionInitiativeAdvantage(data);
               const bonus = fifthEditionInitiativeBreakdown(data, tableMods);
@@ -664,7 +668,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               return (
                 <div key={t.key} className={cn('relative', spanOf(t))}>
                   <Tooltip side="top" content={`${pick}.`} className="h-full w-full">
-                    <button type="button" className={cn(VITAL_TILE, 'h-full w-full', ROLLABLE)} aria-label={`${t.said}. ${pick}.`} aria-expanded={poolsOpen} onClick={() => setPoolsOpen(!poolsOpen)}>
+                    <button type="button" className={cn(VITAL_TILE, vitalAir(t), 'h-full w-full', ROLLABLE)} aria-label={`${t.said}. ${pick}.`} aria-expanded={poolsOpen} onClick={() => setPoolsOpen(!poolsOpen)}>
                       {body(t)}
                     </button>
                   </Tooltip>
