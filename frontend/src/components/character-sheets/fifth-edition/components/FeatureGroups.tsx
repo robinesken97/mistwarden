@@ -3,7 +3,7 @@
  * Features & Traits, grouped by origin (utils/featureGroups.ts), as the
  * approved mock draws it (features-section, round 7b): the section's card
  * title in the heading face with the pen at its right; one header per origin
- * (16 px semibold, a hairline under it) with a soft chip naming the kind
+ * (16 px semibold, a hairline under it) with a ghost button naming the kind
  * that opens the origin's description, or a plain note where there is no
  * library entry; then one library row per feature: a 40 px ring in the
  * origin's colour with its symbol, the name over the level it was gained
@@ -16,10 +16,9 @@
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Feather, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import Button from '@/components/ui/Button';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon from '@/components/campaign/OptionIcon';
@@ -31,6 +30,7 @@ import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { classPicture } from '@/utils/libraryRowContent';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { CAP, SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
+import HeadButton from './HeadButton';
 import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
@@ -158,9 +158,8 @@ const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed 
 
 /**
  * An origin's header: its name (a class with its level) at the left, the one block header (16/20 semibold), and at the right the
- * chip that opens the origin's description, or a plain note. A hairline under it, 10 px below the chip, as the row's 10 px under
- * it; a header without a chip has 20 px above it (12 above the chip's 24 px row otherwise), so every header's words keep the
- * same air to the row above.
+ * ghost button that opens the origin's description (no height of its own), or a plain note. A hairline 12 px under it, as a row's
+ * 12 px under the hairline; 12 px above the first header, under the section's line, 20 above the others.
  */
 function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campaignId: string | null; first: boolean }) {
   const [open, setOpen] = useState(false);
@@ -171,7 +170,7 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
-      <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-2.5', chip ? (first ? 'mt-2.5' : 'mt-3') : 'mt-5')}>
+      <div className={cn('flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-3', first ? 'mt-3' : 'mt-5')}>
         <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
@@ -207,19 +206,16 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
 }
 
 /**
- * The sheet's Features & Traits section: its card title in the heading face (as "Spells" and "Actions" in the mock), a 44 px
- * soft pen at the right for whoever may edit, a hairline under it, then the groups.
+ * The sheet's Features & Traits section: its card title in the heading face (as "Spells" and "Actions" in the mock), the
+ * ghost pen (HeadButton) at the right for whoever may edit, a hairline under it, then the groups.
  */
 export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof FeatureGroups>[0] & { onEdit?: () => void }) {
   return (
     <section>
       <h3 className={SHEET_TITLE}>
-        {/* The title's words cap-trimmed; the pen, where it is, centred on them, the hairline 12 px under its frame. */}
         <span className={SHEET_TITLE_TEXT}>Features &amp; Traits</span>
         {onEdit && (
-          <Button variant="soft" iconOnly onClick={onEdit} aria-label="Edit features and traits" className="shrink-0 font-body text-ink-secondary!">
-            <Pencil className="size-[18px]" aria-hidden="true" />
-          </Button>
+          <HeadButton label="Edit features and traits" tip="Edit" onClick={onEdit} />
         )}
       </h3>
       {groups.length > 0
