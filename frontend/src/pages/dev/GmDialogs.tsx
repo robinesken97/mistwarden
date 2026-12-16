@@ -9,6 +9,8 @@
 //   c=import    state: (none: drop area) | reading | preview | long | importing | done | report | error | refused
 //   c=end       state: (none) | long (a long number and a long session) | busy (ending)
 //   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending
+//   c=editmap   state: (none) | lit (dynamic lighting on)
+//   c=createmap state: (none: from a picture) | draw (a drawn map)
 //   c=creatures state: (none: SRD creatures, favorites) | long | many (thirty creatures) | empty | admin (SRD not imported, may import) | user (not imported, may not) | error
 // Names are invented.
 // ============================================
@@ -24,6 +26,8 @@ import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
 import EndSessionModal from '@/components/campaign/EndSessionModal';
 import InvitePlayerModal from '@/components/campaign/InvitePlayerModal';
+import EditMapModal from '@/components/campaign/EditMapModal';
+import CreateMapModal from '@/components/campaign/CreateMapModal';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -137,6 +141,13 @@ stub.listCreatures = async () => {
 stub.getSeedStatus = async () => ({ srdCount: STATE === 'admin' || STATE === 'user' ? 0 : 300, customCount: 0, seedInProgress: false, canSeed: STATE === 'admin' });
 stub.listCreatureFavorites = async () => ({ favoriteIds: STATE === 'empty' || STATE === 'admin' || STATE === 'user' ? [] : ['c0'], creatures: STATE === 'empty' || STATE === 'admin' || STATE === 'user' ? [] : [CREATURES[0]] });
 
+
+// A map picture (an SVG of a flagged floor) for the Grid Preview, and the asset list answered empty.
+const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1000"><rect width="1400" height="1000" fill="#3a3a36"/>' + Array.from({ length: 20 }, (_, i) => `<path d="M${i * 70} 0V1000M0 ${i * 70}H1400" stroke="#8a8a80" stroke-width="2"/>`).join('') + '</svg>')}`;
+stub.getAssetUrl = () => PICTURE;
+stub.listAssets = async () => ({ assets: [], total: 0, page: 1, pageSize: 20 });
+const MAP = { id: 'm1', campaignId: CAMPAIGN_ID, name: 'The Lantern Cellar', imageUrl: '/api/assets/maps/a1', baseLayerUrl: '/api/assets/maps/a1', spiritLayerUrl: null, width: 20, height: 14, gridSize: 70, gridType: 'square', feetPerSquare: 5, diagonalRule: 'flat', drawnBackground: null, lightingEnabled: STATE === 'lit', fogEnabled: true, globalIllumination: true, explorationEnabled: true } as never;
+
 // ── The dialogs ──────────────────────────────────────────
 
 function Vibe() {
@@ -199,6 +210,16 @@ function Creatures() {
   return <CreatureLibrary isOpen onClose={noop} />;
 }
 
+function EditMap() {
+  useEffect(() => { void wait(1500).then(ready); }, []);
+  return <EditMapModal isOpen map={MAP} campaignId={CAMPAIGN_ID} onClose={noop} onUpdated={noop} />;
+}
+
+function CreateMap() {
+  useEffect(() => { void wait(1500).then(ready); }, []);
+  return <CreateMapModal isOpen campaignId={CAMPAIGN_ID} onClose={noop} onCreated={noop} start={STATE === 'draw' ? 'drawing' : 'picture'} />;
+}
+
 function Frame({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{ user: { id: 'dm', displayName: 'Arlo' } } as never}>
@@ -210,7 +231,7 @@ function Frame({ children }: { children: ReactNode }) {
 export default function GmDialogs() {
   return (
     <Frame>
-      {WHICH === 'import' ? <Import /> : WHICH === 'end' ? <End /> : WHICH === 'invite' ? <Invite /> : WHICH === 'creatures' ? <Creatures /> : <Vibe />}
+      {WHICH === 'editmap' ? <EditMap /> : WHICH === 'createmap' ? <CreateMap /> : WHICH === 'import' ? <Import /> : WHICH === 'end' ? <End /> : WHICH === 'invite' ? <Invite /> : WHICH === 'creatures' ? <Creatures /> : <Vibe />}
     </Frame>
   );
 }

@@ -423,7 +423,7 @@ export default function EditMapModal({
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
@@ -455,13 +455,13 @@ export default function EditMapModal({
                         decimals
                       />
                     </div>
-                    <p className="text-xs text-stone-gray mt-2">
+                    <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
                       Canvas will be {Math.round(width * gridSize)}×{Math.round(height * gridSize)}px
                     </p>
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="flex flex-col gap-6">
+                  <div ref={gridSection} className="mt-10 flex flex-col gap-6">
                     <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
 
                     <div>
@@ -637,9 +637,9 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
-                <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
-                <div className="mt-4 flex flex-col gap-4">
+              <div role="group" aria-labelledby="edit-map-lighting-fog" className="mt-10">
+                <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink [text-box:trim-both_cap_alphabetic]">Lighting and Fog</h3>
+                <div className="mt-6 flex flex-col gap-4">
                   <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
                     <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
                   </SettingsRow>
