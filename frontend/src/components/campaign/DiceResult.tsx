@@ -10,7 +10,6 @@ import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects';
-import { damageByType } from '@/utils/rules/effects/damageParts';
 import { cn } from '@/utils/cn';
 import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts, damageTermTypes, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
@@ -37,53 +36,38 @@ const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
-/** The total, in capitals only, as wide as its digits: the column's width and the centring are RIGHT_COLUMN's and TotalLine's. */
+/** The total, in capitals only, as wide as its digits: the column's width is RIGHT_COLUMN's. */
 export const TOTAL = cn('text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 
 /**
- * The right column of an entry, the same width for every entry of a list so every total is centred on one line: the area the total
- * and the groups of a typed sum (symbol and sum) are centred in (--roll-total, or the widest group, --roll-group), and, where an entry
- * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total. 24 px type, so ch is the total's.
+ * The right column of an entry, the same width for every entry of a list, so every symbol stands on one line and every number starts
+ * on one line, 12 px of ink after it (Robin 16.12.): the slot of the symbol (--roll-slot, 0 or 1), then the numbers
+ * (--roll-total). The total's own size and weight, so ch is the total's.
  */
-export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.5rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.5rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.5rem)] text-2xl';
+export const RIGHT_COLUMN = 'flex min-w-[calc(var(--roll-total,2ch)+var(--roll-slot,1)*1.75rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.75rem)] text-2xl font-extrabold';
 
-/**
- * The style a list of rolls sets: one total column as wide as the longest total (`extra`: totals of other cards in the list, as
- * text), as wide as the widest group of symbol and sum of a roll with several types (in the total's own ch: a 16 px sum is 2/3 of
- * it), and with the slot for the symbol of a roll with one type.
- */
+/** The style a list of rolls sets: one number column as wide as the longest total (`extra`: totals of other cards in the list, as text), and the slot of the symbol. */
 export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly string[] = []): CSSProperties {
   const digits = Math.max(2, ...rolls.map((r) => String(r.result).length), ...extra.map((t) => t.length));
-  const typed = rolls.map((r) => (damageByType(r) ?? []).filter((sum) => sum.type));
-  const group = Math.max(0, ...typed.filter((sums) => sums.length > 1).map((sums) => (2 / 3) * Math.max(...sums.map((sum) => String(sum.amount).length))));
-  return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': 1 } as CSSProperties;
+  return { '--roll-total': `${digits}ch`, '--roll-slot': 1 } as CSSProperties;
 }
 
-/** The symbol of a number of the right column, in the 24 px slot left of it: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative. */
+/** The symbol of a number of the right column, in the slot left of it, 12 px of ink before it (the 16 px symbols carry 1/12 of air on each side): the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative. */
 export function SlotSymbol({ type }: { type?: DamageType | null }) {
   return (
-    <span aria-hidden="true" className="absolute inset-y-0 right-full mr-u8 flex items-center">
+    <span aria-hidden="true" className="absolute inset-y-0 right-full mr-[calc(.75rem-1rem/12)] flex items-center">
       {type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}
     </span>
   );
 }
 
-/**
- * A number of the right column, centred in the number column. Its symbol, and the word before it (`before`), follow the number's own
- * box, 12 px of ink apart whatever its digits (Robin 16.12.); the 16 px symbols carry 1/12 of air on each side. `pinned`: the symbol
- * stays in the slot, on one line with the symbols of the sums above (a roll with several types).
- */
-export function TotalLine({ type, before, pinned, children }: { type?: DamageType | null; before?: ReactNode; pinned?: boolean; children: ReactNode }) {
-  if (pinned) return <span className="relative flex justify-center"><SlotSymbol type={type} />{children}</span>;
+/** A number of the right column: its symbol in the slot, and the word before that (`before`), 12 px of ink apart whatever the number's digits. */
+export function TotalLine({ type, before, children }: { type?: DamageType | null; before?: ReactNode; children: ReactNode }) {
   return (
-    <span className="flex justify-center">
-      <span className="relative flex">
-        <span className="absolute inset-y-0 right-full mr-[calc(.75rem-1rem/12)] flex items-center gap-[calc(.75rem-1rem/12)]">
-          {before}
-          <span aria-hidden="true" className="flex shrink-0 items-center">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>
-        </span>
-        {children}
-      </span>
+    <span className="relative flex">
+      {before && <span className="absolute inset-y-0 right-full mr-[calc(1.5rem+1rem*5/6)] flex items-center">{before}</span>}
+      <SlotSymbol type={type} />
+      {children}
     </span>
   );
 }
@@ -406,21 +390,21 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         {/* The right column: the total, one column wide for every row of the log (the list sets --roll-total to its longest), so the
             numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
-          {/* The room of the word beside the total (from a tablet up), as wide as the word: the word itself follows the number. */}
-          {outcome && <span aria-hidden="true" data-word={crit ? 'Critical' : outcome.text} className="invisible hidden shrink-0 pr-1 text-sm leading-5 font-semibold before:content-[attr(data-word)] min-[46rem]:block" />}
+          {/* The room of the word beside the total (from a tablet up), as wide as the word: the word itself hangs before the symbol. */}
+          {outcome && <span aria-hidden="true" data-word={crit ? 'Critical' : outcome.text} className="invisible hidden shrink-0 text-sm leading-5 font-semibold before:content-[attr(data-word)] min-[46rem]:block" />}
           <span className={RIGHT_COLUMN}>
             {sums.length > 1 ? (
               <>
                 {sums.map(({ type, amount }, i) => (
-                  // Every symbol stands in the slot at the column's left (one x in every line and entry), every number is centred in the
-                  // number column like the total. The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it.
-                  <span key={i} data-dice-type={type ?? undefined} className="relative flex h-[1cap] items-center justify-center text-base">
+                  // Every symbol stands in the slot at the column's left (one x in every line and entry), every number starts where
+                  // the total does. The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it.
+                  <span key={i} data-dice-type={type ?? undefined} className="relative flex h-[1cap] items-center text-base">
                     {type && <span className="sr-only">{damageTypeName(type)}</span>}
                     <SlotSymbol type={type} />
                     <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
                   </span>
                 ))}
-                <TotalLine pinned>{total}</TotalLine>
+                <TotalLine>{total}</TotalLine>
               </>
             ) : sums.length === 1 && sums[0].type ? (
               <span data-dice-type={sums[0].type} className="contents">

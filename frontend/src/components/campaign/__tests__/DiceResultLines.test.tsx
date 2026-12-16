@@ -70,11 +70,11 @@ it('puts a gap token between two lines, never a literal', () => {
   expect(text.innerHTML).not.toMatch(/mt-u8|font-mono text-xs/);
 });
 
-it('draws a line per type over the total when a roll has more than one, symbol and sum, each a centred group', () => {
+it('draws a line per type over the total when a roll has more than one, symbol and sum, every sum starting on the total's line', () => {
   const { right } = draw({ damageByType: TWO });
   const lines = [...right.querySelectorAll('[data-dice-type]')];
   expect(lines.map((el) => el.textContent)).toEqual(['Piercing17', 'Radiant3']);
-  expect(lines.every((el) => el.querySelector('svg') && /justify-center/.test(el.className))).toBe(true);
+  expect(lines.every((el) => el.querySelector('svg') && !/justify-center/.test(el.className))).toBe(true);
   expect(right.lastElementChild).toHaveTextContent('= 20');
   // The symbol is no tab stop and carries no tooltip of its own: its name is text for a screen reader.
   expect(right.querySelector('[tabindex], [aria-label]')).toBeNull();
@@ -127,14 +127,12 @@ it('shows no symbol where the roll does not say which term is of which type', ()
   expect(draw({ roll: some }).text.querySelector('[data-dice-line="expr"]')).toHaveTextContent('1d8 + 1d4Radiant + 2');
 });
 
-it('centres every entry\'s numbers on one line: one column width for the list, the symbol groups counted in', () => {
+it('stands every symbol on one line and starts every number on one line: one column width for the list', () => {
   const style = rollColumns([hit, { ...hit, id: 'h2', result: 140 }]);
-  expect(style).toMatchObject({ '--roll-total': '3ch', '--roll-group': 0, '--roll-slot': 1 });
-  expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toMatchObject({ '--roll-total': '2ch', '--roll-group': (2 / 3) * 2, '--roll-slot': 1 });
-  // One type: its symbol stands beside the total, in a slot of its own; the total stays on the centre line.
-  expect(rollColumns([stored([['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]])])).toMatchObject({ '--roll-group': 0, '--roll-slot': 1 });
-  expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(max\(var\(--roll-total/);
-  expect(draw().right.innerHTML).toMatch(/justify-center/);
+  expect(style).toEqual({ '--roll-total': '3ch', '--roll-slot': 1 });
+  expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toEqual({ '--roll-total': '2ch', '--roll-slot': 1 });
+  expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(var\(--roll-total/);
+  expect(draw().right.innerHTML).not.toMatch(/justify-center/);
 });
 
 it('shows no empty bonus and no formula for an automatic failure', () => {
