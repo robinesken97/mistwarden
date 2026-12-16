@@ -48,6 +48,7 @@ import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -71,7 +72,7 @@ export interface SheetActionsOptions {
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
   logLine?: (text: string) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
-  rollTotal?: (expression: string, purpose: string) => Promise<number | null>;
+  rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /**
    * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts) and spends the value, both checked by the server (at a table in the
    * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
@@ -284,7 +285,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (logLine && !(await logLine(text).catch(() => false))) setSheetProblem(failed);
   };
   /** The total of a roll the log names, or null where nothing can be rolled. */
-  const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose).catch(() => null) : Promise.resolve(null));
+  const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
 
   // Foretold d20s (utils/foretold.ts). The server spends a value, under the character's row lock; the sheet shows it gone at once.
   const foretelling = foretoldFeature(sheetNow);
@@ -358,7 +359,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
         if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
-        const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
+        const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose, request.damage.damageParts) : null;
         const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
         const rolls = [request.damage && rollText(request.damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
         await say(castText(request.name, how, rolls || null), 'The cast was saved but could not be posted to the chat.');

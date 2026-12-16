@@ -19,6 +19,7 @@ import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel } from '@/utils/rollKinds';
+import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { mayDisplayRoll } from '@/utils/secretRolls';
 import { foretoldFromRoll, withForetoldD20 } from '@/utils/foretold';
 import { offTableDieRoll, tableDieRoll } from '@/utils/dieRolls';
@@ -81,7 +82,7 @@ export interface PlayRolls {
   /** For the sheet's `onRollForResult`: whether the roll was made and the roll itself (null where it was not heard in time), so a natural 20 on an attack can be told. */
   rollForResult: (expression: string, purpose: string) => Promise<{ made: boolean; result: DiceRolledEvent | null }>;
   /** Rolls and resolves with the total (null: not made, or not heard in time); for a cast's damage, an item's roll, a concentration save. */
-  rollTotal: (expression: string, purpose: string) => Promise<number | null>;
+  rollTotal: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /** A d20 test with foretold d20 `value` as its d20, the value spent by the server: in the roll at a table, by its own request before the page rolls here (a value the sheet does not hold is refused and nothing is rolled); true when made. */
   rollForetold: (value: number, expression: string, purpose: string) => Promise<boolean>;
   /** A roll-menu row that spends a feature (utils/dieRolls.ts): at a table the server pays and rolls, elsewhere it pays first and the page rolls; true when made. */
@@ -128,8 +129,8 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
   }, [campaignId, socket, joined, joinedEpoch, user.id]);
 
   /** Worked out here with the server's parser, and kept in the log; null when the parser refuses it. */
-  const rollHere = (expression: string, purpose: string): number | null => rolledHere(expression, purpose)?.result ?? null;
-  const rolledHere = (expression: string, purpose: string): DiceRolledEvent | null => {
+  const rollHere = (...given: Parameters<typeof rolledHere>): number | null => rolledHere(...given)?.result ?? null;
+  const rolledHere = (expression: string, purpose: string, damageParts?: DamageRollPart[]): DiceRolledEvent | null => {
     const problem = diceExpressionProblem(expression);
     if (problem !== null) {
       showToast(`Roll not made: ${problem}`, 'error');
@@ -137,7 +138,7 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     }
     const { kind, label } = rollKindLabel({ purpose });
     const timestamp = new Date().toISOString();
-    const breakdown = rollExpression(expression);
+    const breakdown = withDamageParts(rollExpression(expression), damageParts);
     const rolled: DiceRolledEvent = {
       userId: user.id,
       userName: user.displayName,
@@ -155,10 +156,10 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return rolled;
   };
 
-  const roll: SheetRollHandler = async (expression, purpose) => {
+  const roll: SheetRollHandler = async (expression, purpose, damageParts) => {
     feedback.sent();
-    if (atTable) return tableRoll({ expression, purpose, characterName: character.name });
-    return rollHere(expression, purpose) !== null;
+    if (atTable) return tableRoll({ expression, purpose, damageParts, characterName: character.name });
+    return rollHere(expression, purpose, damageParts) !== null;
   };
 
   const rollWithResult = async (expression: string, purpose: string) => {
@@ -172,9 +173,9 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return { made: result !== null, result };
   };
 
-  const rollTotal = (expression: string, purpose: string) => (atTable && socket
-    ? rollForTotal(socket, tableRoll, { expression, purpose, characterName: character.name })
-    : Promise.resolve(rollHere(expression, purpose)));
+  const rollTotal = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => (atTable && socket
+    ? rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: character.name })
+    : Promise.resolve(rollHere(expression, purpose, damageParts)));
 
   const rollForetold = async (value: number, expression: string, purpose: string) => {
     feedback.sent();

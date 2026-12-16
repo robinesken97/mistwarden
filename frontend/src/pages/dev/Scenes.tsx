@@ -34,7 +34,7 @@ const COPY_KINDS: Record<string, SceneCopyKind> = { duplicate: 'duplicate', temp
 
 /** What a state presses once the panel is drawn. */
 const STEPS: Record<string, Array<{ name: string; row?: string }>> = {
-  templates: [{ name: 'Templates' }],
+  templates: [{ name: 'Templates2' }],  // the tab's text is its label and its count
   duplicate: [{ name: 'More for Crypt', row: 'Duplicate…' }],
   template: [{ name: 'More for Crypt', row: 'Save as template…' }],
   create: [{ name: 'New scene' }],

@@ -23,7 +23,7 @@
 // The empty state is a centred icon with one line (and what to do about it).
 // ============================================
 
-import { Children, Fragment, useId, type KeyboardEvent, type ReactNode } from 'react';
+import { Children, Fragment, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Search, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -108,6 +108,17 @@ export function LibrarySegments<T extends string>({ label, id, value, options, o
 }) {
   const base = useId();
   const tabId = (v: string) => `${base}-${v}`;
+  const strip = useRef<HTMLDivElement>(null);
+  // The strip scrolls where it is too narrow: the chosen tab is in sight.
+  useEffect(() => {
+    const track = strip.current;
+    const tab = track?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!track || !tab) return;
+    const t = track.getBoundingClientRect();
+    const b = tab.getBoundingClientRect();
+    if (b.right > t.right) track.scrollLeft += b.right - t.right + 4;
+    else if (b.left < t.left) track.scrollLeft -= t.left - b.left + 4;
+  }, [value]);
   const onKeyDown = (e: KeyboardEvent) => {
     const next = tabKeyTarget(e.key, options.findIndex(([v]) => v === value), options.length);
     if (next === null) return;
@@ -117,7 +128,7 @@ export function LibrarySegments<T extends string>({ label, id, value, options, o
   };
   return (
     <div className="px-4 pt-3">
-      <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('flex overflow-x-auto', SEGMENT_TRACK, 'gap-0.5!')}>
+      <div ref={strip} role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('flex overflow-x-auto', SEGMENT_TRACK, 'gap-0.5!')}>
         {options.map(([v, text]) => {
           const on = v === value;
           return (

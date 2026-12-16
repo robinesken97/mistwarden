@@ -58,6 +58,15 @@ const fighterSheet = (over: Record<string, unknown> = {}) => ({
   hitDice: [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 1 }], deathSaves: { successes: 0, failures: 0 }, ...over,
 });
 const sheetOf = async <T>(id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as T;
+/** The fighter's sheet once it is as expected (a busy runner takes longer than any fixed wait), or as it is after 8 s. */
+const fighterWhen = async <T>(ok: (sheet: T) => boolean): Promise<T> => {
+  for (let i = 0; i < 160; i += 1) {
+    const sheet = await sheetOf<T>(fighterChar);
+    if (ok(sheet)) return sheet;
+    await sleep(50);
+  }
+  return sheetOf<T>(fighterChar);
+};
 const slot3 = async () => (await sheetOf<{ spellcasting: { slots: Record<string, { expended: number }> } }>(wizardChar)).spellcasting.slots['3'].expended;
 const setAutomation = (automation: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation } });
 const putOnGoblin = async (effect: unknown) => (await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], sourceTokenId: goblin, effect })).applied![0];
@@ -184,6 +193,8 @@ describe('character.hitdice.spend with heal (finding: the die is rolled and logg
       await prisma.diceRoll.deleteMany({ where: { campaignId } });
       tabA.emit('character.hitdice.spend', { characterId: fighterChar, index: 0, heal: true });
       tabB.emit('character.hitdice.spend', { characterId: fighterChar, index: 0, heal: true });
+      await fighterWhen<{ hitDice: Array<{ remaining: number }> }>((sheet) => sheet.hitDice[0].remaining === 0);
+      // The second spend, the one that must change nothing, has its time too.
       await sleep(600);
       const sheet = await sheetOf<{ hitDice: Array<{ remaining: number }>; hp: { current: number } }>(fighterChar);
       expect(sheet.hitDice[0].remaining).toBe(0);
@@ -212,15 +223,13 @@ describe('logic-fixes: what the fixes keep open', () => {
     await prisma.character.update({ where: { id: fighterChar }, data: { data: toJson(fighterSheet({ hp: { current: 0, maximum: 30, temporary: 0 } })) } });
     setState(campaignId, { active: true, round: 2, currentTokenId: goblin, combatants: [entry(goblin, null), entry(fighterToken, fighterChar)] });
     gm.emit('deathSave.roll', { characterId: fighterChar, result: 20 });
-    await sleep(600);
-    expect((await sheetOf<{ hp: { current: number } }>(fighterChar)).hp.current).toBe(1);
+    expect((await fighterWhen<{ hp: { current: number } }>((sheet) => sheet.hp.current === 1)).hp.current).toBe(1);
   });
 
   it('a player\'s death save outside a fight counts', async () => {
     await prisma.character.update({ where: { id: fighterChar }, data: { data: toJson(fighterSheet({ hp: { current: 0, maximum: 30, temporary: 0 } })) } });
     tabA.emit('deathSave.roll', { characterId: fighterChar, result: 20 });
-    await sleep(600);
-    expect((await sheetOf<{ hp: { current: number } }>(fighterChar)).hp.current).toBe(1);
+    expect((await fighterWhen<{ hp: { current: number } }>((sheet) => sheet.hp.current === 1)).hp.current).toBe(1);
   });
 
   it('the same effect from two different sources stays two rows (5E decides which applies, not the dedupe)', async () => {

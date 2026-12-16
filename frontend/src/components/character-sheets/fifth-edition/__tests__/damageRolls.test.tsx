@@ -28,7 +28,7 @@ describe("an attack's damage on the sheet", () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Damage 1d8+3' }));
     // The type rides in the purpose's line, for the log's header (rollKinds.ts rollParts).
-    expect(onRollDamage).toHaveBeenCalledWith('1d8+3', 'Longsword Damage (slashing)');
+    expect(onRollDamage).toHaveBeenCalledWith('1d8+3', 'Longsword Damage (slashing)', [{ expression: '1d8+3', type: 'slashing' }]);
   });
 
   it('shows damage the dice cannot roll as no roll, and hands a click on it to the table to say why', () => {
@@ -97,7 +97,7 @@ describe("an attack's damage on the sheet", () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Two-handed 1d10+3' }));
     expect(onRollDamage).toHaveBeenCalledTimes(1);
-    expect(onRollDamage).toHaveBeenCalledWith('1d10+3', 'Longsword Damage (Two-handed)');
+    expect(onRollDamage).toHaveBeenCalledWith('1d10+3', 'Longsword Damage (Two-handed)', [{ expression: '1d10+3', type: null }]);
 
     const unrollable = screen.getByText('2d6 fire');
     fireEvent.click(unrollable);
@@ -123,8 +123,10 @@ describe('a damage roll\'s name', () => {
     fireEvent.click(screen.getByRole('button', { name: 'To hit +5' }));
     const sheet = fifthEditionCharacter({ attacks: [attack] });
     const picker = getCharacterRolls(sheet.gameSystem, sheet.data).combat;
-    const named = (expression: string) => picker.find((roll) => roll.expression === expression)?.purpose;
-    expect(onRollDamage.mock.calls).toEqual([['1d8+3', named('1d8+3')], ['1d10+3', named('1d10+3')]]);
+    const option = (expression: string) => picker.find((roll) => roll.expression === expression);
+    const named = (expression: string) => option(expression)?.purpose;
+    // Its typed parts are the same too.
+    expect(onRollDamage.mock.calls).toEqual(['1d8+3', '1d10+3'].map((e) => [e, named(e), option(e)?.damageParts]));
     expect(onRollAttack.mock.calls[0]?.[1]).toBe(named('1d20+5'));
   });
 });
