@@ -67,6 +67,9 @@ export interface TurnMovement {
   moving: 'climb' | 'swim' | null;
   /** Surprised (CombatantEntry.surprised). */
   surprised: boolean;
+  /** The turn's action and bonus action as the server marks them. */
+  actionUsed: boolean;
+  bonusUsed: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -79,7 +82,9 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   const dashed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashed === true : false));
   const moving = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving ?? null : null));
   const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
-  return movedFt === null ? null : { movedFt, dashed, moving, surprised };
+  const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
+  const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
+  return movedFt === null ? null : { movedFt, dashed, moving, surprised, actionUsed, bonusUsed };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
