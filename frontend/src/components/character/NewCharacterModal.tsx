@@ -6,6 +6,7 @@
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
 import { Block, Hint, Modal, Select } from '@/components/ui';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { RowGroup } from '@/components/ui/Row';
 import RadioRow, { RadioList } from './RadioRow';
 import { Character, GameSystem, Campaign } from '@/types';
@@ -342,15 +343,10 @@ export default function NewCharacterModal({
               )}
 
               {/* Form */}
-              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-3">
+              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
                 {/* Character Name */}
                 <Block>
-                  <label
-                    htmlFor="characterName"
-                    className="block text-sm font-semibold text-ink"
-                  >
-                    Character Name <span className="text-danger-ink">*</span>
-                  </label>
+                  <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
                   <input
                     type="text"
                     id="characterName"
@@ -369,12 +365,7 @@ export default function NewCharacterModal({
                 {/* Campaign Selection (if not from campaign context) */}
                 {!campaign && (
                   <Block>
-                    <label
-                      htmlFor="campaign"
-                      className="block text-sm font-semibold text-ink"
-                    >
-                      Campaign <span className="text-ink-muted">(optional)</span>
-                    </label>
+                    <FieldLabel htmlFor="campaign">Campaign <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                     <Select
                       id="campaign"
                       value={selectedCampaignId || ''}
@@ -396,17 +387,10 @@ export default function NewCharacterModal({
 
                 {/* Game System Selection */}
                 <Block>
-                  <label
-                    htmlFor="gameSystem"
-                    className="block text-sm font-semibold text-ink"
-                  >
+                  <FieldLabel htmlFor="gameSystem">
                     Game System{' '}
-                    {isGameSystemLocked() ? (
-                      <span className="text-ink-muted">(from campaign)</span>
-                    ) : (
-                      <span className="text-ink-muted">(optional)</span>
-                    )}
-                  </label>
+                    <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
+                  </FieldLabel>
                   <Select
                     id="gameSystem"
                     value={gameSystem || ''}

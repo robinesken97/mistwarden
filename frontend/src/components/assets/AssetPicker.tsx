@@ -26,6 +26,8 @@ import FramedPicture from '@/components/assets/FramedPicture';
 export interface AssetPickerProps {
   label: string;
   required?: boolean;
+  /** Adds a muted, regular "(optional)" after the label. */
+  optional?: boolean;
   type: AssetType;
   selectedAssetId: string | null;
   onSelect: (asset: Asset | null) => void;
@@ -46,6 +48,7 @@ export interface AssetPickerProps {
 export default function AssetPicker({
   label,
   required,
+  optional,
   type,
   selectedAssetId,
   onSelect,
@@ -83,6 +86,7 @@ export default function AssetPicker({
         <FieldLabel>
           {label}
           {required && <span className="text-danger-ink ml-1">*</span>}
+          {optional && <> <span className="font-normal text-ink-muted">(optional)</span></>}
         </FieldLabel>
         {/* The label keeps its line. Clear's 44 px area ends at the buttons below (12 px under the label), so it overlaps none; its word stands on the label's centre line. */}
         {selectedAssetId && (

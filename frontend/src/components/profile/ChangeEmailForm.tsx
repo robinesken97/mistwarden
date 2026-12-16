@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import { Block } from '@/components/ui/Block';
+import { Block, BlockStack } from '@/components/ui/Block';
 import { CAP, FieldLabel } from '@/components/ui/SettingsBlocks';
 import { profileService } from '@/services/profile.service';
 import { apiErrorMessage } from '@/utils/errors';
@@ -116,32 +116,34 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
       {error && (
         <div role="alert" className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
       )}
-      <Block>
-        <FieldLabel htmlFor={emailId}>New Email Address</FieldLabel>
-        <input
-          ref={emailInputRef}
-          id={emailId}
-          type="email"
-          value={newEmail}
-          onChange={(e) => setNewEmail(e.target.value)}
-          maxLength={MAX_EMAIL_LENGTH}
-          className="input-field w-full"
-          autoComplete="email"
-          aria-describedby={noticeId}
-          autoFocus
-        />
-      </Block>
-      <Block>
-        <FieldLabel htmlFor={passwordId}>Current Password</FieldLabel>
-        <input
-          id={passwordId}
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="input-field w-full"
-          autoComplete="current-password"
-        />
-      </Block>
+      <BlockStack>
+        <Block>
+          <FieldLabel htmlFor={emailId}>New Email Address</FieldLabel>
+          <input
+            ref={emailInputRef}
+            id={emailId}
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            maxLength={MAX_EMAIL_LENGTH}
+            className="input-field w-full"
+            autoComplete="email"
+            aria-describedby={noticeId}
+            autoFocus
+          />
+        </Block>
+        <Block>
+          <FieldLabel htmlFor={passwordId}>Current Password</FieldLabel>
+          <input
+            id={passwordId}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="input-field w-full"
+            autoComplete="current-password"
+          />
+        </Block>
+      </BlockStack>
       <p id={noticeId} className={cn('text-xs text-warm-gray', CAP)}>{noticeText(sendsEmail, currentEmail)}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={saving} disabled={!newEmail.trim() || !password} className="text-sm py-1.5 px-3">

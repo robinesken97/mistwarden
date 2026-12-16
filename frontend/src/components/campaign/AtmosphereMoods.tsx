@@ -16,7 +16,8 @@ import { cn } from '@/utils/cn';
 import { Button, Field, Input, Modal, Select, DIALOG_ACTIONS } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AtmosphereEffect, AtmosphereMood, AtmospherePlaylist } from '@/types';
-import { BlockHeader } from '@/components/ui/Block';
+import { Block, BlockHeader } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Weather
@@ -269,7 +270,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           </div>
         }
       >
-        <div className="flex flex-col gap-u16">
+        <div className="flex flex-col gap-u24">
           <Field label="Name" required>
             {(props) => <Input {...props} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Sewer" />}
           </Field>
@@ -287,10 +288,10 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
               </div>
             )}
           </Field>
-          <div>
-            <div className="mb-1 text-xs font-medium text-ink-muted">Weather</div>
+          <Block>
+            <FieldLabel as="div">Weather</FieldLabel>
             <WeatherPills label="Weather" value={effect} onChange={setEffect} />
-          </div>
+          </Block>
           <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
             {(props) => (
               <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
