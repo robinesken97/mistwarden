@@ -2,7 +2,7 @@
  * Campaign Invitation Modal
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { Check, XCircle, Users } from 'lucide-react';
 import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
@@ -37,6 +37,7 @@ export default function InvitationModal({
   // Why the characters could not be loaded, so none is not taken for none owned.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const campaignTitleId = useId();
   const { toast, showToast, hideToast } = useToast();
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
@@ -116,7 +117,7 @@ export default function InvitationModal({
           // so below 640 px the two stand one over the other in every state, from there up side by side at the right, as every Modal footer.
           <div className="flex flex-col gap-u12 sm:flex-row sm:justify-end">
             <Button type="button" variant="soft" className="text-danger-ink!" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
-            <Button type="button" variant="soft-accent" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing...' : 'Accept Invitation'}</Button>
+            <Button type="button" variant="soft-accent" className="sm:min-w-46!" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept Invitation'}</Button>
           </div>
         }
       >
@@ -124,22 +125,21 @@ export default function InvitationModal({
         <Block className="min-h-0 flex-1">
         <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
         <BlockStack>
-          {/* Campaign Details */}
-          <Block>
-            <Hint>You've been invited to join a campaign</Hint>
-            <Row
-              flush
-              lead={<span className="grid size-10 place-items-center rounded-full bg-fill text-base font-semibold text-brand-ink" aria-hidden="true">{campaignName?.charAt(0).toUpperCase()}</span>}
-              title={<h3 className="contents font-body text-ink">{campaignName}</h3>}
-              line={
+          <Hint>You've been invited to join a campaign</Hint>
+
+          {/* The campaign is the thing offered, so it stands in a frame of its own (as the settings' framed cards), apart from the words around it. */}
+          <section aria-labelledby={campaignTitleId} className="rounded-xl border border-ink/12 p-4">
+            <Block>
+              <h3 id={campaignTitleId} className="m-0 text-lg leading-6 font-semibold text-brand-ink [overflow-wrap:anywhere] [text-box:trim-both_cap_alphabetic]">{campaignName}</h3>
+              {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
+              <div className="row-line mt-0! text-sm">
                 <span className="library-row-parts">
                   <span>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
                   {gmName && <span>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
                 </span>
-              }
-            />
-            {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
-          </Block>
+              </div>
+            </Block>
+          </section>
 
           {/* Character Selection: several can come along, so each is a CheckRow */}
           <RowGroup
@@ -147,7 +147,7 @@ export default function InvitationModal({
             note="Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later."
           >
             {loading ? (
-              <Hint>Loading characters...</Hint>
+              <Hint>Loading characters</Hint>
             ) : loadError ? (
               <Hint>You can still join without characters and add them later.</Hint>
             ) : characters.length === 0 ? (

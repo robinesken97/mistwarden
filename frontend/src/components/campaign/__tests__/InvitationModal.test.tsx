@@ -37,7 +37,7 @@ const invitationTo = (gameSystem: GameSystem | null): CampaignInvitation => ({
 const offered = async (gameSystem: GameSystem | null) => {
   render(<InvitationModal invitation={invitationTo(gameSystem)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
   await screen.findByText('Select Characters (Optional)');
-  await vi.waitFor(() => expect(screen.queryByText('Loading characters...')).toBeNull());
+  await vi.waitFor(() => expect(screen.queryByText('Loading characters')).toBeNull());
   return ['Dwarf', 'Wanderer', 'Oracle', 'Taken'].filter((name) => screen.queryByText(name) !== null);
 };
 

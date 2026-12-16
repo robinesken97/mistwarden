@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { CampaignMap, Token } from '@/types';
 import Button from '@/components/ui/Button';
 import { Block } from '@/components/ui/Block';
@@ -77,8 +77,8 @@ export default function TokenTransferConfirmation({
         {/* One two-column grid at every width and in every state, as on dev. */}
         <div className="grid grid-cols-2 gap-3">
           <Button type="button" variant="soft" onClick={onCancel} disabled={isSwitching}>Cancel</Button>
-          <Button type="button" variant="soft-accent" icon={ChevronRight} onClick={() => onConfirm(Array.from(selected))} loading={isSwitching}>
-            {isSwitching ? 'Switching...' : 'Switch Map'}
+          <Button type="button" variant="soft-accent" onClick={() => onConfirm(Array.from(selected))} loading={isSwitching}>
+            {isSwitching ? 'Switching' : 'Switch Map'}
           </Button>
         </div>
       </Block>
