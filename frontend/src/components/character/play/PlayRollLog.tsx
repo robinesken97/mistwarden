@@ -7,10 +7,13 @@
  * opens it. Added for Mistwarden on 2026-12-11.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { KIND_INK } from '@/components/campaign/DiceResult';
+import { Row } from '@/components/ui/Row';
+import { Hint } from '@/components/ui/Block';
+import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
 import { KIND_WORD, rollKindLabel, rollMode, splitReason } from '@/utils/rollKinds';
 import { logParts } from '@/utils/logLine';
@@ -43,40 +46,43 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
   return (
     <>
       {parts.filter((part) => !(short && part.kind === 'who')).map((part, i) => (
-        <span key={i} className={part.kind === 'who' ? 'font-semibold text-brand-ink' : part.kind === 'what' ? 'font-bold text-ink' : 'text-ink-muted'}>
-          {short && i === 1 ? part.text.trimStart() : part.text}
-        </span>
+        <Fragment key={i}>
+          {(() => {
+            const text = short && i === 1 ? part.text.trimStart() : part.text;
+            return part.kind === 'who' ? <Who>{text}</Who> : part.kind === 'what' ? <What>{text}</What> : <span className="text-ink-muted">{text}</span>;
+          })()}
+        </Fragment>
       ))}
     </>
   );
 }
 
-/** One entry as a row: who and what at the left, the total at the right. */
+/** One entry as a row (ui/Row): who over what at the left, the total in a fixed slot at the right. */
 function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: string; gmUserIds?: ReadonlySet<string> }) {
-  const row = 'grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-l-4 border-ink/15 bg-surface-light px-3 py-1.5';
-  if (entry.kind === 'line') return <li className={cn(row, 'border-l-ink-muted/40 text-sm text-ink [overflow-wrap:anywhere]')}><span><LineText text={entry.text} who={entry.who} /></span></li>;
+  if (entry.kind === 'line') return <Row as="li" title={<LineText text={entry.text} who={entry.who} />} />;
   const { roll } = entry;
-  const { kind } = rollKindLabel(roll);
-  const ink = kind ? KIND_INK[kind] : null;
   const mode = rollMode(roll.breakdown);
   const who = roll.characterName || roll.userName || 'A deleted account';
   const name = splitReason(rollName(roll), roll.purpose);
+  const { kind } = rollKindLabel(roll);
+  const word = kind && kind !== 'custom' && name.what.startsWith(KIND_WORD[kind]) ? KIND_WORD[kind] : '';
+  const what = name.what.slice(word.length).trim();
   const by = roll.userId === userId ? null : roll.userId !== null && gmUserIds?.has(roll.userId) ? 'GM' : roll.userName;
   return (
-    <li className={cn(row, ink ? ink.edge : 'border-l-ink-muted/40')}>
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="block text-sm leading-5">
-          <span className="font-semibold text-brand-ink">{who}</span>
-          {by && by !== who && <span className="text-ink-muted">{` · ${by}`}</span>}
+    <Row
+      as="li"
+      title={<Who>{who}</Who>}
+      line={
+        <span className="library-row-parts">
+          {/* The kind's word in the kind's colour, as in the dice log. */}
+          <span>{word && <b className={cn('font-bold', KIND_INK[kind!]?.text ?? 'text-ink')}>{word}</b>}{word && what && ' '}{what && <What>{what}</What>}</span>
+          {name.reason && <span>{name.reason}</span>}
+          {mode && <span>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</span>}
+          {by && by !== who && <span>{by}</span>}
         </span>
-        <span className="block text-sm leading-5">
-          <span className="font-bold text-ink">{name.what}</span>
-          {name.reason && <span className="text-ink-muted">{` · ${name.reason}`}</span>}
-          {mode && <span className="text-ink-muted">{mode === 'advantage' ? ' · Advantage' : ' · Disadvantage'}</span>}
-        </span>
-      </span>
-      <span className={cn('text-xl font-bold leading-none text-ink [font-variant-numeric:lining-nums_tabular-nums]', CAP)}>{roll.result}</span>
-    </li>
+      }
+      trailing={<span className={cn('w-12 text-right text-xl font-bold leading-none text-ink [font-variant-numeric:lining-nums_tabular-nums]', CAP)}>{roll.result}</span>}
+    />
   );
 }
 
@@ -115,11 +121,11 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
         )}
         <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : 'translate-y-px'}`} aria-hidden="true" />
       </button>
-      {problem && <p role="alert" className="border-t border-ink/10 px-3 py-2 text-sm text-danger-ink sm:px-6">{problem}</p>}
+      {problem && <p role="alert" className="border-t border-ink/12 px-3 py-3 text-sm text-danger-ink sm:px-6">{problem}</p>}
       {open && (
         <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[50dvh] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
-            <p className="min-w-0 text-xs text-ink-secondary">{where}</p>
+            <Hint className="min-w-0">{where}</Hint>
             {onClear && (
               <button
                 type="button"
@@ -136,7 +142,7 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="row-list list-none">
                 {entries.map((entry) => <LogRow key={entry.key} entry={entry} userId={userId} gmUserIds={gmUserIds} />)}
               </ul>
             )}
