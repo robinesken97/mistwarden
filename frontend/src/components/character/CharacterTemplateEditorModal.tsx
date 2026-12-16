@@ -19,7 +19,7 @@ import { TEMPLATE_PICTURE_NOT_USED } from '@/utils/templatePicture';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
-import { Block } from '@/components/ui/Block';
+import { BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
 import { Input, Textarea } from '@/components/ui/Input';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
@@ -202,7 +202,7 @@ export default function CharacterTemplateEditorModal({
       closeDisabled={savingDetails}
     >
       <div className="space-y-6">
-        <Block>
+        <BlockStack>
           <Field label="Template name" required error={error}>
             {(props) => (
               <Input
@@ -231,7 +231,7 @@ export default function CharacterTemplateEditorModal({
               Save Details
             </Button>
           </div>
-        </Block>
+        </BlockStack>
 
         <div className="border-t border-ink/10 pt-4">
           <h3 className="text-sm font-semibold text-brand-ink mb-3">Sheet</h3>

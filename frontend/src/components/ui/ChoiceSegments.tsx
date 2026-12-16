@@ -9,6 +9,7 @@
 
 import { useId, useRef } from 'react';
 import { cn } from '@/utils/cn';
+import { FieldLabel } from './SettingsBlocks';
 
 /** The track and a segment's chosen and plain look, for rows that keep their own markup (aria-pressed, icons, two lines). */
 export const SEGMENT_TRACK = 'gap-0.5 rounded-[10px] bg-fill p-0.5';
@@ -69,8 +70,8 @@ export default function ChoiceSegments<T extends string>({ label, value, options
   };
 
   return (
-    <div className={className}>
-      <div id={labelId} className={hideLabel ? 'sr-only' : 'mb-1.5 text-sm font-medium text-ink-muted'}>{label}</div>
+    <div className={cn(!hideLabel && 'block-col flex flex-col gap-3', className)}>
+      {hideLabel ? <div id={labelId} className="sr-only">{label}</div> : <FieldLabel as="div" id={labelId}>{label}</FieldLabel>}
       <div
         ref={group}
         role="radiogroup"
