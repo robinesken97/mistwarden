@@ -356,7 +356,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                     <span
                       key={`${g}-${i}`}
                       className={cn(
-                        'inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-fill px-u4 font-mono text-sm lining-nums text-ink',
+                        'inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-fill px-u4 font-mono text-base lining-nums text-ink',
                         !marked && 'border border-ink/20',
                         mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
                         !kept[i] && 'text-ink-muted line-through',
@@ -635,20 +635,23 @@ function keptMarks(roll: { results?: number[]; kept?: number[] }): boolean[] {
  * type that term is of (`types`, one per dice term in order; a flat part has none); the rest as written.
  */
 export function Formula({ text, types }: { text: string; types?: ReadonlyArray<DamageType | null> | null }) {
-  const pieces = text.split(/(\d*d\d+(?:k[hl]\d+|dl\d+)?)/gi);
+  const pieces = text.split(/((?:[+\-\u2212] )?\d*d\d+(?:k[hl]\d+|dl\d+)?)/gi);
   // The terms and the types must be the same count: a formula shown as written (a product, a bracket) cannot say which term is which.
   const typed = types && types.length === Math.floor(pieces.length / 2) ? types : null;
   return (
     <>
       {pieces.map((piece, i) => {
-        const face = i % 2 === 1 ? dieForExpression(piece) : null;
+        const sign = i % 2 === 1 ? piece.match(/^[+\-\u2212] /)?.[0] ?? '' : '';
+        const term = piece.slice(sign.length);
+        const face = i % 2 === 1 ? dieForExpression(term) : null;
         // A sign wraps with the term after it, never alone at a line's end.
         if (face === null) return piece.replace(/([+\-\u2212]) /g, '$1\u00a0');
         const type = typed?.[(i - 1) / 2];
         return (
           <span key={i} className="whitespace-nowrap">
+            {sign}
             <DieIcon face={face} size={16} className="mr-1 inline-block [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]" />
-            {piece}
+            {term}
             {type && (
               <>
                 <DamageTypeIcon type={type} size={16} className="ml-1 inline-block [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]" />

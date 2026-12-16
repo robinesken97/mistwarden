@@ -114,7 +114,7 @@ it('puts the symbol of the term\'s own type directly behind each dice term, and 
   const expr = text.querySelector('[data-dice-line="expr"]') as HTMLElement;
   expect(expr).toHaveTextContent('2d8Piercing + 1d6Radiant + 4');
   const terms = [...expr.children] as HTMLElement[];
-  expect(terms.map((t) => t.textContent)).toEqual(['2d8Piercing', '1d6Radiant']);
+  expect(terms.map((t) => t.textContent)).toEqual(['2d8Piercing', '+ 1d6Radiant']);
   expect(terms.every((t) => t.querySelectorAll('svg').length === 2)).toBe(true);
   expect(expr.querySelector('[tabindex], [aria-label]')).toBeNull();
 });
@@ -165,4 +165,10 @@ it('joins "Critical" to the outcome of an attack alone, and only where the two a
   expect(outcome(d20('attack', 1, 'Miss', false))).toBe('CriticalMiss');
   expect(outcome(d20('attack', 1, 'Hit', true))).toBe('Hit');
   expect(outcome(d20('save', 1, 'Fail', false))).toBe('Fail');
+});
+
+it('keeps the sign of a formula with the term after it', () => {
+  const expr = draw().text.querySelector('[data-dice-line="expr"]') as HTMLElement;
+  expect(expr.textContent).toBe('2d8 + 1d6 +\u00a04');
+  expect([...expr.querySelectorAll('.whitespace-nowrap')].map((el) => el.textContent)).toEqual(['2d8', '+ 1d6']);
 });
