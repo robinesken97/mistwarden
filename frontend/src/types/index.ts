@@ -1791,6 +1791,16 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /**
+   * The fight's round when the roll was made, and whose turn it was (the token's id, its name as this viewer is told it, and for a GM
+   * the name behind a placeholder); `tokenId` is the token the roll is for. All null or absent for a roll outside a fight and for
+   * every roll stored before these fields. Read by the dice log's timeline (RollTimeline); the server does not send them yet.
+   */
+  round?: number | null;
+  tokenId?: string | null;
+  turnId?: string | null;
+  turnName?: string | null;
+  turnRealName?: string | null;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {

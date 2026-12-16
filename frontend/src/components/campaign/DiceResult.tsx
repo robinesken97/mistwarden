@@ -106,12 +106,16 @@ interface DiceResultProps {
   damageByType?: readonly HitPart[] | null;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
+  /** The timeline's turn look: this entry's creature is the one whose turn it is, and the turn line names it, so line 1 holds the time alone (the name stays for screen readers). */
+  nameInTurnLine?: boolean;
+  /** The timeline's rail: where this entry stands among the rings of its round (the line runs from the first ring to the last). */
+  rail?: 'first' | 'mid' | 'last';
 }
 
 /**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, nameInTurnLine = false, rail }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -233,6 +237,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
         data-dice-card
+        data-rail={rail}
         // The app's one row (index.css ROWS): a ring, the text block and the total; the hairline over a row that follows a row is the rows' own.
         className="row row-lead"
       >
@@ -246,9 +251,10 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
           <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-              <span className="font-semibold text-brand-ink">{subject}</span>
-              {hiddenMark}
-              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
+              {nameInTurnLine
+                ? <span className="sr-only">{subject}{realName && ' (hidden)'} </span>
+                : <><span className="font-semibold text-brand-ink">{subject}</span>{hiddenMark}</>}
+              <span className={cn(!nameInTurnLine && 'ml-2', 'whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
               {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
               {showRoller && shownRoller
                 ? <><span className="sr-only"> {attribution}</span><span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span></>

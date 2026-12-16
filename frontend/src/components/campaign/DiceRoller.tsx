@@ -30,6 +30,8 @@ import { DieButton } from '@/components/ui/DieButton';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import DiceMacroManager from './DiceMacroManager';
 import JumpToNewest from './JumpToNewest';
+import RollTimeline from './RollTimeline';
+import type { TimelineMode } from '@/utils/rollTimeline';
 import { apiErrorStatus, errorSummary } from '@/utils/errors';
 import { rollLabels, savedRollDetail } from '@/utils/savedRolls';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
@@ -97,7 +99,11 @@ const SPECIAL_ROLLS = [
 /**
  * Dice roller component with carousel navigation and secret rolls
  */
-export default function DiceRoller() {
+/**
+ * `timeline` (draft, dev page only for now): draws the log as RollTimeline, rounds only or with turns; none is the plain list. A roll with
+ * no `round` stands as it does in the plain list, so until the server sends rounds nothing differs.
+ */
+export default function DiceRoller({ timeline }: { timeline?: TimelineMode } = {}) {
   const { socket, joinedEpoch, status } = useWebSocket();
   // Joins after the first; see the history load below.
   const rejoins = Math.max(0, joinedEpoch - 1);
@@ -963,31 +969,37 @@ export default function DiceRoller() {
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
           // list: 12 px of air over and under each, a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          <div className="row-list" style={rollColumns(shownRolls)}>
-            {[...shownRolls].reverse().map((roll) => (
-              <Fragment key={rollKey(roll)}>
-              <DiceResult
-                roll={roll}
-                isCurrentUser={user?.id === roll.userId}
-                rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
-                dense
-                damageByType={damageByType(roll)}
-              />
-              {roll.id !== undefined && roll.id === rerollRollId && (
-                <div className="flex justify-end pt-u4 pb-u12">
-                  <Button
-                    type="button"
-                    variant="soft"
-                    icon={RotateCcw}
-                    onClick={() => void rerollWithInspiration()}
-                    disabled={isRolling || rateLimitCooldown > 0}
-                  >
-                    Reroll (Inspiration)
-                  </Button>
-                </div>
-              )}
-              </Fragment>
-            ))}
+          <div className={cn('row-list', timeline && 'log-tl')} style={rollColumns(shownRolls)}>
+            {(() => {
+              const entry = (roll: DiceRolledEvent, ownTurn = false, rail?: 'first' | 'mid' | 'last') => (
+                <Fragment key={rollKey(roll)}>
+                  <DiceResult
+                    roll={roll}
+                    isCurrentUser={user?.id === roll.userId}
+                    rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
+                    dense
+                    damageByType={damageByType(roll)}
+                    nameInTurnLine={ownTurn}
+                    rail={rail}
+                  />
+                  {roll.id !== undefined && roll.id === rerollRollId && (
+                    <div className="flex justify-end pt-u4 pb-u12">
+                      <Button
+                        type="button"
+                        variant="soft"
+                        icon={RotateCcw}
+                        onClick={() => void rerollWithInspiration()}
+                        disabled={isRolling || rateLimitCooldown > 0}
+                      >
+                        Reroll (Inspiration)
+                      </Button>
+                    </div>
+                  )}
+                </Fragment>
+              );
+              const oldestFirst = [...shownRolls].reverse();
+              return timeline ? <RollTimeline rolls={oldestFirst} mode={timeline} renderRoll={entry} /> : oldestFirst.map((roll) => entry(roll));
+            })()}
             {shownRolls.length === 0 && (
               <p className="text-sm leading-5 text-ink-muted text-center py-6">
                 Secret rolls are hidden. Use the eye button to show them.
