@@ -24,6 +24,8 @@ import ChatMessageSkeleton from '@/components/skeletons/ChatMessageSkeleton';
 import { CampaignRole, MessageType } from '@/types';
 import type { Message, ChatMessageBroadcast, ChatMessageEvent, MessageHistoryPage } from '@/types';
 import Button from '@/components/ui/Button';
+import { PanelHeader } from '@/components/ui/PanelHeader';
+import { Block, Hint } from '@/components/ui/Block';
 import { errorMessage, errorSummary } from '@/utils/errors';
 import type { ChatSystemBroadcast } from '@/types';
 import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
@@ -769,11 +771,7 @@ export default function ChatPanel() {
   if (isLoading) {
     return (
       <div className="glass-panel h-full flex flex-col">
-        {/* Header skeleton */}
-        <div className="flex items-center gap-2 p-4 border-b border-moss-green/20">
-          <MessageCircle className="w-5 h-5 text-brand-ink" />
-          <div className="h-5 w-10 bg-moss-green/15 rounded-sm animate-pulse" />
-        </div>
+        {compact || wideHeader ? null : <PanelHeader title="Chat" />}
         {/* Message skeletons */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           <ChatMessageSkeleton variant="long" />
@@ -783,7 +781,7 @@ export default function ChatPanel() {
           <ChatMessageSkeleton variant="short" />
         </div>
         {/* Input placeholder */}
-        <div className="p-4 border-t border-moss-green/20 animate-pulse">
+        <div className="p-4 border-t border-ink/12 animate-pulse">
           <div className="h-16 bg-moss-green/5 rounded-lg" />
         </div>
       </div>
@@ -913,12 +911,7 @@ export default function ChatPanel() {
           {wideHeader && createPortal(<>{shownCount}{clearJoinsButton}</>, wideHeader)}
         </>
       ) : (
-      <div className="flex items-center gap-2 border-b border-moss-green/20 p-4">
-        <MessageCircle className="w-5 h-5 text-brand-ink" />
-        <h3 className="text-lg font-semibold text-brand-ink">Chat</h3>
-        {shownCount}
-        {clearJoinsButton}
-      </div>
+      <PanelHeader title="Chat" actions={<>{shownCount}{clearJoinsButton}</>} />
       )}
 
       <ConfirmDialog
@@ -979,12 +972,10 @@ export default function ChatPanel() {
 
         {/* Messages List */}
         {messages.length === 0 ? (
-          <div className="text-center py-8">
-            <MessageCircle className="w-12 h-12 text-brand-ink/30 mx-auto mb-3" />
-            <p className="text-sm text-warm-gray mb-2">No messages yet</p>
-            <p className="text-xs text-stone-gray">
-              Start a conversation with your party
-            </p>
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <MessageCircle className="w-12 h-12 text-brand-ink/30" />
+            <p className="text-sm text-ink-muted">No messages yet</p>
+            <Hint>Start a conversation with your party</Hint>
           </div>
         ) : (
           <>
@@ -1014,8 +1005,9 @@ export default function ChatPanel() {
       </div>
 
       {/* Input Area */}
-      <div className={`${compact ? 'px-3 py-2' : 'py-4'} border-t border-moss-green/20`}>
-        <form onSubmit={handleSubmit} className="space-y-2">
+      <div className={`${compact ? 'px-3 py-2' : 'py-4'} border-t border-ink/12`}>
+        <form onSubmit={handleSubmit}>
+         <Block>
           {/* At the foot of the row, so the recipient and Send stay one line as the box grows. */}
           <div className="flex items-end gap-2">
             {toList}
@@ -1024,31 +1016,30 @@ export default function ChatPanel() {
           </div>
 
           {goesTo && (
-            <p className={`text-xs text-center flex items-center justify-center gap-1 ${goesTo.gone ? 'text-warning-ink' : 'text-accent-ink'}`}>
+            <Hint className={`flex items-center justify-center gap-1 text-center ${goesTo.gone ? 'text-warning-ink!' : 'text-accent-ink!'}`}>
               <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
               {/* The shield the log shows beside a GM's message, for the campaign's GM by user id. */}
               {goesTo.id === gmUserId && <Shield className="w-3 h-3 shrink-0 text-warning-ink" aria-hidden="true" />}
               <span>{goesTo.gone ? `${goesTo.name} is no longer in the campaign.` : `Only you and ${goesTo.name} can see this.`}</span>
               {goesTo.id === gmUserId && <span className="sr-only">{goesTo.name} is the DM.</span>}
-            </p>
+            </Hint>
           )}
           {boxRefusal ? (
-            <p role="alert" className="text-xs text-danger-ink text-center">{boxRefusal}</p>
+            <Hint className="text-center text-danger-ink!"><span role="alert">{boxRefusal}</span></Hint>
           ) : (
-            typingRefusal && <p className="text-xs text-warning-ink text-center">{typingRefusal}</p>
+            typingRefusal && <Hint className="text-center text-warning-ink!">{typingRefusal}</Hint>
           )}
 
           {/* Rate Limiting Feedback */}
           {!canSend && cooldownSeconds > 0 && (
-            <p className="text-xs text-warning-ink text-center">
+            <Hint className="text-center text-warning-ink!">
               Wait {cooldownSeconds}s before sending another message
-            </p>
+            </Hint>
           )}
           {canSend && countedLength >= LENGTH_WARNING_AT && (
-            <p className="text-xs text-warning-ink text-center" aria-live="polite">
-              {countedLength} of {MAX_CHAT_MESSAGE_LENGTH} characters
-            </p>
+            <Hint className="text-center text-warning-ink!"><span aria-live="polite">{countedLength} of {MAX_CHAT_MESSAGE_LENGTH} characters</span></Hint>
           )}
+         </Block>
         </form>
       </div>
     </div>
