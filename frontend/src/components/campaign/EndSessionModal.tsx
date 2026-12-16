@@ -9,11 +9,14 @@
 
 import { useState } from 'react';
 import { Square, Clock, Hash } from 'lucide-react';
-import { Button, DIALOG_ACTIONS, Modal } from '@/components/ui';
-import { cn } from '@/utils/cn';
+import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/ui';
+import { FactTile, FactTiles } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import { formatDuration } from '@/utils/format';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { BlockHeader } from '@/components/ui/Block';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+
+const FORM_ID = 'end-session-form';
+const NOTES_ID = 'end-session-notes';
 
 /** How long ago, in milliseconds, the session started. */
 function timeSince(startedAt: string): number {
@@ -48,7 +51,7 @@ export default function EndSessionModal({
   const [saveState, setSaveState] = useState(true);
   const [notes, setNotes] = useState('');
 
-  const duration = formatDuration(timeSince(session.startedAt), 'words');
+  const duration = formatDuration(timeSince(session.startedAt), 'hoursMinutes');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,83 +59,67 @@ export default function EndSessionModal({
   };
 
   return (
-    <Modal open onClose={onClose} title="End Session" icon={Square} size="sm" closeDisabled={isSubmitting}>
-      <div className="space-y-5">
-        <p className="text-xs text-ink-muted -mt-4">Campaign will become inactive until the next session.</p>
+    <Modal
+      open
+      onClose={onClose}
+      title="End Session"
+      icon={Square}
+      size="sm"
+      closeDisabled={isSubmitting}
+      footer={
+        <>
+          <Button type="button" onClick={onClose} disabled={isSubmitting} variant="secondary">
+            Cancel
+          </Button>
+          {/* The footer stands outside the form, so the one submit button names it: Enter in the form still ends the session, and only this button submits. */}
+          {/* [C] 9.25rem: as wide as "End Session" (146 px), so Cancel stays where it is while it ends. */}
+          <Button type="submit" form={FORM_ID} variant="danger" loading={isSubmitting} icon={Square} className="min-w-37!">
+            {isSubmitting ? 'Ending' : 'End Session'}
+          </Button>
+        </>
+      }
+    >
+      <form id={FORM_ID} onSubmit={handleSubmit}>
+        <BlockStack>
+          <Hint>Campaign will become inactive until the next session.</Hint>
 
-        {/* Session Summary */}
-        <div className="space-y-3">
-          <BlockHeader as="div" tone="sub">Session summary</BlockHeader>
+          {/* Session Summary */}
+          <RowGroup as="div" headAs="div" title="Session summary">
+            <FactTiles>
+              <FactTile icon={Hash} label="Session" value={`#${session.sessionNumber}`} />
+              <FactTile icon={Clock} label="Duration" value={duration} />
+            </FactTiles>
+          </RowGroup>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex items-center gap-2">
-              <Hash className="w-3.5 h-3.5 text-accent-ink shrink-0" />
-              <div>
-                <p className="text-xs text-warm-gray">Session</p>
-                <p className="text-sm font-semibold text-stone-gray">#{session.sessionNumber}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Clock className="w-3.5 h-3.5 text-accent-ink shrink-0" />
-              <div>
-                <p className="text-xs text-warm-gray">Duration</p>
-                <p className="text-sm font-semibold text-stone-gray">{duration}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Save State Toggle */}
           <SettingsRow bare label="Save game state" hint="Keeps a snapshot of the current map's tokens, the time of day and the spirit layer with this session's record. Play always continues from the live table." hintId="end-session-save-hint">
             <OnOff label="Save game state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
           </SettingsRow>
 
           {/* Session Notes */}
-          <div>
-            <label className="block text-xs font-medium text-stone-gray mb-1.5">
-              Session Notes
-              <span className="ml-1 font-normal text-warm-gray">(optional)</span>
-            </label>
-            <textarea
+          <Block>
+            <FieldLabel htmlFor={NOTES_ID}>
+              Session Notes <span className="font-normal text-ink-muted">(optional)</span>
+            </FieldLabel>
+            <Textarea
+              id={NOTES_ID}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               disabled={isSubmitting}
               rows={3}
               maxLength={2000}
               placeholder="What happened this session? Any notes for next time..."
-              className="input-field w-full resize-none text-sm"
+              className="text-sm"
             />
-            <p className="text-xs text-warm-gray mt-1 text-right">{notes.length}/2000</p>
-            <p className="text-xs text-warm-gray mt-1">
+            <Hint className="text-right">{notes.length}/2000</Hint>
+            <Hint>
               Saved with this session and shown to everyone in the campaign under
               <span className="font-medium"> Session → Past Sessions</span>, so your players
               can read back what happened.
-            </p>
-          </div>
-
-          {/* Footer */}
-          <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
-            <Button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting}
-              variant="secondary"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="danger"
-              loading={isSubmitting}
-              icon={Square}
-              className="text-sm"
-            >
-              {isSubmitting ? 'Ending...' : 'End Session'}
-            </Button>
-          </div>
-        </form>
-      </div>
+            </Hint>
+          </Block>
+        </BlockStack>
+      </form>
     </Modal>
   );
 }

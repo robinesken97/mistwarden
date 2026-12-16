@@ -7,10 +7,14 @@
 // Each address written out in full (https://...) is a link that opens in a
 // new tab; a full stop, comma or bracket after it stays text.
 
+import { Fragment } from 'react';
 import { cn } from '@/utils/cn';
 
 /** A web address, ending before any punctuation that closes the sentence around it. */
 const ADDRESS = /(https?:\/\/[^\s()]*[^\s().,;:])/;
+
+/** An address is broken after a slash, never inside a word (nor at a hyphen): each piece up to its slash(es) is one unbreakable unit, with a break opportunity between pieces. */
+const PIECE = /[^/]+\/*|\/+/g;
 
 interface NoticeTextProps {
   text: string;
@@ -31,7 +35,7 @@ export default function NoticeText({ text, className }: NoticeTextProps) {
             rel="noopener noreferrer"
             className="underline underline-offset-2 hover:text-brand-ink focus:outline-hidden focus:ring-2 focus:ring-brand rounded-xs"
           >
-            {part}
+            {(part.match(PIECE) ?? [part]).map((piece, j) => <Fragment key={j}>{j > 0 && <wbr />}<span className="whitespace-nowrap">{piece}</span></Fragment>)}
           </a>
         ) : (
           part
