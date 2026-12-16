@@ -11,11 +11,11 @@ import { useTokenListIgnoringMovement } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import campaignService from '@/services/campaign.service';
 import type { Token } from '@/types';
-import { Binary, Caption, ColourGrid, GroupHeading, Help, Seg, Sep } from './map/cardParts';
+import { Binary, Caption, ColourGrid, GroupHeading, Seg, Sep } from './map/cardParts';
 import { parseSpiritStyle } from '@/utils/styleAllowlists';
 import { apiErrorMessage } from '@/utils/errors';
 import { Select } from '@/components/ui/Input';
-import { BlockHeader } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 
 // ============================================
 // Spirit Layer Style Options
@@ -271,7 +271,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
           {SPIRIT_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
         </Select>
       </div>
-      <Help>{style.description}</Help>
+      <Hint>{style.description}</Hint>
       {selectedStyle === 'custom' && (<>
         <ColourGrid label="Hue" swatches={[]} value={customColor} onChange={handleCustomColorChange} />
         <Seg
@@ -286,9 +286,9 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       <Sep />
       <GroupHeading>For everyone on this scene</GroupHeading>
       {!viewedMap ? (
-        <Help>No scene is loaded.</Help>
+        <Hint>No scene is loaded.</Hint>
       ) : spiritTokens.length === 0 ? (
-        <Help>No tokens are in the spirit realm on this scene.</Help>
+        <Hint>No tokens are in the spirit realm on this scene.</Hint>
       ) : (<>
         <BlockHeader as="div" tone="sub" count={spiritTokens.length}>Spirits in the realm</BlockHeader>
         {/* Its own scroll, at most 3 rows tall, so the card stays shorter than the map. */}
@@ -307,7 +307,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
           ))}
         </div>
       </>)}
-      <Help>Send a token here from its menu: Send to Spirit Realm.</Help>
+      <Hint>Send a token here from its menu: Send to Spirit Realm.</Hint>
     </>
   );
 }

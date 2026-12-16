@@ -38,3 +38,10 @@ it('offers a Flexible character a campaign of a system this build does not have,
   expect(screen.getByText('Old Table')).toBeTruthy();
   expect(screen.queryByText('Typed Table')).toBeNull();
 });
+
+it('names each campaign for a screen reader by its name, description and game system', async () => {
+  listCampaigns.mockResolvedValue({ campaigns: [{ id: 'camp-open', name: 'Open Table', description: 'Drop-in games', gameSystem: null }] });
+  render(<AssignCharacterModal isOpen character={flexible} onClose={vi.fn()} onConfirm={vi.fn()} />);
+  const radio = await screen.findByRole('radio', { name: /Open Table/ });
+  expect(radio).toHaveAccessibleName(/Open Table.*Drop-in games.*Flexible/);
+});

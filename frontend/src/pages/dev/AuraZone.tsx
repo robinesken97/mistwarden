@@ -20,7 +20,8 @@ import type { MapArea } from '@/types/areas';
 import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types/gameSystem';
-import { Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
+import { Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
+import { Hint } from '@/components/ui/Block';
 import { RailPopover } from '@/components/campaign/map/MapRail';
 import { GRID_SWATCHES, GRID_WIDTHS } from '@/components/campaign/map/mapControlItems';
 import GmFogControls from '@/components/campaign/GmFogControls';
@@ -168,7 +169,7 @@ function RailCards() {
               <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={GRID_SWATCHES[0].value} onChange={noop} hex={false} />
               <Slider label="Opacity" valueText="40 %" min={10} max={100} step={5} value={40} onChange={noop} />
               <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={GRID_WIDTHS[0].value} onChange={noop} />
-              <Help>Hidden: the picture has its own grid. Snapping, measuring and fog keep using this one.</Help>
+              <Hint>Hidden: the picture has its own grid. Snapping, measuring and fog keep using this one.</Hint>
             </div>
           </RailPopover>
         </section>

@@ -18,10 +18,10 @@ import { stateBadges, tokenStates } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import { Hint } from '@/components/ui/Block';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { STATE_KIND_TONE } from '../tokenCard/stateTone';
-import { Help } from './cardParts';
 import { cn } from '@/utils/cn';
 
 /** The badge slot's width in px: the 26 px badge and its ring. */
@@ -41,7 +41,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
     () => tokens.map((token) => ({ token, states: tokenStates(token, effects) })).filter((row) => row.states.length > 0),
     [tokens, effects],
   );
-  if (rows.length === 0) return <Help className="pb-4">No token on this map has a condition or an effect.</Help>;
+  if (rows.length === 0) return <Hint className="pb-4">No token on this map has a condition or an effect.</Hint>;
   return (
     <ul aria-label="Tokens with conditions or effects" className="pb-1">
       {rows.map(({ token, states }) => {
