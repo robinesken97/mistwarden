@@ -366,10 +366,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
-          {(crit || autoFailed(roll.purpose) || parts.terms.length > 0) && (
-            <div data-dice-terms className={cn(LINE_GAP, 'flex flex-wrap gap-u8', outcome && parts.terms.length === 0 && !autoFailed(roll.purpose) && '@min-[25rem]/log:hidden')}>
+          {((crit && !outcome) || autoFailed(roll.purpose) || parts.terms.length > 0) && (
+            <div data-dice-terms className={cn(LINE_GAP, 'flex flex-wrap gap-u8')}>
               {crit && !outcome && <StatusPill key="crit" size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill>}
-              {crit && outcome && <span key="crit" className="inline-flex @min-[25rem]/log:hidden"><StatusPill size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill></span>}
               {autoFailed(roll.purpose) && <span data-dice-autofail className="inline-flex"><StatusPill size="md" tone="danger">Automatic failure</StatusPill></span>}
               {parts.terms.map((term) => {
                 // A rider's die ("Hunter's Mark +1d6") as its die beside the name, not as text (ui rules: rolled extras).
@@ -385,9 +384,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         {/* The right column: the total, one column wide for every row of the log (the list sets --roll-total to its longest), so the
             numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
-          {/* How it ended, beside the total where the log is wide enough (by the log's width: the rail on a landscape tablet is narrower than a phone). */}
+          {/* How it ended, beside the total from a tablet up, under it on a phone (Robin 16.12.). */}
           {outcome && (
-            <span data-dice-outcome="beside" className={cn('hidden flex-col items-end gap-y-(--row-l2) text-sm leading-5 font-semibold @min-[25rem]/log:flex', outcomeInk)}>
+            <span data-dice-outcome="beside" className={cn('hidden flex-col items-end gap-y-(--row-l2) text-sm leading-5 font-semibold min-[46rem]:flex', outcomeInk)}>
               {crit && <span className={CAP}>Critical</span>}
               <span className={CAP}>{outcome.text}</span>
             </span>
@@ -413,7 +412,12 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </span>
             ) : <TotalLine>{total}</TotalLine>}
             {/* How it ended, under the total: the same place for an attack, a save and a check. Flush right and out of the column's width, so the totals keep one line. */}
-            {outcome && <span data-dice-outcome="under" className={cn('flex w-0 min-w-full justify-end whitespace-nowrap text-sm leading-5 font-semibold @min-[25rem]/log:hidden', CAP, outcomeInk)}>{outcome.text}</span>}
+            {outcome && (
+              <span data-dice-outcome="under" className={cn('flex w-0 min-w-full flex-col items-end gap-y-(--row-l2) whitespace-nowrap text-sm leading-5 font-semibold min-[46rem]:hidden', outcomeInk)}>
+                {crit && <span className={CAP}>Critical</span>}
+                <span className={CAP}>{outcome.text}</span>
+              </span>
+            )}
           </span>
         </span>
       </motion.div>
