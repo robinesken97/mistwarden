@@ -139,7 +139,8 @@ export default function InvitationModal({
 
           {/* Character Selection: several can come along, so each is a CheckRow */}
           <RowGroup
-            title="Select Characters (Optional)"
+            title="Select Characters"
+            count="(optional)"
             note="Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later."
           >
             {loading ? (

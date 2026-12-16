@@ -94,6 +94,64 @@ describe('InvitePlayerModal', () => {
     expect(inviteUserToCampaign).toHaveBeenCalledWith('camp-1', 'u-alicia', false, 14);
   });
 
+  it('lists the matches as one named radio group of rows, the picked one checked, and sends nothing on Enter', async () => {
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const group = await screen.findByRole('radiogroup', { name: 'People who match' });
+    expect(group.querySelectorAll('.row')).toHaveLength(2);
+    const alicia = screen.getByRole('radio', { name: 'Alicia' }) as HTMLInputElement;
+    expect(alicia.checked).toBe(false);
+    fireEvent.click(alicia);
+    expect(alicia.checked).toBe(true);
+    expect(alicia.closest('.row')?.querySelector('svg')).not.toBeNull();
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    expect(inviteUserToCampaign).not.toHaveBeenCalled();
+  });
+
+  // The shared RadioRow: an empty circle on every row not chosen, the check on the chosen one, the picture as the row's lead.
+  it('shows an empty circle on every unchosen row and the check on the chosen one', async () => {
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const rows = (await screen.findByRole('radiogroup', { name: 'People who match' })).querySelectorAll('label.row');
+    const circle = (row: Element) => row.querySelector('span.rounded-full.border.border-ink\\/40');
+    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [true, false]]);
+    fireEvent.click(screen.getByRole('radio', { name: 'Alicia' }));
+    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [false, true]]);
+  });
+
+  // Only the list of matches scrolls: the note about the first 20 matches and the email switch stay in sight under it.
+  it('scrolls only the list of matches: the search field, the note, the email switch and the buttons stay in place', async () => {
+    listInvitableUsers.mockResolvedValue({ users: [alice], hasMore: true });
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const group = await screen.findByRole('radiogroup', { name: 'People who match' });
+    expect(group.className).toMatch(/overflow-y-auto/);
+    for (const outside of [searchBox(), screen.getByText(/Showing the first 20 matches/), screen.getByRole('switch', { name: 'Also email them an invitation' }), screen.getByRole('button', { name: /send invitation/i })]) {
+      expect(group.contains(outside)).toBe(false);
+    }
+  });
+
+  it('keeps an error outside the scroller, and the footer the same while it sends', async () => {
+    inviteUserToCampaign.mockReturnValue(new Promise(() => {}));
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Alicia' }));
+    const send = screen.getByRole('button', { name: /send invitation/i });
+    const before = [send.className, send.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className];
+    fireEvent.click(send);
+    const sending = await screen.findByRole('button', { name: /sending/i });
+    expect([sending.className.replace(/\s+/g, ' ').includes('min-w-42!'), sending.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className]).toEqual([true, before[1], before[2]]);
+    expect(before[0]).toContain('min-w-42!');
+  });
+
+  it('puts a refusal outside the scroller, above the buttons', async () => {
+    listInvitableUsers.mockRejectedValue(new Error('nope'));
+    open();
+    fireEvent.change(searchBox(), { target: { value: 'ali' } });
+    const alert = await screen.findByRole('alert');
+    expect(alert.closest('.overflow-y-auto')).toBeNull();
+  });
+
   it('says when more people match than are shown', async () => {
     listInvitableUsers.mockResolvedValue({ users: [alice], hasMore: true });
     open();

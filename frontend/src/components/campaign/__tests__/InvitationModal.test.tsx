@@ -36,7 +36,7 @@ const invitationTo = (gameSystem: GameSystem | null): CampaignInvitation => ({
 
 const offered = async (gameSystem: GameSystem | null) => {
   render(<InvitationModal invitation={invitationTo(gameSystem)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
-  await screen.findByText('Select Characters (Optional)');
+  await screen.findByText('Select Characters');
   await vi.waitFor(() => expect(screen.queryByText('Loading characters')).toBeNull());
   return ['Dwarf', 'Wanderer', 'Oracle', 'Taken'].filter((name) => screen.queryByText(name) !== null);
 };
@@ -92,7 +92,7 @@ describe('InvitationModal', () => {
     expect(box).not.toBeChecked();
     fireEvent.click(screen.getByText('Dwarf'));
     expect(box).toBeChecked();
-    expect(screen.getByRole('heading', { name: 'Select Characters (Optional)', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Select Characters\s*\(optional\)$/, level: 3 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Decline' })).toHaveAttribute('type', 'button');
     expect(screen.getByRole('button', { name: 'Accept' })).toHaveAttribute('type', 'button');
   });
