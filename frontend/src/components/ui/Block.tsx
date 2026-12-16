@@ -30,7 +30,7 @@ export interface BlockHeaderProps {
   icon?: LucideIcon | ReactNode;
   /** A quiet count or value at the header's end (muted, regular weight). */
   count?: ReactNode;
-  /** A value at the header's right end; it wraps to a line of its own, as a whole, when the line is too short. */
+  /** A value at the header's right end, 14/600; it wraps to a line of its own, as a whole, when the line is too short. */
   end?: ReactNode;
   /** The heading element; a `label` names a field. */
   as?: 'h3' | 'h4' | 'div' | 'label' | 'p';
@@ -57,8 +57,8 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} style={wrap ? { height: 'auto', minHeight: tone === 'sub' ? 'var(--row-sub)' : undefined } : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5', wrap && 'flex-wrap gap-y-3', bold ? 'font-bold' : 'font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
       {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
-      {count !== undefined && <span className={cn('whitespace-nowrap font-normal text-ink-muted', CAP)}>{count}</span>}
-      {end !== undefined && <span className={cn('ml-auto whitespace-nowrap font-semibold', CAP)}>{end}</span>}
+      {count !== undefined && <span className={cn('font-normal text-ink-muted', wrap && 'whitespace-nowrap', CAP)}>{count}</span>}
+      {end !== undefined && <span className={cn('ml-auto whitespace-nowrap text-sm leading-5 font-semibold', CAP)}>{end}</span>}
     </Tag>
   );
 }

@@ -21,7 +21,6 @@
 import { useState } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
-import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -90,7 +89,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, dashed, m
         tone="sub"
         as="div"
         count={budget === null ? `Moved ${movedFt} ft` : `${movedFt} of ${budget} ft`}
-        end={left && <span className={cn('text-sm leading-5', LEFT_TONE[left.tone])}>{left.text}</span>}
+        end={left && <span className={LEFT_TONE[left.tone]}>{left.text}</span>}
       >
         Movement
       </BlockHeader>
