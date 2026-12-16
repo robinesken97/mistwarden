@@ -964,6 +964,8 @@ select:not([multiple], [size]) {
   --row-note: .75rem;
   --head-gap: 1.5rem;
   --block-gap: 3.75rem;
+  /* Character sheet sections (both columns and where they stack), ink to ink, no hairline between them (Robin 15.12.). */
+  --sheet-gap: 2.5rem;
   --row-rule: rgb(var(--rgb-ink) / 0.12);
   /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
      filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
@@ -1066,17 +1068,17 @@ select:not([multiple], [size]) {
 .block-col > .row-sub, [data-card-body] > .row-sub { --sub-has: var(--row-in); margin-bottom: calc(var(--sub-gap) - var(--sub-has)); }
 .row-group > :is(.row-sub, .group-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: var(--row-air); }
 .block-col > .row-sub:has(+ :is(.row:not(.row-flush), [data-row], [data-row-item]), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: calc(var(--row-in) + var(--row-air)); }
-/* A group's own note (RowGroup note): 12 px under the sub-header, then the group's gap to its first ink. */
+/* A group's own note (RowGroup note): 12 px under the sub-header, then 24 to its first ink, as any note to its first row (--head-gap). */
 .row-group > .row-sub:has(+ .group-note) { margin-bottom: 0; }
-.group-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
+.group-note { --sub-gap: var(--head-gap); margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
 /* First under a card's tab line: 16 px of ink under the line. */
 :has(> [role=tablist]) + [data-card-body] > .row-sub:first-child { margin-top: calc(var(--grp-line) - var(--card-pad-top)); }
 /* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
 .row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }
 .row-list.row-list-ruled { margin-top: 0; }
-/* Under a note (BlockRows afterNote): no line, the first row keeps its air, so the note's ink is 24 px from the first title (head-gap). */
-.row-list.row-list-note { margin-top: 0; }
+/* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
+.hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
 /* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
 .row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
@@ -1156,15 +1158,26 @@ select:not([multiple], [size]) {
 @layer components {
   .sheet-title + * { margin-top: var(--row-in); text-box: trim-start cap alphabetic; }
   .sheet-title + :is(:has(> :is(.row, [data-row], [data-row-item]):first-child), .row, [data-row], [data-row-item]) { margin-top: 0; text-box: none; }
-  /* The title's words on whole pixels (their capitals rounded down, the fraction given to the air above), so the head and all under it stay on the pixel grid. A head with
-     a control beside the title is as tall as the control. */
-  .sheet-title > :only-child { margin-top: calc(round(down, 1cap, 1px) - 1cap); }
+  /* The title's words on whole pixels (their capitals rounded down, the fraction given to the air above), so the head and all under it stay on the pixel grid. A button
+     beside the title (HeadButton) has no height of its own. */
+  .sheet-title > :first-child { margin-top: calc(round(down, 1cap, 1px) - 1cap); }
   /* A sheet section's list of rows (sheetStyle SHEET_ROWS) owns its air, to its first row's highest ink and its last row's lowest
-     ink: each row keeps 12 px of air to them (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 16 px
-     of ink from the note's baseline. Last in its section: its last row's air given back, so what follows sets the 16 (a card's
+     ink: each row keeps 12 px of air to them (the ring, a wrapped title's capitals, a filled control's frame). Under a note: 24 px
+     of ink from the note's baseline (--head-gap, as in a card). Last in its section: its last row's air given back, so what follows sets the 16 (a card's
      padding, P; the column's gap to the next section). A last row left open ends with its details, which keep their own air. */
-  p + .sheet-rows { margin-top: calc(1rem - var(--row-air)); }
+  p + .sheet-rows { margin-top: calc(var(--head-gap) - var(--row-air)); }
   .sheet-rows:last-child:has(> [data-row-item]:last-child > .library-row:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+  /* A sheet column (FifthEditionCharacterView COLUMN) spaces its sections --sheet-gap of ink, so a section ends on its last ink: text on its baseline, a list of rows without the air of its last row. */
+  .sheet-col > section > p:last-child { text-box: trim-end cap alphabetic; }
+  /* A section of one paragraph ("None recorded") is trimmed at both ends. */
+  .sheet-col > section > .sheet-title + p:last-child { text-box: trim-both cap alphabetic; }
+  .sheet-col > .sheet-ends-in-rows { margin-bottom: calc(-1 * var(--row-air)); }
+  /* The skills' grid: a row is 30 px, 44 on a touch screen (SkillsList ROW), the 12 px pip centred over its 1 px rule: 12 px from the title's line
+     to the first pip; the last row ends on its capitals. */
+  .sheet-ends-in-skills { --skill-row: 1.875rem; }
+  @media (pointer: coarse) { .sheet-ends-in-skills { --skill-row: 2.75rem; } }
+  .sheet-ends-in-skills > .sheet-title + * { margin-top: calc(var(--row-in) - (var(--skill-row) - 1px - .75rem) / 2); }
+  .sheet-col > .sheet-ends-in-skills { margin-bottom: calc((1cap - var(--skill-row)) / 2); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup

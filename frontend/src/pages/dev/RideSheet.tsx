@@ -22,7 +22,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { ActiveEffects } from '@/components/character-sheets/fifth-edition/components/ActiveEffects';
 import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems/fifthEdition';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import DiceResult from '@/components/campaign/DiceResult';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 
@@ -108,14 +108,14 @@ export default function RideSheet() {
       <h1 className="mb-4 text-xl font-semibold">Ride (dev): riders, attacks, log</h1>
       <div className="grid items-start gap-6 min-[820px]:grid-cols-2">
         <div className="flex flex-col gap-6">
-          {/* AttacksList's sections (Actions, Reactions) in the sheet's column, 16 px apart (FifthEditionCharacterView COLUMN). */}
-          <div className={`${card} flex flex-col gap-4`} data-ride="marked">
+          {/* AttacksList's sections (Actions, Reactions) in the sheet's column (SHEET_COLUMN). */}
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="marked">
             <AttacksList attacks={[]} derived={[bow]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
-          <div className={`${card} flex flex-col gap-4`} data-ride="other">
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="other">
             <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
-          <div className={`${card} flex flex-col gap-4`} data-ride="options">
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="options">
             <AttacksList attacks={[]} derived={sheetDerivedAttacks(BARBARIAN, [], { applied: RECKLESS })} applied={RECKLESS} mods={sheetAttackModifiers(BARBARIAN, RECKLESS)}
               characterId="char-brann" critFor="Greatsword" onRollAttack={noop} onRollDamage={noop} />
           </div>
