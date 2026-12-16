@@ -25,17 +25,18 @@ type Step = 'password' | 'scan' | 'backup-codes';
 /** What the last press of a Copy button did; 'idle' once its note has gone. */
 type CopyState = 'idle' | 'copied' | 'failed';
 
-export default function MFASetupPage() {
+/** `sample`: the page on a later step with sample data, for the dev page only (/dev/profile?setup=scan). */
+export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCodeUrl: string; secret: string; backupCodes: string[] } }) {
   const navigate = useNavigate();
   const { authenticated, loading, serverUnreachable, retryAuthCheck, setupMFA, completeMFASetup } = useAuth();
 
   // Setup data
-  const [qrCodeUrl, setQrCodeUrl] = useState('');
-  const [secret, setSecret] = useState('');
-  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [qrCodeUrl, setQrCodeUrl] = useState(sample?.qrCodeUrl ?? '');
+  const [secret, setSecret] = useState(sample?.secret ?? '');
+  const [backupCodes, setBackupCodes] = useState<string[]>(sample?.backupCodes ?? []);
 
   // UI state
-  const [step, setStep] = useState<Step>('password');
+  const [step, setStep] = useState<Step>(sample?.step ?? 'password');
   const [password, setPassword] = useState('');
   const [starting, setStarting] = useState(false);
   const [passwordError, setPasswordError] = useState('');
