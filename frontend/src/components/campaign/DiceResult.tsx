@@ -210,7 +210,10 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     // A damage or heal roll's slot level, term chips and damage type, from the line its purpose carries (rollParts).
     const parts = rollParts(kind, what.what);
     const mode = rollMode(breakdown);
-    const crit = critText(kind, breakdown);
+    // 5E 2014: only an attack has a critical, so a save and a check end in success or fail alone.
+    const crit = roll.aim && kind !== 'attack' ? null : critText(kind, breakdown);
+    const outcome = roll.aim?.outcome;
+    const outcomeInk = outcome?.good ? 'text-success-ink' : 'text-danger-ink';
     const kindInk = (kind ? KIND_INK[kind]?.text : undefined) ?? 'text-ink-muted';
     const sums = sumsByType ?? [];
     // Where the right column shows the types (damageByType), the label line names the kind instead of repeating them; where it does not know them, the label line keeps them.
@@ -364,8 +367,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
           {(crit || autoFailed(roll.purpose) || parts.terms.length > 0) && (
-            <div data-dice-terms className={cn(LINE_GAP, 'flex flex-wrap gap-u8')}>
-              {crit && <StatusPill key="crit" size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill>}
+            <div data-dice-terms className={cn(LINE_GAP, 'flex flex-wrap gap-u8', outcome && parts.terms.length === 0 && !autoFailed(roll.purpose) && '@min-[25rem]/log:hidden')}>
+              {crit && <span key="crit" className={cn('inline-flex', outcome && '@min-[25rem]/log:hidden')}><StatusPill size="md" tone={crit.tone === 'success' ? 'ok' : 'danger'}>{crit.text.replace('\n', ' ')}</StatusPill></span>}
               {autoFailed(roll.purpose) && <span data-dice-autofail className="inline-flex"><StatusPill size="md" tone="danger">Automatic failure</StatusPill></span>}
               {parts.terms.map((term) => {
                 // A rider's die ("Hunter's Mark +1d6") as its die beside the name, not as text (ui rules: rolled extras).
@@ -381,6 +384,13 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         {/* The right column: the total, one column wide for every row of the log (the list sets --roll-total to its longest), so the
             numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
+          {/* How it ended, beside the total where the log is wide enough (by the log's width: the rail on a landscape tablet is narrower than a phone). */}
+          {outcome && (
+            <span data-dice-outcome="beside" className={cn('hidden flex-col items-end gap-y-(--row-l2) text-sm leading-5 font-semibold @min-[25rem]/log:flex', outcomeInk)}>
+              {crit && <span className={CAP}>Critical</span>}
+              <span className={CAP}>{outcome.text}</span>
+            </span>
+          )}
           <span className={RIGHT_COLUMN}>
             {sums.length > 1 ? (
               <>
@@ -402,7 +412,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </span>
             ) : <TotalLine>{total}</TotalLine>}
             {/* How it ended, under the total: the same place for an attack, a save and a check. Flush right and out of the column's width, so the totals keep one line. */}
-            {roll.aim?.outcome && <span data-dice-outcome className={cn('flex w-0 min-w-full justify-end whitespace-nowrap text-sm leading-5 font-semibold', CAP, roll.aim.outcome.good ? 'text-success-ink' : 'text-danger-ink')}>{roll.aim.outcome.text}</span>}
+            {outcome && <span data-dice-outcome="under" className={cn('flex w-0 min-w-full justify-end whitespace-nowrap text-sm leading-5 font-semibold @min-[25rem]/log:hidden', CAP, outcomeInk)}>{outcome.text}</span>}
           </span>
         </span>
       </motion.div>
