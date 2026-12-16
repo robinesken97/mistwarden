@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TemporaryHpDialog from '../TemporaryHpDialog';
+import { waitForDialogFocus } from '@/test/dialogFocus';
 
 function open(current: number, system: string | null = 'FIFTH_EDITION') {
   const onTake = vi.fn();
@@ -81,6 +82,8 @@ describe('on a touch screen and from the keyboard', () => {
   it('puts the cursor on Take M, which says why it asks, and Enter takes it', async () => {
     const user = userEvent.setup();
     const { onTake } = open(10);
+    await waitForDialogFocus();
+    expect(box()).toHaveFocus();
     await user.type(box(), '12{Enter}');
 
     const takeNew = screen.getByRole('button', { name: 'Take 12' });
@@ -89,5 +92,24 @@ describe('on a touch screen and from the keyboard', () => {
     expect(screen.getByRole('button', { name: 'Keep 10' })).toHaveAccessibleDescription(/Corvel already has 10 temporary hit points/);
     await user.keyboard('{Enter}');
     expect(onTake).toHaveBeenCalledWith(12);
+  });
+
+  it('grants once on Enter in the field, Cancel never submitting', async () => {
+    const { onTake } = open(0);
+    const user = userEvent.setup();
+    await waitForDialogFocus();
+    expect(box()).toHaveFocus();
+    await user.type(box(), '7{Enter}');
+    expect(onTake).toHaveBeenCalledTimes(1);
+    expect(onTake).toHaveBeenCalledWith(7);
+  });
+
+  it('puts the cursor on Take once the choice is asked, both buttons carrying the question', () => {
+    open(10);
+    grant('12');
+    const take = screen.getByRole('button', { name: 'Take 12' });
+    expect(take).toHaveFocus();
+    expect(take).toHaveAccessibleDescription(/already has 10 temporary hit points/);
+    expect(screen.getByRole('button', { name: 'Keep 10' })).toHaveAccessibleDescription(/already has 10/);
   });
 });

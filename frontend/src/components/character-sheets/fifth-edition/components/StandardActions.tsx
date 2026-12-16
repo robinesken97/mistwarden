@@ -13,7 +13,6 @@
  */
 
 import { useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronsRight, EyeOff, Hourglass, Key, Link, Search, Shield, Users, Wind, type LucideIcon } from 'lucide-react';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { TurnEconomy } from '@/types/economy';
 import type { CombatantEntry } from '@/types';
@@ -23,24 +22,16 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { ActionDisc } from '@/components/campaign/tokenCard/stateTone';
 import { RowGroup } from '@/components/ui/Row';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
 import { Input } from '@/components/ui/Input';
-import { spellSymbol } from '@/utils/libraryRowContent';
 import { movementLeftFt } from '@/utils/movementCost';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 
-const ICONS: Record<TurnRowKey, LucideIcon> = {
-  dash: ChevronsRight, disengage: Wind, dodge: Shield, help: Users, hide: EyeOff,
-  ready: Hourglass, search: Search, useObject: Key, grapple: Link, shove: ArrowRight,
-};
-
-/** The grey ring of a rule's row (mock `.ring.r-gry`). */
-const GREY_RING = spellSymbol(null).ring;
 /** The Use slot: as wide as "Active" in the soft button. */
 const USE_SLOT = 80;
 /** An opened row's details start in the text column: 40 px symbol + 12 px gap. */
@@ -129,14 +120,13 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
       </div>
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
         {TURN_ROWS.map(({ key, name: row, meta }) => {
-          const Icon = ICONS[key];
           const until = activeUntil(key, economy, !!dodging);
           const gone = actionGone || (key === 'ready' && economy.reaction);
           return (
             <StaticLibraryRow
               key={key}
               data-turn-action={key}
-              symbol={<SymbolDisc ring={GREY_RING} className="size-10"><Icon className="size-5" strokeWidth={1.75} /></SymbolDisc>}
+              symbol={<ActionDisc name={key} />}
               name={row}
               parts={[until ? <span className="text-brand-ink">{until}</span> : meta]}
               slots={[{
