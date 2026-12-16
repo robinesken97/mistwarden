@@ -136,8 +136,6 @@ export default function InvitePlayerModal({
     }
   };
 
-  // A list of rows starts with its row's 12 px of air, which counts to the 24 px of ink from the note over it: the field's gap gives that much back.
-  const listFirst = !searching && users.length > 0;
   const showNoMatches = !searching && answered === term && users.length === 0;
   const wholeNameOnly = term.length < INVITE_SEARCH_MIN_LENGTH;
 
@@ -155,20 +153,20 @@ export default function InvitePlayerModal({
           <Button type="button" onClick={onClose} disabled={sending} variant="secondary">
             Cancel
           </Button>
-          {/* As wide as "Send Invitation" below sm, so the footer stacks or not alike while it sends. */}
+          {/* [C] 10.5rem: as wide as "Send Invitation", so the footer stacks or not alike, and Cancel stays where it is, while it sends. */}
           <Button
             onClick={handleInvite}
             disabled={!selectedUserId}
             loading={sending}
             icon={Mail}
-            className="max-sm:min-w-44!"
+            className="min-w-42!"
           >
             {sending ? 'Sending...' : 'Send Invitation'}
           </Button>
         </>
       }
     >
-      <BlockStack className="min-h-0 flex-1">
+      <BlockStack className="min-h-0">
         <Field
           className="shrink-0"
           label="Search by display name"
@@ -189,7 +187,7 @@ export default function InvitePlayerModal({
         </Field>
 
         {/* The body scrolls between the search field and the buttons and fades where there is more; 12 px of room each side for a row's fill (RadioList), 4 above and below so the trimmed first line keeps its tops. */}
-        <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 flex-1 overflow-y-auto px-3 py-1', listFirst && 'mt-[calc(var(--row-air)*-1-0.25rem)]', scrollFade(more, { axis: 'y' }))}>
+        <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 scroll-py-12 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
           <BlockStack>
             {searching && (
               <div className="flex items-center justify-center py-4" aria-live="polite">

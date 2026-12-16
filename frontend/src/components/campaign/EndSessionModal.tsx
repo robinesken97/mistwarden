@@ -72,7 +72,8 @@ export default function EndSessionModal({
             Cancel
           </Button>
           {/* The footer stands outside the form, so the one submit button names it: Enter in the form still ends the session, and only this button submits. */}
-          <Button type="submit" form={FORM_ID} variant="danger" loading={isSubmitting} icon={Square}>
+          {/* [C] 9.25rem: as wide as "End Session" (146 px), so Cancel stays where it is while it ends. */}
+          <Button type="submit" form={FORM_ID} variant="danger" loading={isSubmitting} icon={Square} className="min-w-37!">
             {isSubmitting ? 'Ending...' : 'End Session'}
           </Button>
         </>

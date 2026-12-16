@@ -145,7 +145,7 @@ describe('CampaignImportDialog done screen', () => {
       expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it('gives the main button of every step the same width below sm, so the footer stacks alike', async () => {
+    it('gives the main button of every step the same width, so the footer stacks alike', async () => {
       previewCampaignImport.mockResolvedValue(preview);
       importCampaign.mockResolvedValue({ campaignId: 'c1', campaignName: 'Lantern Road', mapCount: 1, tokenCount: 1, creatureCount: 1, tokenTemplateCount: 1, skipped: [], warnings: [] });
       render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
@@ -153,7 +153,7 @@ describe('CampaignImportDialog done screen', () => {
       const classes: string[] = [(await screen.findByRole('button', { name: /Import Campaign/ })).className];
       fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
       classes.push((await screen.findByRole('button', { name: 'Open Campaign' })).className);
-      expect(classes.every((c) => c.includes('max-sm:min-w-48!'))).toBe(true);
+      expect(classes.every((c) => c.includes('min-w-47!'))).toBe(true);
     });
   });
 

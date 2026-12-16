@@ -354,7 +354,8 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
             <Button onClick={onClose} disabled={isSaving} variant="secondary">
               Cancel
             </Button>
-            <Button onClick={handleSave} disabled={isSaving || periods.length === 0}>
+            {/* [C] 8rem: as wide as "Save Periods", so Cancel stays where it is while it saves. */}
+            <Button onClick={handleSave} disabled={isSaving || periods.length === 0} className="min-w-32!">
               {isSaving ? 'Saving...' : 'Save Periods'}
             </Button>
           </>
@@ -364,34 +365,31 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         <div className="shrink-0 pb-6">
           <Hint>Define the time-of-day periods and their visual effects.</Hint>
         </div>
-        {/* The line above the buttons shows while the list scrolls (the fade says the same on the list's foot); the box keeps its height either way. */}
-        <div className={cn('flex min-h-0 flex-1 flex-col border-b pb-4', more === 'none' ? 'border-transparent' : 'border-(--row-rule)')}>
-          {/* The room round the list (-m-1 p-1) is for the focus rings, which the scrolling box would cut. */}
-          <div ref={bodyRef} className={cn('flex-1 min-h-0 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
-            <BlockStack>
-              {/* Period Editors */}
-              {periods.map((period, index) => (
-                <PeriodEditor
-                  key={index}
-                  period={period}
-                  index={index}
-                  canDelete={periods.length > 1}
-                  onChange={handlePeriodChange}
-                  onDelete={handleDeletePeriod}
-                />
-              ))}
+        {/* The room round the list (-m-1 p-1) is for the focus rings, which the scrolling box would cut; it fades where there is more. */}
+        <div ref={bodyRef} className={cn('flex-1 min-h-0 scroll-py-12 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
+          <BlockStack>
+            {/* Period Editors */}
+            {periods.map((period, index) => (
+              <PeriodEditor
+                key={index}
+                period={period}
+                index={index}
+                canDelete={periods.length > 1}
+                onChange={handlePeriodChange}
+                onDelete={handleDeletePeriod}
+              />
+            ))}
 
-              {/* Add Period, and 24 px under it, at the very end, Restore Defaults, which replaces the list */}
-              {periods.length < 20 && (
-                <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full">
-                  Add Period
-                </Button>
-              )}
-              <Button variant="soft-ghost" icon={RotateCcw} onClick={handleRestoreDefaults} className="w-full">
-                Restore Defaults
+            {/* Add Period, and 24 px under it, at the very end, Restore Defaults, which replaces the list */}
+            {periods.length < 20 && (
+              <Button variant="secondary" icon={Plus} onClick={handleAddPeriod} className="w-full">
+                Add Period
               </Button>
-            </BlockStack>
-          </div>
+            )}
+            <Button variant="soft-ghost" icon={RotateCcw} onClick={handleRestoreDefaults} className="w-full">
+              Restore Defaults
+            </Button>
+          </BlockStack>
         </div>
       </Modal>
 

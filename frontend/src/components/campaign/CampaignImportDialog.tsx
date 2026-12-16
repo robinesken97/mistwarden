@@ -160,8 +160,8 @@ export default function CampaignImportDialog({
 
   const importing = step === 'importing';
 
-  // The footer's buttons, by step: the main one last, below sm as wide as "Import Campaign", so the footer stacks or not alike in every step.
-  const main = 'max-sm:min-w-48!';
+  // The footer's buttons, by step: the main one last. [C] 11.75rem: as wide as "Import Campaign" in every step, so the footer stacks or not alike below sm and Cancel / Close stays where it is.
+  const main = 'min-w-47!';
   const footer =
     // The same two buttons while it imports, Cancel off and the main one busy: the footer does not leave when it is pressed.
     (step === 'preview' || step === 'importing') && preview ? (
@@ -215,7 +215,7 @@ export default function CampaignImportDialog({
       fitContent
     >
       {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
-      <div ref={bodyRef} className={cn('min-h-0 flex-1 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>

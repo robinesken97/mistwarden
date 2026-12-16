@@ -139,8 +139,8 @@ describe('InvitePlayerModal', () => {
     const before = [send.className, send.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className];
     fireEvent.click(send);
     const sending = await screen.findByRole('button', { name: /sending/i });
-    expect([sending.className.replace(/\s+/g, ' ').includes('max-sm:min-w-44!'), sending.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className]).toEqual([true, before[1], before[2]]);
-    expect(before[0]).toContain('max-sm:min-w-44!');
+    expect([sending.className.replace(/\s+/g, ' ').includes('min-w-42!'), sending.parentElement?.className, screen.getByRole('button', { name: 'Cancel' }).className]).toEqual([true, before[1], before[2]]);
+    expect(before[0]).toContain('min-w-42!');
   });
 
   it('puts a refusal outside the scroller, above the buttons', async () => {

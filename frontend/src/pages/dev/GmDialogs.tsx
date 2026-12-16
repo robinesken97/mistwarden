@@ -5,7 +5,7 @@
 // real component, open; the requests it makes are answered here, nothing is
 // sent. Query: ?c=<dialog> and ?state=<state>. The page sets data-ready on
 // <body> once the state is drawn.
-//   c=vibe      state: (none: the four default periods) | long (20 periods, long names) | error (the save is refused)
+//   c=vibe      state: (none: the four default periods) | twelve (12 periods) | long (20 periods, long names) | error (the save is refused)
 //   c=import    state: (none: drop area) | reading | preview | long | importing | done | report | error | refused
 //   c=end       state: (none) | long (a long number and a long session) | busy (ending)
 //   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending
@@ -55,8 +55,8 @@ const CAMPAIGN_ID = 'dev';
 const LONG_NAME = 'The Long Winter Campaign of the Seven Lantern Houses and Their Many Unreasonably Named Allies';
 
 const hue = (n: number) => `#${((n * 2654435) & 0xffffff).toString(16).padStart(6, '0')}`;
-const periods = (): VibePeriod[] => STATE === 'long'
-  ? Array.from({ length: 20 }, (_, i) => ({ name: i === 0 ? 'Twilight hour of the long and unreasonably named lantern watch' : `Period ${i + 1}`, hue: hue(i + 3), filter: `brightness(${(0.6 + (i % 8) * 0.1).toFixed(2)}) saturate(1.1) contrast(1.1) hue-rotate(${(i % 7) * 10 - 30}deg)`, audio: null, picture: i % 3 === 0 ? 'night' as const : 'day' as const, lightsDecide: i % 4 === 0 }))
+const periods = (): VibePeriod[] => STATE === 'long' || STATE === 'twelve'
+  ? Array.from({ length: STATE === 'twelve' ? 12 : 20 }, (_, i) => ({ name: i === 0 ? 'Twilight hour of the long and unreasonably named lantern watch' : `Period ${i + 1}`, hue: hue(i + 3), filter: `brightness(${(0.6 + (i % 8) * 0.1).toFixed(2)}) saturate(1.1) contrast(1.1) hue-rotate(${(i % 7) * 10 - 30}deg)`, audio: null, picture: i % 3 === 0 ? 'night' as const : 'day' as const, lightsDecide: i % 4 === 0 }))
   : [
     { name: 'dawn', hue: '#E8B4C8', filter: 'brightness(0.92) saturate(0.95) hue-rotate(-5deg)', audio: null, picture: 'day' },
     { name: 'day', hue: '#FFFFFF', filter: 'brightness(1.0) saturate(1.0)', audio: null, picture: 'day' },

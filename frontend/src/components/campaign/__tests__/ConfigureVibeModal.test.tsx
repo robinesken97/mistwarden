@@ -173,6 +173,18 @@ describe('ConfigureVibeModal', () => {
       expect(putVibe).not.toHaveBeenCalled();
     });
 
+    it('closes only the question on Escape: the dialog stays open and the periods stay', async () => {
+      mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [day, { ...day, name: 'Twilight' }] } };
+      const onClose = vi.fn();
+      render(<ConfigureVibeModal onClose={onClose} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Restore Defaults' }));
+      await screen.findByRole('dialog', { name: 'Restore the default periods?' });
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Restore the default periods?' })).toBeNull());
+      expect(onClose).not.toHaveBeenCalled();
+      expect(names()).toEqual(['Day', 'Twilight']);
+    });
+
     it('restores at once when the periods already are the defaults: nothing to lose', async () => {
       mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [
         { name: 'dawn', hue: '#E8B4C8', filter: 'brightness(0.92) saturate(0.95) hue-rotate(-5deg)', audio: null, picture: 'day' },
