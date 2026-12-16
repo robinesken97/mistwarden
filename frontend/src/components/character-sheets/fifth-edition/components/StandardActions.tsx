@@ -171,11 +171,9 @@ function TurnCard({ data, characterId, target, combatant, socket }: Omit<Standar
           );
         })}
       </ul>
-      <div className="-my-1">
-        <AutomationHint ruleKey="standardActions">
-          {mode === 'manual' ? 'Use does not mark the action. Tap a chip to mark it by hand.' : 'Use marks the action as used above. Tap a yellow chip to undo it by hand.'}
-        </AutomationHint>
-      </div>
+      <AutomationHint ruleKey="standardActions">
+        {mode === 'manual' ? 'Use does not mark the action. Tap a chip to mark it by hand.' : 'Use marks the action as used above. Tap a yellow chip to undo it by hand.'}
+      </AutomationHint>
     </RowGroup>
   );
 }
