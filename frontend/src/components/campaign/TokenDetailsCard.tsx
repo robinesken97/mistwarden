@@ -82,6 +82,8 @@ interface TokenDetailsCardProps {
    * line under the name (Carried, only once the token has moved).
    */
   above?: ReactNode;
+  /** The climbing and swimming speeds the token's form gives (a creature's, in Wild Shape or Polymorph), which the movement block names instead of the double cost; the campaign page does not pass it yet. */
+  formSpeeds?: TokenCardSlotProps['formSpeeds'];
   /** Where the token stands on difficult terrain, what makes it so: "In Spike Growth, difficult terrain" (terrain mock 7). */
   terrain?: string | null;
   /**
@@ -145,7 +147,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -167,7 +169,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const sections = (className: string) => (
     <Sections
       className={className}
-      slot={{ token, gmView, interactive: !!onClose, docked, mayMove }}
+      slot={{ token, gmView, interactive: !!onClose, docked, mayMove, formSpeeds }}
       onEnd={onEndEffect}
       onAccept={onAcceptEffect}
       onHide={onHideEffect}

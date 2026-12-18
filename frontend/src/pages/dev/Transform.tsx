@@ -13,6 +13,7 @@
 //           poly      a Polymorph (Giant Constrictor Snake): all six scores the form's
 //           low       the bear at 3 of 34, the character's own 31 untouched
 //           reverted  after Revert: no form, the sheet and the token as they were
+//   (the sheet shows all 18 skills, the token card names the form's climb and swim speeds)
 //   &marks           numbered markers on the parts, for the pictures (never in ui-check runs)
 // ============================================
 
@@ -24,6 +25,7 @@ import { api } from '@/services/api';
 import { roundsInWords } from '@/utils/spells';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
 import type { FormAbility, SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import { SKILL_NAMES } from '@/components/character-sheets/fifth-edition/components/SkillsList';
 import InitiativeTracker from '@/components/campaign/InitiativeTracker';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import { Table, Rail, PanelBody, noop } from './panelHarness';
@@ -97,7 +99,7 @@ const TAMSIN: FifthEditionCharacterData = {
   },
   stats: { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(12), wisdom: score(17), charisma: score(9) },
   proficiencies: { armor: 'Light armor, medium armor, shields', weapons: 'Clubs, daggers, quarterstaffs, scimitars', tools: 'Herbalism kit', languages: 'Common, Druidic' },
-  skills: Object.fromEntries(['animalHandling', 'arcana', 'insight', 'medicine', 'nature', 'perception', 'religion', 'survival', 'athletics', 'stealth']
+  skills: Object.fromEntries(Object.keys(SKILL_NAMES)
     .map((key) => [key, { proficient: ['nature', 'perception', 'survival', 'animalHandling'].includes(key), expertise: false }])),
   savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((key) => [key, { proficient: key === 'intelligence' || key === 'wisdom' }])),
   hitDice: [{ class: 'Druid', die: 'd8', maximum: 5, remaining: 4 }],
@@ -180,7 +182,7 @@ export default function Transform() {
             <section className="flex flex-col gap-2">
               <p className="text-sm text-ink-muted">Token card</p>
               <div data-form-token className="relative h-[34rem] rounded-xl bg-[#14161b]">
-                <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={TAMSIN_HP} imageSrc={shape?.picture} mayMove gmView onClose={noop} onEndEffect={noop} />
+                <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={TAMSIN_HP} imageSrc={shape?.picture} formSpeeds={shape?.view.speeds} mayMove gmView onClose={noop} onEndEffect={noop} />
               </div>
             </section>
           </div>

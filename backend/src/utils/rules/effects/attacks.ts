@@ -808,9 +808,9 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     }, mods, sheet, riders));
   }
 
-  // Everyone can strike unarmed (a feature's Unarmed Strike, or a stored row of that name, stands in its place); a creature in a form (`hp.form`) has its own attacks instead.
+  // Everyone can strike unarmed (a feature's Unarmed Strike, or a stored row of that name, stands in its place).
   const unarmed: AttackOrigin = { feature: UNARMED_STRIKE };
-  if (!rec(data.hp).form && !out.some((o) => sameName(o.name, UNARMED_STRIKE)) && !storedFor(stored, UNARMED_STRIKE, unarmed)) {
+  if (!out.some((o) => sameName(o.name, UNARMED_STRIKE)) && !storedFor(stored, UNARMED_STRIKE, unarmed)) {
     out.push(build({ name: UNARMED_STRIKE, origin: unarmed, source: 'srd', ranged: false, ability: 'str', proficient: true, magic: 0, dice: '1', damageType: 'bludgeoning', range: 5, properties: [] }, mods, sheet, riders));
   }
   return out;

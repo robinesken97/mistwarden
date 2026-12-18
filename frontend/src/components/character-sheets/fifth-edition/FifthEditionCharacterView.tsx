@@ -134,6 +134,8 @@ const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alpha
 const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
 /** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
 const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
+/** Under the Hit Points of a form: where damage goes (SRD 5.1, Wild Shape). */
+const FORM_DAMAGE_NOTE = 'Damage goes to the form first. What is left past 0 carries over to your own HP, and the form ends.';
 /** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
 const VITAL_NOTE = 'mt-3 w-full text-xs leading-4 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
@@ -431,7 +433,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <h2 className="font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink">
                 {data.characterName || 'Unnamed Character'}
               </h2>
-              {identity && <p className="mt-0.5 text-[1rem] text-ink-secondary italic">{identity}</p>}
+              {identity && <p className="mt-0.5 text-[1rem] text-ink-secondary">{identity}</p>}
               {meta.length > 0 && (
                 <p className="mt-1.5 text-[13px] text-ink-secondary">
                   {meta.map((part, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></React.Fragment>)}
@@ -535,11 +537,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       tiles.push({
         key: 'hp',
         hp: true,
-        note: form ? undefined : note,
-        said: [`Hit Points ${shown.current} of ${shown.max}`, form && `Own hit points kept ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
+        // In a form the note says where damage goes (SRD 5.1, Wild Shape: the excess carries over); the exhaustion note stays beside it.
+        note: form ? [FORM_DAMAGE_NOTE, note].filter(Boolean).join(' ') : note,
+        said: [`${form ? `${form.name} ` : ''}Hit Points ${shown.current} of ${shown.max}`, form && `Own hit points kept ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
         node: (
           <>
-            <div data-tile-label className={VITAL_LABEL}>Hit Points</div>
+            <div data-tile-label className={VITAL_LABEL}>{form ? `${form.name} HP` : 'Hit Points'}</div>
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
               <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
                 <span className={CAP}>{shown.current}<span className={VITAL_UNIT}> / {shown.max}</span></span>
@@ -557,7 +560,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               // The second layer: the character's own hit points, kept; a grey bar under its line, the same width as the form's.
               <div data-own-hit-points className="mt-3 supports-[text-box:trim-both_cap_alphabetic]:mt-[12.5px] flex w-4/5 flex-col items-center gap-3 text-xs leading-4 text-ink-secondary">
                 {/* The cap line is 8.5 px (as VITAL_LABEL's) and the air above it 12.5, so the tile stays a whole number of pixels and the sheet under it lands on whole pixels. */}
-                <span className="[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem] tabular-nums">Own, kept {data.hp.current} / {max}</span>
+                <span className="[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem] tabular-nums">Own HP, kept {data.hp.current} / {max}</span>
                 <div className="h-1 w-full rounded-full bg-ink/10" role="presentation">
                   <div className="h-1 rounded-full bg-ink/35" style={{ width: `${share}%` }} />
                 </div>
@@ -831,7 +834,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onRoll && (
-        <p className="mt-2.5 text-center text-[13px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage, breakdown</p>
+        <p className="mt-2.5 text-center text-[13px] text-ink-secondary">Click to roll. Right-click or long-press: advantage, disadvantage, breakdown.</p>
       )}
     </div>
   );
@@ -875,14 +878,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
-          <EquipmentPlaces inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
+          <EquipmentPlaces inForm={!!form} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={SHEET_COLUMN}>
-          <SheetAttacksList data={form ? { ...data, inventory: [] } : data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={form ? [] : data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
+          <SheetAttacksList compact={!!form} data={form ? { ...data, inventory: [] } : data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={form ? [] : data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>

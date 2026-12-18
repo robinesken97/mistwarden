@@ -60,7 +60,7 @@ export default function MovementSlot(props: TokenCardSlotProps) {
 const MOVE_LABEL: Record<MoveMode, string> = { climb: 'Climb', swim: 'Swim' };
 const MOVE_SPEED: Record<MoveMode, string> = { climb: 'climbing', swim: 'swimming' };
 
-function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
+function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -153,7 +153,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
           key={mode}
           lead={<ActionDisc name={mode} />}
           title={MOVE_LABEL[mode]}
-          line={<Parts parts={[`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
+          line={<Parts parts={formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
           trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
         />
       ))}

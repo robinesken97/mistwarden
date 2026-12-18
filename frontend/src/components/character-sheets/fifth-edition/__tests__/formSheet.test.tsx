@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { withForm, type SheetForm } from '../sheetForm';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { SKILL_NAMES } from '../components/SkillsList';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
@@ -24,7 +25,7 @@ const inForm = () => {
   (c.data as Record<string, unknown>).stats = { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(12), wisdom: score(17), charisma: score(9) };
   return c;
 };
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const tile = (label: string | RegExp) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
 
 describe('a character in a form', () => {
   it('shows the band with Revert, the form HP over the kept own HP, and the form AC and speed', async () => {
@@ -36,9 +37,11 @@ describe('a character in a form', () => {
     expect(band.textContent).toContain('112 min');
     await userEvent.click(within(band).getByRole('button', { name: 'Revert from Brown Bear' }));
     expect(revert).toHaveBeenCalledOnce();
-    expect(tile('Hit Points').textContent).toContain('26');
-    expect(tile('Hit Points').textContent).toContain('/ 34');
-    expect(tile('Hit Points').querySelector('[data-own-hit-points]')?.textContent).toBe('Own, kept 31 / 31');
+    // Both layers are named: the form's by its name, the character's own kept.
+    expect(tile('Brown Bear HP').textContent).toContain('26');
+    expect(tile('Brown Bear HP').textContent).toContain('/ 34');
+    expect(tile('Brown Bear HP').querySelector('[data-own-hit-points]')?.textContent).toBe('Own HP, kept 31 / 31');
+    expect(tile('Brown Bear HP').querySelector('[data-tile-note]')?.textContent).toContain('carries over to your own HP');
     expect(tile('Armor Class').textContent).toContain('11');
     expect(tile('Speed').textContent).toContain('40');
     expect(tile('Speed').textContent).toContain('climb 30 ft');
@@ -53,6 +56,7 @@ describe('a character in a form', () => {
     render(<FifthEditionCharacterView character={c} form={view()} />);
     expect(screen.queryByRole('region', { name: 'Form' })).toBeNull();
     expect(tile('Hit Points').querySelector('[data-own-hit-points]')).toBeNull();
+    expect(tile('Hit Points').querySelector('[data-tile-note]')).toBeNull();
     expect(document.querySelector('[data-ability-from]')).toBeNull();
   });
 
@@ -67,14 +71,34 @@ describe('a character in a form', () => {
     expect(own.stats.strength.score).toBe(10);
   });
 
-  it('lists the form\'s attacks and no Unarmed Strike; the character\'s own sheet has one', () => {
-    const { unmount } = render(<FifthEditionCharacterView character={inForm()} form={view()} />);
-    expect(screen.getByText(/Bite\./)).toBeTruthy();
-    expect(screen.queryByText(/Unarmed Strike/)).toBeNull();
+  it('lists the form\'s attacks as a title and a meta line, the roll lines saying the bonus and the damage once', () => {
+    render(<FifthEditionCharacterView character={inForm()} form={view()} />);
+    const entry = document.querySelector('[data-attack-entry]') as HTMLElement;
+    expect(entry.textContent).toContain('Bite');
+    expect(entry.textContent).toContain('Reach 5 ft');
+    expect(entry.textContent).not.toContain('Hit:');
+    expect(within(entry).getAllByRole('button').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows worn armor and held weapons as merged into the form, without the facts that would read as in force', () => {
+    const c = inForm();
+    (c.data as unknown as { inventory: unknown[] }).inventory = [{ name: 'Leather Armor', equipped: true }, { name: 'Quarterstaff', equipped: true }];
+    const { unmount } = render(<FifthEditionCharacterView character={c} form={view()} />);
+    const places = document.querySelector('[data-equipment-places]') as HTMLElement;
+    expect(places.textContent).toContain('Merged into the form');
+    expect(places.textContent).not.toMatch(/AC 11|1d6/);
     unmount();
     const own = inForm();
     delete (own.data as { hp: { form?: unknown } }).hp.form;
-    render(<FifthEditionCharacterView character={own} />);
-    expect(screen.getAllByText(/Unarmed Strike/).length).toBeGreaterThan(0);
+    (own.data as unknown as { inventory: unknown[] }).inventory = [{ name: 'Leather Armor', equipped: true }];
+    render(<FifthEditionCharacterView character={own} form={view()} />);
+    expect(document.querySelector('[data-equipment-places]')?.textContent ?? '').not.toContain('Merged into the form');
+  });
+
+  it('lists all 18 skills in a form sheet', () => {
+    const c = inForm();
+    (c.data as unknown as { skills: Record<string, unknown> }).skills = Object.fromEntries(Object.keys(SKILL_NAMES).map((k) => [k, { proficient: false, expertise: false }]));
+    render(<FifthEditionCharacterView character={c} form={view()} />);
+    for (const name of Object.values(SKILL_NAMES)) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
   });
 });
