@@ -251,6 +251,7 @@ describe('the mark through the API', () => {
     expect(made.status).toBe(201);
     const id = made.body.character.id as string;
     expect((await agents.alice.get(`/api/characters/${id}`)).status).toBe(404);
+    await quiet();
     clear();
     expect((await agents.bob.put(`/api/characters/${id}`).send({ npc: false })).status).toBe(200);
     await quiet();
@@ -265,6 +266,7 @@ describe('the mark through the API', () => {
     const id = made.body.character.id as string;
     // `gm` is a player since the hand-over: they read Alice's character.
     expect((await agents.gm.get(`/api/characters/${id}`)).status).toBe(200);
+    await quiet();
     clear();
     expect((await agents.bob.put(`/api/characters/${id}`).send({ npc: true })).status).toBe(200);
     await quiet();
