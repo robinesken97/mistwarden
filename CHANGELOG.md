@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (5E creatures in combat: recharge, legendary actions, Regeneration, Multiattack; server only)
+- A stat block's "(Recharge 5–6)" and "(Recharge after a Short or Long Rest)" entries are spent and back per token: at the start of the creature's turn a spent one is rolled for (1d6, a secret roll of the DM's), and any rest the DM passes brings them back. The DM marks one used or ready by hand (`token.creature.update`).
+- Legendary actions: the pool from "can take 3 legendary actions", each option's cost from "(Costs 2 Actions)", spent by the DM and all back at the start of the creature's turn; refused on its own turn, while incapacitated or surprised. Legendary Resistance (X/Day) is counted, back after a long rest.
+- Regeneration and other "regains N hit points at the start of its turn" traits run as a turn hook of the effect engine on a token without a sheet: stopped by the damage types its text names (taken through `token.damage`), a prompt to the DM where a condition is not data ("isn't in sunlight").
+- Multiattack is read into an ordered list (`token.creature.get`), for the turn card to come.
+- A Markdown import keeps the lair (Lair Actions, Regional Effects) on the creature; the SRD seed keeps the words before the legendary actions.
+- All of it is the DM's alone: no player is sent a creature's state, not even its controller.
+
 ### Changed (movement on a turn: a limit, or nothing)
 - New automation rule "Movement" (`automation.movement`, Combat): on, the creature whose turn it is cannot be moved farther than its speed, with Dash twice that; off, the table moves by feel and the app shows no feet, no Dash, Climb or Swim on the token card, no "Move" on the turn card and no budget on the ruler. Digital and Hybrid have it on, Table off. A campaign stored before it keeps its preset: off where every rule it stored is by hand, else on.
 - The server judges the drop under the map's lock, before it is written (`services/movement.ts` `reserveMove`), with the cost it counts. A move past the speed goes back for everyone. A player reads why ("That is 45 ft, 20 ft left this turn"), the DM gets a card with "Place anyway" (`token.move.refused`, then `token.move.end` with `placeAnyway`), which is not counted and gives no opportunity attack.

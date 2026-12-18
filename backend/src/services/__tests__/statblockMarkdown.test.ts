@@ -421,17 +421,39 @@ describe('readStatBlockMarkdown', () => {
     accountsForEveryArmorClass(markdown, { onlyUnderHeading: 'Checked Blocks' });
   });
 
-  it('keeps a paragraph of rules after the last action, and stops at a lair section, which is not part of the stat block', () => {
+  it('keeps a paragraph of rules after the last action, leaves out the description before a lair section, and keeps the lair', () => {
     const markdown = GOBLIN.trimEnd()
       + '\n\nA prone target hit by the shortbow takes 2 (1d4) extra damage.'
       + '\n\nGoblins keep caves.\n\n**Lair Actions**\n\nOn initiative count 20 the lair shakes.\n';
     const row = creature(markdown);
     expect(row.creature.statBlock.actions?.at(-1)?.description).toMatch(/piercing damage\.\nA prone target hit by the shortbow takes 2 \(1d4\) extra damage\.$/);
     expect(row.warnings).toEqual([expect.stringMatching(/^Left out 1 paragraph after "Shortbow" as description, not stat block, from "Goblins keep caves\."/)]);
+    expect(row.creature.statBlock.lairActions).toEqual([{ name: 'Lair Actions', description: 'On initiative count 20 the lair shakes.' }]);
   });
 });
 
 describe('readStatBlockMarkdown, sections', () => {
+  it('keeps the lair: its actions, their items and its regional effects, each section to its own list, as bold lines or #### headings', () => {
+    const markdown = DRAKE.replace(/\nThrumwing drakes nest[\s\S]*$/, '')
+      + '\n**Lair Actions**\n\nOn initiative count 20 (losing initiative ties), the drake takes a lair action to cause one of the following effects:\n\n'
+      + '- Embers fall from the ceiling. Each creature in the lair must succeed on a DC 15 Dexterity saving throw or take 3 (1d6) fire damage.\n\n'
+      + '- Smoke fills a 20-foot-radius sphere until initiative count 20 on the next round.\n\n'
+      + '#### Regional Effects\n\nThe air within 1 mile of the lair smells of smoke.\n\nIf the drake dies, these effects fade over 1d10 days.\n';
+    const row = creature(markdown);
+    const { statBlock } = row.creature;
+    expect(statBlock.legendaryActions?.map((a) => a.name)).toEqual(['Legendary Actions', 'Tail Sweep', 'Rise (Costs 2 Actions)']);
+    expect(statBlock.lairActions).toEqual([{ name: 'Lair Actions', description: expect.stringMatching(/^On initiative count 20 \(losing initiative ties\)[\s\S]*\n- Embers fall[\s\S]*\n- Smoke fills a 20-foot-radius sphere until initiative count 20 on the next round\.$/) }]);
+    expect(statBlock.regionalEffects).toEqual([{ name: 'Regional Effects', description: 'The air within 1 mile of the lair smells of smoke.\nIf the drake dies, these effects fade over 1d10 days.' }]);
+    expect(row.warnings).toEqual([]);
+  });
+
+  it('cuts a lair too long for an entry, and still reads the creature', () => {
+    const long = 'The lair hums. '.repeat(400);
+    const row = creature(GOBLIN.trimEnd() + `\n\n**Lair Actions**\n\n${long}\n`);
+    expect(row.creature.statBlock.lairActions?.[0].description).toHaveLength(5000);
+    expect(row.warnings).toEqual(['"Lair Actions": cut to 5000 characters']);
+  });
+
   it('takes another "… Actions" section as legendary-style actions, with its own words first', () => {
     const markdown = GOBLIN.trimEnd() + '\n\n**Rally Actions**\n\nWhile its banner stands, the goblin can use the options below as legendary actions.\n\n**Regroup.** The goblin moves up to its speed.\n';
     const { creature: c } = creature(markdown);

@@ -17,9 +17,11 @@
  * split is put back together in the entries' text (markdownText.ts).
  *
  * A block ends at the next heading (a `####` that is no section), a page
- * marker `<!-- p. 12 -->`, a rule `---`, or a bold line that is no section
- * (Lair Actions and Regional Effects are the creature's lair, not its stat
- * block). Paragraphs after the last entry are kept while they go on with it
+ * marker `<!-- p. 12 -->`, a rule `---`, or a bold line that is no section.
+ * Lair Actions and Regional Effects are the creature's lair: kept as its
+ * `lairActions` and `regionalEffects` (Mistwarden, 2026-12-18; they were left out
+ * before), every paragraph to the block's end, since a lair's words are not
+ * a stat block's to tell apart from description. Paragraphs after the last entry are kept while they go on with it
  * (the items of a list it introduced, or rules: saves, damage, distances); from
  * the first that does not, such as a description of the creature, they are
  * left out, and the block's warnings say how many and where they start.
@@ -34,6 +36,7 @@ import { CreateCreatureSchema, type CreateCreatureInput } from '../validators/cr
 import { normalizeSkillKey, proficiencyBonusForCR, MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { SIZE_MAP } from './creatureSeed';
 import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
+import { STAT_BLOCK_LIMITS } from '../validators/statBlockLimits';
 
 /** A creature read from a block, checked as the Creature Library checks one it is given. */
 export type ReadCreature = CreateCreatureInput & { size: { width: number; height: number } };
@@ -61,7 +64,7 @@ export const SKIPPED_NO_ARMOR_CLASS = 'No Armor Class: not a stat block (a templ
 export const SKIPPED_ONE_LINE_FORMAT = 'Older one-line format with unbolded fields: not read';
 export const SKIPPED_OUTSIDE_BLOCK = 'Armor Class outside a ### heading: not read';
 
-type ListKey = 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions';
+type ListKey = 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'lairActions' | 'regionalEffects';
 
 /** A field's label, lower case, and the stat block key its text goes to. */
 const TEXT_FIELDS: Record<string, string> = {
@@ -86,7 +89,8 @@ const SECTIONS: Record<string, ListKey> = {
   'legendary actions': 'legendaryActions',
 };
 /** The creature's lair, which follows its stat block. */
-const LAIR_SECTIONS = new Set(['lair actions', 'regional effects']);
+const LAIR_SECTIONS: Record<string, ListKey> = { 'lair actions': 'lairActions', 'regional effects': 'regionalEffects' };
+const isLairList = (list: ListKey): boolean => list === 'lairActions' || list === 'regionalEffects';
 
 const ABILITY_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
@@ -181,7 +185,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   const warnings: string[] = [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
-  const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [] };
+  const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [], lairActions: [], regionalEffects: [] };
   let section: { list: ListKey; label: string; prefix: string } = { list: 'traits', label: 'Traits', prefix: '' };
   /** The entry last written, how many of its parts came before the last bold line, and whether the section has one yet. */
   const at: { last: Entry | null; anchor: number; inSection: boolean } = { last: null, anchor: 0, inSection: false };
@@ -197,9 +201,35 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     at.anchor = at.last.parts.length;
     at.inSection = true;
   };
+  // Paragraphs after the last entry that do not continue it are the creature's description.
+  const trimTail = () => {
+    if (!at.last || isLairList(section.list)) return;
+    const entry = at.last;
+    const tail = entry.parts.slice(at.anchor);
+    // An entry with no words of its own on its line has them in the next paragraph.
+    let keep = at.anchor === 0 && tail.length ? 1 : 0;
+    let listing = /:\s*$/.test(entry.parts[at.anchor + keep - 1] ?? '');
+    while (keep < tail.length) {
+      const listed = listing && (isListItem(tail[keep]) || isListItem(tail[keep + 1] ?? ''));
+      if (!listed && !continuesRules(tail[keep])) break;
+      listing = listed || /:\s*$/.test(tail[keep]);
+      keep++;
+    }
+    const left = tail.length - keep;
+    if (left > 0) {
+      const first = tail[keep];
+      entry.parts.splice(at.anchor + keep);
+      warnings.push(`Left out ${left} paragraph${left === 1 ? '' : 's'} after "${entry.name}" as description, not stat block, from "${first.length > 40 ? `${first.slice(0, 40)}…` : first}"`);
+    }
+  };
   // The entry before keeps its anchor: a section that gets no entry of its
-  // own leaves the paragraphs before it trailing, to be judged as such.
+  // own leaves the paragraphs before it trailing, to be judged as such. The
+  // lair is judged first: the stat block's last entry ends where it begins.
   const enterSection = (next: typeof section) => {
+    if (isLairList(next.list) && !isLairList(section.list)) {
+      trimTail();
+      at.last = null;
+    }
     section = next;
     at.inSection = false;
   };
@@ -258,7 +288,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
           enterSection(known);
           continue;
         }
-        if (!LAIR_SECTIONS.has(key)) warnings.push(`Stopped reading at line ${i + 1}: "${label}" is not a stat block section`);
+        warnings.push(`Stopped reading at line ${i + 1}: "${label}" is not a stat block section`);
         break;
       }
       if ((key === 'hit' || key === 'hit or miss' || key === 'miss') && at.last?.parts.length) {
@@ -332,26 +362,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     }
   }
 
-  // Paragraphs after the last entry that do not continue it are the creature's description.
-  if (at.last) {
-    const entry = at.last;
-    const tail = entry.parts.slice(at.anchor);
-    // An entry with no words of its own on its line has them in the next paragraph.
-    let keep = at.anchor === 0 && tail.length ? 1 : 0;
-    let listing = /:\s*$/.test(entry.parts[at.anchor + keep - 1] ?? '');
-    while (keep < tail.length) {
-      const listed = listing && (isListItem(tail[keep]) || isListItem(tail[keep + 1] ?? ''));
-      if (!listed && !continuesRules(tail[keep])) break;
-      listing = listed || /:\s*$/.test(tail[keep]);
-      keep++;
-    }
-    const left = tail.length - keep;
-    if (left > 0) {
-      const first = tail[keep];
-      entry.parts.splice(at.anchor + keep);
-      warnings.push(`Left out ${left} paragraph${left === 1 ? '' : 's'} after "${entry.name}" as description, not stat block, from "${first.length > 40 ? `${first.slice(0, 40)}…` : first}"`);
-    }
-  }
+  trimTail();
 
   if (boldArmorClass === 0) {
     return { row: { status: 'skipped', line: headingLine, name, reason: plainArmorClass ? SKIPPED_ONE_LINE_FORMAT : SKIPPED_NO_ARMOR_CLASS }, stop: i };
@@ -372,6 +383,14 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   }
   for (const key of Object.keys(lists) as ListKey[]) {
     if (lists[key].length) block[key] = lists[key].map((e) => ({ name: e.name, description: joinHyphenated(e.parts.join('\n'), words) }));
+  }
+  // The lair was left out before it was kept: one too long for an entry is cut, never the creature refused for it.
+  for (const key of ['lairActions', 'regionalEffects'] as const) {
+    for (const e of (block[key] as Array<{ name: string; description: string }> | undefined) ?? []) {
+      if (e.description.length <= STAT_BLOCK_LIMITS.maxEntryDescriptionLength) continue;
+      e.description = e.description.slice(0, STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
+      warnings.push(`"${e.name}": cut to ${STAT_BLOCK_LIMITS.maxEntryDescriptionLength} characters`);
+    }
   }
 
   const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
@@ -401,10 +420,11 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
   const text = label.replace(/^\*\*|\*\*$/g, '').trim();
   const key = text.toLowerCase();
   if (SECTIONS[key]) return { list: SECTIONS[key], label: text, prefix: '' };
+  if (LAIR_SECTIONS[key]) return { list: LAIR_SECTIONS[key], label: text, prefix: '' };
   const group = /^actions for (.+)$/i.exec(text);
   if (group) return { list: 'actions', label: text, prefix: `${group[1].trim()}: ` };
   // Any other "… Actions" but the lair's is taken in place of legendary actions.
-  if (/^\S.* actions$/i.test(text) && !LAIR_SECTIONS.has(key)) return { list: 'legendaryActions', label: text, prefix: '' };
+  if (/^\S.* actions$/i.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
   return null;
 }
 

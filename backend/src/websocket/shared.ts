@@ -8,6 +8,7 @@
 // ============================================
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
+import type { CreatureCombatState } from '../utils/rules/creatureState';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -85,6 +86,12 @@ export interface Token {
   ignoresMagicalDarkness?: boolean;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-18: a creature's state in combat (spent recharges, legendary actions and resistances used,
+   * damage types taken since its turn began); services/creatureCombat.ts. The GM's alone: not in PLAYER_TOKEN_FIELDS,
+   * and written only by the server and the GM's `token.creature.update`, never by a token update.
+   */
+  creatureState?: CreatureCombatState | null;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -382,6 +389,15 @@ export const SOCKET_CEILINGS = {
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
+  },
+  // The GM's view of a stat block creature in combat, and a change by hand: a read, or a write under the map's lock.
+  'token.creature.get': {
+    windows: [{ limit: 30, windowMs: SECOND }],
+    refusal: 'Too many creature lookups at once. Wait a moment, then try again.',
+  },
+  'token.creature.update': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many creature changes at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.

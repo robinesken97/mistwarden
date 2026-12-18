@@ -1479,6 +1479,8 @@ _Who may send it is read from the shared permission predicates each handler call
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
 | `spirit_layer.token.toggle` | GM only | GM toggles visibility of a specific token. |
 | `time.pass` | GM only | the GM lets time pass outside a fight. |
+| `token.creature.get` | GM only | the GM asks what a creature's stat block gives in combat and what of it is left. |
+| `token.creature.update` | GM only | the GM changes a creature's state by hand. |
 | `token.damage` | GM only | the GM deals typed damage to a token without a sheet. |
 | `token.move` | GM, or the token's player while the session is live | — |
 | `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign  `with` names the other tokens dropped in the same action (several selected), each with its own square: they are written with it or, where any one is refused, none is. |
@@ -1564,6 +1566,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `spirit_layer.style_changed` | The campaign | `spirit.ts` |
 | `spirit_layer.toggled` | The campaign | `spirit.ts` |
 | `spirit_layer.token.toggled` | Members the handler picks | `spirit.ts` |
+| `token.creature.state` | Members the handler picks | `creatureCombat.ts` |
 | `token.damaged` | Members the handler picks | `damage.ts` |
 | `token.move.refused` | The sender | `tokens.ts` |
 | `token.move.start` | Members the handler picks | `tokens.ts` |

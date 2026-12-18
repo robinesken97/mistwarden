@@ -14,11 +14,15 @@
  *   ends its hand effects).
  *
  * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts,
+ * then a stat block creature's recharges, legendary actions and turn-start heals (Regeneration),
+ * services/creatureCombat.ts, whose heal is a hook run here (runHook, on a row of its own),
  * and then the clocks and turn-start damage of the map's areas, services/areaZones.ts.
  *
  * Hooks: a heal or damage on a character goes through its hit point change
- * (handlers/characters.ts), so death saves and concentration saves follow;
- * everything else, and any hook on a token, is said to the GM and the target's
+ * (handlers/characters.ts), so death saves and concentration saves follow; a
+ * heal on a token without a sheet goes to the token's hit points
+ * (handlers/damage.ts healToken), unless the campaign's `effectClock` is
+ * `manual`; everything else, and any other hook on a token, is said to the GM and the target's
  * owner as `effect.hook { effectId, effect, text }` to act on at the table.
  *
  * A saving throw hook (Hold Person: "at the end of each of its turns, the
@@ -53,6 +57,7 @@ import { readTokens } from '../utils/prisma-json';
 import type { TimePass } from '../validators/effects';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
+import { healToken } from '../websocket/handlers/damage';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
@@ -61,6 +66,7 @@ import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+import { onCreatureTurn, restCreatures } from './creatureCombat';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -69,7 +75,10 @@ export interface TurnChange {
   roundWrapped: boolean;
 }
 
-export interface Hooked { row: ActiveEffect; effect: Effect; hook: TurnHook }
+/** What a hook reads of the row it is on. A stat block's own trait has no row: services/creatureCombat.ts gives one of these. */
+export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'hidden'>;
+
+export interface Hooked { row: HookRow; effect: Effect; hook: TurnHook }
 
 /** Whether `of` of this row (its target or its source) is the combatant `tokenId`. */
 function isCreature(row: ActiveEffect, of: TurnHook['of'], tokenId: string, combatants: readonly CombatantEntry[]): boolean {
@@ -104,7 +113,7 @@ export const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).tota
  * row the owner is told `hiddenText` instead where one is given, with no
  * effect name or id, so a notice never names what the GM hid.
  */
-export async function tell(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string, ownerId: string | null, hiddenText?: string): Promise<void> {
+export async function tell(io: Server, campaignId: string, row: HookRow, effect: Effect, text: string, ownerId: string | null, hiddenText?: string): Promise<void> {
   const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
   const payload = { effectId: row.id, effect: effect.name, text, ...where };
   const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
@@ -122,7 +131,7 @@ export async function tell(io: Server, campaignId: string, row: ActiveEffect, ef
  * is a token with no sheet, which is only said, for the GM to apply by hand.
  * Said to the GM and the owner either way.
  */
-export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, amount: number): Promise<void> {
+export async function giveTempHp(io: Server, campaignId: string, row: HookRow, effect: Effect, amount: number): Promise<void> {
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } })
     : null;
@@ -159,7 +168,11 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
     ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical }, row.sourceCharacterId)
     : false;
-  if (healing) return tellIt(changed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
+  // A token without a sheet keeps its hit points on the token: healed there, by the same setting (handlers/damage.ts healToken).
+  const tokenHealed = healing && !changed && !row.targetCharacterId && row.targetTokenId && (await clockWritesSheets(campaignId))
+    ? await healToken(io, campaignId, row.targetTokenId, amount)
+    : null;
+  if (healing) return tellIt(changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
   if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
   const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];
@@ -172,7 +185,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
 type SaveAction = Extract<HookAction, { save: unknown }>;
 
 /** The DC of a save hook: a formula read off the target's sheet, as before, or the source's spell save DC where its sheet gives one; null where nothing does. */
-async function saveDc(campaignId: string, row: ActiveEffect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
+async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
   if (dc !== 'sourceSpellDC') return formulaValue(dc, targetSheet);
   const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
   return source?.gameSystem === 'FIFTH_EDITION' ? fifthEditionSpellSaveDC(sheetAsRead(source.gameSystem, source.data)) : null;
@@ -253,7 +266,7 @@ export async function rollRowSave(io: Server, campaignId: string, row: Pick<Acti
  * rolled in `auto` and `suggest`, and a success that ends the effect ends it
  * in `auto` alone.
  */
-async function saveHook(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, a: SaveAction, targetSheet: unknown, tellIt: (text: string) => Promise<void>): Promise<void> {
+async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Effect, a: SaveAction, targetSheet: unknown, tellIt: (text: string) => Promise<void>): Promise<void> {
   const label = ABILITY_LABELS[a.save.ability];
   const dc = await saveDc(campaignId, row, a.save.dc, targetSheet);
   const dcText = dc === null ? 'the spell save DC' : `DC ${dc}`;
@@ -350,6 +363,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     if (ticked > 0) await sendEffectsState(io, campaignId);
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
+    // A stat block creature's recharges, legendary actions and turn-start heals (services/creatureCombat.ts).
+    await onCreatureTurn(io, campaignId, change);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
   });
@@ -385,5 +400,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false });
   await passAreaTime(io, campaignId, minutes);
+  // What a stat block creature gets back after the rest (services/creatureCombat.ts).
+  if (rest) await restCreatures(io, campaignId, rest);
   return ended;
 }
