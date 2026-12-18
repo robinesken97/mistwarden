@@ -175,7 +175,7 @@ const countIn = (text: string, pattern: string, flags: string) => (text.match(ne
 /** Symbols no sentence is written with, when a token is nothing else: "]*", "~". */
 const STRAY_SYMBOLS = /[[\]{}~^\\`@<>]/;
 /** Short capitals a rules text uses on purpose, even once. */
-const ABBREVIATIONS = new Set(['AC', 'DC', 'HP', 'XP', 'CR', 'GM', 'DM', 'NPC', 'NPCS', 'PC', 'PCS', 'STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA', 'SRD', 'OK']);
+const ABBREVIATIONS = new Set('AC DC HP XP CR GM DM NPC NPCS PC PCS STR DEX CON INT WIS CHA SRD OK'.split(' '));
 const MAX_EXAMPLES = 5;
 
 /**
