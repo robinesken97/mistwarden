@@ -42,7 +42,9 @@ import { ABILITY_LABELS, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, for
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
-import { rollForMember } from './dice';
+import { rollForMember, type CombatRoll, type DiceRoller } from './dice';
+import { firstDieIs } from '../utils/foretold';
+import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
@@ -228,7 +230,15 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
  * campaign owner's roll (secret for a hidden row). `passed` is null where no
  * DC is known; the whole is null where it is the GM's to roll by hand.
  */
-export async function rollRowSave(io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number }): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
+export async function rollRowSave(
+  io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number },
+  /**
+   * A combat event's save (services/combatEvents.ts): `roller` rolls it in place of the campaign's owner (the
+   * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), and `combat` stores it
+   * with its event and sends it as that says.
+   */
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll },
+): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null } | null> {
   const roller = await saveRoller(campaignId, row, ability);
   if (!roller) return null;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
@@ -236,8 +246,9 @@ export async function rollRowSave(io: Server, campaignId: string, row: Pick<Acti
   if (roller.mode.autoSuccess) return { total: null, passed: true, named };
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
   if (!campaign) return null;
-  const d20 = roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-  const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
+  // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
+  const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const rolled = await rollForMember(io, asked?.roller ?? { campaignId, userId: campaign.ownerId, role: 'GM' }, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
     characterName: roller.characterName,
@@ -247,9 +258,9 @@ export async function rollRowSave(io: Server, campaignId: string, row: Pick<Acti
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...((row.hidden || roller.secret) && { secret: true }),
-  });
+  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat);
   if (!rolled.ok) return null;
-  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named };
+  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown) };
 }
 
 /**
