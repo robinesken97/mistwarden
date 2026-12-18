@@ -703,9 +703,19 @@ erDiagram
         string id PK
         string campaignId FK
         string userId FK
+        string combatEventId FK
         string expression
         int result
         bool secret
+    }
+
+    CombatEvent {
+        string id PK
+        string campaignId FK
+        string groupId
+        json data
+        bool secret
+        datetime createdAt
     }
 
     Session {
@@ -947,6 +957,8 @@ erDiagram
     User ||--o{ Message : "receives whispers"
     Campaign ||--o{ DiceRoll : "has"
     User ||--o{ DiceRoll : "rolls"
+    Campaign ||--o{ CombatEvent : "has"
+    CombatEvent ||--o{ DiceRoll : "rolls"
     Campaign ||--o{ Session : "has"
     Campaign ||--o{ DeathSaveProposal : "has"
     Character ||--o{ DeathSaveProposal : "has"

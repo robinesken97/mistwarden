@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 42 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 43 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -72,7 +72,8 @@ The schema is in [`schema.prisma`](./schema.prisma) — 42 models grouped by dom
 **Assets & messages**
 - `Asset` — file metadata (the actual files live in `backend/uploads/`); scoped GLOBAL / USER / CAMPAIGN. When the uploader's account is deleted, `uploadedById` becomes null on the uploads that stay (those in a campaign or the global library, and personal ones still in use or shared into a campaign); the avatar and every other personal upload are deleted, row and file (`services/accountDeletion.ts`). `picturesReadAt` is when a document's text was last read for `DocumentPicture`; it is null on every other asset, and on a document stored before those rows were kept until a request has read it
 - `Message` — chat history (player, GM, system, dice rolls, character actions, whispers). A `WHISPER` is for one member, named in `recipientId`; when that account is deleted the column becomes null and the whisper stays
-- `DiceRoll` — historical dice rolls with breakdowns; `userId` becomes null when the roller's account is deleted, and the roll stays
+- `DiceRoll` — historical dice rolls with breakdowns; `userId` becomes null when the roller's account is deleted, and the roll stays. `combatEventId` names the combat event a roll belongs to (null for every other roll, and once the event is deleted)
+- `CombatEvent` — one attack or save resolved on the server (`services/combatEvents.ts`): `data` is the whole event (`utils/rules/effects/combatEvent.ts`), read back through `validators/combatEvent.ts` and only ever sent through `projectCombatEvent`; `groupId` joins the rays of one cast. Deleted with its campaign. Not in a campaign archive
 - `AtmospherePlaylist` — a GM's playlist of the campaign's audio tracks (`campaignId`), with whether it plays shuffled; `ownerUserId` is for a user's own playlists, which nothing makes yet. Deleted with its campaign or owner
 - `AtmospherePlaylistTrack` — one track of a playlist: the audio asset, its `position`, and its duration in seconds when the GM's browser read it. Deleted with its playlist or its asset. What plays now is not a row: it is the `atmosphereAudio` key of `Campaign.vibeSettings` (`services/nowPlaying.ts`)
 - `AtmosphereMood` — a GM's mood (`campaignId`): a name, the map's tint (`hue`, `#RRGGBB`), a weather `effect` or none, and a playlist or none (`SetNull` when the playlist is deleted), in `position` order. `ownerUserId` is for a user's own moods, which nothing makes yet. A campaign gets the six starter moods the first time its moods are listed, once (`Campaign.moodsSeeded`). The mood in force is not a row: it is `mood` in the now-playing state. Deleted with its campaign or owner
