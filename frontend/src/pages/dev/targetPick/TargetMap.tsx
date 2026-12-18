@@ -13,7 +13,7 @@ import { drawAoEOverlay } from '@/components/campaign/map/layers/drawOverlays';
 import { applyViewport, clearLayer } from '@/components/campaign/map/layerCanvas';
 import { themeRgb } from '@/components/campaign/map/themeRgb';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { CELL, COLS, ROWS, TOKENS, CASTER_CENTRE, SPELLS, ORIGIN_FT, type SpellKey } from './data';
+import { CELL, COLS, ROWS, TOKENS, CASTER_CENTRE, SPELLS, ORIGIN_FT, CASTER, type SpellKey } from './data';
 
 export type Mark = 'success' | 'fail' | 'wait';
 
@@ -40,6 +40,8 @@ export interface TargetMapProps {
   dragging?: boolean;
   /** Creatures exactly on the sphere's edge and not chosen: an amber dashed ring (page-local, the caster decides). */
   edge?: readonly string[];
+  /** Review variants of the choice mark (?sel=a|b|c); none = the app's own dashed cyan selection ring. */
+  sel?: 'a' | 'b' | 'c';
   label: string;
 }
 
@@ -49,7 +51,7 @@ function tokenCentre(id: string) {
   return { x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL };
 }
 
-export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], origin, dragging = false, edge = [], label }: TargetMapProps) {
+export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], origin, dragging = false, edge = [], sel, label }: TargetMapProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -120,26 +122,61 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         ctx.restore();
       }
 
-      const state: TokenDrawState = {
+      // The outer ink radius of a token's disc: the cell's half, plus the 3 px disposition ring of an NPC.
+      const outerR = (id: string) => CELL / 2 + (TOKENS.find((x) => x.id === id)?.type === 'npc' ? 3 : 0);
+      const solidRing = (id: string, gap: number, width: number, colour: string) => {
+        const c = tokenCentre(id);
+        const r = outerR(id) + gap / zoom;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(c.x, c.y, r + width / 2 / zoom, 0, Math.PI * 2);
+        ctx.lineWidth = width / zoom; ctx.strokeStyle = colour; ctx.stroke();
+        ctx.restore();
+      };
+      // Variant A: a solid lilac ring, 2 px of background colour between it and the token. Drawn UNDER the tokens, so a name plate stays whole.
+      if (sel === 'a') for (const id of chosen) {
+        solidRing(id, 0, 2, themeRgb('bg-base', '20 20 19'));
+        solidRing(id, 2, 2.5, themeRgb('brand', '186 175 230'));
+      }
+      const mapY = (t: (typeof TOKENS)[number]) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } });
+      const baseState: TokenDrawState = {
         // The app's token y counts from the bottom (MCP: bottom-left origin); the fixture counts from the top, as the picture reads.
-        tokens: TOKENS.map((t) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } })), tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: 0, draggedToken: null, heldDrawnAt: null,
+        tokens: TOKENS.map(mapY), tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: 0, draggedToken: null, heldDrawnAt: null,
         hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
         characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: turnId, pulsePhase: 0.5, peekTokenId: null,
-        selectedTokenId: casterSelected ? 'maren' : null, selectedTokenIds: new Set(casterSelected ? ['maren'] : chosen),
+        selectedTokenId: casterSelected ? 'maren' : null, selectedTokenIds: new Set(casterSelected ? ['maren'] : sel ? [] : chosen),
         symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
       };
-      drawTokens(ctx, state, viewport);
+      if (sel === 'c') {
+        // Variant C: what is not chosen fades (the whole token, ring and name plate); the caster and the edge creature stay in full.
+        const kept = new Set([...chosen, ...edge, CASTER.id]);
+        ctx.save(); ctx.globalAlpha = 0.4;
+        drawTokens(ctx, { ...baseState, tokens: TOKENS.filter((t) => !kept.has(t.id)).map(mapY) }, viewport);
+        ctx.restore();
+        drawTokens(ctx, { ...baseState, tokens: TOKENS.filter((t) => kept.has(t.id)).map(mapY) }, viewport);
+      } else drawTokens(ctx, baseState, viewport);
+      // Variant B: a lilac check badge at the lower right, ringed in the background colour (as the save marks are at the upper right).
+      if (sel === 'b') for (const id of chosen) {
+        const c = tokenCentre(id);
+        // 35 degrees below the horizontal: low enough to read as the lower right, high enough to leave the name plate its air.
+        const x = c.x + outerR(id) * Math.cos(0.61);
+        const y = c.y + outerR(id) * Math.sin(0.61);
+        ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fillStyle = themeRgb('brand', '186 175 230'); ctx.fill();
+        ctx.strokeStyle = themeRgb('bg-base', '20 20 19'); ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x - 1, y + 3); ctx.lineTo(x + 4, y - 3); ctx.stroke();
+      }
 
-      // On the edge, not chosen: an amber dashed ring.
-      for (const id of edge) {
+      // On the edge, not chosen: an amber dashed ring (the variants: a thin solid one, 2 px off the token).
+      if (sel) for (const id of edge) { solidRing(id, 2, 1.5, themeRgb('warning', '232 156 24')); }
+      else for (const id of edge) {
         const c = tokenCentre(id);
         ctx.save();
         ctx.setLineDash([6 / zoom, 5 / zoom]); ctx.lineWidth = 2 / zoom; ctx.strokeStyle = themeRgb('warning', '232 156 24');
         ctx.beginPath(); ctx.arc(c.x, c.y, CELL * 0.62, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
-      // Not choosable: a grey veil over the disc.
-      for (const id of dim) {
+      // Not choosable: a grey veil over the disc (variant C fades the whole token instead).
+      if (sel !== 'c') for (const id of dim) {
         const c = tokenCentre(id);
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
@@ -180,6 +217,6 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
     const observer = new ResizeObserver(draw);
     observer.observe(canvas.parentElement!);
     return () => observer.disconnect();
-  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim, origin, dragging, edge]);
+  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim, origin, dragging, edge, sel]);
   return <div className="grid size-full place-items-center overflow-hidden"><canvas ref={ref} role="img" aria-label={label} className="block rounded-[10px]" /></div>;
 }

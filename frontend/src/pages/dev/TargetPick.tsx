@@ -35,6 +35,7 @@ const AUTO = query.has('auto');
 const AFTER = query.has('after');
 const MARKS = query.has('marks');
 const PLACE = query.get('place');
+const SEL = (['a', 'b', 'c'] as const).find((x) => x === query.get('sel'));
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
 
@@ -119,7 +120,7 @@ export default function TargetPick() {
         showArea={spell === 'fireball' && STEP >= 2}
         showRange={spell === 'hold' && STEP === 2}
         origin={origin} dragging={PLACE === 'drag' && STEP === 2} edge={STEP === 2 ? edgeOpen : []}
-        marks={marks} turnId={STEP === 3 ? 'tamsin' : 'maren'} dim={STEP === 2 ? blockedIds : []} />
+        sel={STEP === 2 ? SEL : undefined} marks={marks} turnId={STEP === 3 ? 'tamsin' : 'maren'} dim={STEP === 2 ? blockedIds : []} />
     </div>
   );
 
