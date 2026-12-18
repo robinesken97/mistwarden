@@ -100,7 +100,7 @@ export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap
  */
 export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3 pb-2.5 text-center';
 /** One line, whatever the tile's width: tracked tighter where tiles are narrow. */
-export const TILE_LABEL = 'text-[0.75rem] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.01em] @min-[45rem]:tracking-[.02em] @min-[60rem]:tracking-[.08em]';
+export const TILE_LABEL = 'text-[0.75rem] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.01em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
 /** Lining figures, so every tile's number sits on one baseline (the heading face's old-style figures did not). */
 export const TILE_VALUE = 'font-heading text-[26px] leading-[1.38] font-semibold text-ink lining-nums tabular-nums';
 export const TILE_NOTE = 'text-xs text-ink-secondary';
