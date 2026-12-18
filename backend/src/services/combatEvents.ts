@@ -24,7 +24,7 @@
  *   temporary hit points and the form took theirs (rules/transform.ts formDamage), as the hit point path applies it.
  * - A passed save does what the spell's row says (SpellTemplate.saveEffect, #396), the GM's word first, else half.
  * - A critical weapon hit rolls the attacker's extra weapon dice (Brutal Critical, Savage Attacks: attacks.ts
- *   critDiceOf) where the request says what the weapon attack is (`weaponAttack`).
+ *   critDiceOf) where the request names the weapon's range (`weaponAttack.range`; up to 10 ft is melee).
  *
  * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), the reaction window (stage
  * `awaitingReaction`), slot spending, effects on a failed save.
@@ -69,6 +69,8 @@ import { emitToTokenPeople } from './turnEconomy';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
 import { formOf } from './transform';
 import { visibleFrom } from './spellLibrary';
+import { campaignLibrary } from './librarySources';
+import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { getState as getCombatState } from '../websocket/initiativeState';
@@ -92,20 +94,25 @@ export function formHpOf(sheet: unknown): FormHitPoints | null {
 }
 
 /**
- * What a passed save does to a spell's damage: its row's `saveEffect` (#396), the row of its id, else by name the
- * way the library picks one (the campaign's, then the instance's, then the SRD's: services/spellLibrary.ts). Half
- * where the spell has no row or the row no value, as areas always did.
+ * What a passed save does to a spell's damage: its row's `saveEffect` (#396). The row is one the campaign's library
+ * lists (services/spellLibrary.ts listSpells: its own, the instance's and the SRD's, without the sources it does not
+ * list), the row of its id, else by name the way the library picks one (preferBookRows with the campaign's edition,
+ * then its own, then the instance's, then the SRD's). Half where the spell has no row or the row no value.
  */
 export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
   if (spell) {
+    const library = await campaignLibrary(campaignId);
+    const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
     const rows = await prisma.spellTemplate.findMany({
       // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
-      where: { AND: [visibleFrom(campaignId), { OR: [...(spell.id ? [{ id: spell.id }] : []), { name: { equals: spell.name, mode: 'insensitive' as const } }] }] },
-      select: { id: true, campaignId: true, source: true, saveEffect: true },
+      where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
+      select: { id: true, name: true, campaignId: true, source: true, saveEffect: true },
+      orderBy: [{ source: 'asc' }, { id: 'asc' }],
     });
-    const rank = (r: { id: string; campaignId: string | null; source: string }) => (r.id === spell.id ? -1 : r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
-    const effect = rows.sort((a, b) => rank(a) - rank(b))[0]?.saveEffect;
-    if (effect === 'half' || effect === 'none') return { damage: effect, from: 'spell' };
+    const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
+    const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase()), library.prefers);
+    const row = rows.find((r) => r.id === spell.id) ?? byName.sort((a, b) => rank(a) - rank(b))[0];
+    if (row?.saveEffect === 'half' || row?.saveEffect === 'none') return { damage: row.saveEffect, from: 'spell' };
   }
   return { damage: 'half', from: 'default' };
 }
@@ -505,8 +512,10 @@ async function resolveAttack(
       magical: !!request.spell || request.traits?.magical === true,
       ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
     };
-    // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), where the request says what the attack is.
-    const extra = target.critical && actorSheet && request.weaponAttack && request.damage.weapon && !request.spell ? critDiceOf(request.weaponAttack, mods, actorSheet.data).count : 0;
+    // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), only where the request names
+    // the weapon's range (up to 10 ft is melee: attacks.ts attackFits); without one nothing is read as melee.
+    const weapon = request.weaponAttack;
+    const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf(weapon, mods, actorSheet.data).count : 0;
     const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret, traits, extra);
     if (rolled) {
       event.damage = rolled;

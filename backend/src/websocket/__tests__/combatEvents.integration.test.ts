@@ -447,11 +447,11 @@ describe('a save with an area', () => {
 describe('a form, a spell\'s save effect and extra critical dice', () => {
   const FORM_LEAK = /7713/;
   // The NPC sheet in a form (#394's hp.form, services/transform.ts StoredForm), its maximum the sentinel.
-  const inForm = (own: number, form: number) => ({
+  const inForm = (own: number, form: number, temporary = 0) => ({
     ...sheet(NPC_NAME),
-    hp: { maximum: 400, current: own, temporary: 0, form: { creatureId: 'wolf', name: 'Wolf', current: form, maximum: 7713, source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', looks: [] } },
+    hp: { maximum: 400, current: own, temporary, form: { creatureId: 'wolf', name: 'Wolf', current: form, maximum: 7713, source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', looks: [] } },
   });
-  const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; form?: { current: number } } }).hp;
+  const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; temporary?: number; form?: { current: number } } }).hp;
   const hitWarden = async () => {
     const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', damage: { expression: '1d1+19' } });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
@@ -478,6 +478,14 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
     await apply(id);
     expect(await hpOf(npcId)).toMatchObject({ current: 5, form: { current: 10 } });
+
+    // 10 temporary, form 7, own 5: the temporary hit points take 10, the form 7, the own 3; nothing proposed.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 7, 10)) } });
+    id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
+    await apply(id);
+    expect(await hpOf(npcId)).toMatchObject({ current: 2, temporary: 0 });
+    expect((await hpOf(npcId)).form).toBeUndefined();
 
     // Form 7, own 5: 13 carry over and drop the own hit points to 0.
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 7)) } });
@@ -512,11 +520,41 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(halved.targets[0]).toMatchObject({ outcome: 'success', damage: { amount: 10, half: true } });
   });
 
-  it('a critical melee weapon hit rolls the attacker\'s extra weapon die (Savage Attacks); a ranged one and one that does not say do not', async () => {
+  it('reads only spell rows the campaign\'s library lists: never another campaign\'s nor a hidden source\'s; its own beats the SRD\'s', async () => {
+    const other = await prisma.campaign.create({ data: { name: `Other ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } });
+    // A 2024 source: the campaign's policy (2014-only by default) does not list it.
+    const tag = `custom:hid${runId}`;
+    await prisma.librarySource.create({ data: { tag, edition: '2024' } });
+    const elsewhere = await prisma.spellTemplate.create({ data: { name: `Blight ${runId}`, campaignId: other.id, level: 4, saveEffect: 'none' } });
+    const hidden = await prisma.spellTemplate.create({ data: { name: `Shatter ${runId}`, source: tag, level: 2, saveEffect: 'none' } });
+    const srd = await prisma.spellTemplate.create({ data: { name: `Thunderwave ${runId}`, source: 'srd', level: 1, saveEffect: 'half' } });
+    await prisma.spellTemplate.create({ data: { name: `Thunderwave ${runId}`, campaignId, level: 1, saveEffect: 'none' } });
+    try {
+      const onSuccess = async (spell: { id?: string; name: string }) => {
+        const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 1, spell, damage: { expression: '1d1+19' } });
+        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+        return last('gm', eventId!)!.onSuccess;
+      };
+      const unread = { damage: 'half', from: 'default' };
+      expect(await onSuccess({ id: elsewhere.id, name: elsewhere.name })).toEqual(unread);
+      expect(await onSuccess({ name: elsewhere.name })).toEqual(unread);
+      expect(await onSuccess({ id: hidden.id, name: hidden.name })).toEqual(unread);
+      expect(await onSuccess({ name: hidden.name })).toEqual(unread);
+      // By name the campaign's own row wins over the SRD's; the SRD's id still names the SRD's.
+      expect(await onSuccess({ name: srd.name })).toEqual({ damage: 'none', from: 'spell' });
+      expect(await onSuccess({ id: srd.id, name: srd.name })).toEqual({ damage: 'half', from: 'spell' });
+    } finally {
+      await prisma.spellTemplate.deleteMany({ where: { id: { in: [hidden.id, srd.id] } } });
+      await prisma.librarySource.delete({ where: { tag } });
+      await prisma.campaign.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('a critical melee weapon hit rolls the attacker\'s extra weapon die (Savage Attacks); a ranged one, one without a range and a spell attack do not', async () => {
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'] }) } });
-    const crit = async (weaponAttack?: { range: number }) => {
+    const crit = async (weaponAttack?: { range?: number }, spell?: { name: string }) => {
       const { eventId } = await ask('alice', 'combat.request', {
-        ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }),
+        ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
         damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
       });
       await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
@@ -526,5 +564,8 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(await crit({ range: 5 })).toBe(22);
     expect(await crit({ range: 80 })).toBe(21);
     expect(await crit()).toBe(21);
+    // A weapon attack that names no range is not read as melee; a spell attack rolls no weapon dice.
+    expect(await crit({})).toBe(21);
+    expect(await crit({ range: 5 }, { name: 'Shocking Grasp' })).toBe(21);
   });
 });
