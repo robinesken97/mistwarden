@@ -232,9 +232,9 @@ interface GameState {
   selectTokens: (tokenIds: readonly string[], primary?: string) => void;
   /** Add a token to the selection, as its primary, or take it out. */
   toggleTokenSelected: (tokenId: string) => void;
-  /** `character.hp.updated`: one character's hit points. */
-  setCharacterHp: (characterId: string, hp: CharacterHpInfo) => void;
-  /** The roster's answer: every character it lists that has hit points. */
+  /** `character.hp.updated`: one character's hit points, or null when this member may no longer read them. */
+  setCharacterHp: (characterId: string, hp: CharacterHpInfo | null) => void;
+  /** The roster's answer: every character it lists, with the hit points this member may read (none: dropped). */
   seedCharacterHp: (entries: { id: string; hp: CharacterHpInfo | null }[]) => void;
   /** The roster's class symbols, in place of what was there. */
   seedCharacterIcons: (entries: { id: string; icon?: TokenIcon | null }[]) => void;
@@ -435,13 +435,20 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ selectedTokenIds: rest, selectedTokenId: rest[rest.length - 1] ?? null });
   },
 
-  setCharacterHp: (characterId, hp) => set((s) => ({ characterHp: { ...s.characterHp, [characterId]: hp } })),
+  setCharacterHp: (characterId, hp) => set((s) => {
+    const characterHp = { ...s.characterHp };
+    if (hp) characterHp[characterId] = hp;
+    else delete characterHp[characterId];
+    return { characterHp };
+  }),
 
   seedCharacterHp: (entries) =>
     set((s) => {
       const characterHp = { ...s.characterHp };
+      // A sheet listed without hit points has none this member may read: one kept from before goes.
       for (const { id, hp } of entries) {
         if (hp) characterHp[id] = hp;
+        else delete characterHp[id];
       }
       return { characterHp };
     }),

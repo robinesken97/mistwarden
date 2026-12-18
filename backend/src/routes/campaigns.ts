@@ -46,6 +46,7 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
+import { sheetHpRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -525,7 +526,10 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
       },
     });
 
-    // Build response — extract HP from character data, never expose raw data
+    // Build response — extract HP from character data, never expose raw data,
+    // and only where this reader may have it (services/sheetHp.ts).
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    const mayReadHp = await sheetHpRule(campaignId, characters, [reader]);
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
         .filter((c) => membership.characterIds.includes(c.id))
@@ -533,7 +537,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class) };
+          return { ...char, hp: mayReadHp(reader, char) ? extractCharacterHp(char.gameSystem, sheet) : null, icon: classIcon(sheet?.class) };
         });
 
       return {

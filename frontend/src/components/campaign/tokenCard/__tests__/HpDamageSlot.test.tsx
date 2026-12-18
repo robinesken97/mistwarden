@@ -175,3 +175,19 @@ describe('a fall', () => {
     expect(screen.getByText('Under 10 ft: no damage')).toBeInTheDocument();
   });
 });
+
+describe('the token card for a bound token whose sheet hit points are not sent', () => {
+  beforeEach(() => { useGameStore.setState({ tokensMapId: 'map-1', effects: [], characterHp: {} } as never); });
+  afterEach(() => cleanup());
+  const warden = token({ id: 'tok-warden', name: 'Warden', characterId: 'npc-sheet', hp: null, statBlock: undefined });
+
+  it('shows a player nothing, and no NaN', () => {
+    const { container } = render(<HpDamageSlot token={warden} gmView={false} interactive docked={false} />);
+    expect(container.textContent).not.toMatch(/NaN/);
+  });
+
+  it('renders for the GM without a crash or NaN while the sheet is not in the cache', () => {
+    const { container } = render(<HpDamageSlot token={warden} gmView interactive docked={false} />);
+    expect(container.textContent).not.toMatch(/NaN/);
+  });
+});
