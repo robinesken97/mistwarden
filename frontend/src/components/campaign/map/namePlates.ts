@@ -265,12 +265,16 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
-/** The HP bar at full size: 12 px tall with its numbers in 10 px, 6 px without; at least 36 px wide. It wears the name plate's look: the same pill, body and inset rim. */
-const HP_BAR_HEIGHT = 12;
-const HP_BAR_THIN = 6;
-const HP_BAR_MIN = 36;
-const HP_FONT = "600 10px 'Inter', system-ui, sans-serif";
-
+/**
+ * The HP bar's size at full size (the owner picks; A is today's): height with its figures, height without, the
+ * figures' px, the GM's eye, and the least width. It wears the name plate's look: the same pill, body and inset rim.
+ */
+export type HpBarSize = 'A' | 'B' | 'C';
+const HP_BAR_SIZES: Readonly<Record<HpBarSize, { height: number; thin: number; font: number; eye: number; min: number }>> = {
+  A: { height: 12, thin: 6, font: 10, eye: 12, min: 36 },
+  B: { height: 16, thin: 8, font: 12, eye: 16, min: 44 },
+  C: { height: 20, thin: 10, font: 14, eye: 20, min: 52 },
+};
 /** The bar's fill by tier, from the theme: 'good' is the middle step between the full green and the low amber. */
 const HP_PALETTE: Partial<Record<keyof typeof HP_HUES, string>> = { full: 'success-ink', low: 'warning-ink', critical: 'token-hostile' };
 export function hpFillColour(share: number): string {
@@ -286,13 +290,12 @@ export function hpFillColour(share: number): string {
 export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
 const TEMP_HP_INK = 'rgb(27, 26, 29)';
 const TEMP_GAP = 3;
-/** The GM's eye left of a creature's bar: 12 px, and 2 px to the bar. */
-const HP_EYE = 12;
-const HP_EYE_ROOM = HP_EYE + 2;
+/** The room between the GM's eye and the bar. */
+const HP_EYE_GAP = 2;
 const TEMP_PAD = 4;
 
 /** The HP bar's height on screen at full size, with its numbers or without. */
-export const hpBarHeight = (numbers: boolean): number => (numbers ? HP_BAR_HEIGHT : HP_BAR_THIN);
+export const hpBarHeight = (numbers: boolean, size: HpBarSize = 'A'): number => (numbers ? HP_BAR_SIZES[size].height : HP_BAR_SIZES[size].thin);
 
 const pill = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
   ctx.beginPath();
@@ -322,16 +325,18 @@ const rim = (ctx: CanvasRenderingContext2D, x: number, w: number, h: number) => 
  */
 export function drawHpBar(
   ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, discPx: number,
-  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1, playersSee?: boolean,
+  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1, playersSee?: boolean, size: HpBarSize = 'A',
 ): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale / zoom, scale / zoom);
-  const h = hpBarHeight(numbers);
+  const h = hpBarHeight(numbers, size);
+  const { font, eye, min } = HP_BAR_SIZES[size];
+  const eyeRoom = eye + HP_EYE_GAP;
   // The bar stands on the token's axis, as the plate does, the same width with or without the GM's eye
   // (so every bar of a size compares); the eye hangs left of it and may reach past the token's square.
-  // Tied to the token's width, never to the figures'; never under the 36 px the numbers need.
-  const w = Math.max(HP_BAR_MIN, discPx / scale - HP_EYE_ROOM);
+  // Tied to the token's width, never to the figures'; never under the least width its figures need.
+  const w = Math.max(min, discPx / scale - eyeRoom);
   const left = -w / 2;
   const middle = left + w / 2;
   // The plate's body; the part left is clipped to the pill, then the plate's 1 px inset rim over both.
@@ -347,23 +352,23 @@ export function drawHpBar(
     ctx.restore();
   }
   rim(ctx, left, w, h);
-  ctx.font = HP_FONT;
+  ctx.font = `600 ${font}px 'Inter', system-ui, sans-serif`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
-  const cap = ctx.measureText('8').actualBoundingBoxAscent || 7.3;
+  const cap = ctx.measureText('8').actualBoundingBoxAscent || font * 0.73;
   const baseline = (h + cap) / 2;
   if (numbers) {
     // Plate ink on a dark edge, readable on every fill colour and on the track.
     const label = `${hp.current}/${hp.max}`;
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = font * 0.15;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.strokeText(label, middle, baseline);
     ctx.fillStyle = PLATE_INK;
     ctx.fillText(label, middle, baseline);
   }
   if (playersSee !== undefined) {
-    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - HP_EYE_ROOM + HP_EYE / 2, h / 2, HP_EYE, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
+    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - eyeRoom + eye / 2, h / 2, eye, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
   }
   if (hp.temp > 0) {
     const label = `+${hp.temp}`;

@@ -14,6 +14,9 @@ const query = new URLSearchParams(window.location.search);
 const BG = query.get('bg') === 'light' ? 'light' : 'dark';
 const WEIGHT: RingWeight = query.get('v')?.toLowerCase() === 'b' ? 'B' : 'A';
 const CELL_PX = Number(query.get('cell')) || 64;
+// ?hp=a|b|c the HP bar's size (A today's 12 px, B 16, C 20); ?pair=1 adds two tokens in vertically adjacent cells (a plate meets a bar).
+const HP_SIZE = (['A', 'B', 'C'] as const).find((k) => k.toLowerCase() === query.get('hp')?.toLowerCase()) ?? 'A';
+const PAIR = query.get('pair') === '1';
 // The scene fills the page at the cell's size, the tokens placed by their share of it.
 const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
 const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
@@ -53,6 +56,10 @@ const SCENE_DISPOSITION: Token[] = [
   token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.7), hp(5, 7)),
   token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.7), row(0.7), hp(14, 22)),
   token('cultist', 'Cultist', TokenDisposition.HOSTILE, TokenType.NPC, col(0.85), row(0.7), hp(8, 8)),
+  ...(PAIR ? [
+    token('pairup', 'Varn', TokenDisposition.HOSTILE, TokenType.NPC, col(0.45), row(0.45), hp(9, 12)),
+    token('pairdown', 'Sera', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.45), row(0.45) + 1, hp(15, 20)),
+  ] : []),
   ...(EDGE ? [
     token('ambusher', 'Ambusher', TokenDisposition.HOSTILE, TokenType.NPC, col(0.1), row(0.45), { visible: false, ...hp(11, 11) }),
     token('wisp', 'Wisp', TokenDisposition.NEUTRAL, TokenType.NPC, col(0.3), row(0.45), { elevation: 20, ...hp(3, 3) }),
@@ -85,6 +92,8 @@ const PORTRAITS: Record<string, [string, string, string, string]> = {
   brindle: ['#d65a4a', '#8a2a22', '#e8c4a4', '#4a1a14'],
   mira: ['#f4d65a', '#c9a02a', '#e8c9a8', '#5a3a14'],
   hob: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  pairup: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
+  pairdown: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
   envoy: ['#5a7fb8', '#2a3f66', '#e6c8a8', '#15203a'],
   wisp: ['#c8dcf0', '#7a98b8', '#f4f8fc', '#33445a'],
 };
@@ -149,7 +158,7 @@ export default function TurnRing() {
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
         peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
-        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, ringWeight: WEIGHT, dispositionCue: DISPOSITION_SCENE && CUE,
+        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, ringWeight: WEIGHT, hpBarSize: HP_SIZE, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
     };
