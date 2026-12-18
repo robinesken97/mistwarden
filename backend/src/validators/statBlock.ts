@@ -217,7 +217,7 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
     reactions: listSchema,
     legendaryActions: listSchema,
     // Mistwarden, 2026-12-18: the words before the legendary actions ("The dragon can take 3 legendary actions, ..."),
-    // which give how many (utils/rules/creatureActions.ts legendaryOf), and the creature's lair as an import reads it.
+    // which give how many (utils/creatureActions.ts legendaryOf), and the creature's lair as an import reads it.
     legendaryDescription: z.string().max(options.maxDescriptionLength).optional(),
     lairActions: listSchema,
     regionalEffects: listSchema,

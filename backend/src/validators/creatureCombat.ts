@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { CREATURE_COUNT_MAX } from '../utils/rules/creatureState';
+import { CREATURE_COUNT_MAX } from '../utils/creatureState';
 
 const id = z.string().min(1).max(100);
 /** An entry's key: its name without its notes, as a stat block entry's name is bounded. */

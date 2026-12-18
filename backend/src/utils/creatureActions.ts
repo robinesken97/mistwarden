@@ -13,13 +13,18 @@
  * Resistance (3/Day)", "regains 10 hit points at the start of its turn",
  * "makes three attacks: one with its bite and two with its claws".
  *
+ * Server only, on purpose outside utils/rules/ (whose effects/ is twinned in
+ * the frontend): the client gets what this reads already worked out, from
+ * `token.creature.get` (utils/creatureState.ts CreatureView), never parses a
+ * stat block itself.
+ *
  * Text that does not read as one of those is never guessed: a recharge or a
  * cost not written so is none, a pool not given is null (the DM sets it), and
  * a condition of a heal that is not data is returned as `unread`, for the
  * DM to judge (the turn hook prompts instead of healing).
  */
 
-import { DAMAGE_TYPES, type DamageType, type TurnHook } from './effects/model';
+import { DAMAGE_TYPES, type DamageType, type TurnHook } from './rules/effects/model';
 
 export interface NameDescription { name: string; description: string }
 

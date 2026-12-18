@@ -14,7 +14,7 @@
  * The GM's alone: never sent to a player (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
  */
 
-import { DAMAGE_TYPES } from './effects/model';
+import { DAMAGE_TYPES } from './rules/effects/model';
 import {
   legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
   type LegendaryAction, type RechargeEntry, type TurnStartHeal,

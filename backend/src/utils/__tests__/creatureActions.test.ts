@@ -12,7 +12,7 @@ import {
 import {
   applyCreatureUpdate, creatureView, legendaryRefusal, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState, withDamageTaken,
 } from '../creatureState';
-import { ADULT_RED_DRAGON, HYDRA, TROLL, VAMPIRE } from '../../../__tests__/helpers/srdCreatures';
+import { ADULT_RED_DRAGON, HYDRA, TROLL, VAMPIRE } from '../../__tests__/helpers/srdCreatures';
 
 describe('recharge notation', () => {
   it('reads "Recharge X–Y" and "Recharge X" as the lowest d6 roll that brings it back', () => {

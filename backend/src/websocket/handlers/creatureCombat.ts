@@ -21,7 +21,7 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
   /**
    * TOKEN.CREATURE.GET — the GM asks what a creature's stat block gives in
    * combat and what of it is left. Takes `{ mapId, tokenId }`; answered
-   * `{ ok: true, creature }` (utils/rules/creatureState.ts CreatureView: its
+   * `{ ok: true, creature }` (utils/creatureState.ts CreatureView: its
    * recharges, legendary actions and their costs, Legendary Resistance,
    * turn-start heals, Multiattack as an ordered list, lair) or `{ ok: false, error }`.
    */

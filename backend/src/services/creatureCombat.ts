@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-18.
 /**
- * A stat block creature in combat (utils/rules/creatureActions.ts reads its
- * text, utils/rules/creatureState.ts holds what it spent): kept on its token
+ * A stat block creature in combat (utils/creatureActions.ts reads its
+ * text, utils/creatureState.ts holds what it spent): kept on its token
  * as `creatureState`, the GM's alone.
  *
  * - `onCreatureTurn` runs as a creature's turn begins (services/effectClock.ts
@@ -31,11 +31,11 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
-import { turnStartHeals, turnStartHealOutcome } from '../utils/rules/creatureActions';
+import { turnStartHeals, turnStartHealOutcome } from '../utils/creatureActions';
 import {
   applyCreatureUpdate, creatureView, rechargeDue, restState, startTurnState, storedCreatureState,
   type CreatureUpdate, type CreatureView,
-} from '../utils/rules/creatureState';
+} from '../utils/creatureState';
 import type { Effect, HookAction } from '../utils/rules/effects/model';
 import type { Token } from '../websocket/shared';
 import { getState as getCombatState } from '../websocket/initiativeState';

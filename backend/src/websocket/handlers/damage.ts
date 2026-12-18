@@ -16,7 +16,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
-import { storedCreatureState, withDamageTaken } from '../../utils/rules/creatureState';
+import { storedCreatureState, withDamageTaken } from '../../utils/creatureState';
 import { defendedNpcHit } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';

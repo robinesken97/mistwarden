@@ -8,7 +8,7 @@
 // ============================================
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
-import type { CreatureCombatState } from '../utils/rules/creatureState';
+import type { CreatureCombatState } from '../utils/creatureState';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
