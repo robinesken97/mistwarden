@@ -246,6 +246,28 @@ export function withoutHigherLevels(description: string): string {
   return (at ? description.slice(0, at.index) : description).trimEnd();
 }
 
+/** The higher-level paragraph of a description (withoutHigherLevels' other half), without its heading and Markdown marks; null where it has none. */
+export function higherLevelsText(description: string | null | undefined): string | null {
+  const text = description ?? '';
+  const at = /[*_]*\s*(?:At Higher Levels|Using a Higher-Level Spell Slot|Cantrip Upgrade)\.?\s*[*_]*/.exec(text);
+  if (!at) return null;
+  const rest = text.slice(at.index + at[0].length).replace(/[*_]+/g, '').replace(/\s+/g, ' ').trim();
+  return rest || null;
+}
+
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3 };
+/**
+ * More creatures per slot level, read from a higher-level paragraph ("you can target one additional humanoid for each slot level above 2nd").
+ * The server's spell parser (spellMechanics.ts) has no field for it; this reads the words the SRD uses.
+ * shortcut: the base count is not read (the SRD spells that grow this way start at one); a parsed field replaces this once the server has one.
+ */
+export function readTargetScaling(text: string | null | undefined): { per: number; kind: string } | null {
+  const match = /\b(one|two|three|\d+)\s+(?:additional|more)\s+([a-z]+?)s?\s+for\s+each\s+(?:spell\s+)?slot\s+levels?\s+above/i.exec(text ?? '');
+  if (!match) return null;
+  const per = COUNT_WORDS[match[1].toLowerCase()] ?? Number(match[1]);
+  return per > 0 ? { per, kind: match[2].toLowerCase() } : null;
+}
+
 /** Whether the spell is on this class's spell list ("Wizard", any case). A spell with no list recorded is on none: the lists come from the SRD seed and an import's Classes field. */
 export const spellOnClassList = (spell: Pick<SpellSummary, 'classes'>, className: string): boolean =>
   (spell.classes ?? []).some((c) => c.toLowerCase() === className.trim().toLowerCase());

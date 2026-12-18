@@ -8,7 +8,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { Check, Dices, Hourglass, WandSparkles, X } from 'lucide-react';
+import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, Shirt, Sparkles, WandSparkles, X } from 'lucide-react';
 import { DieIcon } from '@/components/ui/DieButton';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -30,18 +30,57 @@ import { cn } from '@/utils/cn';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { AbilityWord, CAP, ConsequenceMark, Dist, Parts, RingNumber, TokenRing } from './parts';
-import { candidates, FACTS, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing } from './parts';
+import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
-const ABILITY_SHORT = { dex: 'DEX', wis: 'WIS' } as const;
 type Ab = 'dex' | 'wis';
-/** "[d20] 8 +3 [symbol] DEX": the rolled face, the modifier, the ability. */
-function SaveLine({ face, bonus, ability }: { face: number; bonus: number; ability: Ab }) {
+/** "[d20] 8 +3": the rolled face and the sum of the bonuses (Robin 18.12., 04: the ability stands once, in the head). */
+function SaveLine({ face, bonus }: { face: number; bonus: number }) {
   return (
     <span className="whitespace-nowrap">
-      <DieIcon face={20} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
-      <span className="mr-1">{face} {formatModifier(bonus)}</span><AbilityWord ability={ability} />
+      <DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />
+      {face} {formatModifier(bonus)}
     </span>
+  );
+}
+
+/** "[DEX] save [target] DC 15": the save and its DC once, in a card's head (Robin 18.12., 04/05). */
+function SaveHead({ ability, dc }: { ability: Ab; dc: number }) {
+  return <span className="whitespace-nowrap"><AbilityWord ability={ability} /> save<DcPart dc={dc} className="ml-3" /></span>;
+}
+
+/** A term's symbol in the breakdown. shortcut: lucide placeholders for items and spells (Shirt, Sparkles) until Robin has picked them. */
+function TermIcon({ label, ability }: { label: string; ability: Ab }) {
+  const cls = 'size-4 shrink-0 text-ink-secondary';
+  if (/modifier|save$/.test(label)) return <AbilityIcon ability={ability === 'dex' ? 'dexterity' : 'wisdom'} size={16} className="shrink-0 text-ink-secondary" />;
+  if (label === 'Proficiency') return <CircleCheckBig aria-hidden="true" strokeWidth={1.8} className={cls} />;
+  if (/^Bless/.test(label)) return <Sparkles aria-hidden="true" strokeWidth={1.8} className={cls} />;
+  return <Shirt aria-hidden="true" strokeWidth={1.8} className={cls} />;
+}
+
+/**
+ * What a save's total is made of, opened under its row (Robin 18.12., 04 "super"): the d20, each bonus with its symbol, the total. In
+ * the row's text column, framed (rules 2: opened row details). The parts are the fixture's: the server sends a save's sum only.
+ */
+function SaveBreakdown({ spell, id, face, total }: { spell: SpellKey; id: string; face: number; total: number }) {
+  const ability = SPELLS[spell].ability as Ab;
+  const line = 'flex items-center gap-u8';
+  const value = cn('text-right font-semibold tabular-nums lining-nums text-ink', CAP);
+  return (
+    <div data-breakdown={id} className="col-span-2 col-start-2 mt-4 rounded-xl border border-ink/12 p-4 text-base leading-5">
+      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4">
+        <dt className={line}><DieIcon face={20} size={16} className="shrink-0" /><span className={CAP}>Roll</span></dt>
+        <dd className={cn('m-0', value)}>{face}</dd>
+        {saveTerms(spell, id).map((term) => (
+          <div key={term.label} className="contents">
+            <dt className={line}><TermIcon label={term.label} ability={ability} /><span className={CAP}>{term.label}</span></dt>
+            <dd className={cn('m-0', value)}>{formatModifier(term.amount)}</dd>
+          </div>
+        ))}
+      </dl>
+      <hr className="my-4 border-0 border-t border-ink/12" />
+      <p className="m-0 flex items-center justify-between gap-4"><span className={cn('pl-6', CAP)}>Total</span><span className={value}>{total}</span></p>
+    </div>
   );
 }
 
@@ -175,12 +214,13 @@ function OutcomePill({ outcome }: { outcome: 'success' | 'fail' | null | undefin
   );
 }
 
-export function SavesCard({ spell, event, waiting, left, opened = false }: { spell: SpellKey; event: CombatEvent; waiting: readonly string[]; left: number; /** The result card is open over the map: the buttons have nothing left to do. */ opened?: boolean }) {
+export function SavesCard({ spell, event, waiting, left, opened = false, open: openFirst = [] }: { spell: SpellKey; event: CombatEvent; waiting: readonly string[]; left: number; /** The result card is open over the map: the buttons have nothing left to do. */ opened?: boolean; /** Rows whose breakdown is open (the picture's). */ open?: readonly string[] }) {
   const s = SPELLS[spell];
   const done = event.targets.length - waiting.length;
+  const [shown, setShown] = useState<readonly string[]>(openFirst);
   return (
     <section aria-label={`${s.name}, saves`} className="flex min-h-0 flex-1 flex-col" data-card="saves">
-      <PanelHeader icon={Dices} title={s.name} subtitle={`${ABILITY_SHORT[s.ability as Ab]} save, DC ${s.dc}`} count={undefined} />
+      <PanelHeader icon={Dices} title={s.name} subtitle={<SaveHead ability={s.ability as Ab} dc={s.dc} />} count={undefined} />
       <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-3">
         <Block>
           <BlockHeader icon={Hourglass} count={`${done} of ${event.targets.length}`}>Saves</BlockHeader>
@@ -193,19 +233,25 @@ export function SavesCard({ spell, event, waiting, left, opened = false }: { spe
             const id = t.creature.tokenId;
             const token = tokenById(id);
             const pending = waiting.includes(id);
+            const isOpen = !pending && shown.includes(id);
             return (
               <Row key={id} as="li" lead={<TokenRing token={token}>{!pending && t.roll ? <RingNumber>{t.roll.total}</RingNumber> : undefined}</TokenRing>} title={token.name}
-                line={pending ? 'Not rolled' : <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} ability={s.ability as Ab} />}
+                line={pending ? 'Not rolled' : <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} />}
                 data-save={id}
                 trailing={(
                   <>
                     <OutcomePill outcome={pending ? null : t.outcome as 'success' | 'fail'} />
                     {/* A GM's roll for a creature that has not rolled: a ghost icon button, its 44 px hit area overhanging the row. */}
                     <span className="flex justify-center" style={{ width: ACTION_SLOT }}>
-                      {pending && <IconButton icon={Dices} label={`Roll the save for ${token.name}`} title={`Roll for ${token.name}`} ghost size="hit" />}
+                      {pending
+                        ? <IconButton icon={Dices} label={`Roll the save for ${token.name}`} title={`Roll for ${token.name}`} ghost size="hit" />
+                        : <IconButton icon={ChevronDown} label={`What ${token.name}'s save is made of`} aria-expanded={isOpen} ghost size="hit" className={cn('[&_svg]:transition-transform', isOpen && '[&_svg]:rotate-180')}
+                          onClick={() => setShown((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))} />}
                     </span>
                   </>
-                )} />
+                )}>
+                {isOpen && t.roll && <SaveBreakdown spell={spell} id={id} face={t.roll.face as number} total={t.roll.total} />}
+              </Row>
             );
           })}
         </ul>
@@ -272,7 +318,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         // On a narrow card the consequence is a part of the second line (whole parts wrap, none is hidden); from 30 rem it has its column.
         line={(
           <>
-            <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} ability={ability} /> <span className="whitespace-nowrap">against {s.dc}</span>
+            <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} />
             <span className="ml-3 inline-block align-top @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
           </>
         )} data-result={id}
@@ -285,7 +331,8 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
     );
   });
   // The reaction card's frame (PromptCard): head, lead and note, the rows, the buttons, the hints. Wider than a prompt: the rows carry two columns.
-  const lead = <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What></>;
+  // The DC once, in the head, with the save's ability (Robin 18.12., 05): no row repeats it.
+  const lead = <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What><DcPart dc={s.dc} className="ml-3 text-ink-secondary" /><AbilityWord ability={ability} className="ml-3" /></>;
   const damageNote = rolled !== null && (
     <span className="inline-flex flex-wrap items-center gap-x-u4">
       {rolled} <DamageTypeIcon type="fire" size={14} /> fire damage rolled, {s.onSuccess === 'half' ? 'half on a passed save' : 'none on a passed save'}
@@ -297,7 +344,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
       lead={lead}
       note={auto
         ? <span><Check aria-hidden="true" strokeWidth={1.8} className="mr-1 inline-block size-3.5 text-success-ink [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>
-        : (damageNote || <><AbilityWord ability={ability} /> save, DC {s.dc}</>)}
+        : (damageNote || <>A fail leaves the target paralyzed.</>)}
       row={rows}
       primary={auto ? { label: 'Undo', onClick: () => {} } : { label: verb, onClick: () => {} }}
       secondary={auto ? undefined : { label: s.damage ? 'Edit amounts' : 'Do not apply', onClick: () => {} }}

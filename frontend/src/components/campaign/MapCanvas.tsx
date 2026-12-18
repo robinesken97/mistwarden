@@ -2769,6 +2769,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             hoverExact: aoeAltHeldRef.current || !aoeSnap,
             feetPerSquare: currentMap.feetPerSquare ?? 5,
             coneRule,
+            avoid: tokens,
           }, viewport);
         }
 

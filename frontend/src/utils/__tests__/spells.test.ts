@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, higherLevelsText, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -90,6 +90,23 @@ describe('withoutHigherLevels', () => {
   it('keeps a description that only says it in passing, or not at all', () => {
     expect(withoutHigherLevels('It works at higher levels too, as it grows.')).toBe('It works at higher levels too, as it grows.');
     expect(withoutHigherLevels('')).toBe('');
+  });
+});
+
+describe('higherLevelsText', () => {
+  it('returns the paragraph after the heading, plain', () => {
+    expect(higherLevelsText('It holds.\n\n**At Higher Levels.** When you cast this spell using a slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd.'))
+      .toBe('When you cast this spell using a slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd.');
+    expect(higherLevelsText('No heading here.')).toBeNull();
+    expect(higherLevelsText(null)).toBeNull();
+  });
+});
+
+describe('readTargetScaling', () => {
+  it('reads one more creature per slot level, and nothing else', () => {
+    expect(readTargetScaling('you can target one additional humanoid for each slot level above 2nd')).toEqual({ per: 1, kind: 'humanoid' });
+    expect(readTargetScaling('you can target two additional creatures for each slot level above 1st')).toEqual({ per: 2, kind: 'creature' });
+    expect(readTargetScaling('the damage increases by 1d6 for each slot level above 3rd')).toBeNull();
   });
 });
 

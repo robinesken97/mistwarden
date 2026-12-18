@@ -9,7 +9,7 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { Ruler } from 'lucide-react';
+import { Ruler, Target } from 'lucide-react';
 import type { Token } from '@/types';
 import SharedAbilityWord from '@/components/ui/AbilityWord';
 import Tooltip from '@/components/ui/Tooltip';
@@ -60,8 +60,8 @@ export function RingNumber({ children }: { children: ReactNode }) {
 const ABILITY_NAME = { dex: 'dexterity', wis: 'wisdom' } as const;
 
 /** "[symbol] DEX": the app's inline ability part (components/ui/AbilityWord), by the fixture's short keys. */
-export function AbilityWord({ ability }: { ability: 'dex' | 'wis' }) {
-  return <SharedAbilityWord ability={ABILITY_NAME[ability]} />;
+export function AbilityWord({ ability, className }: { ability: 'dex' | 'wis'; className?: string }) {
+  return <SharedAbilityWord ability={ABILITY_NAME[ability]} className={className} />;
 }
 
 /** A distance with its symbol (rules 5: every distance gets one): the ruler of the map toolbar, then the number. The icon sits on the capitals as the live inline symbols do. */
@@ -69,6 +69,18 @@ export function Dist({ ft, children }: { ft: number | string; children?: ReactNo
   return (
     <span className="whitespace-nowrap">
       <Ruler aria-hidden="true" strokeWidth={1.6} className="mr-1 inline-block size-3.5 text-ink-secondary [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />{ft} ft{children}
+    </span>
+  );
+}
+
+/** A 16 px symbol lifted onto the capitals of the line it stands in (Safari 17 has no `cap` unit: .35 em is their middle there). */
+export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+
+/** "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The concentric target is lucide's. */
+export function DcPart({ dc, className }: { dc: number; className?: string }) {
+  return (
+    <span data-dc="" className={cn('whitespace-nowrap', className)}>
+      <Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />DC {dc}
     </span>
   );
 }

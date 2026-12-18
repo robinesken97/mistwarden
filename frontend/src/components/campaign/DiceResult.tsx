@@ -43,9 +43,10 @@ export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl lead
 /**
  * The right column of an entry, the same width for every entry of a list so every total is centred on one line: the area the total
  * and the groups of a typed sum (symbol and sum) are centred in (--roll-total, or the widest group, --roll-group), and, where an entry
- * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total. 24 px type, so ch is the total's.
+ * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total: 16 px of symbol and 6 px to the number
+ * (Robin 18.12., 06b). 24 px type, so ch is the total's.
  */
-export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.5rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.5rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.5rem)] text-2xl';
+export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.375rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.375rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.375rem)] text-2xl';
 
 /**
  * The style a list of rolls sets: one total column as wide as the longest total (`extra`: totals of other cards in the list, as
@@ -59,10 +60,10 @@ export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly s
   return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': 1 } as CSSProperties;
 }
 
-/** The symbol of a number of the right column, in the 24 px slot left of it: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative. */
+/** The symbol of a number of the right column, in the 22 px slot left of it, 6 px before the number: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative. */
 export function SlotSymbol({ type }: { type?: DamageType | null }) {
   return (
-    <span aria-hidden="true" className="absolute inset-y-0 right-full mr-u8 flex items-center">
+    <span aria-hidden="true" className="absolute inset-y-0 right-full mr-1.5 flex items-center">
       {type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}
     </span>
   );
@@ -71,6 +72,19 @@ export function SlotSymbol({ type }: { type?: DamageType | null }) {
 /** A number of the right column with its symbol in the slot, centred in the number column. */
 export function TotalLine({ type, children }: { type?: DamageType | null; children: ReactNode }) {
   return <span className="relative flex justify-center"><SlotSymbol type={type} />{children}</span>;
+}
+
+/**
+ * The outcome column of a roll against a number (Robin 18.12., 03/03b/06b/06g): one fixed width for every entry of a list
+ * (--roll-result), the outcome word, the total above it or a status pill centred on its one middle line, with or without a number.
+ */
+export const RESULT_COLUMN = 'flex w-[var(--roll-result,6rem)] shrink-0 flex-col items-center justify-center gap-y-(--row-l2)';
+
+/** The outcome of a roll against a number, as the log words it (rules: Hit / Miss, Critical written out, Success / Fail): 16 px bold in its colour, on its capitals. */
+export function OutcomeWord({ outcome }: { outcome: 'success' | 'fail' | 'hit' | 'miss' | 'critical' | null | undefined }) {
+  if (!outcome) return null;
+  const good = outcome === 'success' || outcome === 'hit' || outcome === 'critical';
+  return <span data-outcome={outcome} className={cn('text-base leading-5 font-bold whitespace-nowrap capitalize', good ? 'text-success-ink' : 'text-danger-ink', CAP)}>{outcome}</span>;
 }
 
 /** How long ago, as the dice log words it: "just now", "30s ago", "5m ago", then the time of day from an hour. */

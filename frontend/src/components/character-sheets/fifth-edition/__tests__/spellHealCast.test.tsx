@@ -75,7 +75,7 @@ describe('casting a healing spell', () => {
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker).toHaveTextContent('2d8 +7at 2nd level');
     // The slots left stand in the level heads, never doubled in the note.
-    expect(picker).toHaveTextContent('A higher slot heals more: Cure Wounds adds 1d8 per level.');
+    expect(picker).toHaveTextContent('Upcast: +1d8 healing per level above 1st');
     expect(picker).not.toHaveTextContent('Left:');
     for (const chip of ['WIS +3', 'Disciple of Life +4', 'Supreme Healing, maximised']) expect(screen.getByText(chip)).toBeInTheDocument();
     expect(picker).toHaveTextContent('Disciple of Life adds 2 plus the slot level to each healing spell, here 2 + 2. Supreme Healing counts every die at its highest.');

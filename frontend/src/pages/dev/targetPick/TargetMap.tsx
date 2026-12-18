@@ -73,6 +73,8 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
       drawGrid(ctx, { ...GRID_LOOK_DEFAULT, color: '#ffffff', opacity: 0.1 }, viewport);
 
       const s = SPELLS[spell];
+      // The app's token y counts from the bottom (MCP: bottom-left origin); the fixture counts from the top, as the picture reads.
+      const mapY = (t: (typeof TOKENS)[number]) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } });
       // The range ring: where a creature may be chosen from (Hold Person, 60 ft).
       if (showRange) {
         ctx.save();
@@ -92,7 +94,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         // Pinned: the tool's anchor. Dragging: the tool's preview, which follows the pointer until a click pins it.
         drawAoEOverlay(ctx, {
           config: { shape: s.area.shape, sizeFt: s.area.sizeFt }, anchor: dragging ? null : { point, exact: true }, hoverMapPx: dragging ? point : null, aimMapPx: null,
-          hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance',
+          hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance', avoid: TOKENS.map(mapY),
         }, viewport);
         // Page-local: the way from the caster to the point, its length on a plate beside the line (the point, not the radius).
         const px = 1 / zoom;
@@ -130,9 +132,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         ctx.lineWidth = width / zoom; ctx.strokeStyle = colour; ctx.stroke();
         ctx.restore();
       };
-      const mapY = (t: (typeof TOKENS)[number]) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } });
       const baseState: TokenDrawState = {
-        // The app's token y counts from the bottom (MCP: bottom-left origin); the fixture counts from the top, as the picture reads.
         tokens: TOKENS.map(mapY), tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: 0, draggedToken: null, heldDrawnAt: null,
         hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
         characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: turnId, pulsePhase: 0.5, peekTokenId: null,
@@ -152,17 +152,19 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         ctx.fillStyle = themeRgb('bg-base', '20 20 19', 0.55);
         ctx.fill();
       }
-      // The pick order, in a disc at the token's top left.
+      // The pick order, in a disc at the token's top left: 22 px across, a 13 px digit, 2 px of the map's ground round it, the same
+      // size on screen at every zoom (Robin 18.12., 02b).
+      const u = 1 / zoom;
       if (numbered) chosen.forEach((id, i) => {
         const c = tokenCentre(id);
         const x = c.x - CELL * 0.38;
         const y = c.y - CELL * 0.38;
-        ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
-        ctx.beginPath(); ctx.arc(x, y, 8.5, 0, Math.PI * 2); ctx.fillStyle = themeRgb('brand', '186 175 230'); ctx.fill();
-        ctx.font = "800 12px 'Inter', system-ui, sans-serif";
+        ctx.beginPath(); ctx.arc(x, y, 13 * u, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 11 * u, 0, Math.PI * 2); ctx.fillStyle = themeRgb('brand', '186 175 230'); ctx.fill();
+        ctx.font = `800 ${13 * u}px 'Inter', system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.fillStyle = themeRgb('bg-base', '20 20 19');
-        const cap = ctx.measureText('8').actualBoundingBoxAscent || 8.6;
+        const cap = ctx.measureText('8').actualBoundingBoxAscent || 9.4 * u;
         ctx.fillText(String(i + 1), x, y + cap / 2);
       });
       // The save marks at the token's top right: a check, a cross, a pause.

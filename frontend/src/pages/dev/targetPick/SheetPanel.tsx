@@ -29,7 +29,7 @@ const LIBRARY = [
 /** The descriptions the details read from the server, written for this page (not a book's words), in the stored Markdown form. */
 const DESCRIPTIONS: Record<string, string> = {
   fball: 'A streak of light leaves your finger and bursts into flame at a point you pick within range. Every creature in a 20-foot-radius sphere around that point makes a Dexterity saving throw: 8d6 fire damage on a fail, half as much on a success.\n\nThe flames bend around corners and set alight burnable objects in the area that no one is wearing or carrying.\n\n**At Higher Levels.** Each slot level above 3rd adds 1d6 fire damage.',
-  hp: 'Pick a humanoid you can see within range. It makes a Wisdom saving throw or is paralyzed for the duration. At the end of each of its turns it repeats the save, and a success ends the spell on it.\n\n**At Higher Levels.** Each slot level above 2nd adds one more humanoid, and they must be within 30 feet of each other.',
+  hp: 'Pick a humanoid you can see within range. It makes a Wisdom saving throw or is paralyzed for the duration. At the end of each of its turns it repeats the save, and a success ends the spell on it.\n\n**At Higher Levels.** With a higher slot you can target one additional humanoid for each slot level above 2nd. The humanoids must be within 30 feet of each other.',
 };
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });

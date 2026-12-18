@@ -6,7 +6,8 @@
 // a humanoid check, a condition on a fail, no damage), ?auto (steps 5: the
 // result already applied), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
-// pictures), ?sheet=wide|narrow (step 6 alone).
+// pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
+// ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
 //   3  The save request as one target's owner sees it (a prompt over the map, the DC only on their own save).
@@ -31,7 +32,8 @@ import type { ReactNode } from 'react';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const STEP = Math.min(6, Math.max(1, Number(query.get('step')) || 1));
-const SPELL: SpellKey = query.get('spell') === 'hold' ? 'hold' : 'fireball';
+const SPELL: SpellKey = query.get('spell') === 'hold' ? 'hold' : query.get('spell') === 'meteor' ? 'meteor' : 'fireball';
+const FLAGS = { playersSeeDefenses: query.has('defenses'), playersSeeTargetNumbers: query.has('numbers') };
 const AUTO = query.has('auto');
 const AFTER = query.has('after');
 const MARKS = query.has('marks');
@@ -42,7 +44,7 @@ const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
 
 /** Who has not rolled at step 4: Odo's player (Fireball), nobody (Hold Person's saves are the app's). */
-const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [] };
+const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [], meteor: [] };
 /** Step 3 (the player's view during the saves): the NPCs are already rolled by the server; Odo's player and Tamsin's player still have to roll. */
 const WAITING_3 = ['odo', 'tamsin'];
 const NONE: string[] = [];
@@ -82,9 +84,11 @@ function noteFor(): ReactNode {
       if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. Releasing pins it. Proposal, not built yet.';
       if (PLACE === 'arcana') return 'Table rule, off by default, not built yet: an Arcana check decides the creatures on the edge, against the DC the DM sets in the Rules tab (card 3).';
       return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked, as the app counts it today. One the sphere only touches is "on the edge": not chosen, but it can be. Feet are grid feet, so Marsh Ogre reads 20 ft and still lies outside the round sphere.';
-    case 3: return AFTER ? 'Tamsin\'s player after the DM applied the result: Maren\'s roll and sum as sent to everyone, NPC saves as outcomes only, Odo\'s roll (a PC), an amount only on her own row, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it during the saves: Maren\'s roll is public, the NPCs\' outcomes are decided (no die, bonus or total), Odo waits, Tamsin is asked (card under the map). No amounts before Apply. The DC stands only on her own save.';
-    case 4: return 'The DM\'s view while the saves come in.';
-    case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: no amounts yet.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: Maren\'s dice and sum are public, NPC saves show the outcome only, an amount only on her own row, no hidden conditions, no DC but her own.'}` : null;
+    case 3:
+      if (AFTER && FLAGS.playersSeeDefenses) return 'Switch "Players see creature defenses" on (Rules tab, off by default): after Apply, Tamsin\'s player sees the amount on every target with its marks (half, resisted, immune). NPC saves stay outcomes only (no die, bonus or total).';
+      return AFTER ? 'Tamsin\'s player after the DM applied the result: Maren\'s roll and sum as sent to everyone, NPC saves as outcomes only, Odo\'s roll (a PC), an amount only on her own row, no defenses. The DC stands in the head: the cast asked her for a save.' : 'As Tamsin\'s player sees it during the saves: Maren\'s roll is public, the NPCs\' outcomes are decided (no die, bonus or total), Odo waits, Tamsin is asked (card under the map). No amounts before Apply. The DC stands in the head because the save is hers.';
+    case 4: return 'The DM\'s view while the saves come in. The chevron opens what a total is made of (Tamsin\'s is open). The server sends a save\'s sum only: the parts are the sheet\'s, as the app works them out.';
+    case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: the amounts muted, bold once applied.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: Maren\'s dice and sum are public, NPC saves show the outcome only, an amount only on her own row, no hidden conditions, the DC because she was asked for a save.'}` : null;
     default: return null;
   }
 }
@@ -135,12 +139,12 @@ export default function TargetPick() {
   if (STEP === 6 && VIEW === 'sheet') {
     return (
       <main className="flex h-dvh min-h-0 flex-col bg-canvas text-ink">
-        <Header title="Maren" sub={`Round 2, ${VIEWER === 'gm' ? 'all rolls' : 'Tamsin\'s player'}`} />
+        <Header title={s.caster} sub={`Round 2, ${VIEWER === 'gm' ? 'all rolls' : 'Tamsin\'s player'}`} />
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} /></div>
-          <MockNote className="mt-4">{BEFORE ? 'Before the DM applies the result: what each target takes, without amounts. The amounts appear once applied.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount only on their own character, no conditions the DM keeps hidden and no DC but their own.'}</MockNote>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div>
+          <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each, the formula and its type\'s symbol after them. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount only on their own character, no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
         </div>
       </main>
     );
@@ -148,19 +152,19 @@ export default function TargetPick() {
 
   const rail = (() => {
     if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     if (STEP === 3) {
       return (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
           <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" />
+            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" flags={FLAGS} />
           </div>
         </div>
       );
     }
-    return <div className="relative flex min-h-0 flex-1 flex-col"><SavesCard spell={spell} event={event} waiting={open} left={23} opened={STEP === 5} /></div>;
+    return <div className="relative flex min-h-0 flex-1 flex-col"><SavesCard spell={spell} event={event} waiting={open} left={23} opened={STEP === 5} open={STEP === 4 && spell === 'fireball' ? ['tamsin'] : []} /></div>;
   })();
 
   return (

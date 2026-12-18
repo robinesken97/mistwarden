@@ -10,14 +10,16 @@
 // ============================================
 
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
-import type { AbilityKey } from '@/utils/rules/effects/model';
+import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
+import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/res';
 import { calcGridDistance } from '@/utils/geometry';
 import { tokensInArea, areaPath } from '@/components/campaign/map/aoeGeometry';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { CombatCreature, CombatEvent, CombatEventSent, CombatEventStage, CombatTarget, CombatConsequence, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 
-export type SpellKey = 'fireball' | 'hold';
+/** meteor: the log's head of a giant spell only (06-gross, Robin 18.12.): two damage types, 20 dice each, no targets. */
+export type SpellKey = 'fireball' | 'hold' | 'meteor';
 export type Viewer = 'gm' | 'tamsin' | 'maren';
 
 /** The map: 16 by 11 squares of 5 feet. */
@@ -64,20 +66,33 @@ export const CASTER_CENTRE = { x: (CASTER.position.x + 0.5) * CELL, y: (CASTER.p
 export interface SpellFacts {
   key: SpellKey; name: string; level: number; slot: number; ability: AbilityKey; abilityWord: string; dc: number;
   range: number; area: { shape: 'sphere'; sizeFt: number } | null; origin: { x: number; y: number } | null; count: number | null;
-  damage: { expression: string; dice: number[]; type: 'fire' } | null; onSuccess: 'half' | 'none'; concentration: boolean;
+  damage: { expression: string; dice: number[]; type: DamageType; /** More types of one roll: a line each in the log's head. */ more?: Array<{ expression: string; dice: number[]; type: DamageType }> } | null; onSuccess: 'half' | 'none'; concentration: boolean;
+  /** Who casts it, as the log names them (Maren; the Lich of the giant-spell picture). */ caster: string;
 }
 /** Maren: a 7th-level wizard, Intelligence 18 (spell save DC 15). The sphere's centre is a point 30 ft from her. */
 export const SPELLS: Record<SpellKey, SpellFacts> = {
   fireball: {
     key: 'fireball', name: 'Fireball', level: 3, slot: 3, ability: 'dex', abilityWord: 'Dexterity', dc: 15, range: 150,
     area: { shape: 'sphere', sizeFt: 20 }, origin: { x: 9.5 * CELL, y: 5.5 * CELL }, count: null,
-    damage: { expression: '8d6', dice: [6, 3, 4, 2, 5, 1, 3, 4], type: 'fire' }, onSuccess: 'half', concentration: false,
+    damage: { expression: '8d6', dice: [6, 3, 4, 2, 5, 1, 3, 4], type: 'fire' }, onSuccess: 'half', concentration: false, caster: 'Maren',
   },
   hold: {
     key: 'hold', name: 'Hold Person', level: 2, slot: 3, ability: 'wis', abilityWord: 'Wisdom', dc: 15, range: 60,
-    area: null, origin: null, count: 2, damage: null, onSuccess: 'none', concentration: true,
+    area: null, origin: null, count: 2, damage: null, onSuccess: 'none', concentration: true, caster: 'Maren',
+  },
+  meteor: {
+    key: 'meteor', name: 'Meteor Swarm', level: 9, slot: 9, ability: 'dex', abilityWord: 'Dexterity', dc: 20, range: 5280,
+    area: null, origin: null, count: null, onSuccess: 'half', concentration: false, caster: 'Lich',
+    damage: {
+      expression: '20d6', dice: [4, 6, 2, 5, 3, 1, 6, 4, 5, 2, 3, 6, 4, 1, 5, 3, 2, 6, 4, 5], type: 'fire',
+      more: [{ expression: '20d6', dice: [3, 5, 1, 6, 2, 4, 4, 6, 3, 5, 2, 1, 6, 5, 4, 3, 2, 6, 1, 4], type: 'bludgeoning' }],
+    },
   },
 };
+
+/** Every damage line of a spell's roll: the first type, then the others. */
+export const damageLines = (s: SpellFacts) => (s.damage ? [{ expression: s.damage.expression, dice: s.damage.dice, type: s.damage.type }, ...(s.damage.more ?? [])] : []);
+const rolledSum = (s: SpellFacts) => damageLines(s).reduce((n, line) => n + line.dice.reduce((a, b) => a + b, 0), 0);
 
 /** Feet over the grid as the app measures them (utils/geometry.ts, the flat diagonal rule): whole squares, the larger step counts. */
 const distFt = (a: { x: number; y: number }, b: { x: number; y: number }) =>
@@ -122,6 +137,7 @@ export interface Candidate { token: Token; ally: boolean; feet: number; blocked:
 export function candidates(spell: SpellKey, origin = SPELLS.fireball.origin!): Candidate[] {
   const s = SPELLS[spell];
   const ally = (t: Token) => t.disposition === TokenDisposition.FRIENDLY;
+  if (spell === 'meteor') return [];
   if (spell === 'fireball') {
     const { covered, edge } = inSphere(origin);
     const inside = new Set(covered.map((t) => t.id));
@@ -146,15 +162,30 @@ const creature = (id: string): CombatCreature => ({ tokenId: id, mapId: 'm1', na
 const FACES: Record<SpellKey, Record<string, number>> = {
   fireball: { fanatic: 9, goblin: 17, imp: 8, tamsin: 8, odo: 16 },
   hold: { fanatic: 6, goblin: 17 },
+  meteor: {},
 };
 
-const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [] };
+const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: [] };
+
+/**
+ * What a target's save bonus is made of, for the row's breakdown (Robin 18.12., 04). The server sends no parts for a save (its roll
+ * carries the sum only), so: a sheet's terms as fifthEditionSaveBreakdown names them (the fixture's, Tamsin's DEX +3 made of
+ * her ability, her cloak and Bless), a stat block's one line.
+ */
+export function saveTerms(spell: SpellKey, id: string): BreakdownTerm[] {
+  const s = SPELLS[spell];
+  const word = s.ability === 'dex' ? 'DEX' : 'WIS';
+  // Tamsin: DEX 12 (+1), a Cloak of Protection (+1 to saves) and Bless (its 1d4 came up 1): +3, as FACTS has it.
+  if (spell === 'fireball' && id === 'tamsin') return [{ label: 'DEX modifier', amount: 1 }, { label: 'Cloak of Protection', amount: 1 }, { label: 'Bless (1d4)', amount: 1 }];
+  const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
+  return tokenById(id).characterId ? [{ label: `${word} modifier`, amount: bonus }] : [{ label: `${word} save`, amount: bonus }];
+}
 
 /** `waiting`: who has not rolled yet at stage `rolled` (step 4), by creature id. */
 export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: readonly string[] = WAITING[spell]): CombatEvent {
   const s = SPELLS[spell];
   const picked = candidates(spell).filter((c) => c.chosen);
-  const rolledDamage = s.damage ? { rollId: 'r-dmg', parts: [{ amount: s.damage.dice.reduce((a, b) => a + b, 0), type: s.damage.type }], total: s.damage.dice.reduce((a, b) => a + b, 0) } : undefined;
+  const rolledDamage = s.damage ? { rollId: 'r-dmg', parts: damageLines(s).map((line) => ({ amount: line.dice.reduce((a, b) => a + b, 0), type: line.type })), total: rolledSum(s) } : undefined;
   const resolved = stage === 'resolved' || stage === 'applied';
   const targets: CombatTarget[] = picked.map(({ token }) => {
     const id = token.id;
@@ -188,8 +219,15 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
   };
 }
 
-/** The event as one viewer is sent it (PR #392's visibility table, the part this fixture needs): the DC only on the viewer's own save or own cast, an amount only on a target the viewer controls (or for the GM), a save roll only of a PC, no hidden consequences. */
-export function sentTo(event: CombatEvent, viewer: Viewer): CombatEventSent {
+/** The campaign's two switches of what players are sent (Rules tab; both off by default). */
+export interface TableFlags { playersSeeTargetNumbers?: boolean; playersSeeDefenses?: boolean }
+
+/**
+ * The event as one viewer is sent it (services/combatEventView.ts, the part this fixture needs): the DC on the viewer's own save or own
+ * cast, or for everyone with `playersSeeTargetNumbers`; amounts and defenses only once applied, then an amount on a target the viewer
+ * controls, or on every target with `playersSeeDefenses` (with its defenses); a save roll only of a PC; no hidden consequences.
+ */
+export function sentTo(event: CombatEvent, viewer: Viewer, flags: TableFlags = {}): CombatEventSent {
   if (viewer === 'gm') return event as unknown as CombatEventSent;
   const controls = (c: CombatCreature) => tokenById(c.tokenId).controlledBy === `u-${viewer}`;
   const own = event.actor !== null && controls(event.actor) || event.targets.some((t) => controls(t.creature));
@@ -199,9 +237,11 @@ export function sentTo(event: CombatEvent, viewer: Viewer): CombatEventSent {
     const rest = tokenById(t.creature.tokenId).type === TokenType.PLAYER && roll ? { ...restAll, roll } : restAll;
     if (!damage) return rest;
     const { amount, defenses, ...kept } = damage;
-    return { ...rest, damage: controls(t.creature) ? { ...kept, amount, defenses } : kept };
+    if (!damage.applied) return { ...rest, damage: kept };
+    if (flags.playersSeeDefenses) return { ...rest, damage: { ...kept, amount, defenses } };
+    return { ...rest, damage: controls(t.creature) ? { ...kept, amount } : kept };
   });
-  const against = event.against?.kind === 'dc' ? { kind: 'dc' as const, ability: event.against.ability, ...(own && { dc: event.against.dc }) } : event.against;
+  const against = event.against?.kind === 'dc' ? { kind: 'dc' as const, ability: event.against.ability, ...((own || flags.playersSeeTargetNumbers) && { dc: event.against.dc }) } : event.against;
   return { ...event, against, targets };
 }
 

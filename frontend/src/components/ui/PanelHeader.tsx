@@ -17,6 +17,7 @@
 // panels (SlideOverHeader) and every tab panel (DesktopTable) draw it.
 // ============================================
 
+import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
@@ -45,8 +46,8 @@ export interface PanelHeaderProps {
   className?: string;
   /** With `subtitle`, the tall header: the icon in a tile before the title (size is then unused). */
   icon?: LucideIcon;
-  /** The line under the title in the tall header. */
-  subtitle?: string;
+  /** The line under the title in the tall header (words, or inline parts with their symbols: "[DEX] save [target] DC 15"). */
+  subtitle?: ReactNode;
   /** The tall header's line under it; false where a tab strip under it carries the line. */
   rule?: boolean;
 }
