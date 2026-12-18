@@ -209,6 +209,31 @@
     "temporaryFrom": {
       "effectId": "effectId 9001",
       "amount": 9002
+    },
+    "form": {
+      "creatureId": "creatureId 9101",
+      "name": "form name 9102",
+      "current": 9103,
+      "maximum": 9104,
+      "source": {
+        "kind": "spell",
+        "name": "form source 9105"
+      },
+      "mind": "own",
+      "effectId": "form effectId 9106",
+      "permanentAfterFull": true,
+      "permanent": true,
+      "spellLevel": 9,
+      "looks": [
+        {
+          "tokenId": "form tokenId 9107",
+          "imageUrl": "form imageUrl 9108",
+          "size": {
+            "width": 2,
+            "height": 3
+          }
+        }
+      ]
     }
   },
   "conditions": [

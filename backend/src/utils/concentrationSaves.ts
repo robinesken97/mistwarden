@@ -34,7 +34,9 @@ const num = (value: unknown): number | null => (typeof value === 'number' && Num
 function standing(sheet: SheetHp | null | undefined): { total: number; maximum: number } | null {
   const maximum = num(sheet?.hp?.maximum);
   if (maximum === null) return null;
-  return { total: (num(sheet?.hp?.current) ?? maximum) + Math.max(0, num(sheet?.hp?.temporary) ?? 0), maximum };
+  // A form's hit points (services/transform.ts) are on top of the character's own: damage to them is damage too.
+  const form = Math.max(0, num((sheet?.hp as { form?: { current?: unknown } } | undefined)?.form?.current) ?? 0);
+  return { total: (num(sheet?.hp?.current) ?? maximum) + Math.max(0, num(sheet?.hp?.temporary) ?? 0) + form, maximum };
 }
 
 /**
