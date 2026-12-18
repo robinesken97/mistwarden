@@ -59,6 +59,17 @@ export interface SpellAreaPreset {
   wall?: PresetWall;
   /** Its look, for a spell stored without an area, which the seed gives none (backend services/spellSeed.ts). */
   element?: AreaElement;
+  /**
+   * A light each token in the area sheds while it lasts (Faerie Fire's outline): placed by the DM's placement as an
+   * area of this effect and radius following each token (map/spellLights.ts), on the area's clock.
+   */
+  tokenLight?: TokenLight;
+}
+
+/** A light a spell puts on the tokens in its area: `light` bright to `sizeFt` and dim as far again, `dimLight` dim to it. */
+export interface TokenLight {
+  effect: Extract<PresetEffect, 'light' | 'dimLight'>;
+  sizeFt: number;
 }
 
 const line = (sizeFt: number): SpellArea => ({ shape: 'line', sizeFt, widthFt: 5 });
@@ -99,6 +110,11 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   'dancing lights': { effect: 'dimLight', area: sphere(10), element: 'radiant' },
   'produce flame': { effect: 'light', area: sphere(10), element: 'fire' },
   'flame blade': { effect: 'light', area: sphere(10), element: 'fire' },
+  // "Dim light fills the cylinder": its 5-foot radius; the 2d10 radiant come from the spell's dice as before.
+  moonbeam: { effect: 'dimLight' },
+  // "Objects and affected creatures shed dim light in a 10-foot radius": each token in the cube; the DM erases the
+  // light of a creature that made its save. The cube itself only marks where it was cast.
+  'faerie fire': { effect: 'none', damage: null, tokenLight: { effect: 'dimLight', sizeFt: 10 } },
   // Walls: a line, the DM's, which blocks what the spell's wall blocks. Width 5 ft, the least a line has.
   // Opaque, and the side it burns on deals its dice to what ends a turn within 10 ft (here: what enters it).
   'wall of fire': { area: line(60), element: 'fire', wall: { blocksSight: true, blocksMovement: false, burningSide: { depthFt: 10, damage: '5d8', damageType: 'fire', saveAbility: 'dex' } } },

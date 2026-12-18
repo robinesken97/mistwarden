@@ -10,7 +10,7 @@ import type { SpellArea, SpellSummary } from '@/types/spells';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import { damageParts } from './spellDice';
-import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset } from './spellAreaPresets';
+import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset, type TokenLight } from './spellAreaPresets';
 
 /**
  * Whose spell it is, from the most particular: a campaign's own, the
@@ -115,6 +115,8 @@ export interface SpellAoE {
   wall?: PresetWall;
   /** Placed from an inventory item (utils/itemAreas.ts): the card's From item shows its symbol, name, meta line and note. */
   fromItem?: { name: string; parts: string[]; symbol: { src: string; ring: string }; hint: string };
+  /** A light the spell puts on each token in its area (Faerie Fire, utils/spellAreaPresets.ts), placed by the DM (map/spellLights.ts). */
+  tokenLight?: TokenLight;
 }
 
 /**
@@ -200,6 +202,7 @@ export function spellAoE(
     spellId: spell.id,
     difficult: DIFFICULT_TERRAIN_SPELLS.has(spell.name.trim().toLowerCase()) || preset?.difficult === true,
     ...(preset?.wall && { wall: preset.wall }),
+    ...(preset?.tokenLight && { tokenLight: preset.tokenLight }),
     zone: {
       rounds: durationRounds(spell.duration),
       damage: dice ? dice.expression : null,

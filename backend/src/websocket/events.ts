@@ -35,6 +35,7 @@ import { registerEconomyHandlers } from './handlers/economy';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerAreaZoneHooks } from '../services/areaZones';
+import { registerSpellLightHooks } from '../services/spellLightHooks';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 
@@ -57,6 +58,8 @@ export function registerEventHandlers(io: Server): void {
   registerReactionHooks();
   // Zones and auras follow token moves (services/areaZones.ts).
   registerAreaZoneHooks();
+  // Areas a concentration holds end with it (services/spellLightHooks.ts).
+  registerSpellLightHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).

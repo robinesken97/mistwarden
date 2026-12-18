@@ -41,7 +41,7 @@ import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import type { SpellAoE } from '@/utils/spells';
-import { SIGHT_EFFECTS, type BurningSide, type PresetEffect } from '@/utils/spellAreaPresets';
+import { SIGHT_EFFECTS, type BurningSide, type PresetEffect, type TokenLight } from '@/utils/spellAreaPresets';
 import type { AoEConfig, AoEShape } from './layers/drawOverlays';
 import { AREA_ELEMENT_STYLES } from './layers/drawAreas';
 import type { MapAreas } from './useMapAreas';
@@ -109,6 +109,8 @@ export function useAreaChoices() {
   const [sight, setSight] = useState<PresetEffect | null>(null);
   // Wall of Fire's burning side (utils/spellAreaPresets.ts), placed as a trigger beside the DM's wall (map/spellWalls.ts).
   const [burningSide, setBurningSide] = useState<BurningSide | null>(null);
+  // Faerie Fire's outline (utils/spellAreaPresets.ts): a light on each token in the area, which the DM's placement adds (map/spellLights.ts).
+  const [tokenLight, setTokenLight] = useState<TokenLight | null>(null);
   // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
   const [fromItem, setFromItem] = useState<SpellAoE['fromItem'] | null>(null);
   // Place: Area, or the DM's Trigger (p10), a square that waits for a creature; hidden and once only by default (trig-item 9, Q1 a).
@@ -129,6 +131,7 @@ export function useAreaChoices() {
     setBlocksSight(!!aoe.wall?.blocksSight);
     setBlocksMovement(!!aoe.wall?.blocksMovement);
     setBurningSide(aoe.wall?.burningSide ?? null);
+    setTokenLight(aoe.tokenLight ?? null);
     const preset = aoe.zone?.effect;
     setSight(preset && SIGHT_EFFECTS.has(preset) ? preset : null);
     if (!aoe.zone) return;
@@ -193,11 +196,13 @@ export function useAreaChoices() {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
     element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
     /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
-    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); } },
+    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); setTokenLight(null); } },
     /** What the area does to sight (heavily obscured, magical darkness, a light), from its spell; null for nothing. */
     sight,
     /** A wall spell's burning side, which the DM's placement adds as a trigger (map/spellWalls.ts). */
     burningSide,
+    /** A light the spell puts on each token in its area (Faerie Fire), which the DM's placement adds (map/spellLights.ts). */
+    tokenLight,
     difficult, setDifficult,
     /** The item From item names (terrain mock 15). */
     fromItem,

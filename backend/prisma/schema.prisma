@@ -977,9 +977,12 @@ model MapArea {
   triggerCreatureType String?
   onceOnly            Boolean         @default(true)
   hiddenFromPlayers   Boolean         @default(false)
+  /// The character whose concentration holds it (services/spellLight.ts): set by the server when the area is placed from a concentration spell that character is concentrating on; it ends when that concentration does
+  concentrationOf     String?
   createdAt           DateTime        @default(now())
 
   @@index([mapId])
+  @@index([concentrationOf])
 }
 
 /// What one player has explored on one map: the cells their vision has

@@ -183,7 +183,7 @@ export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets
       anchorX: centre.x, anchorY: centre.y, angle: 0, sizeFt: aura.feet, widthFt: null, exact: true, element: 'none', animated: false,
       label: aura.name, spellId: null, followTokenId: token.id, remainingRounds: null, effect: aura.effect,
       damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, kind: 'area',
-      triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, difficultTerrain: false, createdAt: new Date(0),
+      triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, difficultTerrain: false, concentrationOf: null, createdAt: new Date(0),
     }));
   });
 }
