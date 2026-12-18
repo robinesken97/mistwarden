@@ -223,16 +223,20 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
         const sheet = sheetOfTarget(tokenId);
         return sheet ? sheetRule.hp(reader, sheet) : sentTokenHp(mine ?? undefined, tokenId);
       },
-      // As rollRowSave sends the roll itself: an NPC sheet's save only to who reads that sheet whole; a stat block's to all.
+      // A sheet's save roll to who reads that sheet whole (rollRowSave makes an NPC sheet's secret); a plain creature's
+      // (stat block) to its controller alone, as an NPC sheet's: the others learn the outcome only.
       readsSave: (tokenId) => {
         const sheet = sheetOfTarget(tokenId);
-        return !sheet || sheetRule.whole(reader, sheet);
+        return sheet ? sheetRule.whole(reader, sheet) : mine?.controlled.has(tokenId) === true;
       },
       seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
       seeDefenses: flags?.playersSeeDefenses === true,
     };
   };
 }
+
+/** Whether a member is sent a target's save roll, live and in the history: they are sent the target, and its roll (`readsSave`). */
+const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true && viewer.readsSave(tokenId);
 
 /** Send `event` to each socket of the campaign as it may see it; nothing to a socket it projects to nothing. */
 export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
@@ -247,7 +251,7 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
 
 /**
  * The audience of the event's own rolls (the attack, the damage): who is sent the event. Of a target's save: who is
- * sent that target, its controller included. Worked out from the event before it is resolved, so a roll never reaches
+ * sent that target's roll (readsSaveOf), its controller included. Worked out from the event before it is resolved, so a roll never reaches
  * someone the finished event would not.
  */
 async function audiences(campaignId: string, event: CombatEvent): Promise<{ event: CombatRoll['audience']; target: (tokenId: string) => CombatRoll['audience'] }> {
@@ -256,7 +260,7 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
   const gets = new Set(members.filter((m) => projectCombatEvent(event, viewerOf(m)) !== null).map((m) => m.userId));
   return {
     event: (userId, role) => role === 'GM' || (!!userId && gets.has(userId)),
-    target: (tokenId) => (userId, role) => role === 'GM' || (!!userId && viewerOf({ userId, role }).seen?.tokenIds.has(tokenId) === true),
+    target: (tokenId) => (userId, role) => role === 'GM' || (!!userId && readsSaveOf(viewerOf({ userId, role }), tokenId)),
   };
 }
 
@@ -687,7 +691,7 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
 
 /**
  * The stored rolls of combat events a member may not be sent (the dice history): those of an event they are not sent,
- * and a target's save where they are not sent that target. By roll id.
+ * and a target's save roll where they are not sent it (readsSaveOf). By roll id.
  */
 export async function combatRollsKeptFrom(campaignId: string, userId: string, role: string | undefined, eventIds: readonly string[]): Promise<Set<string>> {
   const kept = new Set<string>();
@@ -701,7 +705,7 @@ export async function combatRollsKeptFrom(campaignId: string, userId: string, ro
     const viewer = (await viewersFor(campaignId, event, [{ userId, role }]))({ userId, role });
     if (!projectCombatEvent(event, viewer)) { for (const id of rollIds) kept.add(id); continue; }
     for (const t of event.targets) {
-      if (t.roll?.rollId && !viewer.seen?.tokenIds.has(t.creature.tokenId)) kept.add(t.roll.rollId);
+      if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
     }
   }
   return kept;

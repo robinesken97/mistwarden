@@ -242,6 +242,44 @@ describe('a player\'s attack', () => {
     expect(mine((await gmAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body).map((r) => r.characterName)).toEqual(carlLog.map(() => NPC_NAME));
   });
 
+  it('keeps a plain creature\'s save roll to the GM and its controller: the other players learn the outcome only, live and in the history', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'golem' ? { ...t, controlledBy: ids.carl, statBlock: { ac: 87, savingThrows: { dex: 0 } } } : t))) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc', 'golem'], ability: 'dex', dc: 39 });
+    await until(() => !!last('carl', eventId!)?.targets.find((t) => t.pending), 'the golem\'s waiting save');
+    expect(await ask('carl', 'combat.save', { eventId, tokenId: 'golem', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => last('alice', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved' && last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    await quiet();
+    const rollOf = (who: Who, tokenId: string) => last(who, eventId!)!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === tokenId)!;
+    const orcRoll = rollOf('gm', 'orc').roll!.rollId;
+    const golemRoll = rollOf('gm', 'golem').roll!.rollId;
+    const rolledIds = (who: Who) => heard[who].filter(([e]) => e === 'dice.rolled').map(([, p]) => (p as { id: string }).id);
+    // Alice: both outcomes, neither roll.
+    for (const id of ['orc', 'golem']) {
+      expect(rollOf('alice', id).outcome).toBe('fail');
+      expect(rollOf('alice', id)).not.toHaveProperty('roll');
+    }
+    expect(rolledIds('alice')).not.toEqual(expect.arrayContaining([orcRoll]));
+    expect(rolledIds('alice')).not.toEqual(expect.arrayContaining([golemRoll]));
+    // Carl controls the golem: its roll, not the orc's.
+    expect(rollOf('carl', 'golem').roll?.rollId).toBe(golemRoll);
+    expect(rollOf('carl', 'orc')).not.toHaveProperty('roll');
+    expect(rolledIds('carl')).toContain(golemRoll);
+    expect(rolledIds('carl')).not.toContain(orcRoll);
+    const carlLog = JSON.stringify((await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body);
+    expect(carlLog).toContain(golemRoll);
+    expect(carlLog).not.toContain(orcRoll);
+  });
+
+  it('tells a player no damage amount until the GM applies it, then their own creature\'s', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', damage: { expression: '1d1+4' } });
+    await until(() => last('alice', eventId!)?.stage === 'resolved', 'Alice\'s resolved copy');
+    expect(last('gm', eventId!)?.targets[0].damage?.amount).toBe(5);
+    expect(last('alice', eventId!)?.targets[0].damage).toEqual({ applied: false });
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('alice', eventId!)?.stage === 'applied', 'Alice\'s applied copy');
+    expect(last('alice', eventId!)?.targets[0].damage).toMatchObject({ applied: true, amount: 5 });
+  });
+
   it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {
     const down = { ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } };
     for (const [autoCrit, failures] of [[true, 2], [false, 1]] as const) {

@@ -76,15 +76,20 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent({ ...attack(), byPlayer: true }, player({ controlsActor: true }))).not.toHaveProperty('byPlayer');
   });
 
-  it('turns the numbers on with playersSeeTargetNumbers, the defenses with playersSeeDefenses, the amount with the hit points', () => {
+  it('turns the numbers on with playersSeeTargetNumbers, the defenses with playersSeeDefenses, the amount with the hit points once applied', () => {
     const numbers = projectCombatEvent(attack(), player({ seeTargetNumbers: true }))!;
     expect(numbers.targets[0].ac).toBe(37);
     expect(numbers.targets[0].reactions?.[0]).toMatchObject({ ac: 37 });
-    const defenses = projectCombatEvent(attack(), player({ seeDefenses: true }))!;
+    const applied = () => ({ ...attack(), stage: 'applied' as const });
+    const defenses = projectCombatEvent(applied(), player({ seeDefenses: true }))!;
     expect(defenses.targets[0].damage).toEqual({ applied: false, amount: 8471, defenses: ['resistance'] });
-    const hp = projectCombatEvent(attack(), player({ readsHp: (id) => id === 'orc' }))!;
+    const hp = projectCombatEvent(applied(), player({ readsHp: (id) => id === 'orc' }))!;
     expect(hp.targets[0].damage?.amount).toBe(8471);
     expect(hp.targets[0].consequences).toEqual([{ kind: 'killed', status: 'proposed' }]);
+    // Before the GM applies it: no amount, no down / killed, whatever the switches.
+    const early = projectCombatEvent(attack(), player({ seeDefenses: true, readsHp: () => true }))!;
+    expect(early.targets[0].damage).toEqual({ applied: false, defenses: ['resistance'] });
+    expect(early.targets[0].consequences).toEqual([]);
   });
 
   it('keeps defenses a GM-only effect gave from everyone else, the switch on or not', () => {
