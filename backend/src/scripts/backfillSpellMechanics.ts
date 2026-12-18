@@ -2,7 +2,9 @@
 /**
  * backfillSpellMechanics.ts
  * Fills the Spell Library's mechanics columns (damage, saving throw, spell
- * attack, higher-level dice, casting cost) from each spell's description.
+ * attack, higher-level dice, healing, projectiles, delayed damage, what a
+ * miss or a successful save leaves, hit point pool, casting cost) from each
+ * spell's description.
  *
  * Run with:
  *   npx ts-node src/scripts/backfillSpellMechanics.ts --dry-run

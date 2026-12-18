@@ -36,7 +36,8 @@ export const SPELL_NOT_FOUND = 'Spell not found';
 export const SPELL_LIST_SELECT = {
   id: true, name: true, source: true, gameSystem: true, campaignId: true, level: true, school: true,
   castingTime: true, range: true, components: true, duration: true, concentration: true, ritual: true,
-  area: true, element: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, healing: true, castingTimeKind: true, classes: true, updatedAt: true,
+  area: true, element: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, healing: true,
+  projectiles: true, projectilesPerSlot: true, delayedDamage: true, missEffect: true, hpPool: true, saveEffect: true, castingTimeKind: true, classes: true, updatedAt: true,
 } as const satisfies Prisma.SpellTemplateSelect;
 
 /** What a campaign's members are shown: the SRD's and the instance's spells, and the campaign's own; with campaignId null the instance's alone. */
