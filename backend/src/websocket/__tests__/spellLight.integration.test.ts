@@ -103,4 +103,36 @@ describe('Daylight and Darkness', () => {
     expect((await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 550, sizeFt: 15 })).ok).toBe(true);
     expect(await areaRow(light.id!)).toBeNull();
   });
+
+  it('Daylight dispelling a Darkness the caster concentrates on ends that concentration and what it held', async () => {
+    const sheet = (concentration: unknown) => prisma.character.update({ where: { id: cleric }, data: { data: toJson({ characterName: 'Ilsa', concentration }) } });
+    await sheet({ spell: 'Darkness', librarySpellId: spells.darkness });
+    const held = await prisma.activeEffect.create({ data: {
+      campaignId, targetCharacterId: cleric, concentrationOf: cleric, effect: toJson({ name: 'Darkness', source: { kind: 'spell', name: 'Darkness' }, modifiers: [] }),
+    } });
+    const dark = await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', sizeFt: 15, concentrationOf: cleric });
+    expect(dark.ok).toBe(true);
+    const toGm = waitForEvent<{ character: { id: string; data: { concentration: unknown } } }>(gm, 'character.updated');
+    const toPlayer = waitForEvent<{ character: { id: string } }>(player, 'character.updated');
+    expect((await place(gm, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+    expect((await toGm).character).toMatchObject({ id: cleric, data: { concentration: null } });
+    expect((await toPlayer).character.id).toBe(cleric);
+    expect(await areaRow(dark.id!)).toBeNull();
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: cleric } })).data).toMatchObject({ concentration: null });
+    expect(await prisma.activeEffect.findUnique({ where: { id: held.id } })).toBeNull();
+  });
+
+  it('leaves a caster who concentrates on another spell alone', async () => {
+    await prisma.character.update({ where: { id: cleric }, data: { data: toJson({ characterName: 'Ilsa', concentration: { spell: 'Moonbeam', librarySpellId: spells.moonbeam } }) } });
+    const dark = await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', sizeFt: 15, concentrationOf: cleric });
+    // Placing is refused while the sheet does not hold the spell, so the area is set directly.
+    expect(dark.ok).toBe(false);
+    const row = await prisma.mapArea.create({ data: {
+      mapId, authorId: gmId, shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 15, exact: true, element: 'none', spellId: spells.darkness, label: 'Darkness',
+      effect: 'magicalDarkness', concentrationOf: cleric,
+    } });
+    expect((await place(gm, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+    expect(await areaRow(row.id)).toBeNull();
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: cleric } })).data).toMatchObject({ concentration: { spell: 'Moonbeam' } });
+  });
 });
