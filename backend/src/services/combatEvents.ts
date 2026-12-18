@@ -48,7 +48,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { collectModifiers, defendedNpcHit } from '../utils/rules/effects/evaluate';
-import { hitAfterDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
+import { hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType } from '../utils/rules/effects/damageParts';
@@ -72,7 +72,7 @@ import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { emitToTokenPeople } from './turnEconomy';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
-import { formOf, formViewOf } from './transform';
+import { formCreatureOf, formOf, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -199,13 +199,27 @@ async function zeroRuleOf(campaignId: string, token: Token): Promise<ZeroRule> {
   return owner ? 'character' : 'monster';
 }
 
-/** What a hit comes to on a target: its defenses and the table's effects on it, unless the campaign keeps effects by hand. */
+/**
+ * What a hit comes to on a target: its defenses and the table's effects on it, unless the campaign keeps effects by hand.
+ * A sheet in a form has the form's stat block defenses and the table's effects; where the form keeps its mind (Wild
+ * Shape) the sheet's features' too (source kind `feature`), never its items'. A form whose creature is gone keeps the sheet's.
+ */
 async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
   const held = await heldOn(campaignId, token);
   const sheet = await sheetOf(campaignId, token);
-  const hit = sheet
-    ? { ...hitAfterDefenses(parts, traits, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) })), unread: [] as string[] }
-    : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
+  const form = sheet && formOf(sheet.data) ? await formCreatureOf(sheet.data) : null;
+  const printed = form ? statBlockDefenses(form.statBlock) : null;
+  const hit = form && printed
+    ? {
+      ...hitAfterDefenses(parts, traits, [
+        ...printed.modifiers, ...collectModifiers({ applied: held.map((h) => h.effect) }),
+        ...(form.mind === 'own' ? collectModifiers({ sheet: sheet!.data }).filter((m) => m.source.kind === 'feature') : []),
+      ]),
+      unread: printed.unread,
+    }
+    : sheet
+      ? { ...hitAfterDefenses(parts, traits, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) })), unread: [] as string[] }
+      : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
   // A GM-only effect among the sources is never told to the table (handlers/damage.ts does the same).
   const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
   const secret = hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((n) => hidden.has(n)));

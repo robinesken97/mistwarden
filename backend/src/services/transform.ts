@@ -456,7 +456,14 @@ export async function viewForm(member: FormMember, characterId: string): Promise
  */
 export async function formViewOf(sheet: unknown): Promise<FormView | null> {
   const form = formOf(sheet);
+  const creature = await formCreatureOf(sheet);
+  return form && creature ? formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet)) : null;
+}
+
+/** The library creature of the form a sheet is in (its stat block: the form's defenses), with the form's mind; null outside a form or where it is gone. */
+export async function formCreatureOf(sheet: unknown): Promise<(FormCreature & { mind: StoredForm['mind'] }) | null> {
+  const form = formOf(sheet);
   if (!form) return null;
   const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
-  return creature ? formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet)) : null;
+  return creature && { ...creature, mind: form.mind };
 }

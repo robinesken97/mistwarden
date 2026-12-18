@@ -540,11 +540,11 @@ describe('another player\'s character in a resolved event', () => {
 
 describe('a form, a spell\'s save effect and extra critical dice', () => {
   const FORM_LEAK = /[^\w-]7713[^\w-]/;
-  // The form's creature: Armor Class 50 against the sheet's 12, Dexterity 30 (+10) and Constitution 20 (+5).
+  // The form's creature: Armor Class 50 against the sheet's 12, Dexterity 30 (+10) and Constitution 20 (+5), resistant to cold.
   let wolfId: string;
   beforeAll(async () => {
     wolfId = (await prisma.creatureTemplate.create({
-      data: { name: 'Wolf', gameSystem: 'FIFTH_EDITION', campaignId, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { ac: 50, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 30, con: 20, int: 3, wis: 12, cha: 6 } } },
+      data: { name: 'Wolf', gameSystem: 'FIFTH_EDITION', campaignId, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { ac: 50, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 30, con: 20, int: 3, wis: 12, cha: 6 }, damageResistances: 'cold' } },
     })).id;
   });
   // The NPC sheet in a form (#394's hp.form, services/transform.ts StoredForm), its maximum the sentinel.
@@ -704,5 +704,21 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability: 'dex', abilities: ['dex', 'con'], dc: 39 });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
     expect(last('gm', eventId!)!.targets[0].ability).toBe('con');
+  });
+  it('a transformed target takes damage after its form\'s defenses; a Wild Shape keeps its own features\' (Hellish Resistance), a Polymorph does not', async () => {
+    const taken = async (type: string) => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type }] } });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      return last('gm', eventId!)!.targets[0].damage?.amount;
+    };
+    // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
+    await new Promise((r) => setTimeout(r, 1000));
+    const tiefling = (mind: 'form' | 'own') => ({ ...inForm(300, 30, 0, mind), race: 'Tiefling', featuresAndTraits: [{ name: 'Hellish Resistance' }] });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(tiefling('form')) } });
+    expect(await taken('cold')).toBe(10);
+    expect(await taken('fire')).toBe(20);
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(tiefling('own')) } });
+    expect(await taken('cold')).toBe(10);
+    expect(await taken('fire')).toBe(10);
   });
 });
