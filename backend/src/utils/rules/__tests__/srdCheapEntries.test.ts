@@ -164,11 +164,11 @@ describe('SRD features on modifiers the engine reads', () => {
     const at = (level: number) => {
       const data = { ...listed([{ name: 'Ranger', level }]), inventory };
       const m = collectModifiers({ sheet: data });
-      return deriveAttacks(data, m).map((row) => attackNotes(row, m).prose);
+      return Object.fromEntries(deriveAttacks(data, m).filter((row) => row.name !== 'Unarmed Strike').map((row) => [row.name, attackNotes(row, m).prose]));
     };
     const line = "a target you can't see gives no disadvantage for not seeing it (Feral Senses)";
-    expect(at(18)).toEqual([[line], [line]]);
-    expect(at(17)).toEqual([[], []]);
+    expect(at(18)).toEqual({ Longsword: [line], Longbow: [line] });
+    expect(at(17)).toEqual({ Longsword: [], Longbow: [] });
   });
 
   it('Dragon Wings: a flying speed equal to the walking speed, none in armor', () => {
