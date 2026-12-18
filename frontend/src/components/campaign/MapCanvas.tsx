@@ -4265,9 +4265,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return;
     }
     if (!campaign?.id || !currentMap?.id) return;
-    const hp = { ...target.hp, temp: temporary };
     try {
-      await api.updateToken(campaign.id, currentMap.id, target.tokenId, { hp });
+      // Only the temporary hit points, set by the server on those stored then: damage landing meanwhile stays (F13).
+      const saved = await api.updateToken(campaign.id, currentMap.id, target.tokenId, { hpChange: { temp: temporary } });
+      const hp = saved.token?.hp ?? { ...target.hp, temp: temporary };
       useGameStore.getState().patchToken(target.tokenId, { hp }, currentMap.id);
     } catch (err) {
       showToast(apiErrorMessage(err) || 'Could not give the token temporary hit points', 'error');

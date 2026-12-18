@@ -132,7 +132,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Heal for Wight' }));
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Heal Wight by 20' }));
-    await waitFor(() => expect(apiMock.updateToken).toHaveBeenCalledWith('camp', 'map-1', 'tok-wight', { hp: { current: 45, max: 45, temp: 0 } }));
+    await waitFor(() => expect(apiMock.updateToken).toHaveBeenCalledWith('camp', 'map-1', 'tok-wight', { hpChange: { delta: 20 } }));
     expect(screen.getByRole('listitem')).toHaveTextContent('Wight heals 15');
   });
 });

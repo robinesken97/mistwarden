@@ -270,7 +270,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     // Damage takes temporary hit points first, as a character's does.
     const newHp = applyHitPointChange(hp, delta);
     const shown = showOwnHp(newHp);
-    await saveUpdate({ hp: newHp });
+    // Sent as the change, made by the server on the hit points stored then: another change landing meanwhile counts too (F13).
+    await saveUpdate({ hpChange: { delta } });
     dropOwnHp(shown);
   }, [hp, saveUpdate, showOwnHp, dropOwnHp]);
 
@@ -279,7 +280,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     if (!hp) return;
     const newHp = { ...hp, current: Math.min(hp.max, Math.max(0, value)) };
     const shown = showOwnHp(newHp);
-    await saveUpdate({ hp: newHp });
+    // The GM's "set to": the current hit points only, the rest as stored.
+    await saveUpdate({ hpChange: { current: newHp.current } });
     dropOwnHp(shown);
   }, [hp, saveUpdate, showOwnHp, dropOwnHp]);
 
@@ -287,7 +289,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     if (!hp) return;
     const newHp = { ...hp, temp: Math.max(0, val) };
     const shown = showOwnHp(newHp);
-    await saveUpdate({ hp: newHp });
+    await saveUpdate({ hpChange: { temp: newHp.temp } });
     dropOwnHp(shown);
   }, [hp, saveUpdate, showOwnHp, dropOwnHp]);
 
