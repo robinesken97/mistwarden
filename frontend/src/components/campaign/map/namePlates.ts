@@ -286,9 +286,9 @@ export function hpFillColour(share: number): string {
 export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
 const TEMP_HP_INK = 'rgb(27, 26, 29)';
 const TEMP_GAP = 3;
-/** The GM's eye left of a creature's bar: 12 px, and 4 px to the bar. */
+/** The GM's eye left of a creature's bar: 12 px, and 2 px to the bar. */
 const HP_EYE = 12;
-const HP_EYE_ROOM = HP_EYE + 4;
+const HP_EYE_ROOM = HP_EYE + 2;
 const TEMP_PAD = 4;
 
 /** The HP bar's height on screen at full size, with its numbers or without. */
@@ -328,12 +328,11 @@ export function drawHpBar(
   ctx.translate(x, y);
   ctx.scale(scale / zoom, scale / zoom);
   const h = hpBarHeight(numbers);
-  // The GM's eye takes the bar's left end, so it stays over the token's own
-  // square and never on a neighbour's bar (the app's disc fills its square).
-  const eye = playersSee === undefined ? 0 : HP_EYE_ROOM;
-  // Tied to the token's width, never to the figures', so the bars of equal tokens compare; never under the 36 px the numbers need: on a small disc the eye goes out past its edge.
-  const w = Math.max(HP_BAR_MIN, discPx / scale - eye);
-  const left = -(w + eye) / 2 + eye;
+  // The bar stands on the token's axis, as the plate does, the same width with or without the GM's eye
+  // (so every bar of a size compares); the eye hangs left of it and may reach past the token's square.
+  // Tied to the token's width, never to the figures'; never under the 36 px the numbers need.
+  const w = Math.max(HP_BAR_MIN, discPx / scale - HP_EYE_ROOM);
+  const left = -w / 2;
   const middle = left + w / 2;
   // The plate's body; the part left is clipped to the pill, then the plate's 1 px inset rim over both.
   pill(ctx, left, 0, w, h);
@@ -357,8 +356,8 @@ export function drawHpBar(
     // Plate ink on a dark edge, readable on every fill colour and on the track.
     const label = `${hp.current}/${hp.max}`;
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.strokeText(label, middle, baseline);
     ctx.fillStyle = PLATE_INK;
     ctx.fillText(label, middle, baseline);
