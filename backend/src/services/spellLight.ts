@@ -2,15 +2,9 @@
 /**
  * Light from spells (D3): what an area cast from a spell does beyond its own
  * light, which utils/areaGeometry.ts areaLights already sheds (effect `light`
- * or `dimLight`, the SRD radii in frontend utils/spellAreaPresets.ts).
+ * or `dimLight`, the SRD radii in frontend utils/spellAreaPresets.ts). The
+ * concentration that holds an area is services/areaConcentration.ts's.
  *
- * - Concentration: an area placed from a concentration spell is held by the
- *   character concentrating on that spell (`MapArea.concentrationOf`), found
- *   by the server when it is placed (concentrationHolder): the placing
- *   player's own character, or for the DM the one character of the campaign
- *   concentrating on it. When that concentration ends or moves to another
- *   spell, the area ends (services/spellLightHooks.ts). None is found for an
- *   area the DM places for a creature without a sheet: its clock ends it.
  * - Dispel: a spell whose area ends another spell's area where they overlap
  *   (SRD_AREA_DISPELS: Daylight ends magical darkness of a spell of 3rd level
  *   or lower, Darkness ends light of a spell of 2nd level or lower), worked
@@ -90,36 +84,6 @@ export function dispelPlan<S extends Stored>(
 /** Why an area is refused: an area already there dispels it. */
 export function dispelledRefusal(by: Pick<MapArea, 'label'>): string {
   return `${by.label ?? 'An area there'} dispels it where their areas overlap`;
-}
-
-/** A sheet's concentration (characters' `data.concentration`): the spell's name, and its library id where it has one. */
-interface HeldConcentration { spell?: unknown; librarySpellId?: unknown }
-
-/** Whether this sheet concentrates on this spell: by its library id, else by its name in any case. */
-export function holdsSpell(sheet: unknown, spell: Pick<AreaSpell, 'id' | 'name'>): boolean {
-  const held = (sheet as { concentration?: HeldConcentration | null } | null)?.concentration;
-  if (!held) return false;
-  if (typeof held.librarySpellId === 'string' && held.librarySpellId === spell.id) return true;
-  return typeof held.spell === 'string' && nameKey(held.spell) === nameKey(spell.name);
-}
-
-/**
- * The character whose concentration holds an area placed from this spell, or null: for a player, their own
- * character concentrating on it; for the DM, the one character of the campaign concentrating on it (none where
- * none or several do). Null for a spell without concentration.
- */
-export async function concentrationHolder(
-  tx: Pick<Prisma.TransactionClient, 'character'>,
-  actor: { campaignId: string; userId: string; role: string | undefined },
-  spell: AreaSpell | null,
-): Promise<string | null> {
-  if (!spell?.concentration) return null;
-  const characters = await tx.character.findMany({
-    where: { campaignId: actor.campaignId, gameSystem: 'FIFTH_EDITION', ...(actor.role === 'GM' ? {} : { userId: actor.userId }) },
-    select: { id: true, data: true },
-  });
-  const holding = characters.filter((c) => holdsSpell(c.data, spell));
-  return holding.length === 1 ? holding[0].id : null;
 }
 
 /** The library spells these areas were cast from, those this campaign may read (its own and the shared ones), by id. */

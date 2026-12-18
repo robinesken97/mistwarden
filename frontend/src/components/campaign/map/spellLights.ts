@@ -5,8 +5,7 @@
 // placement adds, for each token whose centre is in the area, an area of
 // the light's effect and radius following that token, so the light moves
 // with it (utils/areaGeometry.ts areaLights). Each keeps the spell, its clock
-// and its audience; the server holds it by the same concentration as the
-// spell (backend services/spellLight.ts), so all end together.
+// and its audience, so all end together.
 //
 // shortcut: every token in the area is outlined; the DM erases the light of
 // a creature that made its save.

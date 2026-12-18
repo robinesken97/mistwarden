@@ -1,11 +1,10 @@
 // Added for Mistwarden on 2026-12-18.
 /**
  * Light from spells (services/spellLight.ts), worked out without a database:
- * which areas a placed spell area dispels, which dispel it, and whether a
- * sheet concentrates on a spell. SRD 5.1 text: Daylight ends darkness of a
+ * which areas a placed spell area dispels, and which dispel it. SRD 5.1 text: Daylight ends darkness of a
  * spell of 3rd level or lower; Darkness ends light of 2nd level or lower.
  */
-import { areaDispelOf, dispelPlan, dispelledRefusal, holdsSpell, SRD_AREA_DISPELS, type AreaSpell } from '../spellLight';
+import { areaDispelOf, dispelPlan, dispelledRefusal, SRD_AREA_DISPELS, type AreaSpell } from '../spellLight';
 import type { AreaFrame } from '../../utils/areaGeometry';
 
 const frame: AreaFrame = { width: 40, height: 40, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
@@ -67,21 +66,5 @@ describe('dispelPlan', () => {
     expect(dispelPlan(sphere('daylight', 'light', 500, 500, 60), SPELLS.daylight, [byHand, trigger], spellOf, frame)).toEqual({ ends: [] });
     expect(dispelPlan(sphere(null, 'light', 500, 500, 20), null, [darkness], spellOf, frame)).toEqual({ ends: [] });
     expect(dispelPlan(sphere('light', 'light', 1900, 1900, 20), SPELLS.light, [darkness], spellOf, frame)).toEqual({ ends: [] });
-  });
-});
-
-describe('holdsSpell', () => {
-  const moonbeam = { id: 'moonbeam', name: 'Moonbeam' };
-
-  it('matches a sheet\'s concentration by library id, else by name in any case', () => {
-    expect(holdsSpell({ concentration: { spell: 'Something else', librarySpellId: 'moonbeam' } }, moonbeam)).toBe(true);
-    expect(holdsSpell({ concentration: { spell: ' moonbeam ' } }, moonbeam)).toBe(true);
-  });
-
-  it('is false with no concentration, or one on another spell', () => {
-    expect(holdsSpell({}, moonbeam)).toBe(false);
-    expect(holdsSpell({ concentration: null }, moonbeam)).toBe(false);
-    expect(holdsSpell(null, moonbeam)).toBe(false);
-    expect(holdsSpell({ concentration: { spell: 'Faerie Fire', librarySpellId: 'faerie' } }, moonbeam)).toBe(false);
   });
 });

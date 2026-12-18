@@ -22,7 +22,7 @@ import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 import { readTokens } from '../utils/prisma-json';
-import { areaSpells, concentrationHolder, dispelPlan, dispelledRefusal } from './spellLight';
+import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
 
@@ -217,9 +217,8 @@ const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
  * Place an area: the GM, or a player while Players may draw is on and the
  * session is live (canDraw). A player's is for everyone. `area:added` goes
  * to each reader it may be sent to, the sender included. One cast from a
- * spell is held by the concentration on it, and ends the areas its spell
- * dispels where they overlap, or is refused where one already there
- * dispels it (services/spellLight.ts).
+ * spell ends the areas its spell dispels where they overlap, or is refused
+ * where one already there dispels it (services/spellLight.ts).
  */
 export async function addArea(actor: AreaActor, mapId: string, area: NewArea): Promise<AreaOutcome> {
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ row: MapArea; dispelled: MapArea[] }>> => {
@@ -241,9 +240,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     const gmId = await campaignGmId(tx, actor.campaignId);
     const share = drawingShare({ authorId: actor.userId, audience }, gmId);
     if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
-    // Light from spells (D3): the areas its spell dispels, and the concentration that holds it.
+    // Light from spells (D3): the areas its spell dispels.
     let dispelled: MapArea[] = [];
-    let concentrationOf: string | null = null;
     if (placed.spellId) {
       const others = await tx.mapArea.findMany({ where: { mapId, spellId: { not: null } } });
       const spells = await areaSpells(tx, actor.campaignId, [placed.spellId, ...others.map((o) => o.spellId)]);
@@ -252,10 +250,9 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
       if ('dispelledBy' in plan) return { refused: dispelledRefusal(plan.dispelledBy) };
       dispelled = plan.ends;
       if (dispelled.length > 0) await tx.mapArea.deleteMany({ where: { mapId, id: { in: dispelled.map((d) => d.id) } } });
-      concentrationOf = await concentrationHolder(tx, actor, spell);
     }
     // The id is the server's, so no client's id ever meets another campaign's row.
-    const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId, concentrationOf } });
+    const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId } });
     return { done: { row, dispelled } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };

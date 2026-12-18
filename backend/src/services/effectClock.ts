@@ -59,7 +59,6 @@ import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
-import { endConcentrationAreas } from './spellLightHooks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 
@@ -386,7 +385,5 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false });
   await passAreaTime(io, campaignId, minutes);
-  // A long rest ends the areas a concentration holds too (services/spellLightHooks.ts).
-  if (rest === 'long') await endConcentrationAreas(campaignId);
   return ended;
 }
