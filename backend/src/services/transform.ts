@@ -54,7 +54,7 @@ import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
-import { emitToSheetHpReaders } from './sheetHp';
+import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { resendEffects } from './effects';
@@ -440,9 +440,10 @@ export const isFormRow = (row: { effect: unknown }): boolean => rec(row.effect).
 
 /** The form's values over the sheet, for the owner and the GM: null without a form or its creature. */
 export async function viewForm(member: FormMember, characterId: string): Promise<FormOutcome<{ form: StoredForm | null; view: FormView | null; remainingRounds: number | null }>> {
-  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true, data: true } });
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, data: true } });
   if (!character) return refuse('Character not found');
-  if (member.role !== 'GM' && character.userId !== member.userId) return refuse('You can only read your own character\'s form');
+  const reader = { userId: member.userId, role: member.role };
+  if (!(await sheetReadRule(member.campaignId, [character], [reader])).whole(reader, character)) return refuse('Character not found');
   const form = formOf(character.data);
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null };
   const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });

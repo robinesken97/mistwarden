@@ -59,13 +59,12 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
     }
   });
 
-  /** CHARACTER.FORM.VIEW: the form and its values over the sheet; the character's owner or the GM, never a spectator. Takes `{ characterId }`, answered `{ ok: true, form, view, remainingRounds }`. */
+  /** CHARACTER.FORM.VIEW: the form and its values over the sheet; whoever reads the sheet whole (services/sheetHp.ts sheetReadRule). Takes `{ characterId }`, answered `{ ok: true, form, view, remainingRounds }`. */
   socket.on('character.form.view', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
-      if (socket.role === 'SPECTATOR') return refuse('A spectator cannot change a character');
       if (!withinCeiling(socket, 'character.form.view', ack)) return;
       const parsed = FormCharacterSchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Name the character');

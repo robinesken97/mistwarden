@@ -325,10 +325,19 @@ describe('the sheet', () => {
     expect(withStoredForm({ hp: { current: 5, maximum: 9, temporary: 0 } }, { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 99 } } })).toEqual({ hp: { current: 5, maximum: 9, temporary: 0 } });
   });
 
-  it('form.view answers the owner and the GM only', async () => {
+  it('form.view answers whoever reads the sheet whole (sheetReadRule): a PC to every member, an NPC to the GM', async () => {
     await reset();
     await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
     expect(await call(owner, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 }, remainingRounds: 1200, view: { ac: 13 } });
-    expect(await call(other, 'character.form.view', { characterId: druid })).toMatchObject({ ok: false });
+    expect(await call(other, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 } });
+    const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Veiled', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Veiled', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    try {
+      expect((await call(gm, 'character.form.start', { characterId: npc, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      expect(await call(gm, 'character.form.view', { characterId: npc })).toMatchObject({ ok: true, form: { name: expect.any(String) } });
+      expect(await call(other, 'character.form.view', { characterId: npc })).toMatchObject({ ok: false, error: 'Character not found' });
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
+      await prisma.character.delete({ where: { id: npc } });
+    }
   });
 });
