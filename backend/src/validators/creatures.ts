@@ -13,15 +13,12 @@
  */
 
 import { z } from 'zod';
-import { TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TokenSizeSchema } from './tokens';
 import { GameSystemSchema } from './gameSystem';
 import { NpcStatBlockSchema } from './statBlock';
 import { STAT_BLOCK_LIMITS } from './statBlockLimits';
 
-const SizeSchema = z.object({
-  width: z.number().int().min(1).max(10),
-  height: z.number().int().min(1).max(10),
-});
+const SizeSchema = TokenSizeSchema;
 
 const DispositionSchema = z.enum(TOKEN_DISPOSITIONS);
 const DisplayModeSchema = z.enum(TOKEN_DISPLAY_MODES);

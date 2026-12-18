@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useId, useState, useEffect, type ReactNode } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import {
@@ -8,16 +8,15 @@ import {
   HardDrive,
   FileType,
   User,
-  Globe,
-  Users,
+  Check,
   Tag as TagIcon,
   MapPin,
   FileAudio,
   Image as ImageIcon,
   ArrowRightLeft,
-  Check,
-  Loader,
   Crop,
+  FileText,
+  type LucideIcon,
 } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
@@ -29,6 +28,13 @@ import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import FramingDialog from './FramingDialog';
+import { SCOPE_SYMBOL } from './assetTile';
+import { Select } from '@/components/ui/Input';
+import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { cn } from '@/utils/cn';
 
 interface AssetDetailPanelProps {
   asset: Asset;
@@ -38,6 +44,27 @@ interface AssetDetailPanelProps {
   onUpdate?: (asset: Asset) => void;
 }
 
+/** A block of the panel: its header (a 20 px icon, bold), then its body 24 px of ink under it (index.css .card-body). */
+function Section({ icon, title, body, children }: { icon: LucideIcon; title: string; body?: string; children: ReactNode }) {
+  return (
+    <div>
+      <BlockHeader icon={icon} bold>{title}</BlockHeader>
+      <div className={cn('card-body', body)}>{children}</div>
+    </div>
+  );
+}
+
+/** A fact of the asset: the label, its value on the line under it (a leading icon makes the label bold, as every ringed row). */
+function FactRow({ icon: Icon, label, value, mono }: { /** null: an empty symbol slot, so the text starts in the same column as the rows that have one. */ icon?: LucideIcon | null; label: string; value: string; mono?: boolean }) {
+  return (
+    <Row
+      lead={Icon ? <Icon className="size-5 text-ink-secondary" aria-hidden="true" /> : Icon === null ? <span /> : undefined}
+      title={label}
+      line={<span className={cn('[overflow-wrap:anywhere]', mono && 'font-mono')}>{value}</span>}
+    />
+  );
+}
+
 /**
  * AssetDetailPanel Component
  * Slide-out panel showing asset details, preview, and actions
@@ -45,6 +72,7 @@ interface AssetDetailPanelProps {
  */
 export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }: AssetDetailPanelProps) {
   const { user } = useAuth();
+  const campaignFieldId = useId();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   // Local asset state so scope changes reflect immediately
@@ -146,12 +174,18 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   };
 
   const scopeIcon = (scope: AssetScope) => {
-    if (scope === AssetScope.GLOBAL) return <Globe className="w-4 h-4" />;
-    if (scope === AssetScope.USER) return <User className="w-4 h-4" />;
-    return <Users className="w-4 h-4" />;
+    const Glyph = SCOPE_SYMBOL[scope];
+    return <Glyph className="w-4 h-4" />;
   };
 
   // ---------- Handlers ----------
+  const chooseScope = (scope: AssetScope) => {
+    setMoveScope(scope);
+    setMoveCampaignId('');
+    setMoveError(null);
+    setMoveSuccess(false);
+  };
+
   const handleDownload = () => {
     window.open(api.getAssetDownloadUrl(currentAsset.id), '_blank', 'noopener,noreferrer');
   };
@@ -256,11 +290,10 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           </div>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-6">
+        {/* Content: blocks 24 px apart, each a block header and, 24 px under it, its body (index.css .card-body). */}
+        <BlockStack className="p-6">
           {/* Preview */}
-          <div>
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">Preview</h3>
+          <Section icon={ImageIcon} title="Preview" body="flex flex-col gap-3">
             <div className="relative w-full rounded-lg overflow-hidden bg-moss-green/10">
               {currentAsset.type === AssetType.AUDIO ? (
                 <div className="flex items-center justify-center h-64">
@@ -286,78 +319,75 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
             </div>
             {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle, for whoever may change it. */}
             {currentAsset.type === AssetType.TOKEN && canDelete && (
-              <Button variant="secondary" icon={Crop} onClick={() => setFramingOpen(true)} className="mt-3">
+              <Button variant="secondary" icon={Crop} onClick={() => setFramingOpen(true)} className="self-start">
                 Adjust framing
               </Button>
             )}
-          </div>
+          </Section>
 
           {/* Description */}
           {currentAsset.description && (
-            <div>
-              <h3 className="text-lg font-semibold text-brand-ink mb-3">Description</h3>
+            <Section icon={FileText} title="Description">
               <p className="text-stone-gray whitespace-pre-wrap">{currentAsset.description}</p>
-            </div>
+            </Section>
           )}
 
           {/* Tags */}
           {currentAsset.tags.length > 0 && (
-            <div>
-              <h3 className="text-lg font-semibold text-brand-ink mb-3">Tags</h3>
-              <div className="flex items-center gap-2 flex-wrap">
-                {currentAsset.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-3 py-1 bg-warm-amber/15 text-accent-ink rounded-full text-sm"
-                  >
-                    <TagIcon className="w-3 h-3" />
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <Section icon={TagIcon} title="Tags" body="flex items-center gap-2 flex-wrap">
+              {currentAsset.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 px-3 py-1 bg-warm-amber/15 text-accent-ink rounded-full text-sm"
+                >
+                  <TagIcon className="w-3 h-3" />
+                  {tag}
+                </span>
+              ))}
+            </Section>
           )}
 
           {/* Move to… */}
           {canMove && availableMoveScopes.length > 0 && (
-            <div>
-              <h3 className="text-lg font-semibold text-brand-ink mb-3 flex items-center gap-2">
-                <ArrowRightLeft className="w-5 h-5" />
-                Move to…
-              </h3>
-              <div className="p-4 bg-parchment/50 border border-moss-green/20 rounded-lg space-y-4">
-                {/* Scope selector buttons */}
-                <div role="group" aria-label="Move to" className="flex flex-wrap gap-2">
-                  {availableMoveScopes.map((scope) => (
-                    <button
-                      key={scope}
-                      onClick={() => {
-                        setMoveScope(scope);
-                        setMoveCampaignId('');
-                        setMoveError(null);
-                        setMoveSuccess(false);
-                      }}
-                      aria-pressed={moveScope === scope}
-                      className={`touch-target inline-flex min-h-8 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${
-                        moveScope === scope ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
-                      }`}
-                    >
-                      {scopeIcon(scope)}
-                      {assetScopeLabel(scope)}
-                    </button>
-                  ))}
-                </div>
+            <Section icon={ArrowRightLeft} title="Move to…">
+              <Block>
+                {/* Scope: one offered is a soft button, chosen in a segment's fill so only the move itself is lilac. Two or more are segments filling the width */}
+                {availableMoveScopes.length === 1 ? (
+                  <Button
+                    variant="soft"
+                    className={moveScope ? 'bg-fill-on!' : undefined}
+                    icon={SCOPE_SYMBOL[availableMoveScopes[0]]}
+                    aria-pressed={moveScope === availableMoveScopes[0]}
+                    onClick={() => chooseScope(availableMoveScopes[0])}
+                  >
+                    {assetScopeLabel(availableMoveScopes[0])}
+                  </Button>
+                ) : (
+                  <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
+                    {availableMoveScopes.map((scope) => (
+                      <button
+                        key={scope}
+                        type="button"
+                        onClick={() => chooseScope(scope)}
+                        aria-pressed={moveScope === scope}
+                        className={cn(SEGMENT_BUTTON, moveScope === scope ? SEGMENT_ON : SEGMENT_OFF)}
+                      >
+                        {scopeIcon(scope)}
+                        {assetScopeLabel(scope)}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {/* Campaign picker */}
                 {moveScope === AssetScope.CAMPAIGN && (
-                  <div>
-                    <label className="block text-sm text-stone-gray mb-1">
-                      Select campaign
-                    </label>
-                    <select
+                  <Block>
+                    <FieldLabel htmlFor={campaignFieldId}>Select campaign</FieldLabel>
+                    <Select
+                      id={campaignFieldId}
                       value={moveCampaignId}
                       onChange={(e) => setMoveCampaignId(e.target.value)}
-                      className="w-full px-3 py-2 bg-paper-white border border-moss-green/30 rounded-lg text-stone-gray text-sm focus:outline-hidden focus:border-moss-green"
+                      className="w-full text-sm"
                     >
                       <option value="">— choose a campaign —</option>
                       {campaignTargets.map((c) => (
@@ -365,38 +395,32 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                           {c.name}
                         </option>
                       ))}
-                    </select>
-                  </div>
+                    </Select>
+                  </Block>
                 )}
 
                 {/* Error / success */}
-                {moveError && (
-                  <p className="text-sm text-danger-ink">{moveError}</p>
-                )}
+                {moveError && <Hint role="alert" className="text-danger-ink!">{moveError}</Hint>}
                 {moveSuccess && (
-                  <p className="flex items-center gap-1 text-sm text-brand-ink">
-                    <Check className="w-4 h-4" />
-                    Asset moved successfully.
-                  </p>
+                  <Hint role="status" className="flex items-center gap-1 text-brand-ink!">
+                    <Check className="-my-1 size-4 shrink-0" aria-hidden="true" />
+                    <span className="[text-box:trim-both_cap_alphabetic]">Asset moved successfully.</span>
+                  </Hint>
                 )}
 
                 {/* Confirm button */}
                 {moveScope && !moveSuccess && (
                   <Button
                     onClick={handleMove}
-                    disabled={moving || (moveScope === AssetScope.CAMPAIGN && !moveCampaignId)}
-                    className="flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={moveScope === AssetScope.CAMPAIGN && !moveCampaignId}
+                    loading={moving}
+                    icon={ArrowRightLeft}
                   >
-                    {moving ? (
-                      <Loader className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <ArrowRightLeft className="w-4 h-4" />
-                    )}
-                    {moving ? 'Moving…' : `Move to ${assetScopeLabel(moveScope)}`}
+                    {moving ? 'Moving' : `Move to ${assetScopeLabel(moveScope)}`}
                   </Button>
                 )}
-              </div>
-            </div>
+              </Block>
+            </Section>
           )}
 
           {/* Scope is fixed notice for avatars */}
@@ -407,76 +431,21 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           )}
 
           {/* Metadata */}
-          <div>
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">Metadata</h3>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
-                <HardDrive className="w-5 h-5 text-stone-gray" />
-                <div>
-                  <p className="text-sm text-stone-gray">File Size</p>
-                  <p className="text-stone-gray font-medium">{formatFileSize(currentAsset.fileSize, { decimals: 2, largest: 'MB' })}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
-                <FileType className="w-5 h-5 text-stone-gray" />
-                <div>
-                  <p className="text-sm text-stone-gray">MIME Type</p>
-                  <p className="text-stone-gray font-medium">{currentAsset.mimeType}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
-                <FileType className="w-5 h-5 text-stone-gray" />
-                <div>
-                  <p className="text-sm text-stone-gray">Original Filename</p>
-                  <p className="text-stone-gray font-medium break-all">{currentAsset.originalName}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
-                <User className="w-5 h-5 text-stone-gray" />
-                <div>
-                  <p className="text-sm text-stone-gray">Uploaded By</p>
-                  <p className="text-stone-gray font-medium">
-                    {user?.id === currentAsset.uploadedById ? 'You' : 'Another user'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
-                <Calendar className="w-5 h-5 text-stone-gray" />
-                <div>
-                  <p className="text-sm text-stone-gray">Uploaded On</p>
-                  <p className="text-stone-gray font-medium">{formatDate(currentAsset.createdAt)}</p>
-                </div>
-              </div>
-            </div>
-          </div>
+          <Section icon={HardDrive} title="Metadata">
+              <FactRow icon={HardDrive} label="File Size" value={formatFileSize(currentAsset.fileSize, { decimals: 2, largest: 'MB' })} />
+              <FactRow icon={FileType} label="MIME Type" value={currentAsset.mimeType} />
+              <FactRow icon={FileType} label="Original Filename" value={currentAsset.originalName} />
+              <FactRow icon={User} label="Uploaded By" value={user?.id === currentAsset.uploadedById ? 'You' : 'Another user'} />
+              <FactRow icon={Calendar} label="Uploaded On" value={formatDate(currentAsset.createdAt)} />
+          </Section>
 
           {/* Technical Details */}
-          <div>
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">Technical Details</h3>
-            <div className="p-4 bg-parchment/50 border border-moss-green/20 rounded-lg">
-              <div className="space-y-2 font-mono text-sm">
-                <div className="flex justify-between">
-                  <span className="text-stone-gray">Asset ID:</span>
-                  <span className="text-stone-gray">{currentAsset.id}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-stone-gray">Filename:</span>
-                  <span className="text-stone-gray truncate ml-4">{currentAsset.filename}</span>
-                </div>
-                {currentAsset.campaignId && (
-                  <div className="flex justify-between">
-                    <span className="text-stone-gray">Campaign ID:</span>
-                    <span className="text-stone-gray truncate ml-4">{currentAsset.campaignId}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+          <Section icon={FileType} title="Technical Details">
+              <FactRow mono icon={FileType} label="Asset ID" value={currentAsset.id} />
+              <FactRow mono icon={null} label="Filename" value={currentAsset.filename} />
+              {currentAsset.campaignId && <FactRow mono icon={null} label="Campaign ID" value={currentAsset.campaignId} />}
+          </Section>
+        </BlockStack>
       </SlideOver>
       {currentAsset.type === AssetType.TOKEN && (
         <FramingDialog

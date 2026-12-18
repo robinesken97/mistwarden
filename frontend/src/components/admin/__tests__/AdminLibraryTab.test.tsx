@@ -127,11 +127,12 @@ describe('Administration › Library', () => {
     await waitFor(() => expect(api.setClassIcon).toHaveBeenCalledWith('c1', 'gear'));
   });
 
-  it('lets other accounts read book texts with the May read pill, saved at once', async () => {
+  it('lets other accounts read book texts with the May read switch, saved at once', async () => {
     renderTab();
-    const pill = await screen.findByRole('checkbox', { name: 'May read' });
+    const pill = await screen.findByRole('switch', { name: 'May read' });
     await waitFor(() => expect(pill).toBeEnabled());
-    expect(screen.getByRole('checkbox', { name: 'Always' })).toBeDisabled();
+    expect(pill).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Always')).toBeInTheDocument();
     await userEvent.click(pill);
     await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledWith({ usersReadImportedTexts: true }));
   });
@@ -149,7 +150,7 @@ describe('Administration › Library', () => {
     const dialog = screen.getByRole('dialog', { name: 'Import book' });
     const files = ['spells', 'feats', 'items'].map((k) => new File([`# ${k}`], `${k}.md`, { type: 'text/markdown' }));
     await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, files);
-    await userEvent.type(within(dialog).getByLabelText('Tag'), 'ABC');
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
     expect(within(dialog).getByRole('button', { name: 'Check import' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('radio', { name: '2024' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
@@ -161,8 +162,8 @@ describe('Administration › Library', () => {
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.objectContaining({ sourceTag: 'abc', edition: '2024', dryRun: true }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
 
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Import items' }));
-    expect(within(dialog).getByRole('checkbox', { name: 'Import items' })).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('switch', { name: 'Import items' }));
+    expect(within(dialog).getByRole('switch', { name: 'Import items' })).not.toBeChecked();
     vi.mocked(api.importItemMarkdown).mockClear();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Imported 3 spells, 2 feats.', 'success'));

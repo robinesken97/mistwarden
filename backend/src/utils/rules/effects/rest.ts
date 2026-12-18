@@ -35,3 +35,20 @@ export function hitDieHealing(sheet: unknown, total: number): number {
   const con = abilityKeyModifier(sheet, 'con');
   return restHooks(sheet, 'hitDie').reduce((healed, { hook }) => Math.max(healed, 2, hook.minCon * con), total);
 }
+
+/**
+ * The extra die one creature gets for spending Hit Dice in a short rest, from the party's sheets:
+ * the largest Song of Rest (or any `heal` rest hook) among them, the creature's own included, as
+ * `{ from, name, count, sides }`. One die, not one per bard: the extra hit points do not add
+ * together. Null where no sheet gives one.
+ */
+export function partyRestHealDie(party: ReadonlyArray<{ name: string; data: unknown }>): { from: string; name: string; count: number; sides: number } | null {
+  let best: { from: string; name: string; count: number; sides: number } | null = null;
+  for (const member of party) {
+    for (const { name, expression } of restHealDice(member.data)) {
+      const [count, sides] = expression.split('d').map(Number);
+      if (!best || count * (sides + 1) > best.count * (best.sides + 1)) best = { from: member.name, name, count, sides };
+    }
+  }
+  return best;
+}

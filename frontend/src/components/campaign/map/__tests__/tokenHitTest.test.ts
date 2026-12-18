@@ -165,20 +165,20 @@ describe('isTokenVisibleTo', () => {
     ).toBe(true);
   });
 
-  it('hides a GM-hidden token from a player', () => {
+  it('hides a DM-hidden token from a player', () => {
     expect(isTokenVisibleTo(makeToken('a', { visible: false }), view())).toBe(false);
   });
 
-  it('shows a GM-hidden token to the GM', () => {
+  it('shows a DM-hidden token to the DM', () => {
     expect(isTokenVisibleTo(makeToken('a', { visible: false }), view({ isGM: true }))).toBe(true);
   });
 
-  it('ignores fog entirely for the GM', () => {
+  it('ignores fog entirely for the DM', () => {
     const token = makeToken('a', { position: { x: 0, y: 0 } });
     expect(isTokenVisibleTo(token, view({ isGM: true, revealedCells: new Set() }))).toBe(true);
   });
 
-  it('respects the GM hiding spirit tokens from their own canvas', () => {
+  it('respects the DM hiding spirit tokens from their own canvas', () => {
     const spirit = makeToken('s', { layer: TokenLayer.SPIRIT });
     expect(isTokenVisibleTo(spirit, view({ isGM: true, gmShowSpiritTokens: false }))).toBe(false);
     expect(isTokenVisibleTo(spirit, view({ isGM: true, gmShowSpiritTokens: true }))).toBe(true);
@@ -199,12 +199,12 @@ describe('visibleTokenHp', () => {
     expect(visibleTokenHp(npc, {}, false)).toBeNull();
   });
 
-  it('shows an NPC token to a player once the GM turns the bar on', () => {
+  it('shows an NPC token to a player once the DM turns the bar on', () => {
     const npc = makeToken('n', { hp: { current: 4, max: 7, temp: 0 }, showHpBar: true });
     expect(visibleTokenHp(npc, {}, false)).toEqual({ current: 4, max: 7, temp: 0 });
   });
 
-  it('shows an NPC token to the GM regardless', () => {
+  it('shows an NPC token to the DM regardless', () => {
     const npc = makeToken('n', { hp: { current: 4, max: 7, temp: 0 }, showHpBar: false });
     expect(visibleTokenHp(npc, {}, true)).toEqual({ current: 4, max: 7, temp: 0 });
   });
@@ -231,12 +231,12 @@ describe('visibleTokenHp', () => {
       expect(visibleTokenHp(token, {}, false)).toBeNull();
     });
 
-    it('shows them once the GM turns the bar on', () => {
+    it('shows them once the DM turns the bar on', () => {
       const token = bound({ hp: { current: 3, max: 9, temp: 0 }, showHpBar: true });
       expect(visibleTokenHp(token, {}, false)).toEqual({ current: 3, max: 9, temp: 0 });
     });
 
-    it('shows them to the GM', () => {
+    it('shows them to the DM', () => {
       const token = bound({ hp: { current: 3, max: 9, temp: 0 }, showHpBar: false });
       expect(visibleTokenHp(token, {}, true)).toEqual({ current: 3, max: 9, temp: 0 });
     });

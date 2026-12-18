@@ -40,10 +40,15 @@ const ICONS: Record<string, Icon> = {
 /** The icon for a row, by its kind and name; the kind's generic one for any name that is not an SRD species'. */
 export const optionIcon = (kind: OptionKind, name: string): Icon => ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
 
-export default function OptionIcon({ kind, name, picture, className = 'size-10' }: { kind: OptionKind; name: string; picture?: string; className?: string }) {
-  if (picture) return <SymbolDisc src={picture} ring={OPTION_RING[kind]} className={className} />;
-  const Glyph = ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
-  const ring = OPTION_RING[kind];
+export default function OptionIcon({ kind, name, picture, className = 'size-10', ring = OPTION_RING[kind], icon }: {
+  kind: OptionKind; name: string; picture?: string; className?: string;
+  /** The ring's colour instead of the tab's (the sheet's features ring by origin). */
+  ring?: string;
+  /** A line icon instead of the kind's (a feature typed by hand). */
+  icon?: Icon;
+}) {
+  if (picture) return <SymbolDisc src={picture} ring={ring} className={className} />;
+  const Glyph = icon ?? ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
   return (
     <div
       aria-hidden="true"

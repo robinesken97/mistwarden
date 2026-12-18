@@ -506,6 +506,23 @@ describe('values the dice cannot roll', () => {
     ]);
   });
 
+  it('take the type a further line names itself, else the weapon\'s', () => {
+    const data = {
+      stats: fifthEditionStats,
+      attacks: [{
+        name: 'Flame Tongue', attackBonus: 4, damageRoll: '1d8+2', damageType: 'slashing',
+        additionalDamage: [{ label: 'Fire', damageRoll: '2d6' }, { label: 'Two-handed', damageRoll: '1d10+2' }],
+      }],
+    } as unknown as CharacterData;
+    const rolls = getCharacterRolls('FIFTH_EDITION', data).combat;
+    expect(rolls.map((r) => [r.purpose, r.damageParts?.map((p) => p.type)])).toEqual([
+      ['Flame Tongue Attack', undefined],
+      ['Flame Tongue Damage (slashing)', ['slashing']],
+      ['Flame Tongue Damage (fire, Fire)', ['fire']],
+      ['Flame Tongue Damage (slashing, Two-handed)', ['slashing']],
+    ]);
+  });
+
   it('are not offered as Fantasy d20 strike damage', () => {
     const data = {
       ...fantasyD20Base,

@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import GmFogControls, { type FogToolMode } from '../GmFogControls';
 import type { FogShape } from '../map/tools/useFogTool';
-import { choose, radio } from '@/test/railCards';
+import { choose, radio, switchOf, turn } from '@/test/railCards';
 
 function renderTab(over: Partial<{ fogMode: FogToolMode; fogEnabled: boolean; fogShape: FogShape; onResetExploration: () => void }> = {}) {
   const props = {
@@ -24,12 +24,11 @@ function renderTab(over: Partial<{ fogMode: FogToolMode; fogEnabled: boolean; fo
   render(<GmFogControls {...props} />);
   return props;
 }
-const checked = (group: string, name: string) => radio(group, name).getAttribute('aria-checked');
 
 describe('GmFogControls', () => {
   it('offers the modes, shapes and bulk actions while fog is on', () => {
     renderTab();
-    expect(checked('Fog', 'On')).toBe('true');
+    expect(switchOf('Fog')).toBeChecked();
     expect(radio('Mode', 'Reveal')).toBeTruthy();
     expect(radio('Shape', 'Box')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reveal all' })).toBeTruthy();
@@ -37,22 +36,22 @@ describe('GmFogControls', () => {
 
   it('replaces the tools with an explanation while fog is off', () => {
     renderTab({ fogEnabled: false });
-    expect(checked('Fog', 'Off')).toBe('true');
+    expect(switchOf('Fog')).not.toBeChecked();
     expect(screen.queryByRole('radiogroup', { name: 'Mode' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reveal all' })).toBeNull();
-    expect(screen.getByText(/Fog is off/)).toBeTruthy();
+    expect(screen.getByText(/Players see the whole map/)).toBeTruthy();
   });
 
   it('turning fog off puts an armed tool down and reports the change', () => {
     const props = renderTab({ fogMode: 'fog-reveal' });
-    choose('Fog', 'Off');
+    turn('Fog', false);
     expect(props.onFogModeChange).toHaveBeenCalledWith(null);
     expect(props.onFogEnabledChange).toHaveBeenCalledWith(false);
   });
 
   it('turning fog on reports the change and leaves the tool alone', () => {
     const props = renderTab({ fogEnabled: false });
-    choose('Fog', 'On');
+    turn('Fog', true);
     expect(props.onFogEnabledChange).toHaveBeenCalledWith(true);
     expect(props.onFogModeChange).not.toHaveBeenCalled();
   });

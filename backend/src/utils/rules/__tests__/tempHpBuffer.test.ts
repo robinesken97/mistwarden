@@ -130,8 +130,10 @@ describe('damageThroughBuffers', () => {
 describe('SRD spell effects', () => {
   it('lists the SRD 5.1 spells with a mechanic the model carries', () => {
     expect([...SRD_SPELL_EFFECT_NAMES].sort()).toEqual([
-      'blink', 'delayed blast fireball', 'false life', 'heroism', 'mind blank', 'protection from energy (acid)', 'protection from energy (cold)', 'protection from energy (fire)',
-      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from poison', 'regenerate', 'stoneskin', 'time stop',
+      'aid', 'bane', 'barkskin', 'bless', 'blink', 'branding smite', 'charm person', 'darkvision', 'delayed blast fireball', 'divine favor', 'dominate beast', 'dominate monster', 'dominate person',
+      'false life', 'haste', 'heroism', "hunter's mark", 'longstrider', 'mage armor', 'mind blank',
+      'protection from energy (acid)', 'protection from energy (cold)', 'protection from energy (fire)',
+      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from poison', 'regenerate', 'shield of faith', 'slow', 'spiritual weapon', 'stoneskin', 'time stop',
     ]);
   });
 

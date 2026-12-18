@@ -61,7 +61,7 @@ describe('tokens between maps', () => {
     });
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Move GM' });
+    const gmUser = await createTestUser({ displayName: 'Move DM' });
     const playerUser = await createTestUser({ displayName: 'Move Player' });
     gmId = gmUser.id;
     playerId = playerUser.id;
@@ -154,7 +154,7 @@ describe('tokens between maps', () => {
       expect(getState(campaignId).combatants[0]).toMatchObject({ tokenId: 'goblin', mapId: targetId });
     });
 
-    it('is the GM\'s alone', async () => {
+    it('is the DM\'s alone', async () => {
       const playerUser = await prisma.user.findUniqueOrThrow({ where: { id: playerId } });
       const player = request.agent(app);
       await player.post('/api/auth/login').send({ email: playerUser.email, password: TEST_PASSWORD });

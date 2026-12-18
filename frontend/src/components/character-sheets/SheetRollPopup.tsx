@@ -1,8 +1,17 @@
 /**
- * A character sheet's roll menu: one d20 test (a check, a save, a skill, an
+ * A character sheet's roll popup: one d20 test (a check, a save, a skill, an
  * attack) as Normal, Advantage or Disadvantage, as the sheet's system names
  * them (Fortune and Misfortune in Fantasy d20). Every sheet that rolls
  * with advantage opens this one, over the stat.
+ *
+ * Mistwarden, 2026-12-14 (approved mock ctx): the die at the head rolls, in
+ * the mode the segments below it select; the app selects the mode the rules
+ * give (Automation, Conditions on rolls: Auto), only marks it (Suggest) or
+ * only says why (By hand), and a tap on a segment overrules it. An attack
+ * names its Target from the tokens on the map; the app reads the target's
+ * disposition, distance and conditions, and the class features it triggers
+ * (rules/targetContext.ts). Situation is what the app cannot see, told with
+ * a switch.
  *
  * - It opens at the pointer or the finger, on the other side of it where it
  *   would run off the screen, and always inside the screen (taller than
@@ -18,13 +27,49 @@
  *   hold it and no panel divider can take a press on it.
  */
 
-import { useEffect, useId, useLayoutEffect, useState, type KeyboardEvent } from 'react';
-import { Dices } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useState } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { applyRollMode, getModeLabels, ROLL_MODES } from '@/utils/rollModes';
+import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
+import { DieIcon } from '@/components/ui/DieButton';
+import RollEntry from '@/components/ui/RollEntry';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import AutomationHint from '@/components/ui/AutomationHint';
+import StateIcon from '@/components/ui/StateIcon';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
+import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
+import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
+import type { AttackReach } from '@/utils/rules/effects/attacks';
+import RollSituationRows, { SituationRow } from './RollSituationRows';
+import { RollAppliesBlock, RollTargetBlock, targetOptions, useHeldTarget, useRollTable, type RollTable } from './RollTarget';
 
 export interface RollPoint { clientX: number; clientY: number }
+
+/**
+ * What the rules know of the roll (5E, where the campaign counts conditions on rolls): an attack's or a check's
+ * kind, the campaign's Conditions on rolls, and the roll as the rules make it with what the table told.
+ */
+export interface RollRules {
+  kind: 'attack' | 'check';
+  automation: 'auto' | 'suggest' | 'manual';
+  /** The roller is frightened: "Fear source in sight" is offered. */
+  frightened: boolean;
+  /** The roller's features wait on direct sunlight (Sunlight Sensitivity-style): "In direct sunlight" is offered. */
+  sunlight?: boolean;
+  /** The roll in `mode` with the table's situation and the map's target counted (rollModes.ts applyRollMode). */
+  roll: (mode: RollMode, situation: RollSituation, target?: AttackTarget) => RolledInMode;
+  /** The roller's sheet and character, for the target and the class features it triggers. */
+  sheet?: unknown;
+  characterId?: string;
+  /** A weapon attack's reach and range and what its features set aside, for range, cover and flanking (rules/targetContext.ts attackSituation). */
+  attack?: AttackReach;
+}
+
+/** The cover choice's segments (mock: the roll's Cover row), as the SRD names the degrees. */
+const COVER_OPTIONS: ReadonlyArray<readonly [CoverLevel, string]> = [['none', 'None'], ['half', 'Half'], ['threeQuarters', 'Three-quarters'], ['total', 'Total']];
 
 export interface SheetRollPopupProps {
   /** Where it opens: the pointer of a right-click, the finger of a long-press. */
@@ -32,22 +77,22 @@ export interface SheetRollPopupProps {
   /** The test as a Normal roll, `1d20+5`. */
   expression: string;
   purpose: string;
-  /** How the bonus is made up, shown under the heading. */
+  /** How the bonus is made up, shown under the formula. */
   breakdown?: string;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
-  /** One-tap situations (Mistwarden, 2026-12-12): each rolls at once as the rules make it, "Fear source in sight" and the like. */
-  situations?: ReadonlyArray<{ label: string; expression: string; purpose: string }>;
+  /** The rules on the roll (Mistwarden, 2026-12-14): the mode the app sets, Situation, an attack's Target. Absent: the modes only. */
+  rules?: RollRules;
   /** The character's unused foretold d20s, for a plain d20 test: each one is a pill that uses it as the d20, as Normal (advantage does not apply). */
   foretold?: readonly number[];
   onForetold?: (value: number) => void;
   /**
-   * What a feature, a granted die or an extra d20 can add to this roll (Mistwarden, 2026-12-13): one row each under the modes, each a menu
-   * item that rolls it at once. Absent or empty: the menu is as it was.
+   * What a feature, a granted die or an extra d20 can add to this roll (Mistwarden, 2026-12-13): one row each, each
+   * rolling it at once. Absent or empty: no rows.
    */
   dice?: ReadonlyArray<{ key: string; label: string }>;
   onDie?: (key: string) => void;
-  /** Offers "Advantage (use Inspiration)": rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
+  /** Offers Inspiration: rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
   onInspiredAdvantage?: (expression: string, purpose: string) => void;
   onClose: () => void;
 }
@@ -69,122 +114,301 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
   return { left: along(at.clientX, size.width, screen.width), top: along(at.clientY, size.height, screen.height) };
 }
 
-export function SheetRollPopup({ at, expression, purpose, breakdown, gameSystem, onRoll, situations, foretold, onForetold, dice, onDie, onInspiredAdvantage, onClose }: SheetRollPopupProps) {
+export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
   const breakdownId = useId();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
-  const labels = getModeLabels(gameSystem);
 
-  // Measured before it is painted, so it never shows where it would not fit.
+  // Measured before it is painted, so it never shows where it would not fit; measured again when it grows (a target's chips, Applies).
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
-    const { width, height } = menu.getBoundingClientRect();
-    setPlace(placeRollPopup(at, { width, height }, { width: window.innerWidth, height: window.innerHeight }));
+    const measure = () => {
+      const { width, height } = menu.getBoundingClientRect();
+      setPlace(placeRollPopup(at, { width, height }, { width: window.innerWidth, height: window.innerHeight }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(menu);
+    return () => watch.disconnect();
   }, [ref, at]);
 
   // In the capture phase, so a control that stops its own pointerdown still
-  // closes it.
+  // closes it. A press in an open menu of its own (the Target select's, drawn
+  // on the body) is a press inside it.
   useEffect(() => {
     const onPress = (event: PointerEvent) => {
       if (event.target instanceof Node && ref.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target.closest('[data-select-menu]')) return;
       onClose();
     };
     document.addEventListener('pointerdown', onPress, true);
     return () => document.removeEventListener('pointerdown', onPress, true);
   }, [ref, onClose]);
 
-  // A menu's arrow keys, Home and End; Tab moves through it too.
-  const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    const now = items.findIndex((item) => item === document.activeElement);
-    const next = {
-      ArrowDown: (now + 1) % items.length,
-      ArrowUp: (now - 1 + items.length) % items.length,
-      Home: 0,
-      End: items.length - 1,
-    }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    items[next]?.focus();
-  };
-
   return (
     <FloatingLayer>
       <div
         ref={ref}
-        role="menu"
-        aria-label={purpose}
-        aria-describedby={breakdown ? breakdownId : undefined}
-        onKeyDown={moveFocus}
-        className="fixed z-60 min-w-45 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-y-auto overscroll-contain"
+        role="dialog"
+        aria-label={panel.purpose}
+        aria-describedby={panel.breakdown ? breakdownId : undefined}
+        className="fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-y-auto overscroll-contain"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
       >
-        <div aria-hidden="true" className="px-3 py-2 bg-accent text-accent-text text-xs font-semibold truncate">
-          {purpose}
+        <SheetRollTable {...panel} breakdownId={breakdownId} onDone={onClose} />
+      </div>
+    </FloatingLayer>
+  );
+}
+
+/** The panel with the table read from the campaign and the game store: mounted only while the popup is open. */
+function SheetRollTable(props: Omit<RollPanelProps, 'table'>) {
+  const table = useRollTable(props.rules?.kind === 'attack' ? props.rules.characterId : undefined);
+  return <RollPanel {...props} table={table} />;
+}
+
+export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClose'> {
+  /** The roller's token, its map and the table's effects; null or absent: no Target. */
+  table?: RollTable | null;
+  /** After a roll: the popup closes. */
+  onDone: () => void;
+  /** The breakdown's id, for the popup that is described by it. */
+  breakdownId?: string;
+}
+
+/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
+const SECTION = 'p-4 border-t border-ink/10';
+
+/** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
+const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
+  reasons.filter((r) => !r.conditional && r.label !== 'Chosen' && effects.includes(r.effect)).map((r) => r.label);
+
+/**
+ * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
+ * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
+ */
+export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+  const ownId = useId();
+  const breakdownId = givenId ?? ownId;
+  const reasonId = useId();
+  const labels = getModeLabels(gameSystem);
+  const modes = systemSupportsAdvantage(gameSystem);
+  const attack = rules?.kind === 'attack';
+  const counting = !!rules && rules.automation !== 'manual';
+
+  // null: the mode is the app's (Normal where the app sets none). A tap on a segment overrules it.
+  const [picked, setPicked] = useState<RollMode | null>(null);
+  const [inspired, setInspired] = useState(false);
+  // What the table told; a prone target's row only once it was touched (the app sets it from the target otherwise).
+  const [told, setTold] = useState<RollSituation>({});
+  const [proneTouched, setProneTouched] = useState(false);
+  const [targetId, setTargetId] = useHeldTarget(attack ? table ?? null : null);
+
+  const options = attack && table ? targetOptions(table) : [];
+  const target = options.find((o) => o.token.id === targetId)?.token;
+  const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects) : null;
+  const auto = rules?.automation === 'auto';
+  // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.
+  // shortcut: only the roll menu has a target, so a plain click on To hit counts none of them; and a spell attack names no range, so it gets cover alone.
+  const optional = table?.optionalRules ?? OPTIONAL_RULE_DEFAULTS;
+  const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional) : null;
+  // The cover the app read, until a tap on a segment overrules it; the pick holds for this target only.
+  const [coverPick, setCoverPick] = useState<{ targetId: string; level: CoverLevel } | null>(null);
+  const pickedCover = coverPick && target && coverPick.targetId === target.id ? coverPick.level : null;
+  const coverLevel: CoverLevel | null = !optional.cover || !placed ? null : pickedCover ?? placed.cover ?? 'none';
+  const ignoresCover = !!rules?.attack?.ignore?.includes('cover');
+  const cover = coverLevel ? coverOnAttack(coverLevel, ignoresCover) : null;
+  // Out of range or behind total cover, the attack cannot be made: Auto rolls nothing, Suggest and By hand say why.
+  const impossible = placed?.outOfRange ?? (cover?.blocks ? 'Total cover: it cannot be targeted' : null);
+  const targetProne = !!ctx?.conditions.includes('prone');
+  // Auto: the app switches the prone row on from the target, and the row (not the target) carries it, so it is counted once.
+  const appProne = auto && targetProne && !proneTouched ? (ctx!.distanceFt <= 5 ? 'within5ft' : 'farther') : undefined;
+  const situation: RollSituation = {
+    ...told,
+    ...(appProne && { targetProne: appProne }),
+    // What the map tells (within 5 ft, an ally beside the target) counts for features in Auto; in Suggest a told tag is a tap.
+    // A tag the table told with a switch (in direct sunlight) counts with them.
+    ...((told.context?.length || (auto && ctx?.tags.length)) ? { context: [...new Set([...(told.context ?? []), ...(auto && ctx ? ctx.tags : [])])] } : {}),
+  };
+  const attackTarget: AttackTarget | undefined = ctx
+    ? {
+      conditions: targetProne && (auto || proneTouched) ? ctx.conditions.filter((c) => c !== 'prone') : ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against,
+      ...(placed?.reasons.length && { situation: placed.reasons }),
+    }
+    : undefined;
+  const ruled = rules ? rules.roll('normal', situation, attackTarget) : null;
+  const appMode: RollMode = (counting && ruled?.mode) || 'normal';
+  const mode: RollMode = inspired ? 'advantage' : picked ?? appMode;
+  const suggested = rules?.automation === 'suggest' && ruled?.ruledMode && ruled.ruledMode !== mode ? ruled.ruledMode : null;
+  const features = ctx && rules ? appliesOnTarget(rules.sheet, ctx, mode) : [];
+
+  // The log names the cover after the attack's name: "Longbow Attack (Half cover +2 AC) (Disadvantage: Long range)".
+  const withCover = (said: string) => (cover?.label && said.startsWith(purpose) ? `${purpose} (${cover.label})${said.slice(purpose.length)}` : said);
+  const roll = () => {
+    if (inspired && onInspiredAdvantage) {
+      const inMode = applyRollMode(expression, purpose, 'advantage', gameSystem);
+      onInspiredAdvantage(inMode.expression, withCover(inMode.purpose));
+    } else if (ruled && (picked === null || picked === ruled.mode)) {
+      // The app's mode: rolled as the rules make it, so the log names why.
+      onRoll(ruled.expression, withCover(ruled.purpose));
+    } else {
+      const inMode = applyRollMode(expression, purpose, mode, gameSystem);
+      onRoll(inMode.expression, withCover(inMode.purpose));
+    }
+    onDone();
+  };
+  // In Auto an attack the map rules out is not rolled; Suggest and By hand leave it to the player.
+  const blocked = !!impossible && auto;
+
+  const two = modes && mode !== 'normal' && /^\s*1d20(?!\d)/i.test(expression);
+  const formula = two ? formatFormula(expression).replace(/^1d20/i, '2d20') : formatFormula(expression);
+
+  // The line under the segments: why the app set a mode, marked one, or would.
+  const why = ruled?.reasons ?? [];
+  const fails = named(why, ['fail']);
+  const moded = named(why, ['adv', 'dis']);
+  const ruledWord = (m: RollMode | undefined) => (m && m !== 'normal' ? `${labels[m]}: ${moded.join(', ')}` : `${labels.normal}: ${moded.join(', ')} cancel`);
+  const sayMode = (): RollMode => {
+    const adv = why.some((r) => !r.conditional && r.effect === 'adv');
+    const dis = why.some((r) => !r.conditional && r.effect === 'dis');
+    return adv === dis ? 'normal' : adv ? 'advantage' : 'disadvantage';
+  };
+  const reason = !rules ? null
+    : impossible ? (auto ? `${impossible}.` : `The rules say: ${impossible}.`)
+    : auto && ruled?.autoFail ? `Automatic failure: ${fails.join(', ')}.`
+    : moded.length === 0 ? null
+    : auto ? (picked !== null && picked !== ruled?.mode ? `The rules say ${ruledWord(ruled?.mode)}. Your choice counts.` : `${ruledWord(ruled?.mode)}.`)
+    : rules.automation === 'suggest' ? (suggested ? `The rules suggest ${ruledWord(suggested)}.` : `${ruledWord(ruled?.ruledMode)}.`)
+    : `The rules say ${ruledWord(sayMode())}.`;
+
+  const frightened = counting && rules.frightened;
+  const sunlight = counting && rules.sunlight === true;
+  const situationRows = counting && (frightened || attack || sunlight);
+  const dieRows = dice && dice.length > 0 && onDie ? dice : [];
+
+  return (
+    <>
+      <div aria-hidden="true" className="flex h-8 items-center bg-accent px-3 text-xs font-semibold text-accent-text">
+        {/* Cut short with an ellipsis; its 4 px of padding keep the descenders inside the clip of the trimmed line. */}
+        <span className="-my-1 min-w-0 truncate py-1 [text-box:trim-both_cap_alphabetic]">{purpose}</span>
+      </div>
+      {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
+      <Block className="p-4">
+        <RollEntry
+          expression={expression}
+          headline={formula}
+          at={two ? (mode === 'advantage' ? 'higher counts' : 'lower counts') : undefined}
+          mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined}
+          label={`Roll ${formatFormula(expression)}${two ? ` with ${mode}` : ''}`}
+          onRoll={blocked ? undefined : roll}
+        >
+          {breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
+        </RollEntry>
+        {modes && (
+          <ChoiceSegments<RollMode>
+            label="Roll mode"
+            hideLabel
+            fit
+            value={mode}
+            options={[['disadvantage', labels.disadvantage], ['normal', labels.normal], ['advantage', labels.advantage]]}
+            onChange={(m) => { setPicked(m); setInspired(false); }}
+            suggested={suggested}
+            describedBy={reasonId}
+          />
+        )}
+        {reason ? (
+          <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
+        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode</Hint>}
+      </Block>
+      {attack && table && (
+        <div className={SECTION}>
+          <RollTargetBlock
+            options={options}
+            targetId={target ? target.id : null}
+            onTarget={(id) => { setTargetId(id); setProneTouched(false); setTold(({ targetProne: _, ...rest }) => rest); }}
+            read={ctx}
+            notes={[
+              ...(placed?.reasons ?? []).map((r) => (r.label === 'Flanking' ? 'Flanking: advantage' : r.label)),
+              ...(cover?.label ? [cover.label] : []),
+              ...(placed?.ignored ?? []),
+              ...(cover?.ignored ? ['Cover ignored'] : []),
+            ]}
+          />
         </div>
-        {breakdown && (
-          <div id={breakdownId} className="px-3 py-1.5 border-b border-ink/10 text-sm text-ink tabular-nums whitespace-pre-line">
-            {breakdown}
-          </div>
-        )}
-        {[...ROLL_MODES, ...(onInspiredAdvantage ? ['inspired' as const] : [])].map((mode) => {
-          const roll = applyRollMode(expression, purpose, mode === 'inspired' ? 'advantage' : mode, gameSystem);
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                (mode === 'inspired' ? onInspiredAdvantage! : onRoll)(roll.expression, roll.purpose);
-                onClose();
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:min-h-11 text-sm text-ink-secondary hover:bg-accent/10 focus-visible:bg-accent/10 transition-colors text-left"
-            >
-              <Dices className="w-3.5 h-3.5 text-accent-ink shrink-0" aria-hidden="true" />
-              {mode === 'inspired' ? `${labels.advantage} (use Inspiration)` : labels[mode]}
-            </button>
-          );
-        })}
-        {situations && situations.length > 0 && (
-          <div data-roll-situation className="flex flex-wrap gap-2 px-3 py-2 border-t border-ink/10">
-            {situations.map((s) => (
-              <button key={s.label} type="button" role="menuitem" title={s.purpose} onClick={() => { onRoll(s.expression, s.purpose); onClose(); }}
-                className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-ink/20 px-3 text-sm font-medium text-ink-secondary transition-colors hover:border-brand hover:bg-brand/15 hover:text-brand-ink pointer-coarse:h-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand">
-                <span className="[text-box:trim-both_cap_alphabetic]">{s.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {dice && dice.length > 0 && onDie && (
-          <div data-roll-dice className="border-t border-ink/10">
-            {dice.map((row) => (
+      )}
+      {attack && ctx && coverLevel && (
+        <Block className={SECTION}>
+          <FieldLabel as="div">Cover</FieldLabel>
+          <ChoiceSegments<CoverLevel>
+            label="Cover"
+            hideLabel
+            fit
+            value={coverLevel}
+            options={COVER_OPTIONS}
+            onChange={(level) => { if (target) setCoverPick({ targetId: target.id, level }); }}
+          />
+          <Hint className="mb-1">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
+        </Block>
+      )}
+      {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
+      {(situationRows || onInspiredAdvantage) && (
+        // The rows keep 10 px under their last ring: 6 more make the section's 16.
+        <Block className={`${SECTION} pb-1.5`}>
+          <BlockHeader tone="sub" as="div">Situation</BlockHeader>
+          <RollSituationRows
+            value={situation}
+            onChange={(next) => {
+              const prone = next.targetProne !== situation.targetProne;
+              if (prone) setProneTouched(true);
+              const sunlit = next.context?.includes('inSunlight');
+              setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
+            }}
+            frightened={frightened}
+            sunlight={sunlight}
+            attack={!!situationRows && attack}
+            setByApp={appProne}
+          >
+            {onInspiredAdvantage && modes && (
+              <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
+            )}
+          </RollSituationRows>
+        </Block>
+      )}
+      {dieRows.length > 0 && (
+        <Block data-roll-dice className={SECTION}>
+          <BlockHeader tone="sub" as="div">Feature dice</BlockHeader>
+          <div className="row-list">
+            {dieRows.map((row) => (
               <button
                 key={row.key}
                 type="button"
-                role="menuitem"
-                onClick={() => { onDie(row.key); onClose(); }}
-                className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:min-h-11 text-sm text-ink-secondary hover:bg-accent/10 focus-visible:bg-accent/10 transition-colors text-left"
+                onClick={() => { onDie!(row.key); onDone(); }}
+                className="flex w-full min-h-11 items-center gap-3 rounded-lg text-left text-base text-ink transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand"
               >
-                <Dices className="w-3.5 h-3.5 text-accent-ink shrink-0" aria-hidden="true" />
-                {row.label}
+                <DieIcon face={dieForExpression(row.label) ?? 20} />
+                <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{row.label}</span>
               </button>
             ))}
           </div>
-        )}
-        {foretold && foretold.length > 0 && onForetold && (
-          <div data-roll-foretold className="flex items-center gap-2 border-t border-ink/10 px-3 py-2">
-            <span className="text-sm text-ink-secondary">Foretold</span>
+          <Hint className="mb-1">Each rolls at once</Hint>
+        </Block>
+      )}
+      {foretold && foretold.length > 0 && onForetold && (
+        <Block data-roll-foretold className={SECTION}>
+          <BlockHeader tone="sub" as="div">Foretold</BlockHeader>
+          <div className="flex flex-wrap gap-2">
             {foretold.map((value, i) => (
-              <button key={`${i}-${value}`} type="button" role="menuitem" aria-label={`Use foretold ${value} as the d20`} title={`Use ${value} as the d20`}
-                onClick={() => { onForetold(value); onClose(); }}
+              <button key={`${i}-${value}`} type="button" aria-label={`Use foretold ${value} as the d20`} title={`Use ${value} as the d20`}
+                onClick={() => { onForetold(value); onDone(); }}
                 className="inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full border border-brand bg-brand/15 px-2 text-sm font-semibold text-brand-ink lining-nums tabular-nums transition-colors hover:bg-brand/25 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand">
                 <span className="[text-box:trim-both_cap_alphabetic]">{value}</span>
               </button>
             ))}
           </div>
-        )}
-      </div>
-    </FloatingLayer>
+        </Block>
+      )}
+    </>
   );
 }

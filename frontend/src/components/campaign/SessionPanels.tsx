@@ -102,7 +102,7 @@ export default function SessionPanels() {
         {...panel('initiative')}
         className={cn(
           // scroll-py: a control focused at the edge scrolls in with its focus ring.
-          'absolute inset-0', pad, 'overflow-y-auto scroll-py-u8',
+          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8',
           activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
         )}
       >
@@ -123,7 +123,8 @@ export default function SessionPanels() {
       <div
         id="session-tabpanel-gallery"
         {...panel('gallery')}
-        className={cn('absolute inset-0', pad, 'overflow-y-auto scroll-py-u8', activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
+        // No padding of its own: the Gallery's search row stays put and its list scrolls under it (LibraryScroll), as Scenes'.
+        className={cn('absolute inset-0', clipped, activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
       >
         <GalleryPanel />
       </div>
@@ -133,7 +134,7 @@ export default function SessionPanels() {
         data-tour="panel-session"
         {...panel('session')}
         className={cn(
-          'absolute inset-0', pad, 'overflow-y-auto scroll-py-u8 space-y-4',
+          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8 space-y-4',
           activeTab === 'session' ? 'animate-fade-in' : 'invisible'
         )}
       >

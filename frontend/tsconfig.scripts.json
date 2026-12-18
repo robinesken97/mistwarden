@@ -1,0 +1,20 @@
+// The TypeScript scripts in scripts/ (the design report and its test), which
+// run in Node with its type stripping, not through Vite. `npm run typecheck`
+// checks them with this file; ESLint already lints them with the rest.
+{
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true
+  },
+  "include": ["scripts/**/*.ts"]
+}

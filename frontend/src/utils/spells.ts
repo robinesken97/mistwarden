@@ -7,6 +7,10 @@ import { createContext } from 'react';
 import type { AoEConfig } from '@/components/campaign/map/layers';
 import type { AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import { damageParts } from './spellDice';
+import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset } from './spellAreaPresets';
 
 /**
  * Whose spell it is, from the most particular: a campaign's own, the
@@ -99,18 +103,113 @@ export interface SpellAoE {
   config: AoEConfig;
   element: AreaElement;
   label: string;
-  spellId: string;
+  /** The library spell; null for an item's own area (Caltrops). */
+  spellId: string | null;
+  /** What a placed area keeps of the spell, where the library says (Mistwarden p04). Left out by a caller that has only the area. */
+  zone?: SpellZone;
+  /** What the Spell area card's From spell field shows of it: its level, school, and short facts ("15 ft", "10 min"). */
+  about?: { level: number; school: string | null; parts: string[] };
+  /** Its squares are difficult terrain while it lasts (DIFFICULT_TERRAIN_SPELLS); the card's switch starts here. */
+  difficult?: boolean;
+  /** A wall spell's wall (utils/spellAreaPresets.ts): the DM's line blocks what it blocks; Wall of Fire's burning side is a trigger beside it. */
+  wall?: PresetWall;
+  /** Placed from an inventory item (utils/itemAreas.ts): the card's From item shows its symbol, name, meta line and note. */
+  fromItem?: { name: string; parts: string[]; symbol: { src: string; ring: string }; hint: string };
 }
 
-/** The AoE panel's settings for a spell with an area; null for one without. */
-export function spellAoE(spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'element'>): SpellAoE | null {
-  if (!spell.area) return null;
-  const { shape, sizeFt, widthFt } = spell.area;
+/**
+ * The SRD 5.1 spells whose area is difficult terrain while it lasts: the Spell
+ * area card's Difficult terrain starts on for them (services/movement.ts counts it).
+ */
+export const DIFFICULT_TERRAIN_SPELLS: ReadonlySet<string> = new Set(['spike growth', 'web', 'entangle', 'grease', 'plant growth']);
+
+/** A placed area's clock, dice and save, from its spell. */
+export interface SpellZone {
+  /** Rounds it lasts on the round clock; null for a spell without a clock (instantaneous, until dispelled). */
+  rounds: number | null;
+  /** The first damage entry's dice ("3d8") and type, which the area deals to a creature in it. */
+  damage: string | null;
+  damageType: DamageType | null;
+  saveAbility: AbilityKey | null;
+  /**
+   * What it does to the tokens inside or to sight, where the spell says (utils/spellAreaPresets.ts): Fog Cloud heavily
+   * obscured, Darkness magical darkness, Light a light. Left out, its dice decide: damage where it has some.
+   */
+  effect?: PresetEffect;
+}
+
+const ROUNDS_PER: Record<string, number> = { round: 1, minute: 10, hour: 600, day: 14400 };
+
+/** A spell's duration on the round clock ("Concentration, up to 10 minutes" is 100); null for one without a number (instantaneous, until dispelled). */
+export function durationRounds(duration: string | null | undefined): number | null {
+  const read = (duration ?? '').toLowerCase().match(/(\d+)\s*(round|minute|hour|day)s?/);
+  return read ? Number(read[1]) * ROUNDS_PER[read[2]] : null;
+}
+
+/** A spell's duration, short for a meta line: "10 min", "8 hours", "1 round", "Until used", "Instant". */
+export function durationInBrief(duration: string | null | undefined): string | null {
+  const text = (duration ?? '').toLowerCase();
+  const read = text.match(/(\d+)\s*(round|minute|hour|day)s?/);
+  if (read) return read[2] === 'minute' ? `${read[1]} min` : `${read[1]} ${read[2]}${read[1] === '1' ? '' : 's'}`;
+  if (text.includes('triggered')) return 'Until used';
+  if (text.includes('until dispelled')) return 'Until ended';
+  if (text.includes('instant')) return 'Instant';
+  return null;
+}
+
+/** A spell's area short, for a meta line: "15 ft" (a radius), "60 ft cone", "100 ft line", "10 ft cube". */
+export function areaInBrief(area: SpellArea): string {
+  return area.shape === 'sphere' || area.shape === 'cylinder' ? `${area.sizeFt} ft` : `${area.sizeFt} ft ${area.shape}`;
+}
+
+/** A placed area's rounds in words for a meta line: "8 rounds", "9 min", "2 hours". */
+export function roundsInWords(rounds: number): string {
+  if (rounds >= 600 && rounds % 600 === 0) return `${rounds / 600} ${rounds === 600 ? 'hour' : 'hours'}`;
+  if (rounds >= 10 && rounds % 10 === 0) return `${rounds / 10} min`;
+  return `${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
+}
+
+/** The area a spell is placed with: its own, else the one its SRD preset names (utils/spellAreaPresets.ts), else none. */
+export function placedArea(spell: Pick<SpellSummary, 'name' | 'area'>): SpellArea | null {
+  return spell.area ?? srdAreaPreset(spell.name)?.area ?? null;
+}
+
+/**
+ * The AoE panel's settings for a spell with an area; null for one without. `preset` is what its area does
+ * (utils/spellAreaPresets.ts): by default the SRD table's for its name; a stored text's reading where the table has none.
+ */
+export function spellAoE(
+  spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'element'> & Partial<Pick<SpellSummary, 'level' | 'school' | 'duration' | 'damage' | 'saveAbility'>>,
+  preset: SpellAreaPreset | null = srdAreaPreset(spell.name),
+): SpellAoE | null {
+  const area = spell.area ?? preset?.area ?? null;
+  if (!area) return null;
+  const { shape, sizeFt, widthFt } = area;
+  const [hit] = damageParts(spell.damage);
+  const type = hit?.type.toLowerCase();
+  // A preset's dice replace the spell's first roll; a preset's null means the area deals none.
+  const dice = preset?.damage !== undefined
+    ? preset.damage && { expression: preset.damage.dice, type: preset.damage.type as string }
+    : hit && { expression: hit.expression, type: type ?? '' };
+  // The library's "wisdom" is the rules' "wis".
+  const save = preset?.damage !== undefined ? preset.damage?.save ?? null : spell.saveAbility ? spell.saveAbility.slice(0, 3) as AbilityKey : null;
   return {
     config: shape === 'line' ? { shape, sizeFt, widthFt: widthFt ?? 5 } : { shape, sizeFt },
-    element: spell.element,
+    element: spell.element !== 'none' ? spell.element : preset?.element ?? 'none',
     label: spell.name,
     spellId: spell.id,
+    difficult: DIFFICULT_TERRAIN_SPELLS.has(spell.name.trim().toLowerCase()) || preset?.difficult === true,
+    ...(preset?.wall && { wall: preset.wall }),
+    zone: {
+      rounds: durationRounds(spell.duration),
+      damage: dice ? dice.expression : null,
+      damageType: dice && (DAMAGE_TYPES as readonly string[]).includes(dice.type) ? dice.type as DamageType : null,
+      saveAbility: save,
+      ...(preset?.effect && { effect: preset.effect }),
+    },
+    ...(spell.level !== undefined && {
+      about: { level: spell.level, school: spell.school ?? null, parts: [areaInBrief(area), durationInBrief(spell.duration)].filter((p): p is string => !!p) },
+    }),
   };
 }
 

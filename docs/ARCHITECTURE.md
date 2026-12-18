@@ -727,6 +727,16 @@ erDiagram
         datetime updatedAt
     }
 
+    AiDraft {
+        string id PK
+        string campaignId FK
+        string userId FK
+        string kind
+        string label
+        string text
+        datetime createdAt
+    }
+
     DiceMacro {
         string id PK
         string userId FK
@@ -945,6 +955,8 @@ erDiagram
     User ||--o{ ActiveEffect : "applies"
     Campaign ||--o{ PersonalNote : "has"
     User ||--o{ PersonalNote : "writes"
+    Campaign ||--o{ AiDraft : "has"
+    User ||--o{ AiDraft : "asks for"
     Campaign ||--o{ DiceMacro : "has"
     User ||--o{ DiceMacro : "saves"
     User ||--o{ Asset : "uploaded"

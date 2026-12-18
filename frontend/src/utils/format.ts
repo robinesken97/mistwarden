@@ -51,10 +51,9 @@ export function formatRelativeTime(date: string | Date, options: RelativeTimeOpt
 /**
  * How a length of time is written:
  * - `largest`: its largest whole unit, "45s", "5m", "3h", "2d".
- * - `hoursMinutes`: to the nearest minute, "3h 30m", "45m", or "<1m" under half a minute.
- * - `words`: whole minutes, "5 minutes", "1 hour 0 minutes"; nothing below zero.
+ * - `hoursMinutes`: to the nearest minute, "3h 30m", "3h" on the hour, "45m", or "<1m" under half a minute.
  */
-export type DurationStyle = 'largest' | 'hoursMinutes' | 'words';
+export type DurationStyle = 'largest' | 'hoursMinutes';
 
 export function formatDuration(ms: number, style: DurationStyle): string {
   if (style === 'largest') {
@@ -66,17 +65,11 @@ export function formatDuration(ms: number, style: DurationStyle): string {
     if (hours < 24) return `${hours}h`;
     return `${Math.floor(hours / 24)}d`;
   }
-  if (style === 'hoursMinutes') {
-    const minutes = Math.round(ms / 60000);
-    if (minutes < 1) return '<1m';
-    const hours = Math.floor(minutes / 60);
-    return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
-  }
-  const totalMinutes = Math.floor(Math.max(0, ms) / 60000);
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  const minutesText = `${m} minute${m !== 1 ? 's' : ''}`;
-  return h === 0 ? minutesText : `${h} hour${h !== 1 ? 's' : ''} ${minutesText}`;
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 1) return '<1m';
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return `${minutes}m`;
+  return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
 }
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;

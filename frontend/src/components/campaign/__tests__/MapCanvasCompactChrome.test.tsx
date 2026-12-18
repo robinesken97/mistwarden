@@ -54,6 +54,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     memberships: [], characters: [], maps: [{ id: 'map-a', name: 'Map A' }],
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -193,9 +195,9 @@ beforeEach(() => {
 });
 
 describe('the phone rail', () => {
-  it('holds the zoom chip, Grid, the tools and the GM tools for the GM: nine cells, no zoom buttons', () => {
+  it('holds the zoom chip, Grid, the tools, Active effects and the DM tools for the GM: ten cells, no zoom buttons', () => {
     render(<MapCanvas />);
-    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'GM tools']);
+    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
     // The chip shows the zoom; pinching zooms.
     expect(within(rail()).getByRole('button', { name: 'Fit map' })).toHaveTextContent('%');
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
@@ -251,31 +253,31 @@ describe('the Draw strip', () => {
   const dock = () => document.querySelector<HTMLElement>('[data-map-dock]')!;
   const drawingTools = () => screen.getByRole('region', { name: 'Drawing tools' });
 
-  it('opens across the map’s foot, last in the dock, and not in the GM’s tool stack', () => {
+  it('opens across the map’s foot, last in the dock, and not in the DM’s tool stack', () => {
     render(<MapCanvas />);
     fireEvent.click(within(rail()).getByRole('button', { name: 'Draw' }));
     expect(dock().firstElementChild!.lastElementChild).toBe(drawingTools());
-    expect(screen.queryByRole('region', { name: 'GM tools' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'DM tools' })).toBeNull();
   });
 });
 
-describe('the GM tools strip behind GM tools', () => {
+describe('the DM tools strip behind DM tools', () => {
   const dock = () => document.querySelector<HTMLElement>('[data-map-dock]')!;
-  const strip = () => screen.queryByRole('region', { name: 'GM tools' });
+  const strip = () => screen.queryByRole('region', { name: 'DM tools' });
 
-  it('starts away and shows in the dock on the GM tools cell, which puts it away again', () => {
+  it('starts away and shows in the dock on the DM tools cell, which puts it away again', () => {
     render(<MapCanvas />);
     expect(strip()).toBeNull();
-    fireEvent.click(within(rail()).getByRole('button', { name: 'GM tools' }));
+    fireEvent.click(within(rail()).getByRole('button', { name: 'DM tools' }));
     expect(dock()).toContainElement(strip());
     expect(within(strip()!).getByRole('tab', { name: 'Fog' })).toBeInTheDocument();
-    fireEvent.click(within(rail()).getByRole('button', { name: 'GM tools' }));
+    fireEvent.click(within(rail()).getByRole('button', { name: 'DM tools' }));
     expect(strip()).toBeNull();
   });
 
   it('takes turns with the Draw strip', () => {
     render(<MapCanvas />);
-    fireEvent.click(within(rail()).getByRole('button', { name: 'GM tools' }));
+    fireEvent.click(within(rail()).getByRole('button', { name: 'DM tools' }));
     fireEvent.click(within(rail()).getByRole('button', { name: 'Draw' }));
     expect(strip()).toBeNull();
     expect(screen.getByRole('region', { name: 'Drawing tools' })).toBeInTheDocument();

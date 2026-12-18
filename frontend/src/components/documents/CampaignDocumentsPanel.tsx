@@ -147,7 +147,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     ...lore.map((note): Entry => ({
       key: `n:${note.id}`, kind: 'note', id: note.id, name: note.title, folder: shownLoreFolder(note.folder),
       hidden: !note.fromGm && note.shared !== true, mine: !note.fromGm, note,
-      meta: `Note · ${note.fromGm && !isGM ? 'from the GM' : shortDate(note.updatedAt)}`,
+      meta: `Note · ${note.fromGm && !isGM ? 'from the DM' : shortDate(note.updatedAt)}`,
     })),
   ], [docs, lore, isGM]);
 
@@ -314,9 +314,9 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                 onClick={() => { void toggle(entry); }}
                 disabled={busy || !entry.mine}
                 aria-pressed={on}
-                aria-label={`${entry.name}: ${on ? 'Shared' : 'Hidden'}. ${entry.mine ? (on ? 'Hide it from the players' : 'Share it with the players') : 'Belongs to another GM'}`}
+                aria-label={`${entry.name}: ${on ? 'Shared' : 'Hidden'}. ${entry.mine ? (on ? 'Hide it from the players' : 'Share it with the players') : 'Belongs to another DM'}`}
                 className={cn(
-                  "touch-hit relative flex h-8 w-full items-center justify-center rounded-full border pl-3.5 text-sm pointer-coarse:text-base before:absolute before:top-1/2 before:left-2.5 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-current before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default",
+                  "touch-hit relative flex h-8 w-full items-center justify-center rounded-full border pl-3 text-sm pointer-coarse:text-base before:absolute before:top-1/2 before:left-2.5 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-current before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-default",
                   on ? 'border-brand bg-brand/15 text-ink before:bg-brand' : 'border-ink/20 text-ink-muted',
                 )}
               >
@@ -422,7 +422,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                   ? <LibraryEmpty icon={BookOpen} title="Nothing is named like that." />
                   : <ul aria-label="Search results">{hits.map((e) => row(e, true))}</ul>
               ) : entries.length === 0 && !isGM ? (
-                <LibraryEmpty icon={BookOpen} title="The GM has not shared anything yet." />
+                <LibraryEmpty icon={BookOpen} title="The DM has not shared anything yet." />
               ) : (
                 tree(null)
               )}

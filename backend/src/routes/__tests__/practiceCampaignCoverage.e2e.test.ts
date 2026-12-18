@@ -216,7 +216,7 @@ describe('the practice campaign', () => {
   });
 
   it('gives a player what depends on one at a reset, and makes nothing twice in two resets', async () => {
-    const gm = await signIn('Practice Twice Reset GM');
+    const gm = await signIn('Practice Twice Reset DM');
     const player = await signIn('Practice Twice Reset Player');
     const other = await signIn('Practice Twice Reset Other Player');
     const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;

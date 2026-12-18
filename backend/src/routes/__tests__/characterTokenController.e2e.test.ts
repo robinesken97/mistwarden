@@ -33,7 +33,7 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
   let gm: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Controller GM' });
+    const gmUser = await createTestUser({ displayName: 'Controller DM' });
     gmId = gmUser.id;
     const campaign = await createTestCampaign(gmId, { name: 'Controller' });
     campaignId = campaign.id;
@@ -112,8 +112,8 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
   // The client names no controller when it places a character, so these two
   // are what a GM's own character and a spectator's come out as: nobody's,
   // which the GM moves. Naming their owner would be refused above.
-  it("is placed with no controller when the character's owner is the GM", async () => {
-    const own = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Ser GM', data: {} } });
+  it("is placed with no controller when the character's owner is the DM", async () => {
+    const own = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Ser DM', data: {} } });
     const res = await create({ characterId: own.id });
     expect(res.status).toBe(201);
     expect(res.body.token.controlledBy).toBeNull();

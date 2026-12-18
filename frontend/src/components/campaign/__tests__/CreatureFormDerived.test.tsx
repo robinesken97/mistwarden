@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
+import { chooseOption } from '@/test/select';
 import CreatureLibrary from '../CreatureLibrary';
 
 const goblin = {
@@ -73,7 +74,7 @@ it('saves the Stealth a higher Dexterity gives', async () => {
 it('saves the Stealth a higher challenge rating gives', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   await edit(goblin);
-  fireEvent.change(screen.getByLabelText('CR'), { target: { value: '5' } });
+  chooseOption(screen.getByLabelText('CR'), '5');
   await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());

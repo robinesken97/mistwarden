@@ -83,7 +83,7 @@ export default function OrphanedFilesPanel() {
   const listed = report?.files.length ?? 0;
 
   return (
-    <section className="glass-panel p-5 mt-6" aria-labelledby="orphaned-files-heading">
+    <section className="mt-6" aria-labelledby="orphaned-files-heading">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
         <div className="max-w-2xl">
           <h3 id="orphaned-files-heading" className="text-base font-semibold text-brand-ink flex items-center gap-2">

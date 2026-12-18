@@ -39,17 +39,17 @@ function shown(userId: string, role: 'GM' | 'PLAYER', c = character, requireLeve
 }
 
 describe('the level-up on a viewed sheet', () => {
-  it('is offered to the GM who does not own the character', () => expect(shown('dm', 'GM')).toBe('level-up offered'));
+  it('is offered to the DM who does not own the character', () => expect(shown('dm', 'GM')).toBe('level-up offered'));
   it('is offered to the owner', () => expect(shown('owner', 'PLAYER')).toBe('level-up offered'));
   it('is not offered to another player', () => expect(shown('someone', 'PLAYER')).toBe('no level-up'));
   it('is not offered outside a campaign', () => expect(shown('owner', 'PLAYER', { ...character, campaignId: null } as unknown as Character)).toBe('no level-up'));
   it('is disabled with hint for an unapproved player when approval is on', () => {
-    expect(shown('owner', 'PLAYER', { ...character, levelUpApproved: false }, true)).toBe('level-up disabled: Waiting for your GM');
+    expect(shown('owner', 'PLAYER', { ...character, levelUpApproved: false }, true)).toBe('level-up disabled: Waiting for your DM');
   });
   it('is enabled for an approved player when approval is on', () => {
     expect(shown('owner', 'PLAYER', { ...character, levelUpApproved: true }, true)).toBe('level-up offered');
   });
-  it('remains enabled for the GM even when approval is on and character is unapproved', () => {
+  it('remains enabled for the DM even when approval is on and character is unapproved', () => {
     expect(shown('dm', 'GM', { ...character, levelUpApproved: false }, true)).toBe('level-up offered');
   });
 });

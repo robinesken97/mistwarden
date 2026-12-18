@@ -45,6 +45,8 @@ export interface SpellSummary {
   attackType?: 'melee' | 'ranged' | null;
   /** Dice per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip's step ("cantrip:1d10"). */
   higherLevel?: string | null;
+  /** The hit points a healing spell gives back: "1d8+mod" (plus the spellcasting ability modifier), "4d8+15", or a flat "70". Grown by higherLevel (utils/spellDice.ts spellHealing). */
+  healing?: string | null;
   /** What casting it costs on a turn, from castingTime (utils/rules/fifthEdition.ts spellCostKind). */
   castingTimeKind?: SpellCostKind | null;
   /** The class spell lists it is on ("Wizard"), for a class filter; empty where none is known. */
@@ -79,6 +81,7 @@ export interface SpellInput {
   saveAbility?: SpellSummary['saveAbility'];
   attackType?: SpellSummary['attackType'];
   higherLevel?: string | null;
+  healing?: string | null;
   classes?: string[];
 }
 

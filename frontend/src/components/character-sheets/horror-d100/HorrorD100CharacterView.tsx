@@ -490,7 +490,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Notes */}
       {data.notes && (
         <div className="bg-warning/10 border-2 border-warning/30 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-warning-ink mb-2">GM's Notes</h3>
+          <h3 className="text-lg font-bold text-warning-ink mb-2">DM's Notes</h3>
           <p className="text-sm text-ink whitespace-pre-wrap">{data.notes}</p>
         </div>
       )}

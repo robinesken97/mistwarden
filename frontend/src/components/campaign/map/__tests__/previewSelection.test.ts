@@ -128,7 +128,7 @@ describe('previewPlane', () => {
     expect(previewPlane({ kind: 'token', tokenId: 'hero' }, withUnseen, false)).toBe('material');
   });
 
-  it('everyone is on the spirit plane while the GM has it open to all, and the party only then', () => {
+  it('everyone is on the spirit plane while the DM has it open to all, and the party only then', () => {
     expect(previewPlane(bob, withUnseen, true)).toBe('spirit');
     expect(previewPlane({ kind: 'token', tokenId: 'hero' }, withUnseen, true)).toBe('spirit');
     expect(previewPlane({ kind: 'party' }, withUnseen, true)).toBe('spirit');
@@ -162,7 +162,7 @@ describe('tokensShownInPreview', () => {
 });
 
 describe('previewMemoryUser', () => {
-  const seated = [member('dm', 'GM', 'The GM'), member('alice', 'PLAYER', 'Alice'), member('bob', 'PLAYER', 'Bob'), member('watcher', 'SPECTATOR', 'Watcher')];
+  const seated = [member('dm', 'GM', 'The DM'), member('alice', 'PLAYER', 'Alice'), member('bob', 'PLAYER', 'Bob'), member('watcher', 'SPECTATOR', 'Watcher')];
 
   it('a player preview shows that player\'s remembered ground', () => {
     expect(previewMemoryUser({ kind: 'player', userId: 'bob' }, all, seated)).toBe('bob');
@@ -202,7 +202,7 @@ describe('previewMemoryUser', () => {
 
 
 describe('previewOptions', () => {
-  const members = [member('dm', 'GM', 'The GM'), member('bob', 'PLAYER', 'Bob'), member('watcher', 'SPECTATOR', 'Watcher')];
+  const members = [member('dm', 'GM', 'The DM'), member('bob', 'PLAYER', 'Bob'), member('watcher', 'SPECTATOR', 'Watcher')];
 
   it('lists players, then the party, then player tokens, then the rest, spirit ones named as such', () => {
     expect(previewOptions(members, all).map((o) => [o.group, o.value, o.label])).toEqual([
@@ -252,7 +252,7 @@ describe('defaultPreviewSelection', () => {
   });
 
   it('starts on the party for a table with no player accounts', () => {
-    expect(defaultPreviewSelection([member('dm', 'GM', 'The GM')], all)).toEqual({ kind: 'party' });
+    expect(defaultPreviewSelection([member('dm', 'GM', 'The DM')], all)).toEqual({ kind: 'party' });
   });
 
   it('falls back to the first token, then to nothing', () => {

@@ -11,12 +11,18 @@ import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
+import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
+import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
  * left out has its 2014 value (RULE_DEFAULTS). `exhaustion` is read by the
  * roll rules (utils/rules/fifthEdition.ts); the rest are stored and shown only.
+ * The five equip* keys are house settings, flat like the others (a PATCH
+ * merges the rules one level deep) and no part of an edition: what changing
+ * equipment costs in a fight (utils/rules/equipCosts.ts).
  */
+const equipCost = (key: string) => z.enum(['none', 'bonus', 'action'], { error: `${key} must be none, bonus or action` });
 export const RulesSchema = z.object({
   exhaustion: z.enum(['2014-levels', '2024-stacking'], { error: 'exhaustion must be 2014-levels or 2024-stacking' }).optional(),
   surprise: z.enum(['2014-skip-turn', '2024-disadvantage-initiative'], { error: 'surprise must be 2014-skip-turn or 2024-disadvantage-initiative' }).optional(),
@@ -24,12 +30,24 @@ export const RulesSchema = z.object({
   oneSlotPerTurn: z.boolean({ error: 'oneSlotPerTurn must be true or false' }).optional(),
   heroicInspiration: z.boolean({ error: 'heroicInspiration must be true or false' }).optional(),
   bloodied: z.boolean({ error: 'bloodied must be true or false' }).optional(),
+  equipCostWeapon: equipCost('equipCostWeapon').optional(),
+  equipCostShield: equipCost('equipCostShield').optional(),
+  equipCostWorn: equipCost('equipCostWorn').optional(),
+  freeWeaponChanges: z.union([z.literal(0), z.literal(1), z.literal(2)], { error: 'freeWeaponChanges must be 0, 1 or 2' }).optional(),
+  armorInCombat: z.boolean({ error: 'armorInCombat must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
 export const RULE_DEFAULTS: Required<CampaignRules> = {
   exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2014-contest', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
+  ...EQUIP_RULE_DEFAULTS,
 };
+
+/** The optional rules a campaign switches (Campaign.optionalRules), each on or off; one left out keeps its value (utils/rules/optionalRules.ts). */
+export const OptionalRulesSchema = z.object(
+  Object.fromEntries(OPTIONAL_RULES.map((rule) => [rule, z.boolean({ error: `optionalRules.${rule} must be true or false` }).optional()])) as Record<OptionalRule, z.ZodOptional<z.ZodBoolean>>,
+  { error: 'optionalRules must be an object' },
+).strict();
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); services/librarySources.ts applies it. */
 export const CONTENT_POLICIES = ['2014-only', '2024-strict', '2024-legacy-fallback'] as const;
@@ -147,8 +165,10 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 
-/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls and effects are read (schema.prisma says where). */
-export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'opportunityAttacks', 'reactions', 'effects'] as const;
+/** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls, effects, equipSlots and movement are read (schema.prisma says where). `movement` has two states, a stored suggest reads as auto (utils/movementCost.ts movementRule). */
+export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots', 'movement'] as const;
+/** How long a reaction card waits for its holder (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
+export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
 /** Where dice are rolled (automation.dice): in the app, or at the table. Stored only so far. */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
@@ -157,6 +177,7 @@ export const AutomationSchema = z.object(
   {
     ...(Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>),
     dice: z.enum(AUTOMATION_DICE, { error: 'automation.dice must be app or table' }).optional(),
+    reactionTimeout: z.enum(REACTION_TIMEOUTS, { error: 'automation.reactionTimeout must be none, 30s or 60s' }).optional(),
   },
   { error: 'automation must be an object' },
 ).strict();
@@ -192,7 +213,11 @@ export const UpdateCampaignSchema = z.object({
   chatCooldownSeconds: z.number({ error: COOLDOWN_MESSAGE }).int(COOLDOWN_MESSAGE).min(1, COOLDOWN_MESSAGE).max(300, COOLDOWN_MESSAGE).optional(),
   playersMayDraw: z.boolean({ error: 'playersMayDraw must be true or false' }).optional(),
   useCreatureSize: z.boolean({ error: 'useCreatureSize must be true or false' }).optional(),
+  trackEncumbrance: z.boolean({ error: 'trackEncumbrance must be true or false' }).optional(),
   playersReadImportedTexts: z.boolean({ error: 'playersReadImportedTexts must be true or false' }).optional(),
+  playersMayUseAi: z.boolean({ error: 'playersMayUseAi must be true or false' }).optional(),
+  aiDraftsPerDay: z.number({ error: 'aiDraftsPerDay must be a whole number from 1 to 100' }).int('aiDraftsPerDay must be a whole number from 1 to 100').min(1, 'aiDraftsPerDay must be a whole number from 1 to 100').max(100, 'aiDraftsPerDay must be a whole number from 1 to 100').optional(),
+  playersSeeDefenses: z.boolean({ error: 'playersSeeDefenses must be true or false' }).optional(),
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),
   inspirationEffect: z.enum(INSPIRATION_EFFECTS, { error: 'inspirationEffect must be advantage, reroll or both' }).optional(),
@@ -205,6 +230,8 @@ export const UpdateCampaignSchema = z.object({
   rules: RulesSchema.optional(),
   /** Left out with an `edition`, the edition's default (defaultContentPolicy). */
   contentPolicy: ContentPolicySchema.optional(),
+  /** Merged into the stored map, as `rules` is. */
+  optionalRules: OptionalRulesSchema.optional(),
 });
 
 export type UpdateCampaignInput = z.infer<typeof UpdateCampaignSchema>;

@@ -93,7 +93,7 @@ it('new hit points set over REST reach the players\' trackers without any initia
   player.disconnect();
 });
 
-it('a token the GM hides over REST leaves the players\' trackers at once', async () => {
+it('a token the DM hides over REST leaves the players\' trackers at once', async () => {
   const gmSocket = await server.connectAndAuth(gmCookie, campaignId);
   const player = await server.connectAndAuth(playerCookie, campaignId);
   const added = waitForEvent<State>(player, 'initiative.state');

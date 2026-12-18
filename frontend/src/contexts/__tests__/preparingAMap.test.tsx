@@ -94,7 +94,7 @@ describe('opening a map to prepare', () => {
     expect(window.sessionStorage.getItem(preparingMapKey('c1'))).toBe('crypt');
   });
 
-  it('is the GM\'s alone', async () => {
+  it('is the DM\'s alone', async () => {
     await openPage('PLAYER');
     expect(await prepare('crypt')).toBe(false);
     expect(latest!.isPreparing).toBe(false);
@@ -173,7 +173,7 @@ describe('a map that cannot be loaded', () => {
 });
 
 describe('preparing ends', () => {
-  it('when this user is no longer the GM', async () => {
+  it('when this user is no longer the DM', async () => {
     await openPage();
     await prepare('crypt');
     const onRole = roleChanged.mock.calls[roleChanged.mock.calls.length - 1]?.[0] as (d: unknown) => void;
@@ -215,7 +215,7 @@ describe('a reload of the tab', () => {
   it.each([
     ['the table\'s map now', 'GM', 'crypt', 'crypt'],
     ['a map since deleted', 'GM', 'village', 'gone'],
-    ['kept by someone no longer the GM', 'PLAYER', 'village', 'crypt'],
+    ['kept by someone no longer the DM', 'PLAYER', 'village', 'crypt'],
   ])('forgets a kept map that is %s', async (_label, role, currentMapId, kept) => {
     window.sessionStorage.setItem(preparingMapKey('c1'), kept);
     await openPage(role, currentMapId);
@@ -388,7 +388,7 @@ describe('preparing ending from elsewhere', () => {
     expect(latest!.preparingEnded).toBeNull();
   });
 
-  it('says this user is no longer the GM', async () => {
+  it('says this user is no longer the DM', async () => {
     await openPage();
     await prepare('crypt');
     const onRole = roleChanged.mock.calls[roleChanged.mock.calls.length - 1]?.[0] as (d: unknown) => void;
@@ -396,7 +396,7 @@ describe('preparing ending from elsewhere', () => {
     expect(latest!.preparingEnded).toEqual({ mapName: 'Crypt', reason: 'not-gm' });
   });
 
-  it('says nothing when the GM goes back themselves', async () => {
+  it('says nothing when the DM goes back themselves', async () => {
     await openPage();
     await prepare('crypt');
     await act(async () => { await latest!.backToTable(); });
@@ -465,7 +465,7 @@ describe('a guard on the map on screen', () => {
 });
 
 describe('a map deleted from elsewhere', () => {
-  it("ends preparing when the GM's sockets are told the map being prepared went", async () => {
+  it("ends preparing when the DM's sockets are told the map being prepared went", async () => {
     await openPage();
     await prepare('crypt');
     const onDeleted = socketOn.mock.calls.filter(([event]) => event === 'map.deleted').pop()?.[1] as ((d: unknown) => void) | undefined;

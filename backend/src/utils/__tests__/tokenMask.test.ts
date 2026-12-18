@@ -1,4 +1,4 @@
-import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, maskObscuredToken, tokenSentTo } from '../tokenMask';
+import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, hiddenByInvisibility, isAllyToken, isInvisibleToken, maskObscuredToken, tokenSentTo, type StatAction } from '../tokenMask';
 
 /**
  * What a player who does not control an obscured token is sent of it: a
@@ -89,6 +89,18 @@ describe('tokenSentTo', () => {
     }
   });
 
+  it('carries the stat block\'s actions, bonus actions and reactions to the controller alone, never the stat block', () => {
+    const statBlock: object = { ac: 15, traits: [{ name: 'Keen Sight', description: 'x' }], actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }], reactions: [{ name: 'Parry', description: 'Adds 2 to its AC.' }] };
+    const captain = { ...token, statBlock, statActions: undefined as StatAction[] | undefined };
+    expect(tokenSentTo(captain, true).statActions).toEqual([
+      { kind: 'action', name: 'Scimitar', description: 'Melee Weapon Attack.' },
+      { kind: 'reaction', name: 'Parry', description: 'Adds 2 to its AC.' },
+    ]);
+    expect(tokenSentTo(captain, true)).not.toHaveProperty('statBlock');
+    expect(tokenSentTo(captain, false)).not.toHaveProperty('statActions');
+    expect(tokenSentTo(token, true)).not.toHaveProperty('statActions');
+  });
+
   it('carries hit points to the controller, or to anyone once the bar is on', () => {
     expect(tokenSentTo(token, true).hp).toEqual(hp);
     expect(tokenSentTo(token, false)).not.toHaveProperty('hp');
@@ -103,6 +115,44 @@ describe('tokenSentTo', () => {
   it('carries darkvision to the controller only', () => {
     expect(tokenSentTo(token, true).sightRadius).toBe(12);
     expect(tokenSentTo(token, false)).not.toHaveProperty('sightRadius');
+  });
+
+  it('carries blindsight, truesight and the two sense flags to the controller only', () => {
+    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true };
+    expect(tokenSentTo(keen, true)).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
+    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) {
+      expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
+      expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
+    }
+  });
+
+  it('notes invisibility on the copy a player is sent without sending it, though the condition is DM only or the token obscured', () => {
+    const plain = tokenSentTo(token, false);
+    expect(hiddenByInvisibility(plain)).toBe(false);
+    const ghost = { ...token, controlledBy: null, conditions: [' Invisible '], hiddenConditions: ['invisible'], obscured: true };
+    const copy = tokenSentTo(ghost, false);
+    expect(copy.conditions).toEqual([]);
+    expect(hiddenByInvisibility(copy)).toBe(true);
+    expect(JSON.parse(JSON.stringify(copy))).toEqual(copy);
+    expect(Object.getOwnPropertySymbols(copy)).toEqual([]);
+    expect(isInvisibleToken({ conditions: ['Invisible'] })).toBe(true);
+    expect(isInvisibleToken({ conditions: ['Prone'] })).toBe(false);
+  });
+
+  it('lets invisibility hide only a creature off the players\' side (Robin 2026-12-14: allies see each other)', () => {
+    const inv = { conditions: ['Invisible'] };
+    expect(hiddenByInvisibility({ ...inv, controlledBy: 'user-b' })).toBe(false);
+    expect(hiddenByInvisibility({ ...inv, disposition: 'friendly' })).toBe(false);
+    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(false);
+    expect(hiddenByInvisibility({ ...inv, type: 'player', disposition: 'hostile' })).toBe(true);
+    expect(hiddenByInvisibility({ ...inv, disposition: 'hostile' })).toBe(true);
+    expect(hiddenByInvisibility({ ...inv, disposition: 'neutral' })).toBe(true);
+    expect(hiddenByInvisibility({ ...inv, disposition: null })).toBe(true);
+    expect(hiddenByInvisibility({ disposition: 'hostile', conditions: ['Prone'] })).toBe(false);
+    expect(isAllyToken({ controlledBy: null, disposition: 'neutral', type: 'npc' })).toBe(false);
+    // An ally's copy is not hidden though its Invisible is DM only: decided on the token, not the copy.
+    const ally = { ...token, conditions: ['Invisible'], hiddenConditions: ['Invisible'], obscured: false };
+    expect(hiddenByInvisibility(tokenSentTo(ally, false))).toBe(false);
   });
 
   it('carries the creature template link to the controller only', () => {
@@ -128,7 +178,8 @@ describe('tokenSentTo', () => {
       ...token, characterId: 'char-1', type: 'npc' as const, disposition: 'hostile' as const, initiative: 12,
       displayMode: 'pog' as const, creatureTemplateId: 'tmpl-1', showHpBar: true,
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
-      visionEnabled: true, revealedTo: ['user-b'],
+      visionEnabled: true, revealedTo: ['user-b'], elevation: 30, hiddenConditions: [],
+      blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true,
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
     };
@@ -137,7 +188,7 @@ describe('tokenSentTo', () => {
     }
     expect(Object.keys(tokenSentTo(everything, true, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false, true)).sort()).toEqual(
-      PLAYER_TOKEN_FIELDS.filter((f) => f !== 'sightRadius' && f !== 'creatureTemplateId' && f !== 'visionEnabled').sort()
+      PLAYER_TOKEN_FIELDS.filter((f) => !['sightRadius', 'creatureTemplateId', 'visionEnabled', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'].includes(f)).sort()
     );
   });
 
@@ -193,18 +244,41 @@ describe('tokenSentTo', () => {
     expect(tokenSentTo(veiled, true).icon).toBe('dragon');
   });
 
-  it('sends with a hidden name only the symbol the GM set, never the one the stat block gives', () => {
+  it('sends with a hidden name only the symbol the DM set, never the one the stat block gives', () => {
     const hidden = { ...token, nameHidden: true, statBlock: { creatureType: 'Small humanoid (goblinoid)' } };
     expect(tokenSentTo(hidden, false)).not.toHaveProperty('icon');
     expect(tokenSentTo(hidden, true).icon).toBe('humanoid');
     expect(tokenSentTo({ ...hidden, icon: 'fiend' }, false).icon).toBe('fiend');
   });
 
-  it('sends a name the GM hides to the controller alone, and never the flag', () => {
+  it('sends a name the DM hides to the controller alone, and never the flag', () => {
     const hidden = { ...token, nameHidden: true };
     expect(tokenSentTo(hidden, false).name).toBe('');
     expect(tokenSentTo(hidden, true).name).toBe('Goblin');
     for (const own of [true, false]) expect(tokenSentTo(hidden, own)).not.toHaveProperty('nameHidden');
+  });
+
+  it('sends no player a DM-only condition, the controller neither, nor the list of them', () => {
+    const marked = { ...token, conditions: ['Poisoned', 'Baned', 'Prone'], hiddenConditions: [' baned '] };
+    for (const own of [true, false]) {
+      const sent = tokenSentTo(marked, own);
+      expect(sent.conditions).toEqual(['Poisoned', 'Prone']);
+      expect(sent).not.toHaveProperty('hiddenConditions');
+    }
+  });
+
+  it('sends a creature whose hit points are kept back as down at 0, without the numbers, and nothing above 0 (Robin, 2026-12-13)', () => {
+    const at = (current: number) => tokenSentTo({ ...token, showHpBar: false, hp: { current, max: 9, temp: 0 } }, false);
+    expect(at(0)).toMatchObject({ down: true });
+    expect(at(0)).not.toHaveProperty('hp');
+    expect(at(1)).not.toHaveProperty('down');
+    expect(at(1)).not.toHaveProperty('hp');
+    // The numbers sent: no flag, the client works it out.
+    expect(tokenSentTo({ ...token, showHpBar: true, hp: { current: 0, max: 9, temp: 0 } }, false)).not.toHaveProperty('down');
+  });
+
+  it('sends how high a token flies to everyone it is sent to', () => {
+    for (const own of [true, false]) expect(tokenSentTo({ ...token, elevation: 30 }, own).elevation).toBe(30);
   });
 
   it('leaves out a field the token does not have', () => {

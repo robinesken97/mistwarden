@@ -1,0 +1,93 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// PromptCard: a question the table puts to one person, answered with one of
+// two buttons: a reaction (opportunity attack, Shield, Ready) or the DM's
+// trigger prompt (Resolve / Skip). Mocks: reaction.body and trig-item.body
+// (`.card.rx`), as round 5 left it: the card surface with the hairline border
+// and a deep shadow (r5 G2 took the accent rim away), the dialog title 20/26
+// (24 from 640 px) in a 44 px head, a countdown ring at the head's right when
+// the prompt runs out; the lead line 16/20 (who in the accent, what bold:
+// FeedLine's Who and What), a muted 14/20 line 12 px of ink under it (the row's text block), then the one
+// library row the prompt is about, then two equal buttons, the main action
+// first in the accent. Under them, if given, a hint or an AutomationHint.
+// Content blocks are 16 px apart (round 7).
+//
+// It owns no timer: the caller passes the seconds left and the total.
+// ============================================
+
+import type { CSSProperties, ReactNode } from 'react';
+import { cn } from '@/utils/cn';
+import Button from './Button';
+import { RowText } from './Row';
+
+/** Words centred on their cap height (text-box; Safari 17 centres the line box). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+export interface PromptAction {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+}
+
+export interface PromptCardProps {
+  /** "Reaction", "Trigger". */
+  title: string;
+  /** The countdown ring at the head's right: the seconds left of the total. */
+  countdown?: { left: number; total: number };
+  /** The lead line: <Who>Brann</Who> hits <What>Bandit Captain</What> with <What>Warhammer</What>. */
+  lead: ReactNode;
+  /** A muted line under it ("16 to hit against AC 15"). */
+  note?: ReactNode;
+  /** The one row the prompt is about: a StaticLibraryRow (an li; the card gives it its list). */
+  row?: ReactNode;
+  /** The main action, first, in the accent (Use, Resolve). */
+  primary: PromptAction;
+  /** The other (Skip); left out, the main action is alone, the full width (a trigger's Done). */
+  secondary?: PromptAction;
+  /** Under the buttons: a Hint or an AutomationHint. */
+  children?: ReactNode;
+  className?: string;
+  /** Names the card's region; the title by default. */
+  'aria-label'?: string;
+}
+
+/** The countdown: a 44 px ring filled in the accent for the share of time left, the seconds in it. */
+function Countdown({ left, total }: { left: number; total: number }) {
+  const share = total > 0 ? Math.max(0, Math.min(1, left / total)) * 100 : 0;
+  return (
+    <span
+      role="timer"
+      aria-label={`${left} seconds left`}
+      className="grid size-11 shrink-0 place-items-center rounded-full"
+      style={{ background: `conic-gradient(var(--color-brand) 0 ${share}%, rgb(var(--rgb-ink) / 0.12) ${share}% 100%)` } as CSSProperties}
+    >
+      <span className="grid size-9 place-items-center rounded-full bg-surface text-base font-bold tabular-nums text-ink">
+        <span className={CAP}>{left}</span>
+      </span>
+    </span>
+  );
+}
+
+export default function PromptCard({ title, countdown, lead, note, row, primary, secondary, children, className, 'aria-label': label }: PromptCardProps) {
+  return (
+    <section
+      aria-label={label ?? title}
+      className={cn('flex flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
+    >
+      <div className="flex h-11 items-center justify-between gap-3">
+        <h2 className={cn('m-0 min-w-0 font-heading text-xl leading-[26px] font-bold text-ink sm:text-2xl', CAP)}>{title}</h2>
+        {countdown && <Countdown {...countdown} />}
+      </div>
+      {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 12 px of ink apart. */}
+      <div className="-mt-2.5 text-ink-muted"><RowText title={lead} line={note} /></div>
+      {row && <ul className="-my-2.5">{row}</ul>}
+      <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
+        <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
+        {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
+      </div>
+      {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
+      {children && <div className="-mt-1 flex flex-col gap-3">{children}</div>}
+    </section>
+  );
+}

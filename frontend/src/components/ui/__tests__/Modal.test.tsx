@@ -97,12 +97,13 @@ describe('Modal on a phone', () => {
     ]));
   });
 
-  it('gives its X 44 px on a touch screen around its drawn box, its icon on the padding edge', () => {
+  it('gives its X a 44 px soft filled box for every pointer, no frame', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
-    // touch-hit keeps the 36-px box (p-2 round a 20-px icon) and adds the 44-px area; -mr-2 hangs the padding past the edge.
-    expect(classes(close)).toEqual(expect.arrayContaining(['touch-hit', 'p-2', '-mr-2']));
-    expect(classes(close)).not.toContain('touch-target');
+    // Style B: the X is drawn 44 by 44 with a mouse too, so no separate touch area is needed.
+    expect(classes(close)).toEqual(expect.arrayContaining(['size-11', 'bg-fill']));
+    expect(classes(close)).not.toContain('touch-hit');
+    expect(classes(close).some((c) => c.startsWith('border'))).toBe(false);
   });
 });
 
@@ -133,6 +134,51 @@ describe('Modal title icon', () => {
     expect(dialog).toHaveClass('max-sm:rounded-b-none');
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // The title stands between the left padding edge and the X, not on the dialog's middle: the head's first child is the title's own column, with no spacer the X's width before it.
+  it('centres the title and its pills between the left edge and the X, with no spacer before them', () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Party overview" titleBelow={<span>3 PCs</span>}>
+        <p>Body</p>
+      </Modal>
+    );
+    const column = screen.getByRole('heading', { name: 'Party overview' }).parentElement!.parentElement!;
+    const head = column.parentElement!;
+    expect(head.firstElementChild).toBe(column);
+    expect(head.lastElementChild).toBe(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(head.children).toHaveLength(2);
+    expect(column).toHaveClass('flex-1', 'items-center');
+    expect(head.className).not.toMatch(/\bgap-/);
+  });
+
+  // A head with pills beside the title and none below (Level up) stays on the dialog's middle at every width: a spacer as wide as the X.
+  it("keeps a title with pills beside it on the dialog's middle, with a spacer as wide as the X", () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Level up" titleAside={<span>Level 5</span>} phoneSheet>
+        <p>Body</p>
+      </Modal>
+    );
+    const column = screen.getByRole('heading', { name: 'Level up' }).parentElement!.parentElement!;
+    const head = column.parentElement!;
+    const spacer = head.firstElementChild!;
+    expect(spacer).not.toBe(column);
+    expect(spacer).toHaveClass('w-11');
+    expect(spacer).not.toHaveClass('sm:hidden');
+    expect(head.children).toHaveLength(3);
+    expect(head).toHaveClass('gap-u8', 'sm:gap-u12');
+    expect(head.lastElementChild).toBe(screen.getByRole('button', { name: 'Close dialog' }));
+  });
+
+  it("has no spacer in a phone sheet that draws no handle (the Party overview's)", () => {
+    render(
+      <Modal open onClose={vi.fn()} title="Party overview" titleBelow={<span>3 PCs</span>} phoneSheet phoneSheetHandle={false}>
+        <p>Body</p>
+      </Modal>
+    );
+    const head = screen.getByRole('heading', { name: 'Party overview' }).parentElement!.parentElement!.parentElement!;
+    expect(head.children).toHaveLength(2);
+    expect(head.className).not.toMatch(/\bgap-/);
   });
 
   it("draws a phone sheet's grab handle unless it is stacked over another sheet", () => {

@@ -85,7 +85,7 @@ it('moves the picture with the arrow keys, and zooms with a native slider the ke
 });
 
 it('resets to the whole picture, and shows why a save was refused', async () => {
-  setAssetFraming.mockRejectedValue({ response: { data: { message: "Only the picture's owner, its campaign's GM or an admin can change its framing" } } });
+  setAssetFraming.mockRejectedValue({ response: { data: { message: "Only the picture's owner, its campaign's DM or an admin can change its framing" } } });
   const { slider, onClose } = setup();
   await waitFor(() => expect(slider().value).toBe('2'));
   await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
@@ -104,4 +104,11 @@ it('does not move the whole picture, which has nothing to move', async () => {
   expect(screen.getByText('Zoom in to move the picture in the circle.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(setAssetFraming).toHaveBeenCalledWith(ID, { focusX: 0.5, focusY: 0.5, zoom: 1 });
+});
+
+it('says the zoom once: the slider is named Zoom, its value is its aria-valuetext', () => {
+  getAssetFramings.mockResolvedValue({ framings: {} });
+  setup();
+  const zoom = screen.getByRole('slider', { name: 'Zoom' });
+  expect(zoom).toHaveAttribute('aria-valuetext', '100 %');
 });

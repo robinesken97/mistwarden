@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2026-12-12.
-import type { Effect } from '@/utils/rules/effects/model';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
+import type { PartDefense } from '@/utils/rules/effects/res';
 
 /**
  * One effect of the table as `effects.state` sends it (services/effects.ts
@@ -25,6 +26,24 @@ export interface EffectView {
   sourceTokenId?: string;
   concentrationOf?: string;
   clockTokenId?: string;
+  /** The control it hands over (Dominate Person); absent for an effect that hands over none, or one whose control has ended. */
+  control?: EffectControlView;
+  /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
+  canGiveBack?: true;
+}
+
+/**
+ * The control part of an effect as `effects.state` sends it (services/effectControl.ts):
+ * who controls the target's tokens now (a user id, or null for the DM), the rounds the
+ * control has left on the effect's clock (null: as long as the effect), and whether
+ * damage to the target owes the effect's save again. `returnsTo` (who gets them back,
+ * null for the DM) goes to the GM alone.
+ */
+export interface EffectControlView {
+  controlledBy: string | null;
+  remainingRounds: number | null;
+  endsOnDamage: boolean;
+  returnsTo?: string | null;
 }
 
 /** `effects.state`: every effect this member is sent. */
@@ -44,3 +63,94 @@ export interface EffectHookEvent {
 
 /** What `time.pass` takes. */
 export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long' };
+
+/** A creature named to the server: a character, or a token without one. */
+export type CreatureRef = { characterId: string } | { tokenId: string };
+
+/**
+ * `effect.apply`: one effect put on up to 20 characters or tokens (validators/effects.ts EffectApplySchema).
+ * A player names a character of their own as the source and may send neither `hidden`, a source token,
+ * a clock nor `control`; on a creature they do not control the campaign's `effects` automation decides
+ * (applied, held for the GM as pending, or refused).
+ */
+export interface EffectApplyRequest {
+  targets: CreatureRef[];
+  effect: Effect;
+  /** The creature an `onlyMarked` rider holds against (Hunter's Mark). */
+  markTarget?: CreatureRef;
+  sourceCharacterId?: string;
+  /** GM only. */
+  sourceTokenId?: string;
+  /** GM only: whose turn start counts the rounds; the caster's where left out. */
+  clockTokenId?: string;
+  /** Held by the source's concentration; needs a source. */
+  concentration?: boolean;
+  /** GM only: DM only, never sent to a player. */
+  hidden?: boolean;
+  /** GM only: hand the targets' tokens over while the effect lasts. */
+  control?: EffectControlRequest;
+}
+
+/**
+ * The Control section of Apply effect. `controlledBy`: a player of the campaign, or null for the DM.
+ * `returnsTo`: who gets the tokens back (a player, or null for the DM); left out, whoever controls them
+ * now. `rounds` (1 to 14400): how long the control lasts on the effect's clock; left out, as long as the
+ * effect. `endsOnDamage`: each hit owes the effect's save again (its own save hook, else Wisdom against
+ * the source's spell save DC), and a success ends the effect, under the campaign's `effects` automation.
+ */
+export interface EffectControlRequest {
+  controlledBy: string | null;
+  returnsTo?: string | null;
+  rounds?: number;
+  endsOnDamage?: boolean;
+}
+
+/** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string };
+
+/** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
+export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };
+
+/** `effect.mark`'s answer: where the mark is now (a character's id, or a token's). */
+export type EffectMarkAck = { ok: true; markTargetId: string } | { ok: false; error: string };
+/** `effect.dispel`'s answer (backend services/effectDispel.ts): whether it ended, and the check where one was rolled. */
+export type EffectDispelAck = { ok: true; ended: boolean; check?: { dc: number; total: number; bonus: number } } | { ok: false; error: string };
+/** `effect.dispel`: Dispel Magic on one effect, with a slot of 3rd to 9th level, from a caster's sheet. */
+export interface EffectDispelRequest { id: string; slotLevel: number; casterCharacterId?: string; spellLevel?: number; checkBonus?: number; /** The caster's sheet spent the slot already (Dispel Magic cast from its spell list): nothing more is spent. */ slotSpent?: boolean }
+
+/**
+ * `token.damage` (GM only): one typed hit on a token without a sheet. One part per damage type
+ * (a weapon and its riders, utils/rules/effects/attacks.ts attackDamage); `itemId` is the weapon
+ * from the Item Library, which gives a part without a type the weapon's, and its traits.
+ */
+export interface TokenDamageRequest {
+  mapId: string;
+  tokenId: string;
+  parts: Array<{ amount: number; type?: DamageType }>;
+  itemId?: string;
+  magical?: boolean;
+  silvered?: boolean;
+  adamantine?: boolean;
+  /** The character whose hit this is: a kill is told as `creature.reducedToZero` and its kill hooks act (backend services/featureKill.ts). */
+  attackerCharacterId?: string;
+}
+
+/** What a hit on a token met: each typed part after the defenses, their result lines ("Resisted: piercing ×½ (10 → 5)"), and (GM only) stat block text the rules could not read. */
+export interface TokenDefense { parts: PartDefense[]; lines: string[]; unread?: string[] }
+
+/** `token.damage`'s answer; `applied` is false where the campaign keeps effects by hand (the damage went in as sent). */
+export type TokenDamageAck = { ok: true; hp: { current: number; max: number; temp: number }; amount: number; applied: boolean; defense: TokenDefense } | { ok: false; error: string };
+
+/**
+ * `token.damaged`: a hit on a token. The GM gets `defense` always; a player or spectator gets the
+ * event only for a token they are sent, and `defense` only where the campaign's `playersSeeDefenses`
+ * is on and no DM-only effect is among its sources. For a token whose hit points are kept back from
+ * them (not theirs, bar off) they get no event at all unless they may see its defenses.
+ */
+/**
+ * `creature.reducedToZero`: a character's hit brought a creature to 0 hit points (backend services/featureKill.ts). Sent to the GM
+ * and the attacker's owner; the attacker's sheet says its `after: 'critOrKill'` attack notes.
+ */
+export interface ReducedToZeroEvent { attackerCharacterId: string; targetTokenId?: string; targetCharacterId?: string; targetName: string; hostile: boolean }
+
+export interface TokenDamagedEvent { tokenId: string; mapId: string; amount: number; applied: boolean; defense?: TokenDefense }

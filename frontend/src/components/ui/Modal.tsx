@@ -51,7 +51,8 @@ export interface ModalProps {
   fitViewport?: boolean;
   /**
    * Status pills beside the title: the header becomes one centred row,
-   * title and pills side by side, never stacked (Mistwarden, 2026-12-06).
+   * title and pills side by side, never stacked (Mistwarden, 2026-12-06),
+   * always on the dialog's middle.
    */
   titleAside?: React.ReactNode;
   /**
@@ -90,6 +91,9 @@ export const DIALOG_ACTIONS = cn(
   'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
 );
 
+/** The X: a soft filled 44 px square (style B), the ring for the keyboard only, so the focus trap's first focus draws no frame. */
+const CLOSE_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[0.625rem] bg-fill hover:bg-fill-on transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-brand';
+
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
@@ -122,6 +126,10 @@ export default function Modal({
   const handleClose = () => {
     if (!closeDisabled) onClose();
   };
+
+  const handle = phoneSheet && phoneSheetHandle;
+  /** Only a head with a line below and no grab handle (the Party overview) stands between the left edge and the X; every other head stays on the dialog's middle. */
+  const between = titleBelow != null && !handle;
 
   const modalRef = useFocusTrap(open, handleClose);
   // The backdrop shares the dialog's layer, so a window opened from a side
@@ -164,13 +172,13 @@ export default function Modal({
               transition={{ duration: 0.2 }}
               className={cn(
                 'w-full relative rounded-ui-lg border shadow-2xl',
-                panelClassName ?? cn('p-u16 sm:p-u24 border-brand/20 bg-surface-light/95 backdrop-blur-panel', SIZE_CLASSES[size]),
+                panelClassName ?? cn('p-u16 sm:p-u24 border-ink/10 bg-surface', SIZE_CLASSES[size]),
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'
               )}
               onClick={(e) => e.stopPropagation()}
             >
-              {phoneSheet && phoneSheetHandle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
+              {handle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
                   its first line: a line is 32 px, the icon chip 40, and the
@@ -179,21 +187,22 @@ export default function Modal({
                   the footer's buttons end, as the title starts on the left
                   one (the box's 8 px of padding hang past it). */}
               {titleAside != null || titleBelow != null ? (
-                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle.
-                <div className="flex items-center gap-u8 sm:gap-u12 mb-u16 shrink-0">
-                  <span className="w-11 shrink-0" aria-hidden="true" />
+                // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
+                // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
+                <div className={cn('flex items-center mb-u16 shrink-0', !between && 'gap-u8 sm:gap-u12')}>
+                  {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
-                    <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 max-w-full">
+                    <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
-                    {titleBelow != null && <div className="mt-u8 flex max-w-full flex-wrap items-center justify-center gap-u8">{titleBelow}</div>}
+                    {titleBelow != null && <div className={cn('mt-u8 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}
                   </div>
                   <button
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className="grid size-11 shrink-0 place-items-center rounded-[0.625rem] border border-ink/12 hover:bg-ink/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand"
+                    className={CLOSE_BUTTON}
                     aria-label="Close dialog"
                   >
                     <X className="size-[1.125rem] text-ink" aria-hidden="true" />
@@ -201,34 +210,33 @@ export default function Modal({
                 </div>
               ) : (
               <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
-                <div className="flex items-start gap-u12 min-w-0">
+                <div data-modal-head="" className="flex items-start gap-u12 min-w-0">
+                  {/* The decorative chip is left out below sm: the title has the room, and wraps without a chip beside it. */}
                   {Icon && (
-                    <div className="p-2 rounded-lg bg-brand/10 shrink-0" aria-hidden="true">
+                    <div data-modal-chip="" className="p-2 rounded-lg bg-fill shrink-0 max-sm:hidden" aria-hidden="true">
                       <Icon className="w-6 h-6 text-brand-ink" />
                     </div>
                   )}
-                  <h2 id={titleId} className={cn('min-w-0 break-words text-2xl font-semibold text-brand-ink font-heading', Icon && 'mt-1', titleIcon != null && 'flex items-start gap-u8')}>
+                  <h2 data-modal-title="" id={titleId} className={cn('min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'mt-2 sm:mt-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>
-                      {/* As tall as the title's 32-px line, so the icon sits on its middle. */}
-                      <span aria-hidden="true" className="flex h-8 shrink-0 items-center">{titleIcon}</span>
+                      {/* As tall as the title's first line, so the icon sits on its middle. */}
+                      <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
                       <span className="min-w-0">{title}</span>
                     </>) : title}
                   </h2>
                 </div>
 
-                {/* Drawn 36 px for every pointer; a finger gets 44 (touch-hit), as the panel header's buttons do. */}
+                {/* 44 px for every pointer, its middle on the title's first line: below sm a 28 px line 8 px down, with no chip; from sm up the icon chip's
+                    middle or the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
+                  data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(
-                    'touch-hit -mr-2 shrink-0 p-2 rounded-lg hover:bg-ink/10 transition-colors',
-                    'disabled:opacity-50 disabled:cursor-not-allowed focus:outline-hidden focus:ring-2 focus:ring-brand',
-                    Icon ? 'mt-0.5' : '-my-0.5',
-                  )}
+                  className={cn(CLOSE_BUTTON, Icon && 'sm:-my-0.5')}
                   aria-label="Close dialog"
                 >
-                  <X className="w-5 h-5 text-ink-muted" aria-hidden="true" />
+                  <X className="size-[1.125rem] text-ink" aria-hidden="true" />
                 </button>
               </div>
               )}

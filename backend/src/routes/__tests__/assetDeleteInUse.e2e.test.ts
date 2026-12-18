@@ -103,7 +103,7 @@ let stranger: ReturnType<typeof request.agent>;
 beforeAll(async () => {
   const stamp = Date.now();
   const adminUser = await createTestUser({ email: `inuse-admin-${stamp}@test.invalid`, role: 'ADMIN' });
-  const gmUser = await createTestUser({ email: `inuse-dm-${stamp}@test.invalid`, displayName: 'In Use GM' });
+  const gmUser = await createTestUser({ email: `inuse-dm-${stamp}@test.invalid`, displayName: 'In Use DM' });
   const managerUser = await createTestUser({ email: `inuse-mgr-${stamp}@test.invalid` });
   const strangerUser = await createTestUser({ email: `inuse-str-${stamp}@test.invalid` });
   adminId = adminUser.id;
@@ -262,7 +262,7 @@ describe('a picture a document shows', () => {
     expect(res.body.usage).toEqual([{ kind: 'document', name: null, campaignId: null, campaignName: null, count: 1 }]);
   });
 
-  it("counts a handout the GM shared, and the GM's own note", async () => {
+  it("counts a handout the DM shared, and the DM's own note", async () => {
     const id = await makeAsset({ scope: 'CAMPAIGN', uploadedById: gmId, campaignId, type: 'MAP' });
     const handout = await documentOf(gm, 'Shared handout', `![x](/api/assets/maps/${id})`);
     await prisma.campaignDocument.create({ data: { campaignId, assetId: handout, linkedById: gmId } });
@@ -544,7 +544,7 @@ describe('who may ask', () => {
     expect(JSON.stringify(res.body)).not.toContain('The Hollow Crown');
   });
 
-  it('shows a GM the uses in their own campaign and only counts the rest', async () => {
+  it('shows a DM the uses in their own campaign and only counts the rest', async () => {
     const id = await makeAsset({ scope: 'CAMPAIGN', uploadedById: gmId, campaignId });
     await makeMap(campaignId, 'Campaign Map', { imageUrl: `/api/assets/maps/${id}` });
     await makeMap(otherCampaignId, 'Borrowed Map', { imageUrl: `/api/assets/maps/${id}` });

@@ -20,10 +20,10 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { baseCandidates, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
-import type { ContextTag } from './effects/model';
-import { magicNameBonus } from './effects/attacks';
+import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
+import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 
 // ---------------------------------------------------------------------------
 // Abilities
@@ -335,9 +335,22 @@ export function passiveScore(totalBonus: number): number {
   return PASSIVE_BASE + totalBonus;
 }
 
-/** A passive score from a check's breakdown: 10 plus its terms, plus any extra (a passive-only bonus). */
-export function passiveBreakdown(check: Breakdown, extra = 0): Breakdown {
-  return breakdown([{ label: 'Base', amount: PASSIVE_BASE }, ...check.terms, { label: 'Other', amount: Number.isFinite(extra) ? extra : 0 }]);
+/** A passive score from a check's breakdown: 10 plus its terms, plus any extra (a passive-only bonus), plus `more` (a feature's bonus to the passive score alone). */
+export function passiveBreakdown(check: Breakdown, extra = 0, more: readonly BreakdownTerm[] = []): Breakdown {
+  return breakdown([{ label: 'Base', amount: PASSIVE_BASE }, ...check.terms, ...more, { label: 'Other', amount: Number.isFinite(extra) ? extra : 0 }]);
+}
+
+/** The skills whose passive score a feature may raise on its own (`passive.<skill>`, effects/model.ts StatTarget). */
+export const PASSIVE_SKILLS = ['perception', 'investigation', 'insight'] as const;
+
+/**
+ * A skill's passive score on this sheet: 10, the skill's breakdown, the
+ * `passive.<skill>` bonuses features give (Observant-style +5), and `extra`,
+ * the sheet's own typed bonus.
+ */
+export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra = 0, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
+  const more = (PASSIVE_SKILLS as readonly string[]).includes(skill) ? statTerms([`passive.${skill}` as StatTarget], mods, data) : [];
+  return passiveBreakdown(fifthEditionSkillBreakdown(data, skill, mods), extra, more);
 }
 
 // ---------------------------------------------------------------------------
@@ -445,17 +458,23 @@ export function spellcastingAbilityModifier(data: unknown): number {
   const entry = stats?.[key] as Record<string, unknown> | undefined;
   if (!entry) return 0;
   return typeof entry.score === 'number'
-    ? abilityModifier(entry.score)
+    ? abilityModifier(sheetAbilityScore(data, key, entry.score))
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
-/** The proficiency bonus a sheet records, falling back to the level-1 value. */
+/** An ability's score as the sheet reads it: the stored one with the bonuses of items in use (an Ioun Stone). `name` is the stats key ("dexterity"). */
+export function sheetAbilityScore(data: unknown, name: string, stored: number): number {
+  const i = FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName);
+  return i < 0 ? stored : modifiedStat(data, `score.${ABILITY_KEYS[i]}`, stored);
+}
+
+/** The proficiency bonus a sheet records, falling back to the level-1 value, with the bonuses of items in use (an Ioun Stone of Mastery). */
 export function sheetProficiencyBonus(data: unknown): number {
   const sheet = data as Record<string, unknown> | null | undefined;
   const stored = sheet?.proficiencyBonus;
-  if (typeof stored === 'number' && Number.isFinite(stored)) return stored;
   const level = sheet?.level;
-  return proficiencyBonusForLevel(typeof level === 'number' ? level : 1);
+  const base = typeof stored === 'number' && Number.isFinite(stored) ? stored : proficiencyBonusForLevel(typeof level === 'number' ? level : 1);
+  return modifiedStat(data, 'proficiencyBonus', base);
 }
 
 /** A manual adjustment off the sheet, 0 when absent or unusable. */
@@ -891,7 +910,7 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
   // Score first: a stored modifier that has fallen out of step with the score
   // would otherwise quietly skew every check made with it.
   return typeof entry.score === 'number'
-    ? abilityModifier(entry.score)
+    ? abilityModifier(sheetAbilityScore(data, ability, entry.score))
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
@@ -1113,10 +1132,33 @@ export const CARRY_PER_STRENGTH = 15;
  * The rules double both for each size above Medium and halve them for Tiny;
  * the sheet records no size, so these are a Small or Medium character's.
  */
-export function carryingCapacity(strengthScore: number): { carry: number; pushDragLift: number } {
+export function carryingCapacity(strengthScore: number, sizesLarger = 0): { carry: number; pushDragLift: number } {
   const score = Number.isFinite(strengthScore) ? Math.max(0, strengthScore) : 0;
-  const carry = score * CARRY_PER_STRENGTH;
+  const steps = Number.isFinite(sizesLarger) ? Math.max(0, Math.min(CARRY_SIZE_STEPS_MAX, Math.floor(sizesLarger))) : 0;
+  const carry = score * CARRY_PER_STRENGTH * 2 ** steps;
   return { carry, pushDragLift: carry * 2 };
+}
+
+/** The most sizes larger a feature may count a creature as for carrying (Medium to Gargantuan). */
+export const CARRY_SIZE_STEPS_MAX = 3;
+
+/**
+ * The sheet's carrying capacity with its features counted: the `carry`
+ * bonuses are sizes larger the character counts as (Powerful Build: 1), each
+ * doubling what it can carry, push, drag or lift. `sources` names them.
+ */
+export function fifthEditionCarryingCapacity(data: unknown, strengthScore: number, mods: readonly SourcedModifier[] = sheetModifiers(data)): { carry: number; pushDragLift: number; sources: string[] } {
+  const terms = statTerms(['carry'], mods, data).filter((t) => t.amount > 0);
+  const steps = terms.reduce((total, t) => total + t.amount, 0);
+  return { ...carryingCapacity(strengthScore, steps), sources: terms.map((t) => t.label) };
+}
+
+/** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
+export const ATTUNEMENT_BASE = 3;
+
+/** The attunement limit on this sheet: 3, plus the `attunementMax` bonuses its features give. */
+export function fifthEditionAttunementMax(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return Math.max(0, ATTUNEMENT_BASE + statTerms(['attunementMax'], mods, data).reduce((total, t) => total + t.amount, 0));
 }
 
 /** What casting a spell costs on a turn, read from its casting time. */
@@ -1165,31 +1207,81 @@ export interface ItemArmor {
   base: number;
   bonus?: number;
   strengthReq?: number;
+  /** Disadvantage on Dexterity (Stealth) checks while worn (SRD 5.1, "Armor"; ItemTemplate.stealthDisadvantage). */
+  stealthDisadvantage?: true;
+  /** Adamantine armor: a critical hit against the wearer is a normal hit (SRD 5.1, Adamantine Armor). */
+  adamantine?: true;
 }
 
 /**
- * What a library armor or shield gives the sheet, read only from the formats
- * the Item Library holds for plain armor: kind "armor" with the subtype
- * "Light Armor", "Medium Armor" or "Heavy Armor" and an AC that fits it
- * ("11 + Dex modifier", "14 + Dex modifier (max 2)", "16"), or kind "shield"
- * with an AC of "+2". Anything else gives nothing, and the row is then not
- * counted in the Armor Class: a magic armor or shield ("Armor (plate)", "rare
- * (+1)"), an AC with other text, a weight class that does not fit the AC.
- * The player sets those in the editor. The item's own magic `bonus`
- * (ItemTemplate.bonus) comes along as the armor's bonus.
+ * What a library armor or shield gives the sheet. The item editor's fields
+ * first (ItemTemplate armorCategory and baseAc, a shield's shieldAc); without
+ * them, read only from the formats the Item Library holds for plain armor:
+ * kind "armor" with the subtype "Light Armor", "Medium Armor" or "Heavy
+ * Armor" and an AC that fits it ("11 + Dex modifier", "14 + Dex modifier
+ * (max 2)", "16"), or kind "shield" with an AC of "+2". Anything else gives
+ * nothing, and the row is then not counted in the Armor Class: a magic armor
+ * or shield ("Armor (plate)", "rare (+1)"), an AC with other text, a weight
+ * class that does not fit the AC. The player sets those in the editor. The
+ * item's own magic `bonus` (ItemTemplate.bonus) comes along as the armor's
+ * bonus. Mithral asks no Strength and gives no Stealth disadvantage; adamantine comes along (ItemArmor).
  */
-export function armorOf(item: { kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null }): ItemArmor | undefined {
+export function armorOf(item: {
+  kind: string; subtype: string | null; armorClass: string | null; strengthReq: number | null; bonus?: number | null; stealthDisadvantage?: boolean;
+  material?: string | null; armorCategory?: string | null; baseAc?: number | null; shieldAc?: number | null;
+}): ItemArmor | undefined {
   const ac = item.armorClass?.trim() ?? '';
   const magic = typeof item.bonus === 'number' && Number.isInteger(item.bonus) && item.bonus !== 0 ? { bonus: item.bonus } : {};
   if (item.kind === 'shield') {
-    const bonus = /^\+(\d)$/.exec(ac);
-    return bonus ? { kind: 'shield', base: Number(bonus[1]), ...magic } : undefined;
+    const bonus = typeof item.shieldAc === 'number' ? item.shieldAc : /^\+(\d)$/.exec(ac) ? Number(ac.slice(1)) : undefined;
+    return bonus !== undefined ? { kind: 'shield', base: bonus, ...magic } : undefined;
   }
-  const weight = item.kind === 'armor' ? /^(light|medium|heavy) armor$/i.exec(item.subtype?.trim() ?? '')?.[1].toLowerCase() : undefined;
+  if (item.kind !== 'armor') return undefined;
+  const extra = {
+    ...(item.strengthReq && item.material !== 'mithral' ? { strengthReq: item.strengthReq } : {}),
+    ...magic,
+    ...(item.material === 'adamantine' ? { adamantine: true as const } : {}),
+    ...(item.stealthDisadvantage && item.material !== 'mithral' && { stealthDisadvantage: true as const }),
+  };
+  if ((item.armorCategory === 'light' || item.armorCategory === 'medium' || item.armorCategory === 'heavy') && typeof item.baseAc === 'number') {
+    return { kind: item.armorCategory, base: item.baseAc, ...extra };
+  }
+  const weight = /^(light|medium|heavy) armor$/i.exec(item.subtype?.trim() ?? '')?.[1].toLowerCase();
   const shape = { light: /^(\d{1,2}) \+ Dex modifier$/i, medium: /^(\d{1,2}) \+ Dex modifier \(max 2\)$/i, heavy: /^(\d{1,2})$/ }[weight as 'light' | 'medium' | 'heavy'];
   const base = shape?.exec(ac);
   if (!weight || !base) return undefined;
-  return { kind: weight as ArmorKind, base: Number(base[1]), ...(item.strengthReq ? { strengthReq: item.strengthReq } : {}), ...magic };
+  return { kind: weight as ArmorKind, base: Number(base[1]), ...extra };
+}
+
+/**
+ * Whether the character wears adamantine armor (equipped, attuned where it
+ * asks): its row's `armor.adamantine`, or "Adamantine" in its name. A critical
+ * hit against them is a normal hit (SRD 5.1, Adamantine Armor).
+ */
+export function wearsAdamantine(data: unknown): boolean {
+  const inventory = recOf(data).inventory;
+  return Array.isArray(inventory) && inventory.some((raw) => {
+    const row = recOf(raw);
+    const worn = row.equipped && !(row.requiresAttunement && !row.attuned) ? armorOfRow(row) : null;
+    return !!worn && worn.kind !== 'shield' && (recOf(row.armor).adamantine === true || /\badamantine\b/i.test(worn.name));
+  });
+}
+
+/**
+ * The Item Library row's own data an inventory row keeps beside `armor` (Mistwarden, 2026-12-14): its kind, subtype
+ * ("Martial melee weapon", "Heavy armor"), damage, properties and a weapon's magic bonus, so the rules read the item
+ * and not its name (equipSlotUse, attacks.ts rowWeaponStats, equipProficiency). Empty values are left out; an armor's
+ * or shield's bonus is its `armor.bonus` (armorOf), never this.
+ */
+export function itemRowData(item: { kind: string; subtype: string | null; damage: string | null; properties: readonly string[]; bonus?: number | null }) {
+  const bonus = item.kind !== 'armor' && item.kind !== 'shield' && typeof item.bonus === 'number' && item.bonus !== 0 ? item.bonus : undefined;
+  return {
+    kind: item.kind,
+    ...(item.subtype && { subtype: item.subtype }),
+    ...(item.damage && { damage: item.damage }),
+    ...(item.properties.length > 0 && { properties: [...item.properties] }),
+    ...(bonus !== undefined && { bonus }),
+  };
 }
 
 function recOf(value: unknown): Record<string, unknown> {
@@ -1203,19 +1295,23 @@ interface WornArmor {
   /** A "+N" in its name, where the row sets no bonus of its own (`armor.bonus`, `acBonus`). */
   magic: number;
   strengthReq: number | null;
+  stealthDisadvantage: boolean;
 }
 
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
 function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
-  const armor = recOf(row.armor ?? (typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined));
+  const byName = typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined;
+  const armor = recOf(row.armor ?? byName);
   if (!ARMOR_KINDS.includes(armor.kind as ArmorKind) || typeof armor.base !== 'number' || !Number.isFinite(armor.base)) return null;
   const bonus = typeof armor.bonus === 'number' && Number.isFinite(armor.bonus) ? armor.bonus : 0;
   const strengthReq = typeof armor.strengthReq === 'number' && armor.strengthReq > 0 ? armor.strengthReq : null;
   const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : 'Armor';
   // A bonus the row sets itself wins over its name's, so it is never counted twice.
   const own = bonus !== 0 || (typeof row.acBonus === 'number' && row.acBonus !== 0);
-  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq };
+  // A row stored before armor kept the flag ("Chain Mail" with its armor data) reads it from the SRD table by name.
+  const stealthDisadvantage = armor.stealthDisadvantage === true || byName?.stealthDisadvantage === true;
+  return { name, kind: armor.kind as ArmorKind, value: armor.base + bonus, magic: own ? 0 : magicNameBonus(name), strengthReq, stealthDisadvantage };
 }
 
 /** The armor rows in use: equipped, and attuned where the item asks for it. */
@@ -1240,6 +1336,313 @@ function bestWorn(worn: WornArmor[], kind: 'body' | 'shield'): WornArmor | null 
 export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; shield: boolean } {
   const worn = wornArmor(data);
   return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
+}
+
+/** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
+export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
+/** A proficiency box's text as its words: "Light armor, medium armor and shields". */
+export const proficiencyWords = (text: string): string[] => text.split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
+/** An item's name as the tables list it: "+1 Longsword", "Longswords" → "longsword". */
+export const proficiencyItemName = (name: string): string => proficiencyWord(name.replace(/^\s*(an?|the)\s+/i, '').replace(/^\+\d+\s*/, ''));
+
+/**
+ * Whether the Armor proficiencies text covers armor of `kind` named `name`:
+ * its weight class ("Heavy armor", "Shields"), "All armor" or the item by
+ * name. Null where the text is blank: the sheet has none filled in, and
+ * nothing is said or applied.
+ */
+export function armorProficient(kind: ArmorKind, name: string, text: string): boolean | null {
+  if (!text.trim()) return null;
+  const category = kind === 'shield' ? 'shield' : `${kind} armor`;
+  const own = proficiencyItemName(name);
+  // "Light and medium armor" splits into "light" and "medium armor": a bare weight class counts as its armor.
+  return proficiencyWords(text).some((t) => t === category || t === kind || t === 'all armor' || t === 'armor' || t === own);
+}
+
+/**
+ * The sheet's Armor proficiencies as text: the Armor box (`proficiencies.armor`), or on a sheet that keeps one flat list
+ * (`proficienciesAndLanguages`, as the character builder writes it) its entries naming armor or shields, as the
+ * frontend's proficiencies.ts categorizeProficiencyList sorts them into that box.
+ */
+function armorProficiencyText(data: unknown): string {
+  const sheet = recOf(data);
+  const boxes = sheet.proficiencies;
+  if (boxes && typeof boxes === 'object' && !Array.isArray(boxes)) return typeof recOf(boxes).armor === 'string' ? (recOf(boxes).armor as string) : '';
+  const flat = [sheet.proficienciesAndLanguages, boxes].flatMap((list) => (Array.isArray(list) ? list.filter((e): e is string => typeof e === 'string') : []));
+  return flat.filter((entry) => /armou?r|shield/i.test(entry)).join(', ');
+}
+
+/**
+ * What a worn armor or shield row costs its wearer beyond its Armor Class
+ * (SRD 5.1, "Armor"): without proficiency in it, disadvantage on Strength and
+ * Dexterity checks, saves and attacks, and no spellcasting (`unproficient`);
+ * disadvantage on Dexterity (Stealth) checks where the armor has it
+ * (`stealth`). The caller says whether the row is in use.
+ */
+export function armorDrawbacks(data: unknown, raw: unknown): { unproficient: boolean; stealth: boolean } {
+  const armor = armorOfRow(recOf(raw));
+  if (!armor) return { unproficient: false, stealth: false };
+  return { unproficient: armorProficient(armor.kind, armor.name, armorProficiencyText(data)) === false, stealth: armor.stealthDisadvantage };
+}
+
+/**
+ * The armor and shields in use (equipped, attuned where asked, `effectsOff` not set, as effects/evaluate.ts counts
+ * their roll modifiers) that the character is not proficient with, by name: while there is one, no spells can be cast.
+ */
+export function unproficientArmor(data: unknown): string[] {
+  const inventory = recOf(data).inventory;
+  if (!Array.isArray(inventory)) return [];
+  return inventory.flatMap((raw) => {
+    const row = recOf(raw);
+    const inUse = row.equipped && !(row.requiresAttunement && !row.attuned) && row.effectsOff !== true;
+    const armor = inUse ? armorOfRow(row) : null;
+    return armor && armorDrawbacks(data, row).unproficient ? [armor.name] : [];
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Equipment slots (Mistwarden, 2026-12-14)
+// ---------------------------------------------------------------------------
+
+/**
+ * What an equipped row takes: one body armor (light, medium or heavy) at a
+ * time, and two hands. A shield takes one hand; every weapon one, or both
+ * where it is two-handed (Mistwarden, 2026-12-14: every weapon that can be
+ * equipped takes hands). Anything else (ammunition, a ring, a cloak) takes
+ * neither.
+ *
+ * Read from the row's own data first, as the library gave it (itemGive.ts,
+ * libraryRows.ts): its `hands` (the Two-handed switch), its `armor`, its
+ * `kind` and `properties`. A weapon's two-handed property makes it two-handed;
+ * a versatile one takes one hand unless the switch says two. A row with a
+ * `kind` is never read by name, so a library "Fishing Net" (gear) is no Net.
+ *
+ * A row typed by hand has no `kind`: then its name is read, for words that
+ * name armor, a shield or an SRD weapon as a whole word ("Mithral Armor",
+ * "Animated Shield", "Flame Tongue (greatsword)"; never "Leather Pouch"), and
+ * weapon damage in its notes ("1d8 slashing") makes it a one-handed weapon.
+ * Scrolls, potions and ammunition are skipped by name.
+ */
+export interface EquipSlotUse { body: boolean; hands: 0 | 1 | 2 }
+
+const NOT_GEAR = /\b(?:scrolls?|potions?|spells?|bullets?|bolts?|needles?|arrows?|quivers?|cases?|sheaths?|scabbards?|ammunition)\b/;
+// SRD armors by their full name, the magic ones (Mithral, Adamantine, Elven Chain, Dragon Scale Mail, Armor of ...) by the word "armor" leading the name or after one word.
+const ARMOR_IN_NAME = /\b(?:(?:padded|leather|hide|splint|plate)\s+armou?r|studded leather|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|elven chain)\b|^(?:\+\d\s+)?(?:[\w'-]+\s+)?armou?r\b/;
+const SHIELD_IN_NAME = /\bshield\b/;
+/** Weapon damage written in a hand-typed row's notes, as libraryRows.ts inventoryParts reads it. */
+const WEAPON_DAMAGE_NOTE = /\b\d+d\d+(?:\s*[+-]\s*\d+)?\s+(?:slashing|piercing|bludgeoning)\b/i;
+
+/** The SRD weapon a magic weapon's name holds: the longest run of words (three down to one) the weapon table knows. */
+function weaponInName(name: string): ReturnType<typeof srdWeaponByName> {
+  const words = name.toLowerCase().replace(/[()]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let size = Math.min(3, words.length); size >= 1; size--) {
+    for (let at = 0; at + size <= words.length; at++) {
+      const found = srdWeaponByName(words.slice(at, at + size).join(' '));
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+const stringsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').map((v) => v.toLowerCase()) : []);
+
+/**
+ * Whether the row is a weapon, and whether it is two-handed by its data: a
+ * `kind` of weapon (its properties), or, for a row without one, an SRD weapon
+ * in its name or weapon damage in its notes. Null for anything else.
+ * Ammunition ("Arrow of Slaying", a library weapon) is no weapon here.
+ */
+export function rowWeapon(raw: unknown): { twoHanded: boolean; versatile: boolean } | null {
+  const row = recOf(raw);
+  const name = typeof row.name === 'string' ? row.name.toLowerCase() : '';
+  if (typeof row.kind === 'string') {
+    if (row.kind !== 'weapon' || NOT_GEAR.test(`${name} ${typeof row.subtype === 'string' ? row.subtype.toLowerCase() : ''}`)) return null;
+    const properties = stringsOf(row.properties);
+    return { twoHanded: properties.some((p) => p.startsWith('two-handed')), versatile: properties.some((p) => p.startsWith('versatile')) };
+  }
+  if (!name || row.armor || NOT_GEAR.test(name) || SHIELD_IN_NAME.test(name) || ARMOR_IN_NAME.test(name)) return null;
+  const weapon = weaponInName(name);
+  if (weapon) return { twoHanded: weapon.properties.includes('two-handed'), versatile: weapon.properties.includes('versatile') };
+  // shortcut: a hand-typed homebrew weapon is known only by weapon damage in its notes; a row "kind" picker in the row editor would close this, once mocked.
+  const quiet = !row.useRoll && !row.charges && !row.consumable;
+  return quiet && WEAPON_DAMAGE_NOTE.test(typeof row.notes === 'string' ? row.notes : '') ? { twoHanded: false, versatile: false } : null;
+}
+
+export function equipSlotUse(raw: unknown): EquipSlotUse {
+  const row = recOf(raw);
+  const armor = armorOfRow(row);
+  if (armor) return armor.kind === 'shield' ? { body: false, hands: 1 } : { body: true, hands: 0 };
+  const weapon = rowWeapon(row);
+  if (weapon) return { body: false, hands: row.hands === 2 || (row.hands !== 1 && weapon.twoHanded) ? 2 : 1 };
+  const name = typeof row.name === 'string' ? row.name.toLowerCase() : '';
+  // A library magic armor or shield whose AC the sheet cannot read ("Armor (plate)") still takes its slot.
+  if (typeof row.kind === 'string') return { body: row.kind === 'armor', hands: row.kind === 'shield' ? 1 : 0 };
+  if (!name || row.armor || NOT_GEAR.test(name)) return { body: false, hands: 0 };
+  if (SHIELD_IN_NAME.test(name)) return { body: false, hands: 1 };
+  return { body: ARMOR_IN_NAME.test(name), hands: 0 };
+}
+
+/**
+ * Whether the row is two of its kind, one in each hand (`hand: 'each'`): at
+ * least two of a one-handed item. With fewer left, or held in both hands, it
+ * is one item in the main hand.
+ */
+function inEachHand(raw: unknown, use: EquipSlotUse): boolean {
+  const row = recOf(raw);
+  return row.hand === 'each' && use.hands === 1 && typeof row.quantity === 'number' && row.quantity >= 2;
+}
+
+/** The hands an equipped row fills: its item's, or both where one is in each (equipSlotUse's 2 also means two-handed, so that is not said there). */
+export const handsFilled = (raw: unknown, use = equipSlotUse(raw)): number => (inEachHand(raw, use) ? 2 : use.hands);
+
+/** Where the equipment is, as inventory indexes (equipPlaces). */
+export interface EquipPlaces {
+  /** Every body armor worn; more than one only past the rule. */
+  armor: number[];
+  main: number | null;
+  /** The same index as `main` where one row is in each hand. */
+  off: number | null;
+  /** Held with no hand left: from the third item on. */
+  moreHeld: number[];
+  /** Every attuned row, equipped or not; a held or armor row is also in its own place. */
+  attuned: number[];
+  /** Equipped, and neither armor nor held nor attuned. */
+  worn: number[];
+}
+
+/**
+ * The places the equipment is in (Mistwarden, 2026-12-15): a view of the
+ * rows' `equipped`, `attuned`, `hands` and `hand`, never stored. Every row
+ * that is equipped or attuned is in at least one, so it can be taken off.
+ *
+ * The hands: first the rows that say which one they are in (`hand`), then a
+ * two-handed item in the main hand, then the others by inventory order in the
+ * first free hand, main first, but a shield off first. So a row whose hand
+ * another one has, and a row from before `hand`, take the free hand. An item
+ * in the main hand that needs both leaves the off hand a place: what is there
+ * is too much (equipSlotWarnings), and shown.
+ */
+export function equipPlaces(inventory: readonly unknown[]): EquipPlaces {
+  const at: EquipPlaces = { armor: [], main: null, off: null, moreHeld: [], attuned: [], worn: [] };
+  const held: Array<{ index: number; hand: unknown; both: boolean; each: boolean; shield: boolean }> = [];
+  inventory.forEach((raw, index) => {
+    const row = recOf(raw);
+    if (row.attuned) at.attuned.push(index);
+    if (!row.equipped) return;
+    const use = equipSlotUse(row);
+    if (use.body) at.armor.push(index);
+    else if (use.hands > 0) held.push({ index, hand: row.hand, both: use.hands === 2, each: inEachHand(row, use), shield: !rowWeapon(row) });
+    else if (!row.attuned) at.worn.push(index);
+  });
+  const placed = new Set<number>();
+  const take = (hand: 'main' | 'off', index: number) => {
+    if (at[hand] !== null) return;
+    at[hand] = index;
+    placed.add(index);
+  };
+  for (const h of held) {
+    if (h.hand === 'main' || h.hand === 'each') take('main', h.index);
+    if (h.each || (h.hand === 'off' && !h.both)) take('off', h.index);
+  }
+  for (const h of held) if (h.both && !placed.has(h.index)) take('main', h.index);
+  for (const h of held) {
+    if (placed.has(h.index)) continue;
+    const first = h.shield ? 'off' : 'main';
+    take(at[first] === null ? first : first === 'main' ? 'off' : 'main', h.index);
+    if (!placed.has(h.index)) at.moreHeld.push(h.index);
+  }
+  return at;
+}
+
+/** A row to take off, by its place in the inventory and its name. */
+export interface EquipTakeOff { index: number; name: string }
+
+export const rowName = (raw: unknown): string => {
+  const name = recOf(raw).name;
+  return typeof name === 'string' && name.trim() ? name.trim() : 'Item';
+};
+
+/**
+ * What equipping the row at `index` would leave too many of, and the rows to
+ * take off to make room: the other body armor, or held items until the hands
+ * suffice (a two-handed item first, then in inventory order). Null when it
+ * fits, or when the row is already equipped.
+ */
+export function equipConflicts(inventory: readonly unknown[], index: number): { reason: string; takeOff: EquipTakeOff[] } | null {
+  const row = recOf(inventory[index]);
+  if (!inventory[index] || row.equipped) return null;
+  const use = equipSlotUse(row);
+  const name = rowName(row);
+  const others = inventory.flatMap((other, i) => (i !== index && recOf(other).equipped ? [{ index: i, name: rowName(other), use: equipSlotUse(other), hands: handsFilled(other) }] : []));
+  if (use.body) {
+    const takeOff = others.filter((o) => o.use.body).map(({ index: i, name: n }) => ({ index: i, name: n }));
+    return takeOff.length ? { reason: 'only one armor can be worn', takeOff } : null;
+  }
+  if (use.hands === 0) return null;
+  const held = others.filter((o) => o.hands > 0).sort((a, b) => b.hands - a.hands);
+  let free = 2 - held.reduce((sum, o) => sum + o.hands, 0);
+  const takeOff: EquipTakeOff[] = [];
+  for (const o of held) {
+    if (free >= use.hands) break;
+    takeOff.push({ index: o.index, name: o.name });
+    free += o.hands;
+  }
+  if (!takeOff.length) return null;
+  return { reason: use.hands === 2 ? `${name} needs both hands` : `${name} needs a free hand`, takeOff };
+}
+
+/** The row taken off: not equipped, and in no hand any more. */
+export function takenOffRow<T extends object>(row: T): T {
+  const { hand: _hand, ...rest } = row as T & { hand?: unknown };
+  return { ...rest, equipped: false } as unknown as T;
+}
+
+/** The inventory with the rows taken off (takenOffRow); a row whose name no longer matches is left alone. */
+export function takeOffRows<T extends object>(inventory: readonly T[], takeOff: readonly EquipTakeOff[]): T[] {
+  return inventory.map((raw, i) => (takeOff.some((t) => t.index === i && t.name === rowName(raw)) ? takenOffRow(raw) : raw));
+}
+
+const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+const countWord = (n: number) => COUNT_WORDS[n] ?? String(n);
+
+/**
+ * What the equipped rows hold past the slots, said on the rows involved:
+ * "Two armors equipped" on each body armor, "Three hands in use" on each held
+ * item. Said whatever the rule's mode; by hand it is all the rule does.
+ */
+export function equipSlotWarnings(inventory: readonly unknown[]): Map<number, string> {
+  const equipped = inventory.flatMap((raw, i) => (recOf(raw).equipped ? [{ index: i, use: equipSlotUse(raw), hands: handsFilled(raw) }] : []));
+  const armors = equipped.filter((e) => e.use.body);
+  const held = equipped.filter((e) => e.hands > 0);
+  const hands = held.reduce((sum, e) => sum + e.hands, 0);
+  const warnings = new Map<number, string>();
+  if (armors.length > 1) for (const e of armors) warnings.set(e.index, `${countWord(armors.length)} armors equipped`);
+  if (hands > 2) for (const e of held) warnings.set(e.index, `${countWord(hands)} hands in use`);
+  return warnings;
+}
+
+/** Campaign.automation.equipSlots; `suggest` where the campaign never set it and for a sheet without a campaign. */
+export function equipSlotsMode(automation: unknown): 'auto' | 'suggest' | 'manual' {
+  const mode = (automation as { equipSlots?: unknown } | null | undefined)?.equipSlots;
+  return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
+}
+
+/**
+ * A saved sheet under the Auto rule wears one body armor: where `after` has
+ * more than one equipped, the one newly equipped since `before` stays (the
+ * last listed where none or several are new) and the others are taken off.
+ * Hands are left as sent. Returns `after` itself where nothing changes.
+ */
+export function withOneBodyArmor<T>(before: unknown, after: T): T {
+  const rows = recOf(after).inventory;
+  if (!Array.isArray(rows)) return after;
+  const worn = rows.flatMap((raw, i) => (recOf(raw).equipped && equipSlotUse(raw).body ? [i] : []));
+  if (worn.length < 2) return after;
+  const old = recOf(before).inventory;
+  const was = (i: number) => Array.isArray(old) && recOf(old[i]).equipped === true && rowName(old[i]) === rowName(rows[i]) && equipSlotUse(old[i]).body;
+  const fresh = worn.filter((i) => !was(i));
+  const keep = fresh.length ? fresh[fresh.length - 1] : worn[worn.length - 1];
+  return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? takenOffRow(recOf(raw)) : raw)) } as T;
 }
 
 /** Class names on the sheet: the class levels where it keeps them, else its class line. */
@@ -1323,8 +1726,9 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const dex = sheetAbilityModifier(data, 'dexterity');
   const terms: BreakdownTerm[] = [];
   if (body) {
-    terms.push({ label: body.name, amount: body.value });
-    if (body.magic) terms.push({ label: `${body.name} (magic)`, amount: body.magic });
+    // The names as the sheet shows them, the bonus after the name ("Chain Mail +1").
+    terms.push({ label: itemDisplayName(body.name), amount: body.value });
+    if (body.magic) terms.push({ label: `${itemDisplayName(body.name)} (magic)`, amount: body.magic });
     if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
     else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
   } else {
@@ -1335,8 +1739,11 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: shield.name, amount: shield.value }, ...(shield.magic ? [{ label: `${shield.name} (magic)`, amount: shield.magic }] : []));
+  if (shield) terms.push({ label: itemDisplayName(shield.name), amount: shield.value }, ...(shield.magic ? [{ label: `${itemDisplayName(shield.name)} (magic)`, amount: shield.magic }] : []));
   terms.push(...statTerms(['ac'], mods, data));
+  // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
+  const floor = acFloor(mods, data);
+  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms) });
   return breakdown(terms);
 }
 
@@ -1350,21 +1757,49 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * shown at the table applies the passing state. Null where the sheet keeps no base speed. Effect
  * bonuses to the walking speed are terms before exhaustion (statTerms): Fast Movement and
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
- * (effects/srdFeatures.class.ts). Not worked out, as the sheet holds no structured data for
- * them: conditions, spells.
+ * (effects/srdFeatures.class.ts). With a rule, a grappled or restrained sheet's speed is 0
+ * (speedZeroCondition), as exhaustion is counted. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
+ * Not worked out, as the sheet holds no structured data for them: spells.
  */
 export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
-  const strength = recOf(recOf(recOf(data).stats).strength).score;
+  const storedStrength = recOf(recOf(recOf(data).stats).strength).score;
+  const strength = typeof storedStrength === 'number' ? sheetAbilityScore(data, 'strength', storedStrength) : storedStrength;
   const body = bestWorn(wornArmor(data), 'body');
   const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
   terms.push(...statTerms(['speed.walk'], mods, data));
+  // Haste doubles, Slow halves, a Haste's lethargy stops it: after the bonuses, before exhaustion. A half rounds down to 5 feet.
+  const { factor, labels } = speedFactor(mods);
+  if (factor !== 1) {
+    const now = Math.max(0, sum(terms));
+    const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
+    if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
+  }
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
-  return breakdown(slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms);
+  const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
+  // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
+  const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
+  const left = sum(withExhaustion);
+  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
+}
+
+/** The conditions that make a creature's speed 0 (SRD 5.1, Conditions: Grappled, Restrained). */
+export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained'] as const;
+
+/** The first condition in `conditions` that makes the speed 0, as a term names it ("Grappled"), or null. Any spelling of the name counts. */
+export function speedZeroCondition(conditions: unknown): string | null {
+  const names = Array.isArray(conditions) ? conditions.filter((c): c is string => typeof c === 'string').map((c) => c.trim().toLowerCase()) : [];
+  const found = SPEED_ZERO_CONDITIONS.find((c) => names.includes(c));
+  return found ? found.charAt(0).toUpperCase() + found.slice(1) : null;
+}
+
+/** A speed with the conditions counted: 0 while grappled or restrained, else as it is. */
+export function conditionSpeed(speed: number, conditions: unknown): number {
+  return speedZeroCondition(conditions) ? 0 : speed;
 }
 
 /**
@@ -1411,6 +1846,42 @@ export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule
   return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods), fifthEditionArmorDataMissing(data));
 }
 
+/** The speeds besides walking a feature may give (effects/model.ts SPEED_KINDS). */
+export const OTHER_SPEED_KINDS = ['fly', 'swim', 'climb', 'burrow'] as const;
+export type OtherSpeedKind = (typeof OTHER_SPEED_KINDS)[number];
+
+/**
+ * The speeds besides walking that the sheet's features give: for each kind, the
+ * best base a `set` on `speed.<kind>` gives (a number, or with `asWalk` the
+ * walking speed where that is more), then the `speed.<kind>` bonuses, then
+ * exhaustion by the campaign's rule where one is given, as the walking speed
+ * takes it; a `speedScale` (Haste, Slow) multiplies each after its bonuses. A kind no feature gives a base is left out; `sources` names what
+ * made it. A fly speed of 30: { kind: 'set', target: 'speed.fly', value: 30 }.
+ */
+export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
+  // The walking speed before any `speedScale`, which then scales every speed once, as it does the walking speed.
+  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale')).value ?? 0;
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const { factor, labels } = speedFactor(mods);
+  return OTHER_SPEED_KINDS.flatMap((kind) => {
+    const target: StatTarget = `speed.${kind}`;
+    let best: { feet: number; label: string } | null = null;
+    for (const c of baseCandidates(target, mods, data)) {
+      const feet = Math.max(sum(c.terms), c.asWalk ? walk : 0);
+      if (feet > 0 && (!best || feet > best.feet)) best = { feet, label: c.label };
+    }
+    if (!best) return [];
+    const bonuses = statTerms([target], mods, data);
+    const bonused = Math.max(0, best.feet + sum(bonuses));
+    const before = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
+    const feet = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
+    return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label), ...(factor !== 1 ? labels : [])])] }];
+  });
+}
+
+/** "fly 30 ft, swim 30 ft": the other speeds for the speed tile's line; empty for none. */
+export const otherSpeedsText = (speeds: ReadonlyArray<{ kind: OtherSpeedKind; feet: number }>): string => speeds.map((s) => `${s.kind} ${s.feet} ft`).join(', ');
+
 // ---------------------------------------------------------------------------
 // Armor by name: the SRD's armor table (Mistwarden, 2026-12-12)
 // ---------------------------------------------------------------------------
@@ -1422,18 +1893,18 @@ export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule
  * the Armor Class the player typed.
  */
 const SRD_ARMOR: Array<[RegExp, ItemArmor]> = [
-  [/^padded( armou?r)?$/, { kind: 'light', base: 11 }],
+  [/^padded( armou?r)?$/, { kind: 'light', base: 11, stealthDisadvantage: true }],
   [/^leather( armou?r)?$/, { kind: 'light', base: 11 }],
   [/^studded leather( armou?r)?$/, { kind: 'light', base: 12 }],
   [/^hide( armou?r)?$/, { kind: 'medium', base: 12 }],
   [/^chain shirt$/, { kind: 'medium', base: 13 }],
-  [/^scale mail$/, { kind: 'medium', base: 14 }],
+  [/^scale mail$/, { kind: 'medium', base: 14, stealthDisadvantage: true }],
   [/^breastplate$/, { kind: 'medium', base: 14 }],
-  [/^half plate( armou?r)?$/, { kind: 'medium', base: 15 }],
-  [/^ring mail$/, { kind: 'heavy', base: 14 }],
-  [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13 }],
-  [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15 }],
-  [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15 }],
+  [/^half plate( armou?r)?$/, { kind: 'medium', base: 15, stealthDisadvantage: true }],
+  [/^ring mail$/, { kind: 'heavy', base: 14, stealthDisadvantage: true }],
+  [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true }],
+  [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15, stealthDisadvantage: true }],
+  [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true }],
   [/^shield$/, { kind: 'shield', base: 2 }],
 ];
 
@@ -2216,6 +2687,36 @@ export function dieActionSides(action: DieAction, sheet: unknown): number | unde
   return GRANT_DIE_SIDES.includes(sides) ? sides : undefined;
 }
 
+// --- A cost spent from another feature (Mistwarden, 2026-12-14) -------------
+
+/**
+ * What using a feature costs, spent from another feature on the sheet: `amount`
+ * (1 where absent; a number or a class-level formula) from the pool of the
+ * feature `from` names, else from its uses. `from` may list the names it goes
+ * by. Metamagic-style options costing sorcery points:
+ *
+ *   { from: 'Sorcery Points', amount: 2 }
+ *
+ * A dice action without a `from` of its own pays this way (effects/dice.ts).
+ */
+export interface FeatureCost { from: string | string[]; amount?: number | LevelFormula }
+
+/** A cost as stored, or undefined: one to four names, and an amount of 1 or more where given. */
+export function readFeatureCost(raw: unknown): FeatureCost | undefined {
+  const r = recOf(raw);
+  const names = (Array.isArray(r.from) ? r.from : [r.from]).filter((n): n is string => typeof n === 'string' && n.trim() !== '' && n.length <= GRANTED_DIE_TEXT_MAX).map((n) => n.trim());
+  if (names.length === 0 || names.length > 4 || names.length !== (Array.isArray(r.from) ? r.from.length : 1)) return undefined;
+  const amount = r.amount === undefined ? undefined : readNumberOrFormula(r.amount, 1, FEATURE_POOL_MAX);
+  if (r.amount !== undefined && amount === undefined) return undefined;
+  return { from: Array.isArray(r.from) ? names : names[0], ...(amount !== undefined && { amount }) };
+}
+
+/** The names a cost's payer may go by. */
+export const costPayerNames = (cost: FeatureCost): string[] => [cost.from].flat();
+
+/** What a cost spends on this sheet: at least 1. */
+export const costAmount = (cost: FeatureCost, data: unknown): number => Math.max(1, cost.amount === undefined ? 1 : numberOrFormula(cost.amount, data));
+
 // --- Damage riders ---------------------------------------------------------
 
 /** The most dice a rider may add. */
@@ -2241,14 +2742,40 @@ export const CREATURE_TYPES: readonly string[] = [
  *   Divine Smite:  { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } }
  *   Rage:          { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } }
  *   Foe Slayer:    { bonus: { ability: 'wis' }, oncePer: 'turn' }
+ *
+ * A spell's rider (effects/srdSpells.ts) may also say: `type`, the damage type
+ * of what it adds (absent: the weapon's own); `onlyMarked`, it adds only
+ * against the creature its effect instance marks (`Effect.markTargetId`);
+ * `oneHit`, it is spent on the first hit, and its effect then ends.
+ *
+ *   Hunter's Mark: { dice: { count: 1, sides: 6 }, onlyMarked: true }
+ *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
  */
 export interface DamageRider {
-  dice?: { count: number | LevelFormula; sides: number };
+  /** `sides` may follow a class's levels (a level formula with `steps`), the die stepping up at the levels listed: { class: 'rogue', steps: [{ level: 3, value: 6 }, { level: 9, value: 8 }] }. */
+  dice?: { count: number | LevelFormula; sides: number | LevelFormula };
   bonus?: number | LevelFormula | { ability: AbilityKey };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
+  type?: DamageType;
+  onlyMarked?: true;
+  oneHit?: true;
 }
+
+/** A rider's die as stored: one of RIDER_DIE_SIDES, or a level formula whose `steps` each give one of them. */
+function readRiderSides(raw: unknown): number | LevelFormula | undefined {
+  if (typeof raw === 'number') return RIDER_DIE_SIDES.includes(raw) ? raw : undefined;
+  const formula = readLevelFormula(raw);
+  return formula?.steps && formula.steps.every((s) => RIDER_DIE_SIDES.includes(s.value)) ? formula : undefined;
+}
+
+/** The die a rider rolls on this sheet; undefined below the first level its formula lists. */
+export const riderSides = (rider: DamageRider, data: unknown): number | undefined => {
+  if (!rider.dice) return undefined;
+  const sides = numberOrFormula(rider.dice.sides, data);
+  return RIDER_DIE_SIDES.includes(sides) ? sides : undefined;
+};
 
 /** A rider as stored, or undefined: it adds dice, a bonus, or both, and every part is in range. */
 export function readDamageRider(raw: unknown): DamageRider | undefined {
@@ -2257,8 +2784,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
   if (r.dice !== undefined) {
     const d = recOf(r.dice);
     const count = readNumberOrFormula(d.count, 1, RIDER_DICE_MAX);
-    if (count === undefined || typeof d.sides !== 'number' || !RIDER_DIE_SIDES.includes(d.sides)) return undefined;
-    rider.dice = { count, sides: d.sides };
+    const sides = readRiderSides(d.sides);
+    if (count === undefined || sides === undefined) return undefined;
+    rider.dice = { count, sides };
   }
   if (r.bonus !== undefined) {
     const ability = recOf(r.bonus).ability;
@@ -2279,6 +2807,12 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.versus = { types, dice: v.dice };
   }
   if (r.oncePer === 'turn') rider.oncePer = 'turn';
+  if (r.type !== undefined) {
+    if (!(DAMAGE_TYPES as readonly unknown[]).includes(r.type)) return undefined;
+    rider.type = r.type as DamageType;
+  }
+  if (r.onlyMarked === true) rider.onlyMarked = true;
+  if (r.oneHit === true) rider.oneHit = true;
   return rider;
 }
 
@@ -2291,6 +2825,8 @@ export interface RiderDamage {
   bonus: number;
   /** The spell slot level it spends, where it spends one. */
   slotLevel?: number;
+  /** The damage type of what it adds, where the rider names one (Divine Favor: radiant); else the weapon's. */
+  type?: DamageType;
   /** For the log line: "Divine Smite (2nd-level slot, vs undead)". */
   label: string;
 }
@@ -2312,7 +2848,8 @@ export function riderDamage(
   options: { slotLevel?: number; targetType?: string } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
-  let dice = rider.dice ? numberOrFormula(rider.dice.count, data) : 0;
+  const sides = riderSides(rider, data);
+  let dice = rider.dice && sides !== undefined ? numberOrFormula(rider.dice.count, data) : 0;
   if (rider.slot) {
     const level = options.slotLevel;
     if (level === undefined || !wholeIn(level, 1, 9)) return { problem: `${name} spends a spell slot: pick its level` };
@@ -2330,13 +2867,14 @@ export function riderDamage(
     : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
     : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
-  const parts = [...(dice > 0 && rider.dice ? [`${dice}d${rider.dice.sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
+  const parts = [...(dice > 0 && sides !== undefined ? [`${dice}d${sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
   return {
     expression: `+${parts.join('+')}`,
     dice: dice > 0 ? dice : 0,
-    sides: dice > 0 && rider.dice ? rider.dice.sides : null,
+    sides: dice > 0 && sides !== undefined ? sides : null,
     bonus,
     ...(rider.slot && { slotLevel: options.slotLevel }),
+    ...(rider.type && { type: rider.type }),
     label: notes.length ? `${name} (${notes.join(', ')})` : name,
   };
 }
@@ -2350,6 +2888,7 @@ export interface FeatureBlocks {
   reroll?: RerollRule;
   rider?: DamageRider;
   die?: DieAction;
+  cost?: FeatureCost;
 }
 
 /**
@@ -2360,6 +2899,6 @@ export interface FeatureBlocks {
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
   const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
-  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }) };
+  const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }), ...(mapping?.cost && { cost: mapping.cost }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

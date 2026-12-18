@@ -91,7 +91,7 @@ beforeAll(async () => {
   player = p.agent;
   spectator = (await member('SPECTATOR', campaignId)).agent;
 
-  const otherOwner = await createTestUser({ displayName: 'Other GM' });
+  const otherOwner = await createTestUser({ displayName: 'Other DM' });
   users.push(otherOwner.id);
   otherCampaignId = (await createTestCampaign(otherOwner.id)).id;
   campaigns.push(otherCampaignId);
@@ -113,7 +113,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('the GM', () => {
+describe('the DM', () => {
   it('adds every wall in one request, in order, giving an id to each that has none', async () => {
     const mapId = await newMap();
     const named = wall(100);
@@ -238,11 +238,11 @@ describe('a request that is not a list of walls', () => {
   });
 });
 
-describe('anyone but the GM', () => {
+describe('anyone but the DM', () => {
   it.each([
     ['a player', () => player, 403],
     ['a spectator', () => spectator, 403],
-    ['the GM of another campaign', () => stranger, 403],
+    ['the DM of another campaign', () => stranger, 403],
     ['someone not signed in', () => request(app), 401],
   ])('is refused: %s', async (_who, agent, status) => {
     const mapId = await newMap();

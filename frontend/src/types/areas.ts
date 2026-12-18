@@ -7,7 +7,9 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaElement, AreaShape } from '@/constants/areaLimits';
+import type { AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn } from '@/constants/areaLimits';
+import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import type { DamageType } from '@/utils/rules/effects/model';
 
 /** An area as the server sends it. */
 export interface MapArea {
@@ -28,6 +30,31 @@ export interface MapArea {
   animated: boolean;
   label: string | null;
   spellId: string | null;
+  /** The token it moves with; its anchor is that token's centre. */
+  followTokenId: string | null;
+  /** Rounds left; null lasts until ended. */
+  remainingRounds: number | null;
+  /** What it does to creatures inside (areaLimits.ts AREA_EFFECTS). */
+  effect: string;
+  /** Dice dealt on entering and at the start of a turn inside, as "3d8". */
+  damage: string | null;
+  damageType: string | null;
+  saveAbility: string | null;
+  saveDc: number | null;
+  /** A wall (a line) that blocks sight, or movement. */
+  blocksSight: boolean;
+  blocksMovement: boolean;
+  /** Its squares are difficult terrain: a move into one costs double. */
+  difficultTerrain: boolean;
+  /** `area`, or `trigger` (p10): a square that waits for a creature (backend services/areaTriggers.ts). */
+  kind: string;
+  /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
+  triggerFiresOn: string | null;
+  triggerCreatureType: string | null;
+  /** A trigger's: it is gone once it fired. */
+  onceOnly: boolean;
+  /** A trigger's: no player is sent it until it fires. */
+  hiddenFromPlayers: boolean;
   createdAt: string;
 }
 
@@ -45,7 +72,30 @@ export interface NewArea {
   label?: string | null;
   spellId?: string | null;
   /** The GM's choice; a player's is for everyone whatever this says. */
-  audience?: 'ALL' | 'GM';
+  audience?: 'ALL' | 'GM';  /** A token on the map to move with (a player's: one they control); the server sets the anchor to its centre. */
+  followTokenId?: string | null;
+  remainingRounds?: number | null;
+  effect?: AreaEffect;
+  /** Dice such as "3d8" or "2d10+2". */
+  damage?: string | null;
+  damageType?: DamageType | null;
+  saveAbility?: AbilityKey | null;
+  /** Needs saveAbility. Left out, the followed character's spell save DC is used where it has one. */
+  saveDc?: number | null;
+  /** GM only, and only on a line. */
+  blocksSight?: boolean;
+  blocksMovement?: boolean;
+  /** Its squares are difficult terrain (Spike Growth, Web), whatever `effect` says. */
+  difficultTerrain?: boolean;
+  /** `trigger`: the DM's alone; no follow, wall or zone effect. */
+  kind?: AreaKind;
+  /** A trigger's: `any` (the default) or `kind`, which needs `triggerCreatureType` (SRD creature types, lower case). */
+  triggerFiresOn?: TriggerFiresOn | null;
+  triggerCreatureType?: string | null;
+  /** A trigger's; default true. */
+  onceOnly?: boolean;
+  /** A trigger's; default false. Players are sent it once it fires (and it stays). */
+  hiddenFromPlayers?: boolean;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
@@ -79,4 +129,64 @@ export interface AreasClearedBroadcast {
 export interface AreasStateBroadcast {
   mapId: string;
   areas: MapArea[];
+}
+
+/**
+ * `area.damage`: to the GM alone, for each creature a zone's dice meet, on
+ * entering it or starting a turn in it (backend services/areaZones.ts). In
+ * `suggest` the DM applies `amount` with `token.damage` (a token) or
+ * `character.hp.update` with `damageType` (a character); in `auto` it is
+ * applied (`applied`); in `manual` only the dice and the save are said.
+ */
+export interface AreaDamageEvent {
+  areaId: string;
+  mapId: string;
+  tokenId: string;
+  characterId?: string;
+  name: string;
+  when: 'enter' | 'turnStart' | 'trigger';
+  mode: 'auto' | 'suggest' | 'manual';
+  dice: string;
+  damageType: DamageType | null;
+  rolled?: number;
+  save?: { ability: AbilityKey; dc: number | null; total?: number | null; passed?: boolean | null };
+  amount?: number;
+  applied: boolean;
+}
+
+/**
+ * `trigger.fired`: to the GM alone, when a creature moves into a trigger
+ * (backend services/areaTriggers.ts). The card offers Resolve and Skip
+ * (`trigger.resolve`); `mode` is the Attack and damage automation, what
+ * Resolve does: `manual` says the dice and DC, `suggest` rolls and proposes,
+ * `auto` rolls and applies. The outcome comes as `area.damage` with
+ * `when: 'trigger'`. A once-only trigger is already gone from the map.
+ */
+export interface TriggerFiredEvent {
+  id: string;
+  areaId: string;
+  mapId: string;
+  tokenId: string;
+  characterId?: string;
+  tokenName: string;
+  name: string;
+  spellId: string | null;
+  dice: string | null;
+  damageType: DamageType | null;
+  save?: { ability: AbilityKey; dc: number | null };
+  hidden: boolean;
+  onceOnly: boolean;
+  mode: 'auto' | 'suggest' | 'manual';
+}
+
+/** `trigger.resolve`: the DM's answer to a card. */
+export interface TriggerResolveEvent { id: string; choice: 'resolve' | 'skip' }
+export type TriggerResolveAck = { ok: true; id: string } | { ok: false; error: string };
+
+/** `trigger.resolved`: to the GMs, once a card is answered (close it on every DM page). */
+export interface TriggerResolvedEvent {
+  id: string;
+  areaId: string;
+  mapId: string;
+  choice: 'resolve' | 'skip';
 }

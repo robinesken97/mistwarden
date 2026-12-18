@@ -13,7 +13,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { drawGrid, gridLookOf, gridStroke, GRID_LOOK_DEFAULT } from '../layers/drawGrid';
 import { cellCentre, cellOnMap } from '@/utils/tokenCentre';
 import { drawFog } from '../layers/drawFog';
-import { drawTokens, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
+import { drawTokens, linkPath, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
 import { drawWalls } from '../layers/drawWalls';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
@@ -22,6 +22,7 @@ import { drawDynamicLighting, drawLightIcons, GM_PREVIEW_DARKNESS_ALPHA } from '
 import { computeVisionState, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
+import type { AreaOutline } from '@/utils/areaGeometry';
 import type { Token } from '@/types';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 import type { FogState, LightSource, WallSegment } from '@/types/walls';
@@ -81,6 +82,7 @@ function makeMockCtx(): MockCtx {
     ellipse: record('ellipse'),
     measureText: (text: string) => ({ width: text.length * 6 }),
     createRadialGradient: () => gradient,
+    getTransform: () => ({ a: 1 }),
   } as unknown as MockCtx;
 }
 
@@ -258,7 +260,7 @@ describe('drawFog', () => {
     expect(fills[0].fillStyle).toBe('rgba(15, 12, 25, 1)');
   });
 
-  it('fills the GM\'s hidden cells as one shape too, so its fog has no lighter lines', () => {
+  it('fills the DM\'s hidden cells as one shape too, so its fog has no lighter lines', () => {
     const ctx = makeMockCtx();
     drawFog(ctx, {
       isGM: true,
@@ -294,7 +296,7 @@ describe('drawFog', () => {
     for (const f of ctx.calls.filter((c) => c.method === 'fill')) expect(f.fillStyle).toBe('rgba(15, 12, 25, 1)');
   });
 
-  it('keeps the GM\'s fog translucent, so the GM can still work under it', () => {
+  it('keeps the DM\'s fog translucent, so the DM can still work under it', () => {
     const ctx = makeMockCtx();
     drawFog(ctx, {
       isGM: true,
@@ -339,7 +341,7 @@ describe('drawFog', () => {
     expect(ctx.calls.filter((f) => f.method === 'fillRect' && f.fillStyle === 'rgba(15, 12, 25, 0.5)')).toHaveLength(1);
   });
 
-  it('fades the GM\'s fog out the same way, from its own strength', () => {
+  it('fades the DM\'s fog out the same way, from its own strength', () => {
     const ctx = makeMockCtx();
     drawFog(ctx, {
       isGM: true,
@@ -358,7 +360,7 @@ describe('drawFog', () => {
     expect(ctx.calls.filter((c) => c.method === 'fill').map((c) => c.fillStyle)).toEqual(['rgba(15, 12, 25, 1)']);
   });
 
-  it('GM fog uses the full fog grid, not revealedCells', () => {
+  it('DM fog uses the full fog grid, not revealedCells', () => {
     const ctx = makeMockCtx();
     drawFog(ctx, {
       isGM: true,
@@ -424,7 +426,7 @@ describe('drawTokens', () => {
     expect(placeholderColor(veiled)).toBe(hueColour(TOKEN_HUES.object));
   });
 
-  it('keeps an obscured token\'s own colour for the GM, who sees it as it is', () => {
+  it('keeps an obscured token\'s own colour for the DM, who sees it as it is', () => {
     // The grey the table sees comes from the mask (no kind, no disposition),
     // not from the flag, so the GM's lettered circle stays blue for a
     // character and red for a hostile.
@@ -445,7 +447,7 @@ describe('drawTokens', () => {
     expect(ctx.calls.filter((c) => c.method === 'fillText' && c.args[0] === '?').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('marks an obscured token for the GM, who still sees its art', () => {
+  it('marks an obscured token for the DM, who still sees its art', () => {
     const veiled = makeToken('v', { obscured: true, imageUrl: '/api/assets/tokens/v' });
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [veiled], tokenImages: new Map([['v', fakeImage]]), isGM: true }), viewport3x3);
@@ -505,10 +507,12 @@ describe('drawTokens', () => {
       expect(plates(never, 'Goblin Archer')).toBe(0);
     });
 
-    it('shows none on a token under 28 pixels on screen', () => {
+    it('draws it smaller with the map zoomed out, never leaving it off', () => {
       const ctx = makeMockCtx();
       drawTokens(ctx, baseTokenState({ tokens: [named], nameMode: 'always' }), { ...viewport3x3, zoom: 0.5 });
-      expect(plates(ctx, 'Goblin Archer')).toBe(0);
+      expect(plates(ctx, 'Goblin Archer')).toBe(1);
+      // A cell of 25 screen pixels draws the plate at 25/56 of its full size.
+      expect(ctx.calls.some((c) => c.method === 'scale' && Math.abs((c.args[0] as number) - (25 / 56) / 0.5) < 1e-9)).toBe(true);
     });
 
     it('shortens a long name with an ellipsis', () => {
@@ -519,7 +523,7 @@ describe('drawTokens', () => {
       expect(text.length * 6).toBeLessThanOrEqual(120);
     });
 
-    it('shows a question mark for a token masked as obscured, none for a blank name, and marks a hidden name for the GM', () => {
+    it('shows a question mark for a token masked as obscured, none for a blank name, and marks a hidden name for the DM', () => {
       const veiled = makeToken('v', { obscured: true, name: '', imageUrl: '' });
       const masked = makeMockCtx();
       drawTokens(masked, baseTokenState({ tokens: [veiled], nameMode: 'always', isGM: false }), viewport3x3);
@@ -535,7 +539,7 @@ describe('drawTokens', () => {
     });
   });
 
-  it('players never see hidden tokens; the GM sees them', () => {
+  it('players never see hidden tokens; the DM sees them', () => {
     const hidden = makeToken('h', { visible: false });
     const images = new Map([['h', fakeImage]]);
 
@@ -574,15 +578,15 @@ describe('drawTokens', () => {
     expect(ctx.calls.find((c) => c.method === 'fillText')?.args[0]).toBe('G');
   });
 
-  it('badges a condition named like a property every object has by its first two letters', () => {
-    // The badge table was read as a plain object, so these found Object and
-    // its prototype, neither of them text.
+  it('counts a condition named like a property every object has as a harmful state', () => {
+    // A badge table read as a plain object found Object and its prototype for these.
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a', { name: 'Goblin', conditions: ['constructor', '__proto__', 'Prone'] })],
     }), viewport3x3);
     const texts = ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
-    expect(texts).toEqual(['G', 'CO', '__', 'PR']);
+    // The letter, then one harmful badge with its count.
+    expect(texts).toEqual(['G', '3']);
   });
 
   // ── Turn highlight ───────────────────────────────────────────────────────
@@ -850,19 +854,20 @@ describe('the selection ring', () => {
 
 describe('the HP bar under a token', () => {
   const hurt = () => makeToken('a', { position: { x: 1, y: 1 }, hp: { current: 7, max: 13, temp: 4 } });
-  it('writes current/max and temporary HP in it, for the GM', () => {
+  it('writes current/max in it and temporary HP as +x after it, for the DM', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true }), viewport3x3);
-    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13 +4')).toBe(true);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13')).toBe(true);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '+4')).toBe(true);
   });
 
   it('leaves the numbers out when this device turned them off', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true, hpNumbers: false }), viewport3x3);
-    expect(ctx.calls.some((c) => c.method === 'fillText' && c.args[0] === '7/13 +4')).toBe(false);
+    expect(ctx.calls.some((c) => c.method === 'fillText' && (c.args[0] === '7/13' || c.args[0] === '+4'))).toBe(false);
   });
 
-  it("shows a player no bar for a creature whose HP bar the GM keeps hidden", () => {
+  it("shows a player no bar for a creature whose HP bar the DM keeps hidden", () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [{ ...hurt(), showHpBar: false }], isGM: false }), viewport3x3);
     expect(ctx.calls.some((c) => c.method === 'fillText' && String(c.args[0]).includes('/13'))).toBe(false);
@@ -870,7 +875,7 @@ describe('the HP bar under a token', () => {
 });
 
 describe('a token hidden from the players', () => {
-  it('is drawn for the GM at three quarters, with a dashed ring round it', () => {
+  it('is drawn for the DM at three quarters, with a dashed ring round it', () => {
     const hidden = makeToken('a', { position: { x: 1, y: 1 }, visible: false });
     const ctx = makeMockCtx();
     const alphas: number[] = [];
@@ -976,7 +981,7 @@ describe('drawWalls', () => {
     expect(count(ctx, 'arc')).toBe(1); // the closed-door dot
   });
 
-  it('GM sees all segments and endpoint nodes while a wall tool is active', () => {
+  it('DM sees all segments and endpoint nodes while a wall tool is active', () => {
     const ctx = makeMockCtx();
     drawWalls(ctx, wallsState({ isGM: true, showEndpoints: true }), viewport3x3);
     // 2 segments + 3 unique endpoints (100,0 shared junction)
@@ -984,7 +989,7 @@ describe('drawWalls', () => {
     expect(count(ctx, 'arc')).toBe(1 + 3); // door dot + 3 endpoint nodes
   });
 
-  it('GM with markers hidden is drawn the doors alone, which they open by clicking', () => {
+  it('DM with markers hidden is drawn the doors alone, which they open by clicking', () => {
     const ctx = makeMockCtx();
     drawWalls(ctx, wallsState({ isGM: true, showMarkers: false }), viewport3x3);
     expect(count(ctx, 'moveTo')).toBe(1); // the door, not the wall
@@ -1014,7 +1019,7 @@ describe('drawSpiritLayer', () => {
     expect(count(ctx, 'drawImage')).toBe(0);
   });
 
-  it('GM in dual-plane mode sees a ghost hint even when spirit is inactive', () => {
+  it('DM in dual-plane mode sees a ghost hint even when spirit is inactive', () => {
     const ctx = makeMockCtx();
     drawSpiritLayer(ctx, { ...base, isGM: true, spiritActive: false, isInSpiritRealm: false }, viewport3x3);
     expect(count(ctx, 'drawImage')).toBe(1);
@@ -1103,6 +1108,10 @@ describe('drawDynamicLighting', () => {
     noSight?: boolean;
     /** The screen's pixel ratio, and the view; 1 and the plain view by default. */
     dpr?: number; view?: Pick<Viewport, 'zoom' | 'panOffset'>;
+    /** Magical darkness on the map. */
+    darkness?: AreaOutline[];
+    /** The viewer's senses beyond darkvision (utils/visibilityRule.ts sensesOf). */
+    senses?: Partial<Token>;
   }) {
     const at: Viewport = { ...viewport, ...opts.view };
     const main = makeOpRecorder();
@@ -1114,12 +1123,13 @@ describe('drawDynamicLighting', () => {
     const explored = opts.withMemory ? ({ width: 3, height: 3 } as unknown as HTMLCanvasElement) : null;
     const terrainCanvas = { width: W, height: H } as unknown as HTMLCanvasElement;
 
-    const token = makeToken('a', { sightRadius: opts.sightRadius ?? 0 } as Partial<Token>);
+    const token = makeToken('a', { sightRadius: opts.sightRadius ?? 0, ...opts.senses } as Partial<Token>);
     const myTokens = opts.noTokens || opts.wholeMap || opts.wholeMapUnflagged ? [] : [token];
     const gi = opts.globalIllumination ?? false;
     const vision = computeVisionState(myTokens, opts.withLight ? [light] : [], [], at, { globalIllumination: gi });
 
     const lightHolder = holderFor(lightOnly.ctx, W, H);
+    const lightingHolder = holderFor(lighting.ctx, W, H);
     const coverageHolder = holderFor(coverage.ctx, W, H);
     drawDynamicLighting(main.ctx, {
       myTokens,
@@ -1128,7 +1138,8 @@ describe('drawDynamicLighting', () => {
       tokenSight: opts.wholeMap || opts.wholeMapUnflagged ? [wholeMapSight(W, H)] : opts.noSight ? [] : vision.tokenSight,
       lightVision: vision.lightVision,
       globalIllumination: gi,
-      lightingCanvas: holderFor(lighting.ctx, W, H),
+      darkness: opts.darkness,
+      lightingCanvas: lightingHolder,
       coverageCanvas: coverageHolder,
       lightCanvas: lightHolder,
       explored,
@@ -1140,7 +1151,7 @@ describe('drawDynamicLighting', () => {
       gmPreview: opts.wholeMap,
     }, at);
 
-    return { main, lighting, lightOnly, coverage, memoryMask, memory, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current };
+    return { main, lighting, lightOnly, coverage, memoryMask, memory, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current, lightingCanvas: lightingHolder.current };
   }
 
   // Remembered ground out of sight is dimmed by the memory pass, so it comes
@@ -1156,6 +1167,76 @@ describe('drawDynamicLighting', () => {
     const scratch = lightOnly.ops.filter((c) => c.method === 'drawImage');
     expect(scratch.filter((c) => c.src === explored && c.op === 'source-over')).toHaveLength(1);
     expect(scratch.filter((c) => c.src === coverageCanvas && c.op === 'destination-out')).toHaveLength(3);
+  });
+
+  // Magical darkness (visibilityRule.ts): nothing but the viewer's own square
+  // is lit in it, and a light in it is smothered.
+  describe('with magical darkness', () => {
+    const around = (x: number, y: number): AreaOutline => ({ kind: 'circle', centre: { x, y }, radius: 20 });
+    const clips = (ops: { method: string; args: unknown[] }[]) => ops.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd');
+
+    it('a light inside it makes no glow, one outside does', () => {
+      expect(run({ withLight: true, darkness: [around(75, 75)] }).lightOnly.gradients).toHaveLength(0);
+      expect(run({ withLight: true, darkness: [around(10, 10)] }).lightOnly.gradients).toHaveLength(2);
+      expect(run({ withLight: true }).lightOnly.gradients).toHaveLength(2);
+    });
+
+    it('keeps global light and the light layer out of it by clipping, and only then', () => {
+      expect(clips(run({ withLight: false, globalIllumination: true }).coverage.ops)).toHaveLength(0);
+      // The sight fill and the light layer each draw clear of the one area.
+      expect(clips(run({ withLight: false, globalIllumination: true, darkness: [around(75, 75)] }).coverage.ops)).toHaveLength(2);
+    });
+
+    it('darkvision is clipped clear of the area and of the ground behind it', () => {
+      const { coverage } = run({ withLight: false, sightRadius: 3, darkness: [around(100, 75)] });
+      // Per sight fill: the area and its shadow; the light layer: the area.
+      expect(clips(coverage.ops)).toHaveLength(3);
+    });
+  });
+
+  // Senses beyond darkvision (visibilityRule.ts): one union of what each reaches, drawn at dim,
+  // so a creature's overlapping senses stay dim and do not add up to bright.
+  describe('with senses beyond darkvision', () => {
+    const around = (x: number, y: number): AreaOutline => ({ kind: 'circle', centre: { x, y }, radius: 20 });
+    const clips = (ops: { method: string; args: unknown[] }[]) => ops.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd');
+    // What is added to the coverage at dim: a drawImage of the scratch canvas (the fog canvas, before the fog is built on it).
+    const dimUnions = (r: ReturnType<typeof run>) => r.coverage.ops.filter((c) => c.method === 'drawImage' && c.op === 'lighter' && c.src === r.lightingCanvas);
+
+    it('draws nothing of its own for a viewer with darkvision alone', () => {
+      expect(dimUnions(run({ withLight: false, sightRadius: 3 }))).toHaveLength(0);
+    });
+
+    it('draws one union per viewer with truesight, blindsight or darkvision that ignores magical darkness', () => {
+      for (const senses of [{ truesightRadius: 2 }, { blindsightRadius: 2 }, { ignoresMagicalDarkness: true }] as Partial<Token>[]) {
+        expect(dimUnions(run({ withLight: false, sightRadius: 3, senses }))).toHaveLength(1);
+      }
+    });
+
+    it('blindsight is a disc with no clip: not by line of sight, not clear of darkness', () => {
+      const { lighting } = run({ withLight: false, senses: { blindsightRadius: 2 }, darkness: [around(75, 75)] });
+      expect(lighting.ops.filter((c) => c.method === 'arc' && c.args[2] === 100)).toHaveLength(1);
+      // Only the darkvision pass (none here, no radius) would clip clear of the darkness.
+      expect(clips(lighting.ops)).toHaveLength(0);
+    });
+
+    it('truesight is drawn clipped to its radius, not clear of the darkness', () => {
+      const { lighting } = run({ withLight: false, senses: { truesightRadius: 2 }, darkness: [around(75, 75)] });
+      expect(clips(lighting.ops)).toHaveLength(0);
+      expect(lighting.ops.some((c) => c.method === 'clip' && c.args.length === 0)).toBe(true);
+    });
+
+    it('darkvision that ignores magical darkness is not clipped clear of it, one that does not is', () => {
+      const dark = [around(100, 75)];
+      expect(clips(run({ withLight: false, sightRadius: 3, senses: { ignoresMagicalDarkness: true }, darkness: dark }).lighting.ops)).toHaveLength(0);
+      // The plain darkvision draws on the coverage canvas itself, clear of the area and its shadow.
+      expect(clips(run({ withLight: false, sightRadius: 3, darkness: dark }).coverage.ops)).toHaveLength(3);
+      // A truesight viewer with plain darkvision keeps its darkvision clear of the darkness, in the union.
+      expect(clips(run({ withLight: false, sightRadius: 3, senses: { truesightRadius: 1 }, darkness: dark }).lighting.ops).length).toBeGreaterThan(0);
+    });
+
+    it('under global illumination, a viewer with truesight is still drawn', () => {
+      expect(dimUnions(run({ withLight: false, globalIllumination: true, senses: { truesightRadius: 2 }, darkness: [around(75, 75)] }))).toHaveLength(1);
+    });
   });
 
   // Hard circles read as stickers on the map; each zone's edge now fades over
@@ -1870,7 +1951,7 @@ describe('drawLightIcons', () => {
   const torch: LightSource = { id: 'l1', x: 100, y: 100, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
   const viewport: Viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 10, mapHeight: 10 };
 
-  it('draws a marker for each light in the GM view', () => {
+  it('draws a marker for each light in the DM view', () => {
     const ctx = makeMockCtx();
     drawLightIcons(ctx as unknown as CanvasRenderingContext2D, { lights: [torch], selectedLightId: null, lightMode: null, isGM: true }, viewport);
     expect(ctx.calls.filter((c) => c.method === 'arc')).toHaveLength(1);
@@ -1881,5 +1962,63 @@ describe('drawLightIcons', () => {
     const ctx = makeMockCtx();
     drawLightIcons(ctx as unknown as CanvasRenderingContext2D, { lights: [torch], selectedLightId: 'l1', lightMode: 'light-select', isGM: false }, viewport);
     expect(ctx.calls.filter((c) => ['arc', 'fill', 'stroke'].includes(c.method))).toHaveLength(0);
+  });
+});
+
+describe('token states on the map (approved token mock, 13.12.)', () => {
+  const view = (extra: object) => ({
+    id: 'e1', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { name: "Hunter's Mark", source: { kind: 'spell' as const, name: "Hunter's Mark" }, modifiers: [] }, ...extra,
+  });
+
+  it('draws a Tiny token compact: no name plate and no HP numbers until pointed at, then all of it', () => {
+    const tiny = makeToken('t', { name: 'Rat', size: { width: 0.5, height: 0.5 }, hp: { current: 3, max: 4, temp: 0 }, conditions: ['Poisoned', 'Prone'] });
+    const idle = makeMockCtx();
+    drawTokens(idle, baseTokenState({ tokens: [tiny], nameMode: 'always', isGM: true }), viewport3x3);
+    const idleTexts = idle.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
+    expect(idleTexts).not.toContain('Rat');
+    expect(idleTexts).not.toContain('3/4');
+    // The dot's count, of both states.
+    expect(idleTexts).toContain('2');
+    const hovered = makeMockCtx();
+    drawTokens(hovered, baseTokenState({ tokens: [tiny], nameMode: 'always', isGM: true, hoverTokenId: 't' }), viewport3x3);
+    const texts = hovered.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
+    expect(texts).toContain('Rat');
+    expect(texts).toContain('3/4');
+  });
+
+  it('writes the flying height in the name plate', () => {
+    // jsdom has no Path2D; the wings are drawn from one.
+    vi.stubGlobal('Path2D', class { constructor(readonly d?: string) {} });
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('i', { name: 'Imp', elevation: 20 })], nameMode: 'always' }), viewport3x3);
+    expect(ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(expect.arrayContaining(['Imp', '20']));
+    vi.unstubAllGlobals();
+  });
+
+  it('links a selected caster to its target, and nothing while it is not selected', () => {
+    const caster = makeToken('c', { position: { x: 0, y: 0 } });
+    const target = makeToken('g', { position: { x: 2, y: 2 } });
+    const effects = [view({ targetTokenId: 'g', sourceTokenId: 'c' })];
+    const curves = (ctx: MockCtx) => ctx.calls.filter((c) => c.method === 'quadraticCurveTo').length;
+    const selected = makeMockCtx();
+    (selected as unknown as { quadraticCurveTo: (...a: unknown[]) => void }).quadraticCurveTo = (...args: unknown[]) => selected.calls.push({ method: 'quadraticCurveTo', args } as never);
+    drawTokens(selected, baseTokenState({ tokens: [caster, target], effects, selectedTokenId: 'c' }), viewport3x3);
+    expect(curves(selected)).toBe(1);
+    const idle = makeMockCtx();
+    (idle as unknown as { quadraticCurveTo: (...a: unknown[]) => void }).quadraticCurveTo = (...args: unknown[]) => idle.calls.push({ method: 'quadraticCurveTo', args } as never);
+    drawTokens(idle, baseTokenState({ tokens: [caster, target], effects }), viewport3x3);
+    expect(curves(idle)).toBe(0);
+  });
+
+  it('runs a link straight where nothing stands between, and bends it round a token in the way', () => {
+    const [ax, ay, cx, cy, bx, by] = linkPath({ x: 0, y: 0 }, { x: 100, y: 0 }, 10, 10, []);
+    expect([ax, ay, bx, by]).toEqual([10, 0, 90, 0]);
+    expect([cx, cy]).toEqual([50, 0]);
+    const bent = linkPath({ x: 0, y: 0 }, { x: 100, y: 0 }, 10, 10, [{ x: 50, y: 0, r: 15 }]);
+    expect(Math.abs(bent[3])).toBeGreaterThan(15);
+    // Both ends stay on their rims.
+    expect(Math.hypot(bent[0], bent[1])).toBeCloseTo(10);
+    expect(Math.hypot(bent[4] - 100, bent[5])).toBeCloseTo(10);
   });
 });

@@ -18,11 +18,16 @@ import { AssetType, AssetScope } from '@/types';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { Button } from '@/components/ui';
+import { Block } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
 
 export interface AssetPickerProps {
   label: string;
   required?: boolean;
+  /** Adds a muted, regular "(optional)" after the label. */
+  optional?: boolean;
   type: AssetType;
   selectedAssetId: string | null;
   onSelect: (asset: Asset | null) => void;
@@ -43,6 +48,7 @@ export interface AssetPickerProps {
 export default function AssetPicker({
   label,
   required,
+  optional,
   type,
   selectedAssetId,
   onSelect,
@@ -75,40 +81,34 @@ export default function AssetPicker({
   const dir = assetDirectory(type);
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <label className="block text-sm font-medium text-stone-gray">
+    <Block>
+      <div className="relative flex items-center justify-between">
+        <FieldLabel>
           {label}
           {required && <span className="text-danger-ink ml-1">*</span>}
-        </label>
-        <div className="flex gap-2">
-          {selectedAssetId && (
-            <button
-              type="button"
-              onClick={() => onSelect(null)}
-              className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink"
-            >
-              Clear
-            </button>
-          )}
-          {allowUpload && (
-            <Button
-              type="button"
-              onClick={() => setUploadModalOpen(true)}
-              variant="secondary" className="text-xs py-1 px-2 flex items-center gap-1"
-            >
-              <Upload className="w-3 h-3" />
-              Upload New
-            </Button>
-          )}
-          <Button
+          {optional && <> <span className="font-normal text-ink-muted">(optional)</span></>}
+        </FieldLabel>
+        {/* The label keeps its line. Clear's 44 px area ends at the buttons below (12 px under the label), so it overlaps none; its word stands on the label's centre line. */}
+        {selectedAssetId && (
+          <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
-            variant="secondary" className="text-xs py-1 px-2"
+            onClick={() => onSelect(null)}
+            className="absolute right-0 -bottom-3 inline-flex h-11 min-w-11 items-center justify-end pt-2.5 text-sm text-danger-ink"
           >
-            {expanded ? 'Hide' : 'Browse Assets'}
+            <span className="[text-box:trim-both_cap_alphabetic]">Clear</span>
+          </button>
+        )}
+      </div>
+      {/* Regular secondary buttons in a row of their own that fills the width (style B), so the label keeps its line at 360 px. */}
+      <div className="grid grid-flow-col auto-cols-fr gap-2">
+        {allowUpload && (
+          <Button type="button" onClick={() => setUploadModalOpen(true)} variant="secondary" icon={Upload} className="px-2! whitespace-nowrap">
+            Upload New
           </Button>
-        </div>
+        )}
+        <Button type="button" onClick={() => setExpanded((v) => !v)} variant="secondary" className="px-2! whitespace-nowrap">
+          {expanded ? 'Hide' : 'Browse Assets'}
+        </Button>
       </div>
 
       {/* Upload modal — pre-locked to this asset type, and to the campaign
@@ -129,19 +129,20 @@ export default function AssetPicker({
           asset shows immediately instead of only after the grid is opened.
           The name fills in once the grid has loaded and can supply it. */}
       {selectedAssetId && (
-        <div className="flex items-center gap-3 p-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
-          <FramedPicture
-            src={api.getAssetUrl(selectedAssetId, dir)}
-            framingOf={dir === 'tokens' ? selectedAssetId : null}
-            alt={selectedAsset?.name ?? 'Selected asset'}
-            className="w-12 h-12 object-cover rounded-sm"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-          />
-          <span className="text-sm text-brand-ink font-medium truncate flex-1">
-            {selectedAsset?.name ?? 'Selected'}
-          </span>
-          <Check className="w-4 h-4 text-brand-ink shrink-0" />
-        </div>
+        <Row
+          flush
+          lead={
+            <FramedPicture
+              src={api.getAssetUrl(selectedAssetId, dir)}
+              framingOf={dir === 'tokens' ? selectedAssetId : null}
+              alt={selectedAsset?.name ?? 'Selected asset'}
+              className="size-10 object-cover rounded-lg"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+            />
+          }
+          title={selectedAsset?.name ?? 'Selected'}
+          trailing={<Check className="w-5 h-5 text-brand-ink shrink-0" />}
+        />
       )}
 
       {/* Asset grid */}
@@ -153,7 +154,7 @@ export default function AssetPicker({
             exit={{ opacity: 0, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="border border-moss-green/20 rounded-lg bg-parchment/30 p-3 space-y-3">
+            <Block>
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
                 <input
@@ -161,7 +162,7 @@ export default function AssetPicker({
                   placeholder={searchPlaceholder}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 text-sm bg-paper-white border border-moss-green/20 rounded-sm focus:outline-hidden focus:ring-1 focus:ring-moss-green text-stone-gray"
+                  className="input-field pl-8! text-sm"
                 />
               </div>
 
@@ -179,10 +180,10 @@ export default function AssetPicker({
                 emptyMessage={emptyMessage}
                 onAssetsLoaded={remember}
               />
-            </div>
+            </Block>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </Block>
   );
 }

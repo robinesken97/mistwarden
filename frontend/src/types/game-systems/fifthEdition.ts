@@ -11,7 +11,8 @@ import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
-import type { Modifier } from '@/utils/rules/effects/model';
+import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { ITEM_KINDS } from '@/types/items';
 
 /**
  * Ability score with modifier
@@ -108,6 +109,8 @@ export interface FifthEditionHitPoints {
   maximum: number;
   current: number;
   temporary: number;
+  /** Which effect's grant the temporary hit points are, so they go when it ends (rules/effects/tempHp.ts). Server-written. */
+  temporaryFrom?: { effectId: string; amount: number };
 }
 
 /**
@@ -202,10 +205,20 @@ export interface FifthEditionInventoryItem {
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
   librarySyncedAt?: string;
+  /** A magic variant's bonus (1 to 3) on its base item: "+2 Chain Mail", linked to Chain Mail (Mistwarden, 2026-12-14). */
+  libraryBonus?: number;
+  /** The base item a base-dependent entry stands on: Adamantine Armor on Chain Mail. */
+  libraryBaseItemId?: string;
+  /** A magic item's rarity, as the library gave it. */
+  rarity?: 'common' | 'uncommon' | 'rare' | 'very rare' | 'legendary' | 'artifact';
   /** Charges, counted as a feature's uses; absent on an item without them (Mistwarden, 2026-12-11). */
   charges?: FifthEditionItemCharges;
   /** What using it rolls: a potion's "2d4+2". */
   useRoll?: string;
+  /** What each charge spent past the first adds to `useRoll`: a Wand of Magic Missiles' "1d4+1" (utils/sheetMechanics.ts chargedUseRoll; Mistwarden, C-p10). */
+  useRollPerCharge?: string;
+  /** The damage type `useRoll` rolls (force for Magic Missile). */
+  useRollType?: DamageType;
   /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
   consumable?: boolean;
   /** What its `useRoll` rolls is healing: using it adds the roll to the hit points at once (the mark is the player's consent). A potion without it offers the roll as Heal n. */
@@ -216,6 +229,20 @@ export interface FifthEditionInventoryItem {
   acBonus?: number;
   /** Switches off what the item's SRD mapping does (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
   effectsOff?: true;
+  /** The Item Library row's own data, copied when it is given or added (Mistwarden, 2026-12-14): the rules read these, not the name. */
+  kind?: (typeof ITEM_KINDS)[number];
+  /** "Martial melee weapon", "Weapon (any sword)". */
+  subtype?: string;
+  /** "1d8 slashing". */
+  damage?: string;
+  /** "Versatile (1d10)", "Two-handed", "Finesse". */
+  properties?: string[];
+  /** A magic weapon's bonus to hit and damage (ItemTemplate.bonus); armor keeps its own in `armor.bonus`. */
+  bonus?: number;
+  /** The hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides (rules/fifthEdition.ts equipSlotUse). */
+  hands?: 1 | 2;
+  /** The hand an equipped item is in; `each` is two of the row, one in each. Absent, its place in the list decides (rules/fifthEdition.ts equipPlaces). */
+  hand?: 'main' | 'off' | 'each';
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
@@ -224,6 +251,10 @@ export interface FifthEditionItemArmor {
   base: number;
   bonus?: number;
   strengthReq?: number;
+  /** Disadvantage on Dexterity (Stealth) checks while worn. */
+  stealthDisadvantage?: true;
+  /** Adamantine armor (Item Library material): a critical hit against the wearer is a normal hit. */
+  adamantine?: true;
 }
 
 /** An item's charges: a feature's uses, plus the roll some items regain them by ("1d6+1"). */
@@ -418,6 +449,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
   hitDice?: FifthEditionHitDice[];
+  /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
+  songOfRestHeard?: true;
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];
   currency?: FifthEditionCurrency;

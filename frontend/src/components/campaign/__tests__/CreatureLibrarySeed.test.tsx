@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 describe('the SRD import in an empty library', () => {
-  it('tells a GM who is not an administrator to ask one, with no button', async () => {
+  it('tells a DM who is not an administrator to ask one, with no button', async () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: false });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 

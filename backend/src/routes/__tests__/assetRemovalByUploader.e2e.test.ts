@@ -131,7 +131,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('a former GM', () => {
+describe('a former DM', () => {
   it('may not delete a picture a map of the campaign uses, forced or not', async () => {
     const picture = await makeAsset(formerGmId, 'MAP');
     await makeMap('Crypt', { imageUrl: picture.address });
@@ -139,7 +139,7 @@ describe('a former GM', () => {
     for (const query of ['', '?force=true']) {
       const res = await formerGm.delete(`/api/assets/${picture.id}${query}`);
       expect(res.status).toBe(403);
-      expect(res.body.message).toBe("Others in the campaign use this asset, so only the campaign's GM can delete it");
+      expect(res.body.message).toBe("Others in the campaign use this asset, so only the campaign's DM can delete it");
     }
     expect(await stillThere(picture.id)).not.toBeNull();
   });
@@ -151,7 +151,7 @@ describe('a former GM', () => {
     const res = await formerGm.patch(`/api/assets/${picture.id}/scope`).send({ scope: 'USER' });
 
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe("Others in the campaign use this asset, so only the campaign's GM can move it out of the campaign");
+    expect(res.body.message).toBe("Others in the campaign use this asset, so only the campaign's DM can move it out of the campaign");
     expect(await stillThere(picture.id)).toEqual({ scope: 'CAMPAIGN', campaignId });
   });
 
@@ -163,7 +163,7 @@ describe('a former GM', () => {
   });
 });
 
-describe('the current GM and an admin', () => {
+describe('the current DM and an admin', () => {
   it('may delete a picture someone else uploaded that the campaign uses', async () => {
     const forGm = await makeAsset(formerGmId, 'MAP');
     const forAdmin = await makeAsset(formerGmId, 'MAP');
@@ -197,7 +197,7 @@ describe('a player who uploaded token art', () => {
     expect(await stillThere(art.id)).not.toBeNull();
   });
 
-  it('may not delete it once the GM\'s handout shows it', async () => {
+  it('may not delete it once the DM\'s handout shows it', async () => {
     const art = await makeAsset(playerId, 'TOKEN');
     await documentOf(newGm, 'Wanted poster', `![Wanted](${art.address})`, { campaignId });
 
@@ -221,10 +221,10 @@ describe('a player who uploaded token art', () => {
 
     const deleted = await player.delete(`/api/assets/${art.id}?force=true`);
     expect(deleted.status).toBe(403);
-    expect(deleted.body.message).toBe("A character template uses this asset, so only the campaign's GM can delete it");
+    expect(deleted.body.message).toBe("A character template uses this asset, so only the campaign's DM can delete it");
     const moved = await player.patch(`/api/assets/${art.id}/scope`).send({ scope: 'USER' });
     expect(moved.status).toBe(403);
-    expect(moved.body.message).toBe("A character template uses this asset, so only the campaign's GM can move it out of the campaign");
+    expect(moved.body.message).toBe("A character template uses this asset, so only the campaign's DM can move it out of the campaign");
     expect(await stillThere(art.id)).toEqual({ scope: 'CAMPAIGN', campaignId });
   });
 
@@ -235,6 +235,6 @@ describe('a player who uploaded token art', () => {
 
     const deleted = await player.delete(`/api/assets/${art.id}?force=true`);
     expect(deleted.status).toBe(403);
-    expect(deleted.body.message).toBe("Others in the campaign use this asset, so only the campaign's GM can delete it");
+    expect(deleted.body.message).toBe("Others in the campaign use this asset, so only the campaign's DM can delete it");
   });
 });

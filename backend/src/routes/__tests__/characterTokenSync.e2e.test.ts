@@ -52,7 +52,7 @@ describe('character token image sync', () => {
       {
         id: `${label}-bound`,
         characterId,
-        name: 'Aldra (charmed)', // a GM rename that must survive
+        name: 'Aldra (charmed)', // a DM rename that must survive
         imageUrl: OLD_IMAGE,
         position: { x: 1, y: 1 },
         size: { width: 1, height: 1 },
@@ -195,7 +195,7 @@ describe('character token image sync', () => {
       expect(other!.imageUrl).toBe(OLD_IMAGE);
     });
 
-    it('still leaves a GM rename alone', async () => {
+    it('still leaves a DM rename alone', async () => {
       await playerAgent.put(`/api/characters/${characterId}`).send({ tokenImageUrl: NEW_IMAGE });
       const bound = (await tokensOf(mapAId)).find((t) => t.characterId === characterId);
       expect(bound!.name).toBe('Aldra (charmed)');
@@ -261,7 +261,7 @@ describe('character token image sync', () => {
  * GM's change now repaints tokens only in campaigns that GM runs; the
  * owner's own change still repaints every token bound to the character.
  */
-describe('a GM changing a player character\'s token picture', () => {
+describe('a DM changing a player character\'s token picture', () => {
   const OLD_IMAGE = '/api/assets/tokens/00000000-0000-4000-8000-00000000c01d';
   const NEW_IMAGE = '/api/assets/tokens/00000000-0000-4000-8000-00000000d3e7';
   const userIds: string[] = [];

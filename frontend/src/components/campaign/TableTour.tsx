@@ -219,7 +219,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       >
         <div className="flex items-center gap-2">
           <p className={folded ? 'sr-only' : 'flex-1 text-xs font-semibold uppercase tracking-wide text-ink-muted'}>
-            {kind === 'gm' ? 'GM tour' : 'Player tour'} · Step {index + 1} of {steps.length}
+            {kind === 'gm' ? 'DM tour' : 'Player tour'} · Step {index + 1} of {steps.length}
           </p>
           <button
             type="button"

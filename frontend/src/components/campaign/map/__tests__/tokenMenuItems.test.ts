@@ -25,7 +25,7 @@ function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => 
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
-    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(),
+    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(),
   };
 }
 
@@ -58,7 +58,7 @@ const GM_ITEMS = [
   'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
 ];
 
-describe('what a viewer who is not the GM is offered', () => {
+describe('what a viewer who is not the DM is offered', () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: the sheet, its rolls and the turns, as allowed', (role) => {
     const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
     expect(labels(tokenMenuItems(pc, context({ role, mayViewSheet: true, mayRoll: true, mayRotate: true }))))
@@ -68,14 +68,24 @@ describe('what a viewer who is not the GM is offered', () => {
     expect(tokenMenuItems(token(), context({ role, mayRotate: false }))).toEqual([]);
   });
 
+  it('offers Teleport on a token they may move, and only then (p08)', () => {
+    const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
+    const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayTeleport: true });
+    const items = tokenMenuItems(pc, ctx);
+    expect(labels(items)).toEqual(['Teleport']);
+    commandOf(items, 'teleport').run?.();
+    expect(ctx.actions.teleport).toHaveBeenCalledWith(pc);
+    expect(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayRotate: false }))).toEqual([]);
+  });
+
   it('offers no sheet or roll for a token with no character, whatever the context says', () => {
     expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER, mayViewSheet: true, mayRoll: true, mayRotate: false }))))
       .toEqual([]);
   });
 });
 
-describe("the GM's items", () => {
-  it('on a creature: the turns, its Roll..., then every GM item with the rules between', () => {
+describe("the DM's items", () => {
+  it('on a creature: the turns, its Roll..., then every DM item with the rules between', () => {
     const items = tokenMenuItems(token(), context());
     expect(labels(items)).toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', ...GM_ITEMS]);
     expect(ids(items)).toEqual([
@@ -122,7 +132,7 @@ describe("the GM's items", () => {
       .toEqual(['Send to Spirit Realm', '---', 'Remove from Map']);
   });
 
-  it('leaves the GM items out for anyone else, even with every permission', () => {
+  it('leaves the DM items out for anyone else, even with every permission', () => {
     expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual(['Rotate Left', 'Rotate Right']);
   });
 });
@@ -136,7 +146,7 @@ describe('Temporary HP...', () => {
       .toEqual(['View Character Sheet', 'Roll...', 'Temporary HP...', 'Rotate Left', 'Rotate Right']);
   });
 
-  it("follows a creature's Roll... for the GM", () => {
+  it("follows a creature's Roll... for the DM", () => {
     expect(labels(tokenMenuItems(token(), context({ mayGrantTemporaryHp: true }))))
       .toEqual(['Rotate Left', 'Rotate Right', 'Size', 'Roll...', 'Temporary HP...', ...GM_ITEMS]);
   });
@@ -211,10 +221,10 @@ describe('Size', () => {
     return item;
   };
 
-  it('offers the GM 1 × 1 to 4 × 4 at the token’s size, and resizes on a change', () => {
+  it('offers the DM 0.5 × 0.5 (Tiny) to 4 × 4 at the token’s size, and resizes on a change', () => {
     const ctx = context();
     const size = sizeOf(tokenMenuItems(token({ size: { width: 2, height: 2 } }), ctx));
-    expect(size.options.map((o) => o.label)).toEqual(['1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(size.options.map((o) => o.label)).toEqual(['0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
     expect(size.value).toBe('2');
     size.onChange('2');
     expect(ctx.actions.resize).not.toHaveBeenCalled();
@@ -224,7 +234,7 @@ describe('Size', () => {
 
   it('shows a size it does not offer as it is, first', () => {
     const size = sizeOf(tokenMenuItems(token({ size: { width: 5, height: 5 } }), context()));
-    expect(size.options.map((o) => o.label)).toEqual(['5 × 5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
+    expect(size.options.map((o) => o.label)).toEqual(['5 × 5', '0.5 × 0.5', '1 × 1', '2 × 2', '3 × 3', '4 × 4']);
     expect(size.value).toBe('5 × 5');
   });
 

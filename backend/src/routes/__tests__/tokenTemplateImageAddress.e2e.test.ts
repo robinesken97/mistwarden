@@ -22,7 +22,7 @@ let artId: string;
 let gm: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  const user = await createTestUser({ displayName: 'Template Address GM' });
+  const user = await createTestUser({ displayName: 'Template Address DM' });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Templates' })).id;
   otherCampaignId = (await createTestCampaign(gmId, { name: 'Other templates' })).id;

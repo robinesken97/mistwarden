@@ -2,6 +2,7 @@
  * Character Sheet Viewer Modal
  */
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, Play, User as UserIcon } from 'lucide-react';
@@ -11,6 +12,7 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { foretoldFromRoll } from '@/utils/foretold';
 import { tableDieRoll } from '@/utils/dieRolls';
+import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import { useToast } from '@/contexts/ToastContext';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
@@ -194,7 +196,10 @@ export default function CharacterSheetViewerModal({
     campaign,
     canEdit,
     isGm: isGmViewer,
-    spendHitDie: canRoll && socket ? (index: number) => socket.emitHitDiceSpend({ characterId: character.id, index }) : undefined,
+    // The server rolls the die and heals, filed as this sheet files its rolls.
+    spendHitDie: canRoll && socket
+      ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))
+      : undefined,
     // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
     logLine: canRoll && socket
       ? async (text: string) => (await socket.sendChatMessage({
@@ -206,8 +211,8 @@ export default function CharacterSheetViewerModal({
     ownsCharacter: !!user && character.userId === user.id,
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
     rollTotal: canRoll && socket
-      ? async (expression, purpose) => {
-        const total = await rollForTotal(socket, tableRoll, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+      ? async (expression, purpose, damageParts) => {
+        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
         return secretRolls ? null : total;
       }
       : undefined,
@@ -251,10 +256,10 @@ export default function CharacterSheetViewerModal({
   // is, not with whoever happens to be reading it.
   // The stat pressed pulses, and the result is said where the Dice log
   // cannot be seen (hooks/useRollFeedback.ts).
-  const handleRoll = (expression: string, purpose: string) => {
+  const handleRoll: SheetRollHandler = (expression, purpose, damageParts) => {
     rollFeedback.sent();
     return tableRoll(
-      { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+      { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
       (id) => rollFeedback.made(id, purpose || expression),
     );
   };
@@ -302,7 +307,7 @@ export default function CharacterSheetViewerModal({
           />
         );
       case 'FANTASY_D20':
-        return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
+        return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} trackEncumbrance={actions.sheetProps.trackEncumbrance} />;
       case 'HORROR_D100':
         return <HorrorD100CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} showOriginalValues={showOriginalValues} />;
       default:
@@ -330,7 +335,7 @@ export default function CharacterSheetViewerModal({
           <>
         {/* The 5E sheet names itself in its own header, so its dialog has no
             title bar: the title is for a screen reader alone, the close button
-            sits in a slim strip above the sheet, with the GM's banner or Roll
+            sits in a slim strip above the sheet, with the DM's banner or Roll
             mode beside it when there is one. Escape and the button close it. */}
         <div className="sr-only">
           <h2 id="character-sheet-viewer-title">{character.name}</h2>
@@ -345,7 +350,7 @@ export default function CharacterSheetViewerModal({
               <div className="flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
                 <Shield className="w-4 h-4 text-brand-ink" />
                 <p className="text-sm text-brand-ink">
-                  You are viewing <strong>{ownerName}'s</strong> character as GM
+                  You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
             )}
@@ -397,7 +402,7 @@ export default function CharacterSheetViewerModal({
               <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
                 <Shield className="w-4 h-4 text-brand-ink" />
                 <p className="text-sm text-brand-ink">
-                  You are viewing <strong>{ownerName}'s</strong> character as GM
+                  You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
             )}

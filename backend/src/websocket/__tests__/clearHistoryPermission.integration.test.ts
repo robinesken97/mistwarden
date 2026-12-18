@@ -92,7 +92,7 @@ beforeEach(async () => {
 });
 
 describe('dice.clearHistory decides from the membership role', () => {
-  it('lets the GM clear the history even though someone else owns the campaign', async () => {
+  it('lets the DM clear the history even though someone else owns the campaign', async () => {
     const client: ClientSocket = await server.connectAndAuth(gmCookie, campaignId);
 
     const cleared = waitForEvent(client, 'dice.historyCleared');
@@ -118,7 +118,7 @@ describe('dice.clearHistory decides from the membership role', () => {
       client.emit('dice.clearHistory');
     });
 
-    expect(refusal.message).toMatch(/only the gm/i);
+    expect(refusal.message).toMatch(/only the dm/i);
 
     // The refusal must be real, not just a message — nothing may be written.
     const campaign = await prisma.campaign.findUnique({

@@ -77,7 +77,7 @@ function sheetRows(): string[] {
   return Array.from(page.children).map((row) => {
     if (row instanceof HTMLButtonElement) return describeButton(row);
     if (row.getAttribute('role') === 'separator') return '---';
-    if (row instanceof HTMLParagraphElement && row.className.includes('uppercase')) return `# ${row.textContent}`;
+    if (row instanceof HTMLParagraphElement && row.className.includes('text-brand-ink')) return `# ${row.textContent}`;
     if (row instanceof HTMLParagraphElement && row.className.includes('italic')) return `“${row.textContent}”`;
     if (row instanceof HTMLParagraphElement) return `(${row.textContent})`;
     if (row instanceof HTMLLabelElement && row.querySelector('select')) return `${row.firstElementChild?.textContent} [${row.querySelector('select')!.selectedOptions[0]?.textContent}]`;
@@ -188,12 +188,12 @@ describe('an action sheet', () => {
 
 describe('the same items as the desktop popover', () => {
   const cases: Array<[string, () => MenuItem[]]> = [
-    ["the GM's menu on a creature", () => tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })],
-    ["the GM's menu while a crossing waits", () => tokenMenuItems(token(), { ...GM_VIEW, busy: { crossing: true, moving: false }, actions: tokenActions() })],
+    ["the DM's menu on a creature", () => tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })],
+    ["the DM's menu while a crossing waits", () => tokenMenuItems(token(), { ...GM_VIEW, busy: { crossing: true, moving: false }, actions: tokenActions() })],
     ["a player's menu on their own character", () => tokenMenuItems(token({ characterId: 'char-1', type: TokenType.PLAYER, controlledBy: 'me' }), {
       ...GM_VIEW, role: CampaignRole.PLAYER, actions: tokenActions(),
     })],
-    ["the GM's door menu", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-closed' } as WallSegment, { role: CampaignRole.GM, actions: { setType: vi.fn() } })],
+    ["the DM's door menu", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-closed' } as WallSegment, { role: CampaignRole.GM, actions: { setType: vi.fn() } })],
     ["a player's locked door", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-locked' } as WallSegment, { role: CampaignRole.PLAYER, actions: { setType: vi.fn() } })],
   ];
 

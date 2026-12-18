@@ -24,6 +24,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { MusicSources, NowPlayingCard, QueueList } from './AtmosphereMusic';
 import { MoodGrid, WeatherPills, useMoods } from './AtmosphereMoods';
+import { BlockHeader } from '@/components/ui/Block';
 
 // ============================================
 // Props
@@ -95,17 +96,13 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
         {/* Music (Mistwarden): the playlists, and YouTube where the server allows it */}
         <section>
-          <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
-            Music
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Music</BlockHeader>
           {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
         </section>
 
         {/* Weather: the particle overlay on its own */}
         <section>
-          <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
-            Weather
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Weather</BlockHeader>
           <WeatherPills label="Weather" value={activeAtmosphereEffect} onChange={handleEffectSelect} />
         </section>
 
@@ -123,7 +120,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         <QueueList isGM={false} userId={user?.id} />
         {playersMayQueue && isOpen && campaign && (
           <section>
-            <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">Add to the queue</h3>
+            <BlockHeader tone="sub" className="mb-(--sub-gap)">Add to the queue</BlockHeader>
             <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />
           </section>
         )}

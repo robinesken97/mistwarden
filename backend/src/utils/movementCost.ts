@@ -1,0 +1,176 @@
+// Added for Mistwarden on 2026-12-14 (C-p08).
+// ============================================
+// Movement on a square grid: what a move costs, and the turn's budget
+// (SRD 5.1, Movement and Position: Difficult Terrain, Climbing and Swimming,
+// Being Prone; Actions in Combat: Dash; Falling).
+//
+// The same file, byte for byte, in backend/src/utils and frontend/src/utils
+// (visionParity.test.ts). The server counts the feet a combatant moved on its
+// turn with it and refuses a move past the speed (services/movement.ts); the
+// measure tool draws the same costs square by square, so the two never
+// disagree. Both only while the campaign's `automation.movement` is on
+// (movementRule).
+//
+// Cells are grid squares as token positions count them: x from the left, y
+// from the bottom. A token's footprint is its size in squares from there.
+// ============================================
+
+export interface Cell {
+  x: number;
+  y: number;
+}
+
+export interface MoveRules {
+  feetPerSquare: number;
+  /** flat: every diagonal one square (5E); alternating: every second diagonal two (Fantasy d20). */
+  diagonalRule?: 'flat' | 'alternating';
+  /** The map's difficult squares (difficultCellSet). */
+  difficult: ReadonlySet<string>;
+  /** The moving token's size in squares; 1 by 1 when missing. */
+  size?: { width: number; height: number } | null;
+  /**
+   * Climbing or swimming without a climbing or swimming speed: each foot costs 1 extra foot, added to what difficult
+   * terrain costs (moveMultiplier). The caller decides it (moveIsSlowed).
+   */
+  slowed?: boolean;
+}
+
+/** How a combatant moves this turn: climbing or swimming (TurnEconomy.moving). Walking is the default and has no value. */
+export type MoveMode = 'climb' | 'swim';
+export const MOVE_MODES: readonly MoveMode[] = ['climb', 'swim'];
+
+/** Whether a move in `mode` costs extra: climbing or swimming without the speed for it (SRD 5.1, Climbing, Swimming, Crawling). */
+export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }): boolean {
+  if (!mode) return false;
+  const speed = speeds[mode];
+  return !(typeof speed === 'number' && speed > 0);
+}
+
+/** What one foot costs: 1, plus 1 into difficult terrain, plus 1 while climbing or swimming without the speed (3 for both). */
+export function moveMultiplier(difficult: boolean, slowed: boolean): number {
+  return 1 + (difficult ? 1 : 0) + (slowed ? 1 : 0);
+}
+
+export const cellKey = (cell: Cell): string => `${cell.x},${cell.y}`;
+
+/** A map's stored difficult squares as a set of cellKey, the malformed ones left out. */
+export function difficultCellSet(stored: unknown): Set<string> {
+  const cells = Array.isArray(stored) ? stored : [];
+  const keys = new Set<string>();
+  for (const c of cells) {
+    if (c && typeof c === 'object' && Number.isInteger((c as Cell).x) && Number.isInteger((c as Cell).y)) keys.add(cellKey(c as Cell));
+  }
+  return keys;
+}
+
+/**
+ * The squares a token's origin passes on a straight line from `from` to `to`:
+ * one per step, a diagonal step counting one, `to` included and `from` not.
+ * Positions between squares are taken to the nearest square first.
+ */
+export function straightPath(from: Cell, to: Cell): Cell[] {
+  const a = { x: Math.round(from.x), y: Math.round(from.y) };
+  const b = { x: Math.round(to.x), y: Math.round(to.y) };
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy));
+  const path: Cell[] = [];
+  for (let i = 1; i <= steps; i++) path.push({ x: a.x + Math.round((dx * i) / steps), y: a.y + Math.round((dy * i) / steps) });
+  return path;
+}
+
+/** Whether any square of a token's footprint at `cell` is difficult terrain. */
+function entersDifficult(cell: Cell, rules: MoveRules): boolean {
+  const width = Math.max(1, Math.ceil(rules.size?.width ?? 1));
+  const height = Math.max(1, Math.ceil(rules.size?.height ?? 1));
+  for (let dx = 0; dx < width; dx++) {
+    for (let dy = 0; dy < height; dy++) {
+      if (rules.difficult.has(cellKey({ x: cell.x + dx, y: cell.y + dy }))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * What each step of `path` costs in feet, from `from`: a square is the map's
+ * feet per square, twice that where the token's footprint enters difficult
+ * terrain, once more while climbing or swimming without the speed (`slowed`);
+ * on the alternating rule every second diagonal counts two squares.
+ */
+export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): number[] {
+  let prev = { x: Math.round(from.x), y: Math.round(from.y) };
+  let diagonals = 0;
+  return path.map((cell) => {
+    let squares = 1;
+    if (cell.x !== prev.x && cell.y !== prev.y) {
+      diagonals += 1;
+      if (rules.diagonalRule === 'alternating' && diagonals % 2 === 0) squares = 2;
+    }
+    prev = cell;
+    return squares * rules.feetPerSquare * moveMultiplier(entersDifficult(cell, rules), rules.slowed === true);
+  });
+}
+
+/** The feet a move along `path` from `from` costs (stepCosts added up). */
+export function pathCostFt(from: Cell, path: readonly Cell[], rules: MoveRules): number {
+  return stepCosts(from, path, rules).reduce((sum, ft) => sum + ft, 0);
+}
+
+/** The feet of a straight line from `from` to `to`, terrain left out: how far a spell's range reaches. */
+export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRule?: 'flat' | 'alternating'): number {
+  return pathCostFt(from, straightPath(from, to), { feetPerSquare, diagonalRule, difficult: new Set() });
+}
+
+/**
+ * The campaign's movement rule (`automation.movement`): `auto` counts the feet moved on a turn and stops the creature at
+ * its speed, `manual` counts nothing and says nothing. Two states: a stored `suggest` reads as `auto`. A campaign from
+ * before the rule has no value: `manual` where every rule it stored is by hand (the Table preset), else `auto`.
+ */
+export function movementRule(automation: unknown): 'auto' | 'manual' {
+  const stored = automation && typeof automation === 'object' ? (automation as Record<string, unknown>) : {};
+  if (stored.movement !== undefined) return stored.movement === 'manual' ? 'manual' : 'auto';
+  // `dice` and `reactionTimeout` are no rules with a mode.
+  const modes = Object.entries(stored).filter(([key, mode]) => key !== 'dice' && key !== 'reactionTimeout' && mode !== undefined).map(([, mode]) => mode);
+  return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
+}
+
+/** The feet a combatant may move this turn: its speed for how it moves, the same again once it has taken Dash. */
+export function movementBudgetFt(speedFt: number, economy: { dashed?: boolean }): number {
+  return speedFt * (economy.dashed ? 2 : 1);
+}
+
+/** The feet left this turn; below 0 where the speed dropped after the move. */
+export function movementLeftFt(speedFt: number, economy: { dashed?: boolean; movementFt: number }): number {
+  return movementBudgetFt(speedFt, economy) - economy.movementFt;
+}
+
+/**
+ * What standing up from prone costs: half the creature's speed (SRD 5.1, Being Prone), rounded down to whole feet.
+ * The speed is the one the budget is made of, before Dash.
+ */
+export function standUpCostFt(speedFt: number): number {
+  return Math.max(0, Math.floor(speedFt / 2));
+}
+
+/**
+ * Why the creature cannot stand up now, or null: "You can't stand up if you don't have enough movement left, or if
+ * your speed is 0" (SRD 5.1, Being Prone). A speed of 0 (grappled, restrained, exhaustion 5) leaves no movement.
+ */
+export function standUpRefusal(speedFt: number, economy: { dashed?: boolean; movementFt: number }): string | null {
+  if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up';
+  const cost = standUpCostFt(speedFt);
+  if (movementLeftFt(speedFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn`;
+  return null;
+}
+
+/** The most falling damage: 20d6 (SRD 5.1, Falling). */
+export const FALL_MAX_DICE = 20;
+
+/**
+ * The bludgeoning damage of a fall of `feet` (SRD 5.1, Falling): 1d6 for every 10 feet fallen, to a maximum of 20d6;
+ * a fall shorter than 10 feet deals none. The creature lands prone unless it avoids taking damage from the fall.
+ */
+export function fallingDamage(feet: number): { dice: number; expression: string | null; prone: boolean } {
+  const dice = Number.isFinite(feet) && feet > 0 ? Math.min(FALL_MAX_DICE, Math.floor(feet / 10)) : 0;
+  return { dice, expression: dice > 0 ? `${dice}d6` : null, prone: dice > 0 };
+}

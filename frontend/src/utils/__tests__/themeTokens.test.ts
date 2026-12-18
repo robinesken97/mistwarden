@@ -155,7 +155,7 @@ describe('themed surfaces use semantic tokens', () => {
   // not remap would stay light on the light panel. Two are labels on a fill
   // that stays as drawn: stone-900 on the lime, amber and warning fills,
   // white on the armed red Clear button.
-  it('turns every text colour of the GM tool panels dark on a light theme', () => {
+  it('turns every text colour of the DM tool panels dark on a light theme', () => {
     const block = /\[data-scheme='light'\] \.gm-panels \{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
     const remapped = new Set([...block.matchAll(/--color-([a-z]+-\d+):/g)].map((m) => m[1]));
     const ON_A_FILL = new Set(['stone-900', 'white']);
@@ -229,11 +229,12 @@ describe('the button utilities in index.css', () => {
     expect(danger).not.toMatch(/\b(?:bg|ring)-red-\d/);
   });
 
-  it('write the secondary button in readable brand text, and its hover label on brand', () => {
+  it('write the secondary button in ink on the one fill (style B), never in the brand fill, a step lighter on hover', () => {
     const secondary = utility('btn-secondary');
-    expect(secondary).toMatch(/\btext-brand-ink\b/);
+    expect(secondary).toMatch(/\bbg-fill\b/);
+    expect(secondary).toMatch(/\btext-ink\b/);
     expect(secondary).not.toMatch(/\btext-brand(?![-\w])/);
-    expect(secondary).toMatch(/\bhover:text-brand-text\b/);
+    expect(secondary).toMatch(/\bhover:bg-fill-on\b/);
   });
 });
 

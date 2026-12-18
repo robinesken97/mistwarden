@@ -24,6 +24,9 @@ import Button from '@/components/ui/Button';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
 import { BACKUP_CODE_COUNT } from '@/constants/accountLimits';
+import { Block, BlockHeader } from '@/components/ui/Block';
+import { RowText } from '@/components/ui/Row';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Inline Disable Form
@@ -79,14 +82,14 @@ function DisableForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-moss-green/10 pt-4">
+    <form onSubmit={handleSubmit} className="mt-4 space-y-6 border-t border-moss-green/10 pt-4">
       {error && (
         <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">
           {error}
         </div>
       )}
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+      <Block>
+        <FieldLabel>Current Password</FieldLabel>
         <input
           type="password"
           value={password}
@@ -96,11 +99,11 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           placeholder="Enter your password"
           autoComplete="current-password"
         />
-      </div>
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">
+      </Block>
+      <Block>
+        <FieldLabel>
           Authentication Code
-        </label>
+        </FieldLabel>
         <input
           type="text"
           inputMode="numeric"
@@ -113,7 +116,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           placeholder="000000"
           autoComplete="one-time-code"
         />
-      </div>
+      </Block>
       <div className="flex gap-2">
         <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
           Cancel
@@ -183,7 +186,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
         </div>
         <div>
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">New Backup Codes</p>
+            <BlockHeader as="div" tone="sub">New backup codes</BlockHeader>
             <button onClick={copyAll} className="flex items-center gap-1 text-xs text-brand-ink hover:underline">
               {copyState === 'copied' ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copyState === 'copied' ? 'Copied!' : 'Copy all'}
@@ -208,12 +211,12 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-moss-green/10 pt-4">
+    <form onSubmit={handleSubmit} className="mt-4 space-y-6 border-t border-moss-green/10 pt-4">
       {error && (
         <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
       )}
-      <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+      <Block>
+        <FieldLabel>Current Password</FieldLabel>
         <input
           type="password"
           value={password}
@@ -223,7 +226,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
           placeholder="Enter your password"
           autoComplete="current-password"
         />
-      </div>
+      </Block>
       <div className="flex gap-2">
         <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
           Cancel
@@ -257,17 +260,17 @@ export default function MFASection() {
 
   return (
     <div className="space-y-4">
-      {/* Status Row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      {/* Status Row: the buttons go under the words where both do not fit (a phone) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-3">
           {isEnabled ? (
-            <ShieldCheck className="w-5 h-5 text-brand-ink" />
+            <ShieldCheck className="w-5 h-5 shrink-0 text-brand-ink" />
           ) : (
-            <Shield className="w-5 h-5 text-stone-gray" />
+            <Shield className="w-5 h-5 shrink-0 text-stone-gray" />
           )}
-          <div>
-            <h3 className="text-sm font-semibold text-brand-ink">Two-Factor Authentication</h3>
-            <p className="text-xs text-warm-gray">
+          <RowText
+            title={<span role="heading" aria-level={3}>Two-Factor Authentication</span>}
+            line={<>
               {isEnabled ? (
                 <>
                   <span className="text-brand-ink font-medium">Enabled</span>
@@ -283,8 +286,8 @@ export default function MFASection() {
               {!isEnabled && isAdmin && (
                 <span className="ml-2 text-accent-ink font-medium">Admin accounts should enable MFA</span>
               )}
-            </p>
-          </div>
+            </>}
+          />
         </div>
 
         {/* Action buttons */}

@@ -11,9 +11,11 @@ import { useTokenListIgnoringMovement } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import campaignService from '@/services/campaign.service';
 import type { Token } from '@/types';
-import { Binary, Caption, ColourGrid, GroupHeading, Help, Seg, Sep } from './map/cardParts';
+import { Binary, Caption, ColourGrid, GroupHeading, Seg, Sep } from './map/cardParts';
 import { parseSpiritStyle } from '@/utils/styleAllowlists';
 import { apiErrorMessage } from '@/utils/errors';
+import { Select } from '@/components/ui/Input';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 
 // ============================================
 // Spirit Layer Style Options
@@ -255,22 +257,21 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       {errorMsg && <p role="alert" className="m-0 rounded-xl border border-danger/20 bg-danger/10 px-3 py-2 text-sm text-danger-ink">{errorMsg}</p>}
 
       <GroupHeading>Only on your screen</GroupHeading>
-      <Binary label="Planes" off="Active" on="Both" value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
-      <Binary label="Spirit tokens" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
+      <Binary label="Planes" off="Active" on="Both" choices value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
+      <Binary label="Spirit tokens" hint="Spirit tokens on your screen" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
 
       <Sep />
       <GroupHeading>For everyone in this campaign</GroupHeading>
       {/* The server opens or closes the veil; the control waits for its answer. */}
-      <Binary label="Spirit realm" off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
-      <Help>Open lets players cross into the spirit realm. You always see into it.</Help>
+      <Binary label="Spirit realm" hint="Open, players may cross into it" off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
       <Caption value={isSavingStyle ? 'Saving…' : undefined}>Atmosphere</Caption>
       <div className="relative shrink-0">
         <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full border border-ink/30" style={{ background: swatchOf(selectedStyle) }} />
-        <select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="input-field w-full pl-9 text-sm pointer-coarse:text-base">
+        <Select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="w-full pl-9! text-sm pointer-coarse:text-base">
           {SPIRIT_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
-        </select>
+        </Select>
       </div>
-      <Help>{style.description}</Help>
+      <Hint>{style.description}</Hint>
       {selectedStyle === 'custom' && (<>
         <ColourGrid label="Hue" swatches={[]} value={customColor} onChange={handleCustomColorChange} />
         <Seg
@@ -285,17 +286,18 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       <Sep />
       <GroupHeading>For everyone on this scene</GroupHeading>
       {!viewedMap ? (
-        <Help>No scene is loaded.</Help>
+        <Hint>No scene is loaded.</Hint>
       ) : spiritTokens.length === 0 ? (
-        <Help>No tokens are in the spirit realm on this scene.</Help>
+        <Hint>No tokens are in the spirit realm on this scene.</Hint>
       ) : (<>
-        <Caption>{`Spirits in the realm (${spiritTokens.length})`}</Caption>
+        <BlockHeader as="div" tone="sub" count={spiritTokens.length}>Spirits in the realm</BlockHeader>
         {/* Its own scroll, at most 3 rows tall, so the card stays shorter than the map. */}
         <div role="group" aria-label="Spirits in the realm" tabIndex={0} className="flex max-h-[12.25rem] pointer-coarse:max-h-[14.5rem] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 p-2 focus-visible:outline-2 focus-visible:outline-brand">
           {spiritTokens.map((token) => (
             <Binary
               key={token.id}
               label={token.name}
+              hint={token.visible ? 'Players in the realm see it' : 'Only you see it'}
               off="Hidden"
               on="Shown"
               value={token.visible}
@@ -305,7 +307,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
           ))}
         </div>
       </>)}
-      <Help>Send a token here from its menu: Send to Spirit Realm.</Help>
+      <Hint>Send a token here from its menu: Send to Spirit Realm.</Hint>
     </>
   );
 }

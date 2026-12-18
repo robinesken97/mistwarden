@@ -8,9 +8,10 @@
  * (labelled Fortune / Misfortune for Fantasy d20).
  *
  * On a 5E character whose conditions count on rolls, what only the table
- * knows is one tap above the list: the source of a Frightened roller's fear
- * in sight, and a prone target within 5 feet or farther (no target is picked
- * on the map, so it is offered for every attack). A save a condition fails
+ * knows is a switch above the list (RollSituationRows, as the sheet's roll
+ * popup has them): the source of a Frightened roller's fear in sight, and a
+ * prone target within 5 feet or farther (no target is picked on the map, so
+ * it is offered for every attack). A save a condition fails
  * outright is logged as an automatic failure in auto (rollModes.ts); in
  * suggest its row offers Fail beside the roll.
  *
@@ -20,13 +21,15 @@
  * which closes itself: the popover's placing and closers are off there.
  */
 
+import type { HitDieRoll } from '@/utils/hitDice';
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
-import TogglePill from '@/components/ui/TogglePill';
+import { BlockHeader } from '@/components/ui/Block';
+import RollSituationRows from '@/components/character-sheets/RollSituationRows';
 import { useTokenConditions } from '@/stores/gameStore';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
@@ -37,7 +40,8 @@ import {
 } from '@/utils/characterRolls';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
+import { sheetModifiers, waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
@@ -66,9 +70,10 @@ interface CharacterRollPickerProps {
    * for themselves is how the roll menu got its ownership check wrong.
    *
    * Resolves whether the roll was made, when the host can tell, so a hit die
-   * is spent only for a roll that was.
+   * is spent only for a roll that was. A weapon's damage comes with its typed
+   * parts, for the host to send with the roll.
    */
-  onRoll: (expression: string, purpose: string, characterName?: string) => void | Promise<boolean>;
+  onRoll: (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
   /**
    * The name to file rolls under in place of the character's. The dice log
    * goes to the whole table, so a picker opened from an obscured token passes
@@ -77,9 +82,11 @@ interface CharacterRollPickerProps {
   publicName?: string;
   /**
    * Called when the chosen roll spends a hit die, with the position of the
-   * pool. The roll itself still goes through `onRoll`; this is the decrement.
+   * pool and the roll as the picker would have made it, filed under the name
+   * it shows. The spend makes the roll (the server rolls it and heals), so
+   * it does not also go through `onRoll`.
    */
-  onSpendHitDie?: (index: number) => void;
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void;
   /**
    * Roll initiative for the token this picker was opened from, sending the
    * result to the initiative tracker rather than only to the dice log.
@@ -122,10 +129,9 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
   if (rolls.length === 0) return null;
 
   return (
-    <div>
-      <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-warm-gray bg-parchment/40">
-        {title}
-      </div>
+    // 16 px under the last row, as above the next section's heading: the hairline between them has equal air.
+    <div className="pb-4">
+      <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">{title}</BlockHeader></div>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
         const row = (
@@ -137,7 +143,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
           >
             <Dices className="w-3 h-3 text-brand-ink shrink-0" />
             <span className="flex-1">{opt.label}</span>
-            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails · {fails.reason}</span>}
+            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails: {fails.reason}</span>}
           </button>
         );
         if (!fails?.fail) return row;
@@ -270,6 +276,8 @@ export default function CharacterRollPicker({
       : opt;
   };
   const frightened = (conditions?.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
+  // A feature that waits on direct sunlight (Sunlight Sensitivity-style) offers its switch.
+  const sunlight = !!sheet && waitsOnContext(sheetModifiers(sheet), 'inSunlight');
   const attacks = !!rolls?.combat.some((opt) => opt.kind === 'attack');
   const failsFor = (opt: RollOption) => {
     if (!rulesCount || opt.kind !== 'save') return null;
@@ -283,15 +291,10 @@ export default function CharacterRollPicker({
   const handleRollOption = (opt: RollOption) => {
     const { expression, purpose } = rolledFor(opt);
 
-    const made = onRoll(expression, purpose, publicName ?? character?.name);
-    // Spent once the roll is made: a refused roll used to take the die
-    // anyway. After the roll, so a failure to decrement cannot swallow it.
+    // A hit die is rolled by its spend, once (character.hitdice.spend with heal).
     const hitDiceIndex = opt.hitDiceIndex;
-    if (hitDiceIndex !== undefined) {
-      void Promise.resolve(made).then((ok) => {
-        if (ok !== false) onSpendHitDie?.(hitDiceIndex);
-      });
-    }
+    if (hitDiceIndex !== undefined) onSpendHitDie?.(hitDiceIndex, { expression, purpose, characterName: publicName ?? character?.name });
+    else onRoll(expression, purpose, publicName ?? character?.name, ...(opt.damageParts ? [opt.damageParts] : []));
     onClose();
   };
 
@@ -350,32 +353,21 @@ export default function CharacterRollPicker({
         </div>
       )}
 
-      {/* What only the table knows, one tap each: the fear source in sight, a prone target's distance. */}
-      {rulesCount && !loading && (frightened || attacks) && (
-        <div data-roll-situation className="shrink-0 space-y-2 px-3 py-2 border-b border-moss-green/10">
-          {frightened && (
-            <TogglePill on={!!situation.fearSourceInSight} onToggle={() => setSituation((s) => ({ ...s, fearSourceInSight: !s.fearSourceInSight }))}
-              title="Frightened: disadvantage on attacks and checks while the source of the fear is in sight" className="w-full">Fear source in sight</TogglePill>
-          )}
-          {attacks && (
-            <div role="group" aria-label="Prone target" className="grid grid-cols-[auto_1fr_1fr] items-center gap-2">
-              <span className="text-xs text-warm-gray whitespace-nowrap">Prone target</span>
-              {(['within5ft', 'farther'] as const).map((at) => (
-                <TogglePill key={at} on={situation.targetProne === at} onToggle={() => setSituation((s) => ({ ...s, targetProne: s.targetProne === at ? undefined : at }))}
-                  title={at === 'within5ft' ? 'Attacking a prone target from within 5 feet: advantage' : 'Attacking a prone target from farther away: disadvantage'}>
-                  {at === 'within5ft' ? 'Within 5 ft' : 'Farther'}
-                </TogglePill>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Content */}
       <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
+        {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
+            draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
+        {rulesCount && !loading && (frightened || attacks || sunlight) && (
+          <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
+            <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
+            <div className="mt-[calc(var(--sub-gap)-var(--row-air))]">
+              <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
+            </div>
+          </div>
+        )}
         {loading && (
           <div className="flex items-center justify-center py-8 text-warm-gray text-sm">
-            Loading rolls…
+            Loading rolls
           </div>
         )}
 
@@ -389,10 +381,8 @@ export default function CharacterRollPicker({
             nothing else rollable on it: being in a fight does not depend on
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
-          <div className="border-b border-moss-green/10">
-            <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-warm-gray bg-parchment/40">
-              Initiative
-            </div>
+          <div className="border-b border-moss-green/10 pb-4">
+            <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}
@@ -425,10 +415,10 @@ export default function CharacterRollPicker({
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
             {rolls.savingThrows.length > 0 && (
-              <Section title="Saving Throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
+              <Section title="Saving throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
             <Section title="Combat" rolls={rolls.combat} mode={mode} onRoll={handleRollOption} compact={compact} />
-            <Section title="Hit Dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
+            <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
           </div>
         )}
       </div>
@@ -442,7 +432,6 @@ export default function CharacterRollPicker({
           their name, and there is nothing to file it under until then. */}
       {!loading && !error && character && (
         <CustomRollFooter
-          compact={compact}
           onRoll={(expression, purpose) => { onRoll(expression, purpose, publicName ?? character.name); onClose(); }}
         />
       )}
@@ -468,7 +457,7 @@ export default function CharacterRollPicker({
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   240,
           maxWidth:   300,
-          maxHeight:  520,
+          maxHeight:  'min(580px, calc(100dvh - 2rem))',
         }}
       >
         {/* Header */}

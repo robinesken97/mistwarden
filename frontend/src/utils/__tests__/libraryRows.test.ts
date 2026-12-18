@@ -6,14 +6,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, shortLine,
+  appliedItem, appliedSpell, canEquip, libraryChanged, linkedItem, linkedSpell, withLibraryItem, withLibrarySpell, inventoryParts,
 } from '../libraryRows';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 function item(over: Partial<ItemSummary> = {}): ItemSummary {
   return {
-    id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
+    ...EMPTY_STRUCTURE, id: 'staff', name: 'Ironwood Staff', source: 'custom', gameSystem: null, campaignId: null, kind: 'weapon',
     subtype: 'Simple melee', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 250, weightLb: 4,
     damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'], armorClass: null, strengthReq: null, bonus: null,
     stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-01T10:00:00.000Z', ...over,
@@ -33,6 +34,8 @@ describe('an item picked from the library', () => {
     expect(withLibraryItem([], item())).toEqual([{
       name: 'Ironwood Staff', quantity: 1, weight: 4, value: 2.5, notes: '1d6 bludgeoning; Versatile (1d8)',
       equippable: true, equipped: false, requiresAttunement: false, attuned: false,
+      // The library's own data, which the rules read (rules/fifthEdition.ts itemRowData).
+      kind: 'weapon', subtype: 'Simple melee', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'], 
       libraryItemId: 'staff', libraryAppliedId: 'staff', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     }]);
   });
@@ -76,10 +79,15 @@ describe('a linked inventory row', () => {
     expect(libraryChanged({ ...row, librarySyncedAt: undefined }, item())).toBe(true);
   });
 
+  it('applied again keeps the Two-handed switch, which is the player\'s', () => {
+    expect(appliedItem({ ...row, hands: 2 }, item()).hands).toBe(2);
+  });
+
   it('applied again takes the library\'s fields and keeps quantity, equipped, attuned and notes', () => {
     const changed = item({ id: 'our-staff', baseItemId: 'staff', name: 'Ironwood Staff +1', costCp: 50_000, weightLb: 3, requiresAttunement: true, updatedAt: '2026-12-03T00:00:00.000Z' });
     expect(appliedItem(row, changed)).toEqual({
       ...row, name: 'Ironwood Staff +1', value: 500, weight: 3, equippable: true, requiresAttunement: true,
+      kind: 'weapon', subtype: 'Simple melee', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'], 
       libraryItemId: 'staff', libraryAppliedId: 'our-staff', librarySyncedAt: '2026-12-03T00:00:00.000Z',
     });
   });
@@ -137,15 +145,60 @@ describe('canEquip: only what is worn or wielded offers Equip', () => {
   });
 });
 
-describe('shortLine: damage and range, or AC, no semicolon', () => {
-  it('keeps damage and range of a weapon, and an armor\'s AC', () => {
-    expect(shortLine('1d8 piercing; Ammunition (range 150/600), heavy, two-handed')).toBe('1d8 piercing · 150/600 ft');
-    expect(shortLine('1d6 bludgeoning; Versatile (1d8)')).toBe('1d6 bludgeoning');
-    expect(shortLine('AC 11 + Dex modifier')).toBe('AC 11 + Dex modifier');
-    expect(shortLine('AC 14')).toBe('AC 14');
+// Mistwarden, 2026-12-14 (p12): an inventory row's meta line, its own values and not its link's.
+describe('inventoryParts: the key values of an inventory row', () => {
+  const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', damage: null, properties: [] });
+  const sword = item({ id: 'sword', name: 'Longsword', kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'] });
+  const texts = (row: Parameters<typeof inventoryParts>[0], linked: Parameters<typeof inventoryParts>[1]) => inventoryParts(row, linked).map((p) => p.text);
+  it('reads an armor variant\'s AC with its bonus, and a shield\'s as a bonus', () => {
+    expect(texts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16, bonus: 1 }, libraryBonus: 1 }, chain)).toEqual(['Heavy', 'AC 17']);
+    expect(texts({ name: 'Adamantine Armor (Breastplate)', armor: { kind: 'medium', base: 14 } }, null)).toEqual(['Medium', 'AC 14']);
+    expect(texts({ name: 'Shield', armor: { kind: 'shield', base: 2 } }, null)).toEqual(['AC +2']);
+    // Named by hand, no bonus of its own: the name's, as the sheet's AC counts it; never twice.
+    expect(texts({ name: '+1 Chain Mail', armor: { kind: 'heavy', base: 16 } }, null)).toEqual(['Heavy', 'AC 17']);
   });
-  it('gives other text back as written, with its semicolons set apart', () => {
-    expect(shortLine('Bought in the market; a gift')).toBe('Bought in the market · a gift');
-    expect(shortLine('')).toBe('');
+  it('gives a weapon its category and its die with the damage type; the bonus is in its shown name', () => {
+    expect(inventoryParts({ name: '+2 Longsword', libraryBonus: 2 }, sword)).toEqual([{ text: 'Martial' }, { text: '1d8', damageType: 'slashing' }]);
+    expect(inventoryParts({ name: 'Longsword', kind: 'weapon', subtype: 'Simple melee weapons', damage: '1d6 bludgeoning' }, sword)).toEqual([{ text: 'Simple' }, { text: '1d6', damageType: 'bludgeoning' }]);
+    // Typed by hand: the damage its notes name; the rest of the notes is in the open row.
+    expect(inventoryParts({ name: 'Longbow', notes: '1d8 piercing; Ammunition (range 150/600)' }, null)).toEqual([{ text: '1d8', damageType: 'piercing' }]);
+    expect(texts({ name: 'Keepsake', notes: 'A gift from home' }, null)).toEqual([]);
+  });
+  it('gives anything else the facts of its kind: a potion its roll, a wand its charges left, a ring its attunement', () => {
+    const potion = item({ id: 'p', name: 'Potion of Healing', kind: 'potion', subtype: null, damage: null, properties: [] });
+    expect(texts({ name: 'Potion of Healing', useRoll: '2d4+2' }, potion)).toEqual(['2d4+2']);
+    expect(texts({ name: 'Wand of Fire', charges: { max: 7, used: 2, recharge: 'dawn' } }, null)).toEqual(['5 / 7 charges']);
+    const ring = item({ id: 'r', name: 'Ring of Protection', kind: 'ring', requiresAttunement: true });
+    expect(texts({ name: 'Ring of Protection', attuned: true }, ring)).toEqual(['Attuned']);
+    expect(texts({ name: 'Ring of Protection' }, ring)).toEqual(['Attunement']);
+  });
+});
+
+// Mistwarden, 2026-12-14 (C-p12): a magic variant the GM gave links to its plain item, and is not it.
+describe('a magic variant linked to its plain item', () => {
+  const chain = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', costCp: 7500, weightLb: 55 });
+  const variant = {
+    name: '+2 Chain Mail', quantity: 1, value: 6000, weight: 55, armor: { kind: 'heavy' as const, base: 16, bonus: 2 },
+    rarity: 'very rare' as const, libraryItemId: 'chain', libraryAppliedId: 'chain', libraryBonus: 2,
+  };
+
+  it('takes no plain Chain Mail added from the library: that gets a row of its own', () => {
+    const next = withLibraryItem([variant], chain);
+    expect(next).toHaveLength(2);
+    expect(next[0]).toEqual(variant);
+    expect(next[1]).toMatchObject({ name: 'Chain Mail', quantity: 1 });
+  });
+
+  it('keeps its name, price and bonus when the library is applied again', () => {
+    expect(appliedItem(variant, chain)).toMatchObject({ name: '+2 Chain Mail', value: 6000, rarity: 'very rare', libraryBonus: 2, armor: { base: 16, bonus: 2 } });
+  });
+});
+
+describe('an SRD wand picked from the library', () => {
+  it('takes its charges and the roll each charge past the first adds, as a row the GM gives does', () => {
+    const [row] = withLibraryItem([], item({ id: 'wand', name: 'Wand of Fireballs', kind: 'wand', subtype: null, damage: null, properties: [] }));
+    expect(row).toMatchObject({ charges: { max: 7, used: 0, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '8d6', useRollPerCharge: '1d6', useRollType: 'fire' });
+    const [staff] = withLibraryItem([], item());
+    expect(staff).not.toHaveProperty('charges');
   });
 });

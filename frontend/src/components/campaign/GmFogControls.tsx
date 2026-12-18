@@ -7,10 +7,12 @@
  * nothing that would change what players see.
  */
 
-import { useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
-import { Binary, ButtonRow, CardButton, GroupHeading, Help, Seg, Sep, type SegOption } from './map/cardParts';
+import { useAskTwice } from '@/hooks/useAskTwice';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { ButtonRow, CardButton, GroupHeading, Seg, Sep, type SegOption } from './map/cardParts';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
 
@@ -56,20 +58,6 @@ const MODES: SegOption<'fog-reveal' | 'fog-hide'>[] = [
   { value: 'fog-hide', label: 'Hide' },
 ];
 
-/** A button asked twice: its first press turns it into Confirm?, a press elsewhere puts that back. */
-function useAskTwice(run: () => void) {
-  const [asking, setAsking] = useState(false);
-  return {
-    asking,
-    press: () => {
-      if (!asking) { setAsking(true); return; }
-      setAsking(false);
-      run();
-    },
-    reset: () => setAsking(false),
-  };
-}
-
 /** GM tools' Fog tab (the card's body; MapCanvas puts the armed tool down when the tab or card closes). */
 export default function GmFogControls({
   fogMode,
@@ -96,21 +84,20 @@ export default function GmFogControls({
   return (
     <>
       <GroupHeading>For everyone on this scene</GroupHeading>
-      {/* Off puts an armed tool down first: a reveal box dragged with fog off would change nothing players can see. */}
-      <Binary
-        label="Fog"
-        value={fogEnabled}
-        onChange={(next) => {
-          if (!next) onFogModeChange(null);
-          onFogEnabledChange(next);
-        }}
-      />
-      {!fogEnabled && (
-        <Help>
-          Fog is off. Players see the whole map (dynamic lighting still applies).
-          What you had revealed is kept for when you turn it back on.
-        </Help>
-      )}
+      {/* A settings row as Terrain's (terrain mock 5); off, its line says what players see, and that the reveals are kept. */}
+      <BlockRows>
+        <BlockRow label="Fog" hint={fogEnabled ? 'Players see only what is revealed' : 'Off. Players see the whole map, lighting still applies. What you revealed is kept'}>
+          {/* Off puts an armed tool down first: a reveal box dragged with fog off would change nothing players can see. */}
+          <OnOff
+            label="Fog"
+            checked={fogEnabled}
+            onChange={(next) => {
+              if (!next) onFogModeChange(null);
+              onFogEnabledChange(next);
+            }}
+          />
+        </BlockRow>
+      </BlockRows>
 
       {fogEnabled && (<>
         <Sep />
@@ -121,14 +108,14 @@ export default function GmFogControls({
           <Seg label="Brush size" options={BRUSH_SIZES} value={brushSquares} onChange={(v) => v !== null && onBrushSquaresChange(v)} />
         )}
         {fogMode && (
-          <Help>
+          <Hint>
             {fogShape === 'brush'
               ? <>Paint over the map to {verb} what the brush touches.</>
               : fogShape === 'lasso'
                 ? <>Draw round an area; letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
                 : <>Drag a box over the map. The selection snaps to whole squares; click a single square to {verb} just that one.</>}
             {' '}Esc or right-drag cancels.
-          </Help>
+          </Hint>
         )}
         <Sep />
         <ButtonRow>
@@ -156,7 +143,7 @@ export default function GmFogControls({
       </>)}
 
       {/* Explored memory is separate from fog: it is what players' own
-          vision has uncovered on a lit map, and only the GM can forget it. */}
+          vision has uncovered on a lit map, and only the DM can forget it. */}
       {onResetExploration && (
         <CardButton
           onClick={reset.press}

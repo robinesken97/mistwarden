@@ -49,7 +49,7 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
   if (userRole === CampaignRole.GM) {
     return (
       <p className={hint}>
-        To leave, hand the GM seat to another member first: in <strong>Campaign Settings</strong>, on the{' '}
+        To leave, hand the DM seat to another member first: in <strong>Campaign Settings</strong>, on the{' '}
         <strong>Members</strong> tab, click the crown beside them.
       </p>
     );
@@ -87,7 +87,7 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
         message={
           'You stop seeing and playing in this campaign straight away. Your characters in it go back to My Characters, '
           + 'and your personal notes and saved rolls stay on your dashboard, under Notes From Campaigns You Have Left. '
-          + 'Your tokens stay on the map for the GM. To come back, the GM has to invite you again.'
+          + 'Your tokens stay on the map for the DM. To come back, the DM has to invite you again.'
         }
         confirmLabel="Leave Campaign"
         cancelLabel="Cancel"

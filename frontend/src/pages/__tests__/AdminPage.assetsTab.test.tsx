@@ -15,6 +15,7 @@ import { MemoryRouter } from 'react-router';
 import type { Asset } from '@/types';
 import { AssetScope, AssetType } from '@/types';
 import AdminPage from '../AdminPage';
+import { chooseOption, optionLabels } from '@/test/select';
 
 const showToast = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({
@@ -76,7 +77,7 @@ beforeEach(() => {
 });
 
 /** The scope filter above the table (each row has a scope picker of its own). */
-const scopeFilter = () => screen.getByRole('option', { name: 'All Scopes' }).closest('select') as HTMLSelectElement;
+const scopeFilter = () => screen.getAllByRole('combobox').find((c) => optionLabels(c).includes('All Scopes')) as HTMLButtonElement;
 
 async function openAssets() {
   render(
@@ -91,7 +92,7 @@ async function openAssets() {
 describe('the Assets tab', () => {
   it('keeps its filter when the admin comes back to it', async () => {
     await openAssets();
-    await userEvent.selectOptions(scopeFilter(), 'GLOBAL');
+    chooseOption(scopeFilter(), 'GLOBAL');
     await waitFor(() => expect(screen.queryByText('Personal Cave')).toBeNull());
 
     await userEvent.click(screen.getByRole('tab', { name: 'Users' }));
@@ -109,8 +110,8 @@ describe('the Assets tab', () => {
     api.listAssets.mockImplementation((params: { scope?: string }) =>
       new Promise((resolve) => { answers.push({ scope: params.scope, resolve }); }));
 
-    await userEvent.selectOptions(scopeFilter(), 'USER');
-    await userEvent.selectOptions(scopeFilter(), 'GLOBAL');
+    chooseOption(scopeFilter(), 'USER');
+    chooseOption(scopeFilter(), 'GLOBAL');
     await waitFor(() => expect(answers.map((a) => a.scope)).toEqual(expect.arrayContaining(['USER', 'GLOBAL'])));
 
     const last = <T,>(items: T[]): T => items[items.length - 1];
@@ -129,7 +130,7 @@ describe('the Assets tab', () => {
     );
     await openAssets();
 
-    await userEvent.selectOptions(screen.getAllByTitle('Change scope')[0], 'GLOBAL');
+    chooseOption(screen.getAllByTitle('Change scope')[0], 'GLOBAL');
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Asset not found', 'error'));
   });

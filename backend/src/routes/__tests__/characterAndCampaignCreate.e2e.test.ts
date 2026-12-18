@@ -163,7 +163,7 @@ describe('POST /api/characters with a game system that does not exist', () => {
 });
 
 describe('POST /api/campaigns', () => {
-  it('creates the campaign with the caller as its owner and GM', async () => {
+  it('creates the campaign with the caller as its owner and DM', async () => {
     const res = await owner.post('/api/campaigns').send({ name: '  The Lantern Road  ', gameSystem: 'FIFTH_EDITION' });
 
     expect(res.status).toBe(201);

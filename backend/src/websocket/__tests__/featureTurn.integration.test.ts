@@ -34,6 +34,14 @@ type Hook = { text: string; characterId?: string };
 let toGm: Hook[] = [];
 let toOwner: Hook[] = [];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Polls `ok` until it holds (or `ms` pass): the hook and the sheet change come after the initiative event, so a fixed sleep races them on a slow runner. */
+const until = async (ok: () => boolean | Promise<boolean>, ms = 5000) => {
+  const end = Date.now() + ms;
+  while (!(await ok()) && Date.now() < end) await sleep(50);
+};
+/** Both the DM and the owner hear a feature's line: wait for both, or a late one leaks into the next test. */
+const heard = (n = 1) => until(() => toGm.length >= n && toOwner.length >= n);
+const hpIs = (current: number) => async () => (await stored()).hp.current === current;
 const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<{ ok: boolean }>((resolve) => { socket.emit(event, payload, resolve); });
 const combatant = (tokenId: string, characterId: string | null): CombatantEntry => ({
   tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: characterId ? 'player' : 'npc', disposition: null, characterId,
@@ -101,9 +109,10 @@ afterAll(async () => {
 describe('Survivor, at the start of the turn', () => {
   const champion = (current: number) => ({ classes: [{ name: 'Fighter', level: 18 }], featuresAndTraits: [{ name: 'Survivor' }], hp: { current, maximum: 100, temporary: 0 } });
 
-  it('heals 5 + Constitution modifier at half hit points or less, and tells the GM and the owner', async () => {
+  it('heals 5 + Constitution modifier at half hit points or less, and tells the DM and the owner', async () => {
     await setSheet(champion(40));
     await start();
+    await heard();
     expect((await stored()).hp.current).toBe(48);
     expect(toGm.map((h) => h.text)).toEqual(['Survivor: heals 8']);
     expect(toOwner.map((h) => h.text)).toEqual(['Survivor: heals 8']);
@@ -124,6 +133,7 @@ describe('Survivor, at the start of the turn', () => {
     await setMode('manual');
     await setSheet(champion(40));
     await start();
+    await heard();
     expect((await stored()).hp.current).toBe(40);
     expect(toGm.map((h) => h.text)).toEqual(['Survivor: heals 8 (apply it by hand)']);
   });
@@ -136,6 +146,7 @@ describe('a rage at the end of the turn', () => {
     await setSheet(barbarian(5));
     await start();
     await next(); // Aria's turn ends
+    await heard();
     expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Rage: ends now unless you attacked a hostile creature or took damage/)]);
     toGm = [];
     await setSheet(barbarian(15));
@@ -148,6 +159,7 @@ describe('Thief\'s Reflexes, where the combat starts', () => {
   it('says the second turn', async () => {
     await setSheet({ classes: [{ name: 'Rogue', level: 17 }], featuresAndTraits: [{ name: "Thief's Reflexes" }] });
     await start();
+    await heard();
     expect(toOwner.map((h) => h.text)).toEqual([expect.stringMatching(/^Thief's Reflexes: take a second turn in the first round, at your initiative minus 10/)]);
   });
 });
@@ -159,6 +171,7 @@ describe('initiative, rolled', () => {
   it('Superior Inspiration gives a use back when none is left, and not otherwise', async () => {
     await setSheet(bard(4));
     await rollA();
+    await heard();
     expect((await stored()).featuresAndTraits[0].uses?.used).toBe(3);
     expect(toOwner.map((h) => h.text)).toEqual(['Superior Inspiration: gives back 1 to Bardic Inspiration']);
     await rollA();
@@ -169,6 +182,7 @@ describe('initiative, rolled', () => {
   it('Perfect Self gives 4 ki points back at 0, into the pool', async () => {
     await setSheet(monk(20));
     await rollA();
+    await heard();
     expect((await stored()).featuresAndTraits[0].pool?.used).toBe(16);
     expect(toGm.map((h) => h.text)).toEqual(['Perfect Self: gives back 4 to Ki']);
   });
@@ -177,6 +191,7 @@ describe('initiative, rolled', () => {
     await setMode('manual');
     await setSheet(monk(20));
     await rollA();
+    await heard();
     expect((await stored()).featuresAndTraits[0].pool?.used).toBe(20);
     expect(toGm.map((h) => h.text)).toEqual(['Perfect Self: gives back 4 to Ki (apply it by hand)']);
   });
@@ -187,19 +202,25 @@ describe('the Regenerate spell effect', () => {
     await setSheet({});
     expect(await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: srdSpellEffect('Regenerate') })).toMatchObject({ ok: true });
     await start();
+    await until(hpIs(41));
     expect((await stored()).hp.current).toBe(41);
     await next(); await next();
+    await until(hpIs(42));
     expect((await stored()).hp.current).toBe(42);
+    await heard(2);
   });
 
   it('only says it where the campaign keeps the clock by hand, and heals on suggest', async () => {
     await setMode('manual');
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: srdSpellEffect('Regenerate') });
     await start();
+    await heard();
     expect((await stored()).hp.current).toBe(40);
     expect(toGm.map((h) => h.text)).toEqual(['Regenerate: heals 1 (apply it by hand)']);
     await setMode('suggest');
     await next(); await next();
+    await until(hpIs(41));
     expect((await stored()).hp.current).toBe(41);
+    await heard(2);
   });
 });

@@ -14,7 +14,7 @@ import { forwardRef } from 'react';
 import { Loader2, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft' | 'soft-accent' | 'soft-ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -30,7 +30,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   iconOnly?: boolean;
 }
 
-const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 'soft-ghost'>, string> = {
   primary: 'btn-primary',
   secondary: 'btn-secondary',
   danger: 'btn-danger',
@@ -41,6 +41,22 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     'hover:bg-surface transition-colors duration-200 ' +
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
 };
+
+// Mistwarden (2026-12-14), style B's one button (mock `.btn`): soft filled, no
+// border, one 44 px height whatever the pointer, radius 10, 16 px semibold,
+// 16 px a side, an icon 8 px before the words, the words on their cap band.
+// soft is every Cancel, Done, Use, End, Move or Give; soft-ghost a Cancel beside a block header; soft-accent the main
+// action of a card or dialog. `size` does not apply to them.
+const SOFT = 'inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-base font-semibold whitespace-nowrap';
+const SOFT_VARIANTS: Partial<Record<ButtonVariant, string>> = {
+  // The fills of btn-secondary and btn-primary, written out: a custom utility and these would be ordered by the stylesheet.
+  soft: `${SOFT} bg-fill text-ink hover:bg-fill-on transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,
+  // The mock's `.btn.gh`: the soft button's shape with no fill, grey words (a Cancel beside a block header).
+  'soft-ghost': `${SOFT} bg-transparent text-ink-secondary hover:bg-fill hover:text-ink transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,
+  'soft-accent': `${SOFT} bg-accent text-accent-text hover:bg-accent-hover transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`,
+};
+/** Words centred on their cap height (text-box; Safari 17 centres the line box). */
+const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'text-sm px-3! py-1.5!',
@@ -66,13 +82,29 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     console.warn('[Button] iconOnly buttons need an aria-label for screen readers.');
   }
 
+  const soft = SOFT_VARIANTS[variant];
+  if (soft) {
+    return (
+      <button
+        ref={ref}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target disabled:opacity-50 disabled:cursor-not-allowed', className)}
+        {...rest}
+      >
+        {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
+        {typeof children === 'string' || typeof children === 'number' ? <span className={CAP}>{children}</span> : children}
+      </button>
+    );
+  }
+
   return (
     <button
       ref={ref}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        VARIANT_CLASSES[variant],
+        VARIANT_CLASSES[variant as Exclude<ButtonVariant, 'soft' | 'soft-accent' | 'soft-ghost'>],
         SIZE_CLASSES[size],
         iconOnly && 'p-2!',
         // 44 by 44 for a finger on a touch screen, a mouse's size elsewhere.

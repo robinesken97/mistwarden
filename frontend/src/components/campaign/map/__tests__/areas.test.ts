@@ -44,6 +44,13 @@ describe('areaPath', () => {
     expect(areaPath(spec({}), frame({ gridType: 'hexPointy' })).outline).toMatchObject({ centre: { x: 130, y: 120 } });
   });
 
+  it('covers the one square a trigger is clicked in, never a neighbour (p10)', () => {
+    // A 5 ft cube clicked anywhere in the square from (100, 100) to (150, 150).
+    const { outline } = areaPath(spec({ shape: 'cube', sizeFt: 5, anchorX: 112, anchorY: 141 }), frame());
+    expect(pointInArea(outline, { x: 125, y: 125 })).toBe(true);
+    for (const [x, y] of [[75, 125], [175, 125], [125, 75], [125, 175]]) expect(pointInArea(outline, { x, y })).toBe(false);
+  });
+
   it('covers whole squares with a snapped cube', () => {
     const { outline } = areaPath(spec({ shape: 'cube' }), frame());
     expect(outline).toEqual({ kind: 'polygon', points: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 200 }, { x: 100, y: 200 }] });
@@ -122,7 +129,10 @@ describe('the area layer', () => {
   const viewport: Viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 10, mapHeight: 10 };
   const area = (element: string, over: Partial<MapArea> = {}): MapArea => ({
     id: element, authorId: null, audience: 'ALL', shape: 'cone', anchorX: 130, anchorY: 120, angle: 0.3, sizeFt: 15, widthFt: null,
-    exact: false, element, animated: true, label: null, spellId: null, createdAt: '2026-11-28T00:00:00.000Z', ...over,
+    exact: false, element, animated: true, label: null, spellId: null,
+    followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+    kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
+    createdAt: '2026-11-28T00:00:00.000Z', ...over,
   });
 
   /**
@@ -230,13 +240,47 @@ describe('the area layer', () => {
     expect(areasAnimate([area('banana')], frame(), false, null)).toBe(false);
   });
 
-  it('draws an area for the GM alone for the GM only', () => {
+  it('draws an area for the DM alone for the DM only', () => {
     const { ctx, calls } = recordingContext(document.createElement('canvas'));
     const state = { areas: [area('fire', { audience: 'GM', label: 'Trap' })], frame: frame(), now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
     drawAreas(ctx, { ...state, showGmOnly: false }, viewport);
     expect(calls.some((c) => c.method === 'fillText')).toBe(false);
     drawAreas(ctx, { ...state, showGmOnly: true }, viewport);
     expect(calls.find((c) => c.method === 'fillText')?.args[0]).toBe('Trap');
+  });
+
+  it('draws a trigger as a dashed square with its name, "DM only" for the DM while hidden, and no token dots (p10)', () => {
+    const glyph = area('none', { id: 't', kind: 'trigger', shape: 'cube', anchorX: 125, anchorY: 125, sizeFt: 5, label: 'Glyph of Warding', hiddenFromPlayers: true });
+    const base = { areas: [glyph], frame: frame(), now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(), dotTokens: [{ x: 125, y: 125, r: 25 }] };
+    const draw = (showGmOnly: boolean, over: Partial<MapArea> = {}) => {
+      const { ctx, calls } = recordingContext(document.createElement('canvas'));
+      drawAreas(ctx, { ...base, areas: [{ ...glyph, ...over }], showGmOnly }, viewport);
+      return { labels: calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]), dashed: calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0), dots: calls.filter((c) => c.method === 'arc').length };
+    };
+    expect(draw(true)).toEqual({ labels: ['Glyph of Warding, DM only'], dashed: true, dots: 0 });
+    // Shown to the players once it fired and stayed: the name alone.
+    expect(draw(false, { hiddenFromPlayers: false }).labels).toEqual(['Glyph of Warding']);
+    // The DM's preview as a player: a hidden one is not there.
+    expect(draw(false)).toEqual({ labels: [], dashed: false, dots: 0 });
+  });
+
+  it('draws only what this device shows: auras, zones, names, and a dot per area on each token in it (p04)', () => {
+    const shown = { auras: true, zones: true, names: true, dots: true };
+    const zone = area('none', { id: 'z', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Fog Cloud' });
+    const aura = area('none', { id: 'a', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Aura', followTokenId: 'tok' });
+    const base = { areas: [zone, aura], frame: frame(), showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
+    const inside = { x: 100, y: 100, r: 25 };
+    const outside = { x: 400, y: 400, r: 25 };
+    const draw = (show: typeof shown) => {
+      const { ctx, calls } = recordingContext(document.createElement('canvas'));
+      drawAreas(ctx, { ...base, show, dotTokens: [inside, outside] }, viewport);
+      return { labels: calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]), dots: calls.filter((c) => c.method === 'arc' && c.args[2] === 6.25).length };
+    };
+    // Two labels; the token inside gets a dot for each area (half its radius across, 6.25), the one outside none.
+    expect(draw(shown)).toEqual({ labels: ['Fog Cloud', 'Aura'], dots: 2 });
+    expect(draw({ ...shown, auras: false })).toEqual({ labels: ['Fog Cloud'], dots: 1 });
+    expect(draw({ ...shown, zones: false, names: false })).toEqual({ labels: [], dots: 1 });
+    expect(draw({ ...shown, dots: false }).dots).toBe(0);
   });
 
   it('ticks slowly for areas only when the budget made them still, and not at all for areas that do not move', () => {

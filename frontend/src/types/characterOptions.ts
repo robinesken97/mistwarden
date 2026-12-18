@@ -8,6 +8,8 @@ export interface SpeciesNumbers {
   abilityBonuses: Array<{ ability: Ability; value: number }>;
   /** +1s the player places. */
   abilityChoices?: number;
+  /** The player places the bonuses: +2 to one score and +1 to another, or +1 to three. */
+  flexibleAbilities?: boolean;
   skills: string[];
   skillChoices?: number;
   languages: string[];

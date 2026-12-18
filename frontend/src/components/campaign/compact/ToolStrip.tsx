@@ -21,6 +21,7 @@
 import type { ReactNode } from 'react';
 import { SHEET_WIDTH } from '@/components/campaign/compact/BottomSheet';
 import { cn } from '@/utils/cn';
+import { Hint } from '@/components/ui/Block';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SHORT_SCREEN_QUERY } from '@/constants/layout';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -36,7 +37,7 @@ export const squareButton = (on: boolean) => cn(
 export const HEADER_BUTTON = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-ui px-3 text-sm font-semibold transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:cursor-not-allowed';
 
 /** A chip 44 pixels tall: a label around a hidden box or radio (CHIP_DOT shows it), or a button. */
-export const CHIP = 'group inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-full border border-ink/15 bg-paper px-3.5 text-sm text-ink has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:checked]:text-brand-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand';
+export const CHIP = 'group inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-full border border-ink/15 bg-paper px-3 text-sm text-ink has-[:checked]:border-brand has-[:checked]:bg-brand/15 has-[:checked]:text-brand-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand';
 
 /** The dot in a CHIP label, filled while its hidden box is ticked (as ui/CheckChip.tsx). */
 export const CHIP_DOT = 'size-2 shrink-0 rounded-full border border-current group-has-[:checked]:bg-current';
@@ -97,7 +98,7 @@ export default function ToolStrip({ label, title, actions, hint, tools, children
 
       {/* Under the header, scrolling inside the strip's height. */}
       <div data-strip-body="" className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-        <p className="pr-2 text-sm leading-snug text-ink-muted">{hint}</p>
+        <Hint className="pr-2">{hint}</Hint>
         {!short && toolRow}
         {children}
       </div>

@@ -11,7 +11,7 @@ describe('tokenDisplayName', () => {
     expect(tokenDisplayName({ name: '', obscured: true })).toBe('Unknown creature');
   });
 
-  it('shows the GM the real name of a token they obscured', () => {
+  it('shows the DM the real name of a token they obscured', () => {
     expect(tokenDisplayName({ name: 'Goblin', obscured: true })).toBe('Goblin');
   });
 });
@@ -28,7 +28,7 @@ describe('tokenPublicName', () => {
     expect(tokenPublicName({ name: 'Goblin', visible: true })).toBe('Goblin');
   });
 
-  it('never names a token whose name the GM hides', () => {
+  it('never names a token whose name the DM hides', () => {
     expect(tokenPublicName({ name: 'Spy', nameHidden: true })).toBe('Unknown creature');
   });
 });

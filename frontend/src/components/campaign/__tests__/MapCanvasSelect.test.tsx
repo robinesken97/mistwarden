@@ -71,6 +71,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get memberships() { return h.state.memberships; },
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -105,6 +107,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     onMapChanged: (cb: (data: never) => void) => { h.raw.on('map.changed', cb); },
     onTokenMoved: (cb: (data: never) => void) => { h.raw.on('token.moved', cb); },
     onServerRefusal: (cb: (data: never) => void) => { h.raw.on('error', cb); },
+    onTokenMoveRefused: () => {},
     off: (event: string, cb: (data: never) => void) => { h.raw.off(event, cb); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
@@ -280,7 +283,7 @@ describe('the Select tool', () => {
 
 describe('a selection of several tokens', () => {
   // The View menu's Hidden tokens off (map/gmView.ts): a hidden token is not there to click.
-  it('leaves out a hidden token while the GM has Hidden tokens off', () => {
+  it('leaves out a hidden token while the DM has Hidden tokens off', () => {
     window.localStorage.setItem('mistwarden.gmHiddenTokens', 'off');
     try {
       render(<MapCanvas />);
@@ -307,7 +310,7 @@ describe('a selection of several tokens', () => {
     expect(selectedIds()).toEqual(['c']);
   });
 
-  it('moves together when one is dragged, keeping their places, one move each', () => {
+  it('moves together when one is dragged, keeping their places, in one drop', () => {
     render(<MapCanvas />);
     show(token('a', 0, 19), token('b', 1, 18), token('c', 6, 6));
     select('a', 'b');
@@ -315,8 +318,7 @@ describe('a selection of several tokens', () => {
     mouse.drag(surface(), at(0, 19), at(3, 15));
 
     expect(sentOf('token.move.end')).toEqual([
-      { tokenId: 'a', mapId: 'map-a', x: 3, y: 15 },
-      { tokenId: 'b', mapId: 'map-a', x: 4, y: 14 },
+      { tokenId: 'a', mapId: 'map-a', x: 3, y: 15, with: [{ tokenId: 'b', x: 4, y: 14 }] },
     ]);
     expect(selectedIds()).toEqual(['a', 'b']);
   });
@@ -329,8 +331,7 @@ describe('a selection of several tokens', () => {
     mouse.drag(surface(), at(0, 19), at(19, 19));
 
     expect(sentOf('token.move.end')).toEqual([
-      { tokenId: 'a', mapId: 'map-a', x: 17, y: 19 },
-      { tokenId: 'b', mapId: 'map-a', x: 19, y: 19 },
+      { tokenId: 'a', mapId: 'map-a', x: 17, y: 19, with: [{ tokenId: 'b', x: 19, y: 19 }] },
     ]);
   });
 
@@ -347,8 +348,7 @@ describe('a selection of several tokens', () => {
     mouse.drag(surface(), at(2, 10), at(2, 8));
 
     expect(sentOf('token.move.end')).toEqual([
-      { tokenId: 'mine', mapId: 'map-a', x: 2, y: 8 },
-      { tokenId: 'pet', mapId: 'map-a', x: 3, y: 8 },
+      { tokenId: 'mine', mapId: 'map-a', x: 2, y: 8, with: [{ tokenId: 'pet', x: 3, y: 8 }] },
     ]);
   });
 
@@ -376,8 +376,7 @@ describe('a selection of several tokens', () => {
     press('ArrowRight');
 
     expect(sentOf('token.move.end')).toEqual([
-      { tokenId: 'a', mapId: 'map-a', x: 1, y: 19 },
-      { tokenId: 'b', mapId: 'map-a', x: 2, y: 18 },
+      { tokenId: 'a', mapId: 'map-a', x: 1, y: 19, with: [{ tokenId: 'b', x: 2, y: 18 }] },
     ]);
   });
 

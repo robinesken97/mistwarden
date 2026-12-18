@@ -8,7 +8,7 @@
  */
 
 /** The verbs a sheet line starts with after the name. */
-const VERBS = ['casts', 'uses', 'drinks', 'ends concentration on', 'rolls', 'replaces the d20 with'] as const;
+const VERBS = ['casts', 'uses', 'drinks', 'ends concentration on', 'rolls', 'replaces the d20 with', 'regains'] as const;
 
 export type LogPart = { kind: 'who' | 'filler' | 'what'; text: string };
 
@@ -21,6 +21,9 @@ export function lineText(verb: (typeof VERBS)[number], what: string, filler?: st
 }
 
 const LINE = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?(?:\\s+·\\s+(.+))?$`);
+/** What a roll's text starts with ("1d4 = 2", "heals 3d8+12 = 25"): a " · " before it ends the thing's name; one before anything else is part of the name. */
+const HEAD = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?$`);
+const ROLL_START = /^(?:heals\s+)?\d*d\d/;
 
 /**
  * A line in parts, or null for one that is not a sheet line (older or
@@ -29,9 +32,16 @@ const LINE = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?(?:\\s
  */
 export function logParts(text: string, who?: string): LogPart[] | null {
   if (!who || !text.startsWith(who)) return null;
-  const m = text.slice(who.length).trim().match(LINE);
+  const body = text.slice(who.length).trim();
+  // The first " · " that starts a roll; a name holding one ("Orb · Lesser") stays whole. Without one, the old rule: the first " · " starts the roll.
+  let cut = -1;
+  for (let i = body.indexOf(' · '); i >= 0; i = body.indexOf(' · ', i + 1)) {
+    if (ROLL_START.test(body.slice(i + 3).trimStart())) { cut = i; break; }
+  }
+  const m = cut < 0 ? body.match(LINE) : body.slice(0, cut).match(HEAD);
   if (!m) return null;
-  const [, verb, what, filler, roll] = m;
+  const [, verb, what, filler] = m;
+  const roll = cut < 0 ? m[4] : body.slice(cut + 3).trim();
   return [
     { kind: 'who', text: who },
     { kind: 'filler', text: ` ${verb} ` },

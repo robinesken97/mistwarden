@@ -20,8 +20,8 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll, onSpendHitDie }: { onRoll?: (e: string, p: string) => Promise<boolean> | void; onSpendHitDie?: (i: number) => void }) => (
-    <button type="button" onClick={() => void Promise.resolve(onRoll?.('1d6', 'Spend a Hit Die')).then(() => onSpendHitDie?.(0))}>Spend</button>
+  FifthEditionCharacterView: ({ onSpendHitDie }: { onSpendHitDie?: (i: number, roll: { expression: string; purpose: string }) => void }) => (
+    <button type="button" onClick={() => onSpendHitDie?.(0, { expression: '1d6', purpose: 'Spend a Hit Die' })}>Spend</button>
   ),
 }));
 
@@ -29,12 +29,20 @@ const character = { id: 'char-1', userId: 'owner', name: 'Tess', gameSystem: 'FI
 const membership = { userId: 'owner', campaignId: 'camp-1', role: 'PLAYER', characterIds: ['char-1'] } as unknown as CampaignMembership;
 
 describe('the campaign dialog', () => {
-  it('spends a hit die through the socket and saves nothing itself', async () => {
-    h.rollDice.mockResolvedValue({ ok: true, id: 'r1' });
+  it('spends a hit die through the socket, which rolls it and heals, and rolls and saves nothing itself', async () => {
     render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
     fireEvent.click(screen.getByText('Spend'));
-    await waitFor(() => expect(h.emitHitDiceSpend).toHaveBeenCalledWith({ characterId: 'char-1', index: 0 }));
+    await waitFor(() => expect(h.emitHitDiceSpend).toHaveBeenCalledWith({ characterId: 'char-1', index: 0, heal: true, roll: { characterName: 'Tess' } }));
+    expect(h.rollDice).not.toHaveBeenCalled();
     expect(h.updateCharacter).not.toHaveBeenCalled();
+  });
+
+  it('files the server\'s roll as the dialog files its own: the public name, the token, secret', async () => {
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} publicName="Someone hooded" rollToken={{ tokenId: 't1', mapId: 'm1' }} secretRolls onClose={() => {}} />);
+    fireEvent.click(screen.getByText('Spend'));
+    await waitFor(() => expect(h.emitHitDiceSpend).toHaveBeenCalledWith({
+      characterId: 'char-1', index: 0, heal: true, roll: { characterName: 'Someone hooded', tokenId: 't1', mapId: 'm1', secret: true },
+    }));
   });
 
   it('puts Play beside Close when given one, and nowhere when not', () => {

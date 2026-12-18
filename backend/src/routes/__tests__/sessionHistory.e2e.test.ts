@@ -121,7 +121,7 @@ describe('session history', () => {
   const list = async (agent: ReturnType<typeof request.agent>) =>
     agent.get(`/api/campaigns/${campaignId}/sessions`);
 
-  it('gives the GM every session', async () => {
+  it('gives the DM every session', async () => {
     const res = await list(gm);
     expect(res.status).toBe(200);
     expect(res.body.sessions).toHaveLength(3);
@@ -188,7 +188,7 @@ describe('session history', () => {
           sessionNumber: 4,
           startedAt: new Date('2026-01-22T18:00:00Z'),
           endedAt: new Date('2026-01-22T21:00:00Z'),
-          notes: 'Something the GM would rather nobody had read.',
+          notes: 'Something the DM would rather nobody had read.',
         },
       });
       targetId = session.id;
@@ -217,7 +217,7 @@ describe('session history', () => {
       await cleanupCampaigns([otherCampaignId]);
     });
 
-    it('lets the GM rewrite the notes', async () => {
+    it('lets the DM rewrite the notes', async () => {
       const res = await editNotes(gm, targetId, 'A tidier account of the evening.');
       expect(res.status).toBe(200);
       expect(res.body.session.notes).toBe('A tidier account of the evening.');

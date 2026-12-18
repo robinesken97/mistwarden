@@ -30,6 +30,62 @@ export interface CombatantEntry {
   characterId: string | null;
   /** Set only on a projected copy, never stored: the token is down and `hp` was kept back (tokenSentTo). */
   down?: boolean;
+  /** What the combatant has spent this turn (TurnEconomy). Always on a sent copy; read a stored one through economyOf. */
+  economy?: TurnEconomy;
+  /**
+   * Surprised (SRD 5.1, Surprise; the campaign's `rules.surprise` 2014-skip-turn): no move and no action on its first
+   * turn, and no reaction until that turn ends. Set by the DM (economy.set), taken off when its first turn ends (nextTurn).
+   */
+  surprised?: true;
+}
+
+/**
+ * What a combatant has spent since its turn began (Mistwarden, C-p07). The
+ * contract C-p08 builds on: `action`, `bonus` and `reaction` are true once
+ * spent, `movementFt` is the feet moved this turn (services/movement.ts counts
+ * it while the campaign's movement rule is on). All are cleared at the
+ * combatant's own turn start (startTurn).
+ */
+export interface TurnEconomy {
+  action: boolean;
+  bonus: boolean;
+  reaction: boolean;
+  movementFt: number;
+  /**
+   * Set only on a projected copy, never stored: the feet it may move this turn, its speed with Dash (services/movement.ts
+   * budgetsOf); null for an unknown speed. Only the GM's and the token's controller's copy has it: to anyone else it
+   * would tell a creature's speed. Absent while the campaign's movement rule is off.
+   */
+  budgetFt?: number | null;
+  /** Dash taken: the movement budget is doubled for the rest of the turn. */
+  dashed?: boolean;
+  /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
+  disengaged?: boolean;
+  /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
+  readied?: { trigger: string };
+  /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts moveIsSlowed). Walking where absent. */
+  moving?: 'climb' | 'swim';
+  /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
+  weaponChanges?: number;
+}
+
+/** Nothing spent. */
+export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
+
+/** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
+export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
+
+/** The economy without what a readied action waits for and the count of free weapon changes: the table sees the action spent, not the plan. */
+function withoutTrigger(economy: TurnEconomy): TurnEconomy {
+  const { readied: _readied, weaponChanges: _weaponChanges, ...rest } = economy;
+  return rest;
+}
+
+/** The acting combatant's turn begins: its economy is cleared. Changes `state` in place, and returns it. */
+export function startTurn(state: CombatState): CombatState {
+  const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  if (acting) acting.economy = freshEconomy();
+  return state;
 }
 
 export interface CombatState {
@@ -368,6 +424,7 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
       currentTokenId = kept[0].tokenId;
       if (state.active) round += 1;
     }
+    return startTurn({ ...state, combatants: kept, currentTokenId, round });
   }
   return { ...state, combatants: kept, currentTokenId, round };
 }
@@ -396,6 +453,8 @@ export interface CombatantSource {
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   characterId?: string | null;
   down?: boolean;
+  /** Who controls it: their readied trigger is sent to them (projectCombatState). */
+  controlledBy?: string | null;
 }
 
 /**
@@ -415,13 +474,17 @@ export function projectCombatState(
   tokens: ReadonlyMap<string, CombatantSource>,
   isGM: boolean,
   /** deathSaveRolledNow for the campaign. */
-  deathSaveRolled = false
+  deathSaveRolled = false,
+  /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
+  viewerId?: string,
+  /** Each combatant's movement budget (services/movement.ts budgetsOf). */
+  budgets?: ReadonlyMap<string, number | null>
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
     const token = tokens.get(entry.tokenId);
     if (!token) {
-      if (isGM) combatants.push({ ...entry });
+      if (isGM) combatants.push({ ...entry, economy: economyOf(entry) });
       continue;
     }
     combatants.push({
@@ -432,6 +495,9 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
+      economy: isGM || (!!viewerId && token.controlledBy === viewerId)
+        ? { ...economyOf(entry), ...(budgets?.has(entry.tokenId) && { budgetFt: budgets.get(entry.tokenId) }) }
+        : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
     });

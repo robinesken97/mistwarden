@@ -24,7 +24,7 @@ afterAll(async () => {
 });
 
 async function campaignOfMyOwn() {
-  const owner = await createTestUser({ displayName: 'Saved roll GM' });
+  const owner = await createTestUser({ displayName: 'Saved roll DM' });
   userIds.push(owner.id);
   const campaign = await createTestCampaign(owner.id, { name: 'Saved roll table' });
   return { owner, campaign };

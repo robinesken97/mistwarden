@@ -18,6 +18,7 @@ import { fantasyD20Character } from '../../character-sheets/fantasy-d20/__tests_
 import { horrorD100Character } from '../../character-sheets/horror-d100/__tests__/sheetFixture';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
+const emitHitDiceSpend = vi.fn();
 let atTheTable = true;
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -25,7 +26,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => (atTheTable
-    ? { socket: { rollDice, emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() } }
+    ? { socket: { rollDice, emitHitDiceSpend, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() } }
     : undefined),
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
@@ -99,12 +100,11 @@ describe('Roll mode on a 5E sheet', () => {
 
     choose('Advantage');
     fireEvent.click(screen.getByTitle('Click to roll damage: 1d6+2'));
-    fireEvent.click(screen.getByTitle(/^Spend one hit die/));
+    fireEvent.click(screen.getByRole('button', { name: /Spend one hit die/ }));
 
-    const [damage, hitDie] = rolled();
-    expect(damage).toEqual(['1d6+2', 'Spear Damage']);
-    expect(hitDie[0]).not.toMatch(/2d20/);
-    expect(hitDie[1]).toBe('Spend a Hit Die (Fighter)');
+    // The hit die is rolled by the server, as its pool writes it: no roll mode, and no roll of the sheet's own.
+    expect(rolled()).toEqual([['1d6+2', 'Spear Damage (piercing)']]);
+    expect(emitHitDiceSpend).toHaveBeenLastCalledWith(expect.objectContaining({ index: 0, heal: true }));
   });
 
   it('is marked while it is set to anything but Normal', () => {
@@ -124,7 +124,9 @@ describe('Roll mode on a 5E sheet', () => {
 
     choose('Advantage');
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), { clientX: 40, clientY: 40 });
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Normal' }));
+    // The popup opens on Normal whatever the sheet's Roll mode; its die rolls the mode selected there.
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
 
     expect(rolled()).toEqual([['1d20+0', 'Dexterity Save']]);
   });

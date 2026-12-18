@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, isCampaignOwner, ownerDiffersFromGm } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_SHORT, CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, isCampaignOwner, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { queryKeys } from '@/hooks/queries';
@@ -82,17 +82,20 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
   const getRoleBadge = (role: CampaignRole) => {
     const badges = {
       GM: {
-        label: CAMPAIGN_ROLE_LABEL[CampaignRole.GM],
+        label: CAMPAIGN_ROLE_SHORT[CampaignRole.GM],
+        name: CAMPAIGN_ROLE_LABEL[CampaignRole.GM],
         icon: Crown,
         class: 'bg-moss-green/15 text-brand-ink border-moss-green/40',
       },
       PLAYER: {
-        label: CAMPAIGN_ROLE_LABEL[CampaignRole.PLAYER],
+        label: CAMPAIGN_ROLE_SHORT[CampaignRole.PLAYER],
+        name: CAMPAIGN_ROLE_LABEL[CampaignRole.PLAYER],
         icon: Gamepad2,
         class: 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40',
       },
       SPECTATOR: {
-        label: CAMPAIGN_ROLE_LABEL[CampaignRole.SPECTATOR],
+        label: CAMPAIGN_ROLE_SHORT[CampaignRole.SPECTATOR],
+        name: CAMPAIGN_ROLE_LABEL[CampaignRole.SPECTATOR],
         icon: Eye,
         class: 'bg-warm-amber/15 text-accent-ink border-warm-amber/40',
       },
@@ -147,6 +150,7 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
       {/* Role Badge (Top Right): one pill, its colours on the pill itself, level with the title, at the content's right edge (24 px padding and the 1-px border). */}
       <div className={`absolute top-[1.625rem] ${mayDelete ? 'right-[3.6875rem]' : 'right-[1.5625rem]'} flex items-center gap-1.5 px-2.5 py-1
                       rounded-full border text-xs font-medium ${roleBadge.class}`}
+           title={roleBadge.name} aria-label={`Your role: ${roleBadge.name}`}
            style={{ transform: 'translateZ(10px)' }}>
         <RoleIcon className="w-3.5 h-3.5" />
         <span>{roleBadge.label}</span>
@@ -183,7 +187,7 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
         {/* GM Name */}
         <div className="flex items-center gap-2 text-stone-gray">
           <Crown className="w-4 h-4 text-brand-ink" />
-          <span className="text-warm-gray">{CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}:</span>
+          <span className="text-warm-gray">{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}:</span>
           <span className="text-stone-gray font-medium">{gmName}</span>
         </div>
 

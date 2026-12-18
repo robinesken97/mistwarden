@@ -95,7 +95,7 @@ afterAll(async () => {
 });
 
 describe('reading a sheet', () => {
-  it('sends the notes to the GM and to nobody else', async () => {
+  it('sends the notes to the DM and to nobody else', async () => {
     const id = await horrorCharacter();
 
     const asPlayer = await player.agent.get(`/api/characters/${id}`);
@@ -118,7 +118,7 @@ describe('reading a sheet', () => {
     expect(mine).not.toHaveProperty('data');
   });
 
-  it('gives the GM an empty box on a sheet with no notes yet, so there is somewhere to write them', async () => {
+  it('gives the DM an empty box on a sheet with no notes yet, so there is somewhere to write them', async () => {
     const id = await horrorCharacter();
     await prisma.character.update({ where: { id }, data: { data: toJson(sheet()) } });
     const asGm = await gm.agent.get(`/api/characters/${id}`);
@@ -140,7 +140,7 @@ describe('saving a sheet', () => {
     expect(await storedNotes(id)).toBe(SECRET);
   });
 
-  it('lets the GM change them', async () => {
+  it('lets the DM change them', async () => {
     const id = await horrorCharacter();
     const res = await gm.agent.put(`/api/characters/${id}`).send({ data: sheet({ notes: 'Revealed in session 4' }) });
     expect(res.status).toBe(200);
@@ -148,7 +148,7 @@ describe('saving a sheet', () => {
     expect(await storedNotes(id)).toBe('Revealed in session 4');
   });
 
-  it('sends the live update with the notes to the GM only', async () => {
+  it('sends the live update with the notes to the DM only', async () => {
     const id = await horrorCharacter();
     const [gmCookie, playerCookie] = await Promise.all([server.loginAs(gm.id), server.loginAs(player.id)]);
     const gmSocket = await server.connectAndAuth(gmCookie, campaignId);
@@ -167,7 +167,7 @@ describe('saving a sheet', () => {
   });
 });
 
-describe('a sheet leaving the GM\'s campaign', () => {
+describe('a sheet leaving the DM\'s campaign', () => {
   it('loses the notes when its player moves it into a campaign they run', async () => {
     const id = await horrorCharacter();
     const theirs = await createTestCampaign(player.id, { gameSystem: 'HORROR_D100' });
@@ -207,7 +207,7 @@ describe('a sheet leaving the GM\'s campaign', () => {
 });
 
 describe('creating a sheet', () => {
-  it('drops notes sent by someone who is not the GM', async () => {
+  it('drops notes sent by someone who is not the DM', async () => {
     const res = await player.agent.post('/api/characters').send({ name: 'New Character', gameSystem: 'HORROR_D100', data: sheet({ notes: 'I wrote this myself' }) });
     expect(res.status).toBe(201);
     expect(await storedNotes(res.body.character.id)).toBeUndefined();

@@ -113,13 +113,25 @@ describe('area:add', () => {
         area: {
           id, authorId: ids.p1, audience: 'ALL', shape: 'cone', anchorX: 125, anchorY: 75, angle: 0.5, sizeFt: 15, widthFt: null,
           exact: false, element: 'fire', animated: true, label: 'Burning hands', spellId: null, createdAt: expect.any(String),
+          followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+          kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
         },
       });
     }
     leave(table);
   });
 
-  it('sends an area for the GM alone to the GM and to nobody else, and leaves it out of their lists', async () => {
+  it("keeps an area's difficult terrain and sends it to the players", async () => {
+    // Mistwarden, 2026-12-14 (terrain): Spike Growth's squares cost double (services/movement.ts).
+    const table = await seat();
+    const heard = waitForEvent<{ area: { difficultTerrain: boolean } }>(table.p2, 'area:added');
+    const answer = await ask(table.p1, 'area:add', { mapId: shownId, area: cone({ shape: 'sphere', angle: 0, label: 'Spike Growth', sizeFt: 20, difficultTerrain: true }) });
+    expect((await heard).area.difficultTerrain).toBe(true);
+    expect((await prisma.mapArea.findUniqueOrThrow({ where: { id: idOf(answer) } })).difficultTerrain).toBe(true);
+    leave(table);
+  });
+
+  it('sends an area for the DM alone to the DM and to nobody else, and leaves it out of their lists', async () => {
     const table = await seat();
     const nothing = (['p1', 'p2', 'spectator'] as const).map((who) => expectNoEvent(table[who], 'area:added', 800));
     const gmHears = waitForEvent<{ area: { audience: string } }>(table.gm, 'area:added');
@@ -158,7 +170,7 @@ describe('area:add', () => {
     gm.disconnect();
   });
 
-  it("holds each share to its room: the players' full never stops the GM", async () => {
+  it("holds each share to its room: the players' full never stops the DM", async () => {
     await prisma.mapArea.createMany({
       data: Array.from({ length: AREA_LIMITS.perShare }, () => ({ mapId: shownId, authorId: ids.p2, shape: 'sphere', anchorX: 10, anchorY: 10, sizeFt: 5 })),
     });
@@ -178,7 +190,7 @@ describe('area:add', () => {
 });
 
 describe('area:remove and area:clear', () => {
-  it("lets a player erase their own and not another's, and answers one for the GM alone as not there", async () => {
+  it("lets a player erase their own and not another's, and answers one for the DM alone as not there", async () => {
     const own = await stored(ids.p1);
     const others = await stored(ids.p2);
     const gmOnly = await stored(ids.gm, { audience: 'GM' });
@@ -198,7 +210,7 @@ describe('area:remove and area:clear', () => {
     leave(table);
   });
 
-  it("clears a player's own alone, and the GM's clear every one", async () => {
+  it("clears a player's own alone, and the DM's clear every one", async () => {
     await stored(ids.p1);
     await stored(ids.p2);
     await stored(ids.gm, { audience: 'GM' });
@@ -224,7 +236,7 @@ describe('the REST read and a resize', () => {
     return a;
   };
 
-  it('gives the GM every area and a player those for everyone', async () => {
+  it('gives the DM every area and a player those for everyone', async () => {
     await stored(ids.gm, { audience: 'GM' });
     await stored(ids.p1);
     const gm = await agent('gm');

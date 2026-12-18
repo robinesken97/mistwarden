@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { Campaign } from '@/types';
 
 const { showToast, downloadCampaignExport } = vi.hoisted(() => ({ showToast: vi.fn(), downloadCampaignExport: vi.fn() }));
@@ -22,7 +22,9 @@ vi.mock('@/contexts/CampaignContext', () => ({
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }) }));
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
-vi.mock('@/services/api', () => ({ default: { downloadCampaignExport } }));
+// The Players section asks whether the server has an AI (a react-query hook, which needs a provider).
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/services/api', () => ({ default: { downloadCampaignExport, listCampaignInvitations: vi.fn().mockResolvedValue({ invitations: [] }) } }));
 
 import CampaignSettings from '../CampaignSettings';
 
@@ -31,12 +33,7 @@ beforeEach(() => {
   downloadCampaignExport.mockReset();
 });
 
-// Export is a tab of its own now.
-const exportButton = () => {
-  const tab = screen.queryByRole('button', { name: 'Export' });
-  if (tab) fireEvent.click(tab);
-  return screen.getByRole('button', { name: /Export Campaign/ });
-};
+const exportButton = () => screen.getByRole('button', { name: /Export campaign/ });
 
 describe('Export Campaign', () => {
   it("shows the server's reason when it refuses the export", async () => {
@@ -54,9 +51,8 @@ describe('Export Campaign', () => {
   it('asks for the archive under the campaign name, with the audio choice', async () => {
     downloadCampaignExport.mockResolvedValue('saved');
     render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
 
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Include audio assets' })).getByRole('radio', { name: 'On' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
     fireEvent.click(exportButton());
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Campaign exported successfully', 'success'));
@@ -70,7 +66,7 @@ describe('Export Campaign', () => {
     fireEvent.click(exportButton());
 
     await waitFor(() => expect(downloadCampaignExport).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole('button', { name: /Export Campaign/ })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: /Export campaign/ })).toBeTruthy());
     expect(showToast).not.toHaveBeenCalled();
   });
 });

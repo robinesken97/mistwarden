@@ -10,6 +10,9 @@
 /** A 5E attack roll: "Longsword Attack". */
 export const attackPurpose = (name: string) => `${name} Attack`;
 
+/** A healing spell's roll: "Cure Wounds Healing", or with what it was cast at and added, "Cure Wounds Healing (2nd level, Disciple of Life +4)". */
+export const healPurpose = (name: string, line?: string) => (line ? `${name} Healing (${line})` : `${name} Healing`);
+
 /** A Fantasy d20 Strike: "Longsword Strike". */
 export const strikePurpose = (name: string) => `${name} Strike`;
 

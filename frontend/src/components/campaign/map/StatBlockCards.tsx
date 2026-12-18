@@ -18,6 +18,8 @@ import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
+import { Block, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useStatBlockCards } from './statCardSlots';
@@ -31,7 +33,7 @@ interface StatBlockCardsProps {
   onRoll: (token: Token, expression: string, purpose: string) => void;
 }
 
-const squareOf = (token: Token) => `Square ${Math.round(token.position.x)} · ${Math.round(token.position.y)}`;
+const squareOf = (token: Token) => `Square ${Math.round(token.position.x)}, ${Math.round(token.position.y)}`;
 
 const ICON_BUTTON = 'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[10px] focus-visible:outline-2 focus-visible:outline-brand';
 
@@ -65,10 +67,10 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         onClose={() => { close(first.token.id); setHeight('half'); }}
         edges={{ top: '3.25rem', bottom: 'calc(57px + env(safe-area-inset-bottom))' }}
       >
-        <div className="px-4 pb-4">
-          <p className="m-0 mb-1 text-[0.8125rem] text-ink-muted">{squareOf(first.token)}</p>
+        <Block className="px-4 pb-4">
+          <Hint>{squareOf(first.token)}</Hint>
           {body(first.token, first.statBlock)}
-        </div>
+        </Block>
       </BottomSheet>
     );
   }
@@ -134,30 +136,34 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
       className="pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col rounded-xl border border-brand/20 bg-surface/95 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
-      <div {...grip} className={cn('flex shrink-0 touch-none items-center gap-2 pt-4 pb-2 pr-1.5 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
+      <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-1.5 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
         <GripVertical className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <h3 className="m-0 truncate font-heading text-lg leading-6 font-bold text-brand-ink">{name}</h3>
-          <p className="m-0 text-[0.8125rem] leading-4 text-ink-muted">{square}</p>
-        </div>
-        {pinned !== null && (
-          <button
-            type="button"
-            onClick={onPin}
-            aria-pressed={pinned}
-            aria-label={pinned ? 'Unpin' : 'Pin'}
-            title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open'}
-            className={cn(ICON_BUTTON, pinned ? 'border border-brand bg-brand/15 text-brand-ink' : 'border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink')}
-          >
-            <Pin className="size-5" aria-hidden="true" />
-          </button>
-        )}
-        <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(ICON_BUTTON, 'text-ink-muted hover:bg-ink/5 hover:text-ink')}>
-          <X className="size-5" aria-hidden="true" />
-        </button>
+        <Row
+          flush
+          className="min-w-0 flex-1"
+          title={<h3 className="contents font-heading text-lg leading-6 font-bold text-brand-ink">{name}</h3>}
+          line={square}
+          trailing={<>
+            {pinned !== null && (
+              <button
+                type="button"
+                onClick={onPin}
+                aria-pressed={pinned}
+                aria-label={pinned ? 'Unpin' : 'Pin'}
+                title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open'}
+                className={cn(ICON_BUTTON, pinned ? 'border border-brand bg-brand/15 text-brand-ink' : 'border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink')}
+              >
+                <Pin className="size-5" aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(ICON_BUTTON, 'text-ink-muted hover:bg-ink/5 hover:text-ink')}>
+              <X className="size-5" aria-hidden="true" />
+            </button>
+          </>}
+        />
       </div>
       {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
-      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-ink/10 px-4 pt-[0.4375rem] pb-4">{children}</div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-ink/10 px-4 pt-2 pb-4">{children}</div>
     </section>
   );
 }

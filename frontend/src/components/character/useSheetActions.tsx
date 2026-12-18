@@ -12,8 +12,10 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
+import type { HitDieRoll } from '@/utils/hitDice';
 import { addManualAttack } from '@/utils/sheetAttacks';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Campaign, Character, InspirationEffect } from '@/types';
 import type { Advancement } from '@/types/librarySources';
@@ -33,10 +35,10 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  arcaneRecovery, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDie as spendHitDieOnSheet, setItemCharges, spendNamedItemCharge, startConcentration,
-  followSheet, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, toggleItemStatus, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
+  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
-import type { CastRequest, PendingHeal, SheetLive } from '../character-sheets/fifth-edition/sheetLive';
+import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
@@ -44,8 +46,15 @@ import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTab
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
-import { deathSavesMode } from '@/utils/rules/hitPoints';
-import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
+import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
+import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
+import { collectSheetFeatures } from '@/utils/featureEntries';
+import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
+import { equipRulesOf } from '@/utils/rules/equipCosts';
+
 
 export interface SheetActionsOptions {
   character: Character;
@@ -56,14 +65,14 @@ export interface SheetActionsOptions {
   canEdit: boolean;
   /** The campaign's GM: gives and takes inspiration, and levels up without approval. */
   isGm: boolean;
-  /** Spends a hit die at the table (the server's `hitDice.spend`); omitted where the sheet cannot roll. */
-  spendHitDie?: (index: number) => void;
-  /** Spends a hit die as a saved change to the sheet instead (the play page); wins over `spendHitDie`. */
+  /** Spends a hit die at the table: the server rolls it and heals (`character.hitdice.spend` with heal); omitted where the sheet cannot roll there. */
+  spendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
+  /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
   hitDiceBySave?: boolean;
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
   logLine?: (text: string) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
-  rollTotal?: (expression: string, purpose: string) => Promise<number | null>;
+  rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /**
    * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts) and spends the value, both checked by the server (at a table in the
    * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
@@ -87,13 +96,15 @@ export interface SheetActionsOptions {
 export interface SheetActionProps {
   rollMode: RollMode;
   onRollModeChange: (mode: RollMode) => void;
-  onSpendHitDie?: (index: number) => void;
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
   onLevelUp?: () => void;
   levelUpDisabled: boolean;
   levelUpHint?: string;
   onUndoLevelUp?: () => void;
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
   onRest?: (kind: RestKind) => void;
+  /** Whether the campaign tracks what a character carries; off, the sheet hides the weight and capacity. */
+  trackEncumbrance: boolean;
   inspirationAsPoints: boolean;
   inspirationEffect?: InspirationEffect;
   onUseInspiration?: () => void;
@@ -126,6 +137,11 @@ export interface SheetActions {
 /** How often a save is tried again on what is stored now when another client saved first. */
 const SAVE_RETRIES = 5;
 
+/** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
+function useOptionalToast() {
+  try { return useToast().showToast; } catch { return undefined; }
+}
+
 const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
@@ -147,6 +163,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [rollMode, setRollMode] = useState<RollMode>('normal');
 
   const inspirationAsPoints = campaign?.inspirationAsPoints ?? character.campaign?.inspirationAsPoints ?? false;
+  const trackEncumbrance = campaign?.trackEncumbrance ?? character.campaign?.trackEncumbrance ?? true;
   const inspirationEffect = campaign?.inspirationEffect ?? character.campaign?.inspirationEffect;
   const requireLevelUpApproval = campaign?.requireLevelUpApproval ?? character.campaign?.requireLevelUpApproval ?? false;
   const advancement = campaign?.advancement ?? character.campaign?.advancement;
@@ -157,7 +174,18 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
   const tokenConditions = useTokenConditions(character.id);
   const tableEffects = useEffectsOfCharacter(character.id);
+  // The table's effects in force on the character: what the hit point maximum reads (Aid).
+  const inForce = tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
+  // The Equipment slots rule: Auto takes off what no longer fits and says so until the next pick.
+  const equipSlots = equipSlotsMode(automation);
+  const [equipNote, setEquipNote] = useState<string | null>(null);
+  // What a change of equipment costs in a fight (the server marks it: economy.equip). Only with a campaign and the table's socket, and only while
+  // this character has a combatant in the fight that has started; the count of free weapon changes means something on its own turn alone.
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
+  const ownTurn = useGameStore((s) => s.combat.active && !!combatant && s.combat.currentTokenId === combatant.tokenId);
+  const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
+  const showToast = useOptionalToast();
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -198,13 +226,25 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return run;
   };
 
+  // The change is saved first; then the server charges it as the campaign's rules say and marks the turn (no `spend`: the server marks in
+  // Auto and Suggest, where the player taps the chip back, and by hand marks nothing; no cost is ever sent). Its answer is a toast
+  // only when it has a warning; a refused or lost call leaves the sheet saved and says so.
+  const chargeEquipChange = async (fight: { socket: NonNullable<typeof socket>; tokenId: string }, change: ReturnType<typeof equipChangeOf>) => {
+    if (!change) return;
+    const answer = await fight.socket.equipChange({ tokenId: fight.tokenId, change }).catch((): { ok: false; error: string } => ({ ok: false, error: 'No answer from the server' }));
+    if (!answer.ok) showToast?.(`The change is saved, but the turn was not updated: ${answer.error}`, 'error');
+    else if (answer.warning) showToast?.(answer.warning, 'warning');
+  };
+
   const setFeatureUses = (index: number, name: string, used: number) => {
     setSheetProblem(null);
     // Shown at once; the stored sheet follows, or is loaded again if the save is refused.
     setCharacter((previous) => {
       try { return { ...previous, data: setFeatureUsed(previous.data as FifthEditionCharacterData, index, name, used) as unknown as Character['data'] }; } catch { return previous; }
     });
-    void saveSheet((sheet) => setFeatureUsed(sheet, index, name, used)).catch((error: unknown) => {
+    // Saved as the change from what was shown, applied to the sheet as stored now, so a use on another device counts too.
+    const by = used - (collectSheetFeatures(character.data as FifthEditionCharacterData)[index]?.uses?.used ?? 0);
+    void saveSheet((sheet) => setFeatureUsed(sheet, index, name, (collectSheetFeatures(sheet)[index]?.uses?.used ?? 0) + by)).catch((error: unknown) => {
       setSheetProblem(saveProblem(error, 'The uses could not be saved.'));
       reload();
     });
@@ -245,7 +285,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (logLine && !(await logLine(text).catch(() => false))) setSheetProblem(failed);
   };
   /** The total of a roll the log names, or null where nothing can be rolled. */
-  const rolled = (expression: string, purpose: string) => (rollTotal ? rollTotal(expression, purpose).catch(() => null) : Promise.resolve(null));
+  const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
 
   // Foretold d20s (utils/foretold.ts). The server spends a value, under the character's row lock; the sheet shows it gone at once.
   const foretelling = foretoldFeature(sheetNow);
@@ -296,6 +336,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
+    // The turn's spell rules (utils/spellTurn.ts): a warning, never a refusal.
+    const turn = castTurnKey(useGameStore.getState().combat, character.id);
+    const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
+    const warning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
+    noteCast(character.id, turn, turnCast);
+    setSheetProblem(warning);
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
@@ -306,12 +352,26 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       return concentrates ? startConcentration(spent, concentrates).sheet : spent;
     };
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
-    void (spends || concentrates ? move(change, 'The spell slot could not be spent.') : Promise.resolve(true))
+    // Returned, so the Cast button waits for it (a double click casts once).
+    return (spends || concentrates ? move(change, 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return;
+        // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
+        if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
-        const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose) : null;
-        await say(castText(request.name, how, request.damage ? rollText(request.damage.expression, total) : null), 'The cast was saved but could not be posted to the chat.');
+        const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose, request.damage.damageParts) : null;
+        const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
+        const rolls = [request.damage && rollText(request.damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
+        await say(castText(request.name, how, rolls || null), 'The cast was saved but could not be posted to the chat.');
+        // Blessed Healer: the spell healed another creature (the player said so), so the caster regains its terms too, in a line of its own.
+        const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];
+        const selfHeal = self.reduce((sum, term) => sum + term.amount, 0);
+        if (selfHeal > 0 && sheetNow.hp) {
+          const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+          if (await move((sheet) => changeHitPoints(sheet, 'heal', selfHeal, false, inForce), 'The healing could not be saved.')) {
+            await say(lineText('regains', `${Math.min(selfHeal, room)} HP`, self.map((term) => term.label).join(', ')));
+          }
+        }
         await sayTable(request.name);
         await sayDeathSpell(request.name);
       });
@@ -347,20 +407,22 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   });
 
   // An item used: its charge spent (or the item used up), then its roll if it has one, then the line.
-  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks') => {
+  // `n` charges at once roll more (chargedUseRoll); `spend` false rolls without taking them off (the ammoCharges rule said no).
+  const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks', n = 1, spend = true) => {
     const row = sheetNow.inventory?.[index];
-    const charges = row?.charges ? row.charges.max - row.charges.used - 1 : null;
-    void move(change, 'The item could not be saved.').then(async (done) => {
+    const charges = row?.charges ? row.charges.max - row.charges.used - (spend ? n : 0) : null;
+    void (spend ? move(change, 'The item could not be saved.') : Promise.resolve(true)).then(async (done) => {
       if (!done || !row) return;
-      const expression = row.useRoll ?? null;
-      const total = expression ? await rolled(expression, name) : null;
+      const expression = chargedUseRoll(row, n);
+      const purpose = `${name}${n > 1 ? `, ${n} charges` : ''}${row.useRollType ? ` (${row.useRollType})` : ''}`;
+      const total = expression ? await rolled(expression, purpose) : null;
       // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
       if (total !== null && sheetNow.hp && row.heals) {
-        const room = Math.max(0, sheetNow.hp.maximum - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+        const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
         healed = Math.min(total, room);
-        await move((sheet) => changeHitPoints(sheet, 'heal', total), 'The healing could not be saved.');
+        await move((sheet) => changeHitPoints(sheet, 'heal', total, false, inForce), 'The healing could not be saved.');
       } else if (total !== null && verb === 'drinks' && !row.heals) setPendingHeal({ item: name, amount: total });
       await say(lineText(verb, name, healed !== null ? `healed ${healed}` : charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
     });
@@ -384,8 +446,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
-      // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts).
-      const against = hit && { ...hit, applied: tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) };
+      // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts); without a type,
+      // the effects still count for the maximum healing stops at (Aid).
+      const against = hit ? { ...hit, applied: inForce } : { type: undefined, applied: inForce };
       const proposal = changeHitPointsWithDeathSaves(sheetNow, kind, amount, manual ? { deathSaves: 'suggest' } : automation, critical, against).deathSave;
       void move((sheet) => changeHitPointsWithDeathSaves(sheet, kind, amount, automation, critical, against).sheet, 'The hit points could not be saved.').then((done) => {
         if (done && proposal && !proposal.applied) {
@@ -406,21 +469,49 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       void move((sheet) => startConcentration(sheet, { ...spell, startedAt: at }).sheet, 'The concentration could not be saved.');
     },
     pendingHeal,
-    applyHeal: () => { const heal = pendingHeal; setPendingHeal(null); if (heal) void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount), 'The healing could not be saved.'); },
+    applyHeal: () => { const heal = pendingHeal; setPendingHeal(null); if (heal) void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount, false, inForce), 'The healing could not be saved.'); },
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
     dismissConcentrationCheck: concentrationSave.dismiss,
-    useItem: (index, name) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name), 'uses'),
+    useItem: (index, name, n = 1, spend = true) => itemUsed(index, name, (sheet) => spendNamedItemCharge(sheet, index, name, n), 'uses', n, spend),
+    ammoCharges: ammoChargesMode(automation),
     addEffect: addEffectByHand,
     endEffect: (id) => void move((sheet) => endEffect(sheet, id), 'The effect could not be saved.'),
     recoverSlots: recover,
-    setCharges: (index, name, used) => void move((sheet) => setItemCharges(sheet, index, name, used), 'The charges could not be saved.'),
-    toggleItemStatus: (index, name, kind) => void move((sheet) => toggleItemStatus(sheet, index, name, kind), 'The item could not be saved.'),
+    // As the change from what was shown, applied to the sheet as stored now (as setFeatureUses).
+    setCharges: (index, name, used) => {
+      const by = used - itemChargesUsed(character.data as FifthEditionCharacterData, index);
+      void move((sheet) => setItemCharges(sheet, index, name, itemChargesUsed(sheet, index) + by), 'The charges could not be saved.');
+    },
+    pickEquipment: (place, from, pick, makeRoom = equipSlots === 'auto') => {
+      const before = (character.data as FifthEditionCharacterData).inventory ?? [];
+      const conflict = equipSlots === 'auto' ? pickConflict(before, place, from, pick) : null;
+      setEquipNote(null);
+      const apply = (sheet: FifthEditionCharacterData) => {
+        switch (place) {
+          case 'armor': return pickArmor(sheet, from, pick, { makeRoom });
+          case 'attuned': return pickAttuned(sheet, from, pick);
+          case 'worn': return pickWorn(sheet, from, pick);
+          // Past the hands: only ever taken off.
+          case 'moreHeld': return from && !pick ? takeOffHeld(sheet, from) : sheet;
+          default: return pickHand(sheet, place, pick, { from, makeRoom });
+        }
+      };
+      void move(apply, 'The item could not be saved.').then((saved) => {
+        if (!saved) return;
+        if (conflict) setEquipNote(takenOffLine(conflict));
+        if (equipFight) void chargeEquipChange(equipFight, equipChangeOf(before, apply(character.data as FifthEditionCharacterData).inventory ?? []));
+      });
+    },
+    equipFoot: equipFight ? (changes) => equipFootOf(equipRulesOf(rules), changes, ownTurn ? combatant?.economy?.weaponChanges ?? 0 : 0) : undefined,
+    equipSlots,
+    equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     makeAttackManual: (attack) => void move((sheet) => addManualAttack(sheet, attack), 'The attack could not be made manual.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),
+    setItemQuantity: (index, name, quantity) => void move((sheet) => setItemQuantity(sheet, index, name, quantity), 'The quantity could not be saved.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),
@@ -438,14 +529,20 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetProps: SheetActionProps = {
     rollMode,
     onRollModeChange: setRollMode,
-    onSpendHitDie: hitDiceBySave && canEdit ? (index) => void move((sheet) => spendHitDieOnSheet(sheet, index), 'The hit die could not be saved.') : spendHitDie,
+    // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.
+    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && rollTotal
+      ? (index, roll) => rolled(roll.expression, roll.purpose).then(async (total) => {
+        if (total !== null) await move((sheet) => spendHitDieAndHeal(sheet, index, total), 'The hit die could not be saved.');
+      })
+      : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
-    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your GM' : undefined,
+    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,
+    trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
     onUseInspiration: canEdit ? () => adjustInspirationBy(-1) : undefined,

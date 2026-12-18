@@ -44,7 +44,7 @@ let elsewhereId: string;
 const docIds: string[] = [];
 
 beforeAll(async () => {
-  gmId = (await createTestUser({ displayName: 'Scan GM' })).id;
+  gmId = (await createTestUser({ displayName: 'Scan DM' })).id;
   otherId = (await createTestUser({ displayName: 'Scan Global Manager' })).id;
   campaignId = (await createTestCampaign(gmId, { name: 'Scan' })).id;
   elsewhereId = (await createTestCampaign(otherId, { name: 'Scan elsewhere' })).id;
@@ -374,10 +374,10 @@ describe('a campaign whose handouts were written after the tables were last anal
   });
 });
 
-describe('a document of another campaign the GM runs', () => {
+describe('a document of another campaign the DM runs', () => {
   // That campaign's later GM could rewrite it, and add the address of any
   // picture of this campaign they were once shown.
-  it('counts for nothing in this one, even linked to it by the GM', async () => {
+  it('counts for nothing in this one, even linked to it by the DM', async () => {
     const otherCampaign = (await createTestCampaign(gmId, { name: 'Scan other table' })).id;
     try {
       await prisma.campaignMembership.create({ data: { userId: gmId, campaignId: otherCampaign, role: 'GM', characterIds: [] } });
@@ -394,7 +394,7 @@ describe('a document of another campaign the GM runs', () => {
     }
   });
 
-  it("still counts the GM's own document linked to it", async () => {
+  it("still counts the DM's own document linked to it", async () => {
     const [picture] = await pictures(1);
     const filename = `own-${randomUUID()}.md`;
     const filePath = path.join(DIR, filename);
@@ -413,7 +413,7 @@ describe('a document of another campaign the GM runs', () => {
   });
 });
 
-describe('a document the GM has hidden from the players', () => {
+describe('a document the DM has hidden from the players', () => {
   it('lends the table none of its pictures until it is shown again', async () => {
     const [picture] = await pictures(1);
     const filename = `hidden-${randomUUID()}.md`;
@@ -459,7 +459,7 @@ describe("a document from before that no campaign's handouts hold", () => {
 });
 
 describe('a global document someone else uploaded', () => {
-  it('counts for nothing, even linked by the GM', async () => {
+  it('counts for nothing, even linked by the DM', async () => {
     const [picture] = await pictures(1);
     const filename = `global-${randomUUID()}.md`;
     const filePath = path.join(DIR, filename);

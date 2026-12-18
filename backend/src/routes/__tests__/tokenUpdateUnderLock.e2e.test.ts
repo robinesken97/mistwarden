@@ -155,7 +155,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('a move to the last column while the GM grows the token', () => {
+describe('a move to the last column while the DM grows the token', () => {
   it('over REST ends one square in, so the whole token is on the map', async () => {
     const res = await changeTokenWhileWaiting(
       () => player.put(tokenUrl()).send({ position: { x: 9, y: 1 } }).then((r) => r),
@@ -179,8 +179,8 @@ describe('a move to the last column while the GM grows the token', () => {
   });
 });
 
-describe('a drop while the GM hides the token', () => {
-  it('is not sent to another player, and the GM is still told', async () => {
+describe('a drop while the DM hides the token', () => {
+  it('is not sent to another player, and the DM is still told', async () => {
     const page = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     const other = await server.connectAndAuth(await server.loginAs(otherPlayerId), campaignId);
     const gmPage = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
@@ -203,7 +203,7 @@ describe('a drop while the GM hides the token', () => {
   });
 });
 
-describe('a drop while the GM turns dynamic lighting on', () => {
+describe('a drop while the DM turns dynamic lighting on', () => {
   // The other player has no token, so on a lit map they are sent no other.
   it('reaches another player only as the lit map lets them see it', async () => {
     const page = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
@@ -227,7 +227,7 @@ describe('a drop while the GM turns dynamic lighting on', () => {
   });
 });
 
-describe('a drop while the GM closes a door on a lit map', () => {
+describe('a drop while the DM closes a door on a lit map', () => {
   // A door the full height of the map at x = 250 px, between the other
   // player's token in square 1 and the drop in square 7. Everything in line
   // of sight is lit (Global Illumination), so only the door decides.
@@ -260,7 +260,7 @@ describe('a drop while the GM closes a door on a lit map', () => {
   });
 });
 
-describe('a move while the GM shrinks the map', () => {
+describe('a move while the DM shrinks the map', () => {
   it('over REST is refused against the map as it is then', async () => {
     let res: { status: number; body: { message?: string } } | undefined;
     let release!: () => void;
@@ -284,7 +284,7 @@ describe('a move while the GM shrinks the map', () => {
   });
 });
 
-describe("the GM's metadata", () => {
+describe("the DM's metadata", () => {
   it('is merged into what the token holds under the lock', async () => {
     const res = await changeTokenWhileWaiting(
       () => gm.put(tokenUrl()).send({ metadata: { later: 'b' } }).then((r) => r),
@@ -295,7 +295,7 @@ describe("the GM's metadata", () => {
   });
 });
 
-describe('a drop whose token the GM deletes while it waits', () => {
+describe('a drop whose token the DM deletes while it waits', () => {
   /** Which of `events` the client is sent first, and what it carried. */
   function firstOf(client: ClientSocket, events: string[], timeoutMs = 5000): Promise<{ event: string; data: unknown }> {
     return new Promise((resolve, reject) => {

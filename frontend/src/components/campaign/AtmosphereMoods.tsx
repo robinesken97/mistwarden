@@ -16,6 +16,8 @@ import { cn } from '@/utils/cn';
 import { Button, Field, Input, Modal, Select, DIALOG_ACTIONS } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AtmosphereEffect, AtmosphereMood, AtmospherePlaylist } from '@/types';
+import { Block, BlockHeader } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Weather
@@ -119,12 +121,12 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-u8">
-        <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide">Moods</h3>
+        <BlockHeader tone="sub">Moods</BlockHeader>
         {moods && moods.length > 0 && (
           <button
             type="button"
             onClick={() => setEditing((on) => !on)}
-            className="touch-hit -mr-1 rounded-lg px-1 text-[12.5px] font-medium text-brand-ink hover:underline"
+            className="touch-hit -mr-1 rounded-lg px-1 text-[13px] font-medium text-brand-ink hover:underline"
           >
             {editing ? 'Done' : 'Edit'}
           </button>
@@ -153,7 +155,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 )}
                 style={{ backgroundImage: tileBackground(mood.hue) }}
               >
-                {on && !editing && <span className="absolute left-2 top-2 rounded-full bg-brand px-[7px] py-0.5 text-[11px] font-bold leading-4 text-brand-text">Active</span>}
+                {on && !editing && <span className="absolute left-2 top-2 rounded-full bg-brand px-1.5 py-0.5 text-[11px] font-bold leading-4 text-brand-text">Active</span>}
                 <span className="absolute right-2.5 top-2.5 flex gap-1 opacity-85" aria-hidden="true">
                   {editing ? <Palette className="size-3.5" /> : (
                     <>
@@ -169,7 +171,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
           <button
             type="button"
             onClick={() => setDialog('new')}
-            className="flex h-21 min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-ink/15 text-[12.5px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="flex h-21 min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-ink/15 text-[13px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <Plus className="size-[18px]" aria-hidden="true" />
             New mood
@@ -268,7 +270,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           </div>
         }
       >
-        <div className="flex flex-col gap-u16">
+        <div className="flex flex-col gap-u24">
           <Field label="Name" required>
             {(props) => <Input {...props} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Sewer" />}
           </Field>
@@ -286,15 +288,15 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
               </div>
             )}
           </Field>
-          <div>
-            <div className="mb-1 text-xs font-medium text-ink-muted">Weather</div>
+          <Block>
+            <FieldLabel as="div">Weather</FieldLabel>
             <WeatherPills label="Weather" value={effect} onChange={setEffect} />
-          </div>
+          </Block>
           <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
             {(props) => (
               <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
                 <option value="">None: the music stays as it is</option>
-                {othersPlaylist && <option value={mood!.playlistId!}>Another GM&apos;s own (plays only for them)</option>}
+                {othersPlaylist && <option value={mood!.playlistId!}>Another DM&apos;s own (plays only for them)</option>}
                 {own.length === 0
                   ? playlists?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)
                   : (

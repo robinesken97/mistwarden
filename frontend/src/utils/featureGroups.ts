@@ -30,6 +30,8 @@ export interface FeatureGroup {
   name: string;
   /** A class group's level, from the sheet's class split. */
   level?: number;
+  /** A subclass group's class, from the sheet's class split: its rows show that class's symbol. */
+  ofClass?: string;
   /** Where the origin's own description is read; absent for "Other". */
   library?: Library;
   /** Each feature with its position as collectSheetFeatures lists them, which a use tick is saved by. */
@@ -108,15 +110,16 @@ function originOf(feature: FeatureEntry, data: FifthEditionCharacterData, librar
   return { kind: same(pointer.owner, data.background) ? 'Background' : 'Species', name: pointer.owner, library: pointer.library };
 }
 
-/** Species, background, then each class followed by its subclass, then "Feats" and "Other"; the features of a group in the order the sheet lists them. */
+/** Each class followed by its subclass, then species, background, "Feats" and "Other" (the approved mock's order, 13.12.); the features of a group in the order the sheet lists them. */
 export function groupFeatures(data: FifthEditionCharacterData, features: FeatureEntry[], library?: OriginLibrary): FeatureGroup[] {
   const classes = data.classes ?? [];
   const levelOf = (name: string) => classes.find((c) => same(c.name, name))?.level ?? (same(data.class, name) ? data.level : undefined);
+  const classOf = (subclass: string) => classes.find((c) => same(c.subclass, subclass))?.name;
   const classAt = (kind: OriginKind, name: string) => {
     const i = classes.findIndex((c) => (kind === 'Class' ? same(c.name, name) : same(c.subclass, name)));
     return i === -1 ? 98 : i;
   };
-  const rank = (g: FeatureGroup) => (g.kind === 'Species' ? 0 : g.kind === 'Background' ? 1 : g.kind === 'Feat' ? 999 : g.kind === 'Other' ? 1000 : 10 + classAt(g.kind, g.name) * 2 + (g.kind === 'Subclass' ? 1 : 0));
+  const rank = (g: FeatureGroup) => (g.kind === 'Species' ? 900 : g.kind === 'Background' ? 901 : g.kind === 'Feat' ? 999 : g.kind === 'Other' ? 1000 : 10 + classAt(g.kind, g.name) * 2 + (g.kind === 'Subclass' ? 1 : 0));
   const groups = new Map<string, FeatureGroup>();
   // A name listed more than once on the sheet (a species trait and a feat of one name, an ASI per class) cannot be told apart by name: the library is not asked, as the re-sync leaves it alone too.
   const seen = new Map<string, number>();
@@ -126,7 +129,7 @@ export function groupFeatures(data: FifthEditionCharacterData, features: Feature
     const key = origin ? `${origin.kind}:${origin.name.trim().toLowerCase()}` : 'Other';
     if (!groups.has(key)) {
       groups.set(key, origin
-        ? { key, kind: origin.kind, name: origin.name, ...(origin.library ? { library: origin.library } : {}), ...(origin.kind === 'Class' && levelOf(origin.name) ? { level: levelOf(origin.name) } : {}), items: [] }
+        ? { key, kind: origin.kind, name: origin.name, ...(origin.library ? { library: origin.library } : {}), ...(origin.kind === 'Class' && levelOf(origin.name) ? { level: levelOf(origin.name) } : {}), ...(origin.kind === 'Subclass' && classOf(origin.name) ? { ofClass: classOf(origin.name) } : {}), items: [] }
         : { key, kind: 'Other', name: 'Other', items: [] });
     }
     groups.get(key)!.items.push({ feature, index });

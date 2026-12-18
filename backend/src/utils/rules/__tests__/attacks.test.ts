@@ -73,7 +73,7 @@ describe('deriveAttacks', () => {
   it('a magic bonus in the name adds to hit and damage', () => {
     const [row] = derive(sheet([equipped('+1 Longsword')]));
     expect(row).toMatchObject({ attackBonus: 7, damageRoll: '1d8+4' });
-    expect(row.toHit.terms).toContainEqual({ label: '+1 Longsword', amount: 1 });
+    expect(row.toHit.terms).toContainEqual({ label: 'Longsword +1', amount: 1 });
   });
 
   it('a ranged magic weapon: "+2 Shortbow" adds 2 to hit and damage', () => {
@@ -108,11 +108,11 @@ describe('deriveAttacks', () => {
     expect(row.damageRoll).toBe('1d8+5');
   });
 
-  it('a rider is listed as the roll menu offers it, never added', () => {
+  it('a feature\'s rider is listed as the roll menu offers it, off and never added', () => {
     const rage: Effect = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'rider', rider: { bonus: 2 } }] };
     const [row] = derive(sheet([equipped('Greataxe')]), [rage]);
     expect(row.damageRoll).toBe('1d12+3');
-    expect(row.riders).toEqual([{ name: 'Rage', damage: expect.objectContaining({ expression: '+2', bonus: 2 }) }]);
+    expect(row.riders).toEqual([{ name: 'Rage', effectName: 'Rage', on: false, type: null, damage: expect.objectContaining({ expression: '+2', bonus: 2 }) }]);
   });
 
   it('skips a weapon put away, or not attuned where it asks', () => {
@@ -235,7 +235,7 @@ describe('deriveAttacks', () => {
       const off = derive(weak).find((r) => r.name.endsWith('(Off-hand)'))!;
       expect(off.damageRoll).toBe('1d4');
       expect(off.attackBonus).toBe(3);
-      expect(off.damage.terms).toEqual([{ label: 'Strength', amount: -1 }, { label: '+1 Sickle (Off-hand)', amount: 1 }]);
+      expect(off.damage.terms).toEqual([{ label: 'Strength', amount: -1 }, { label: 'Sickle (Off-hand) +1', amount: 1 }]);
       const frail = sheet([equipped('Club'), equipped('Sickle')], { stats: scores(8, 8) });
       expect(derive(frail)[2].damageRoll).toBe('1d4-1');
     });

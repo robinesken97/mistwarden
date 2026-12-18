@@ -76,15 +76,15 @@ describe('Add Combatant\'s list', () => {
     useGameStore.getState().setTokens([token('lich', 'Lich'), { ...token('ward', 'Ward'), type: TokenType.OBJECT }, { ...token('scout', 'Scout'), type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY }]);
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByText('Add Combatant'));
-    const row = (name: string) => within(screen.getByRole('dialog')).getByText(name).parentElement;
+    const row = (name: string) => within(screen.getByRole('dialog')).getByText(name).closest('button');
     expect(row('Lich')).toHaveTextContent(/^LichNPC$/);
     expect(row('Ward')).toHaveTextContent(/^WardObject$/);
-    expect(row('Scout')).toHaveTextContent(/^ScoutPlayer · friendly$/);
+    expect(row('Scout')).toHaveTextContent(/^ScoutPlayerfriendly$/);
   });
 });
 
 describe("a combatant's rolls", () => {
-  it('are for the GM alone when it stands on a map the table is not on', async () => {
+  it('are for the DM alone when it stands on a map the table is not on', async () => {
     useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('lich', 'map-prepared')] });
     render(<InitiativeTracker />);
     await rollFromRow('Lich');

@@ -2,17 +2,23 @@
  * The play page's roll log: one bar at the top of the screen, kept there while
  * the sheet scrolls. Closed it is a single line, the newest roll or cast with
  * its total at the right; it opens to the list, oldest at the top and newest at
- * the bottom as the table's log, in rows of one compact line pair each (the
- * table's DiceResult card is four lines, too heavy for a page). A roll never
- * opens it. Added for Mistwarden on 2026-12-11.
+ * the bottom as the table's log, each entry a card: a roll is the dice panel's
+ * own DiceResult (dense) in a framed card, a sheet line (a cast) is built like
+ * it. A roll never opens it. Added for Mistwarden on 2026-12-11.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Trash2 } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import { KIND_INK } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalLine, TOTAL } from '@/components/campaign/DiceResult';
+import { Hint } from '@/components/ui/Block';
+import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
-import { KIND_WORD, rollKindLabel, rollMode, splitReason } from '@/utils/rollKinds';
+import { DieIcon } from '@/components/ui/DieButton';
+import { dieForExpression } from '@/utils/rollFormula';
+import { displayExpression, KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
+import { damageByType } from '@/utils/rules/effects/damageParts';
 import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
@@ -43,39 +49,97 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
   return (
     <>
       {parts.filter((part) => !(short && part.kind === 'who')).map((part, i) => (
-        <span key={i} className={part.kind === 'who' ? 'font-semibold text-brand-ink' : part.kind === 'what' ? 'font-bold text-ink' : 'text-ink-muted'}>
-          {short && i === 1 ? part.text.trimStart() : part.text}
-        </span>
+        <Fragment key={i}>
+          {(() => {
+            const text = short && i === 1 ? part.text.trimStart() : part.text;
+            return part.kind === 'who' ? <Who>{text}</Who> : part.kind === 'what' ? <What>{text}</What> : <span className="text-ink-muted">{text}</span>;
+          })()}
+        </Fragment>
       ))}
     </>
   );
 }
 
-/** One entry as a row: who and what at the left, the total at the right. */
-function LogRow({ entry, userId, gmUserIds }: { entry: PlayLogEntry; userId: string; gmUserIds?: ReadonlySet<string> }) {
-  const row = 'grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-l-4 border-ink/15 bg-surface-light px-3 py-1.5';
-  if (entry.kind === 'line') return <li className={cn(row, 'border-l-ink-muted/40 text-sm text-ink [overflow-wrap:anywhere]')}><span><LineText text={entry.text} who={entry.who} /></span></li>;
-  const { roll } = entry;
-  const { kind } = rollKindLabel(roll);
-  const ink = kind ? KIND_INK[kind] : null;
-  const mode = rollMode(roll.breakdown);
-  const who = roll.characterName || roll.userName || 'A deleted account';
-  const name = splitReason(rollName(roll), roll.purpose);
-  const by = roll.userId === userId ? null : roll.userId !== null && gmUserIds?.has(roll.userId) ? 'GM' : roll.userName;
+/** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
+const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
+/** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
+const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+/** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
+const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
+
+type LineEntry = Extract<PlayLogEntry, { kind: 'line' }>;
+const parts = (entry: LineEntry) => logParts(entry.text, entry.who);
+
+/** The roll a line's text carries after its " · ": its expression (with what follows the total) and the total; null without a total. */
+function lineRoll(p: ReturnType<typeof logParts>): { expression: string; total: string } | null {
+  const rest = p?.slice(3) ?? [];
+  const roll = rest.length >= 2 && rest[rest.length - 2].text.trim() === '·' ? rest[rest.length - 1].text : null;
+  const m = roll?.match(LINE_ROLL);
+  return m ? { expression: `${m[1]}${m[3]}`.trim(), total: m[2] } : null;
+}
+
+/** The log's own total column (the dice panel's, DiceResult.rollColumns): the longest total of the entries, a line's too. */
+const columnsOf = (entries: PlayLogEntry[]) => rollColumns(
+  entries.flatMap((e) => (e.kind === 'roll' ? [e.roll] : [])),
+  entries.flatMap((e) => (e.kind === 'line' ? [lineRoll(parts(e))?.total ?? ''] : [])),
+);
+
+/**
+ * A sheet line (a cast, an item used) as a card built like a roll's: the roll's die in the ring, who in the accent with the time, then the verb muted and
+ * the thing in bold ink with its symbol where one exists, then the roll's expression in the dice log's mono line; the total,
+ * when the text carries one, at the right in the dice log's total style.
+ */
+function LineCard({ entry }: { entry: LineEntry }) {
+  const p = parts(entry);
+  const verb = p?.[1]?.text.trim();
+  const what = p?.[2]?.text;
+  const rest = p?.slice(3) ?? [];
+  // The parenthesis after the thing; the roll after the " · " is the expression line and the total.
+  const filler = rest.filter((part) => part.kind === 'filler' && part.text.trim() !== '·').map((part) => part.text).join('');
+  const rolled = lineRoll(p);
+  const lastWhat = rest.length >= 2 && rest[rest.length - 2].text.trim() === '·' ? rest[rest.length - 1].text : null;
+  const total = rolled?.total ?? null;
+  const expression = rolled?.expression ?? lastWhat;
+  const face = expression ? dieForExpression(expression) : null;
   return (
-    <li className={cn(row, ink ? ink.edge : 'border-l-ink-muted/40')}>
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="block text-sm leading-5">
-          <span className="font-semibold text-brand-ink">{who}</span>
-          {by && by !== who && <span className="text-ink-muted">{` · ${by}`}</span>}
+    <li className={CARD}>
+      <motion.div
+        initial={{ opacity: 0, y: -10, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        data-log-line
+        className="row row-lead"
+      >
+        {/* The ring holds the roll's die where the line has one, and stays empty otherwise, so every card's words start in one column. */}
+        <span aria-hidden="true" className="row-ring">
+          {face !== null && (
+            <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted"><DieIcon face={face} size={24} /></span>
+          )}
         </span>
-        <span className="block text-sm leading-5">
-          <span className="font-bold text-ink">{name.what}</span>
-          {name.reason && <span className="text-ink-muted">{` · ${name.reason}`}</span>}
-          {mode && <span className="text-ink-muted">{mode === 'advantage' ? ' · Advantage' : ' · Disadvantage'}</span>}
-        </span>
-      </span>
-      <span className={cn('text-xl font-bold leading-none text-ink [font-variant-numeric:lining-nums_tabular-nums]', CAP)}>{roll.result}</span>
+        <div className="row-text">
+          <div className="row-title flex items-start gap-2 text-base">
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
+              {entry.who && <Who>{entry.who}</Who>}
+              <span className={cn('whitespace-nowrap text-sm font-normal text-ink-muted', entry.who && 'ml-2', TIME_LINE)}>{stamp(entry.timestamp)}</span>
+            </span>
+          </div>
+          <div className="row-line [overflow-wrap:anywhere]">
+            {p && verb && what ? (
+              <>
+                {verb}{' '}
+                {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />}
+                <What>{what}</What>{filler}
+              </>
+            ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
+          </div>
+          {expression && <div className="row-line text-sm lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
+        </div>
+        {total !== null && (
+          <span className="row-trail">
+            <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}><span className="sr-only">= </span>{total}</span></TotalLine></span>
+          </span>
+        )}
+      </motion.div>
     </li>
   );
 }
@@ -115,11 +179,11 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
         )}
         <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : 'translate-y-px'}`} aria-hidden="true" />
       </button>
-      {problem && <p role="alert" className="border-t border-ink/10 px-3 py-2 text-sm text-danger-ink sm:px-6">{problem}</p>}
+      {problem && <p role="alert" className="border-t border-ink/12 px-3 py-3 text-sm text-danger-ink sm:px-6">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[50dvh] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
+        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
-            <p className="min-w-0 text-xs text-ink-secondary">{where}</p>
+            <Hint className="min-w-0">{where}</Hint>
             {onClear && (
               <button
                 type="button"
@@ -136,8 +200,13 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              <ul className="flex flex-col gap-2">
-                {entries.map((entry) => <LogRow key={entry.key} entry={entry} userId={userId} gmUserIds={gmUserIds} />)}
+              // One total column for the log, as the dice panel's: the longest total sets it.
+              <ul className="flex flex-col gap-2" style={columnsOf(entries)}>
+                {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
+                  <li key={entry.key} className={CARD}>
+                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} />
+                  </li>
+                ))}
               </ul>
             )}
           </div>

@@ -25,15 +25,16 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS, areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
-import { LEVEL_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
+import { fromSources, LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
+import { Select } from '@/components/ui/Input';
 
 interface SpellLibraryProps {
   isOpen: boolean;
@@ -103,8 +104,8 @@ function SpellLibraryContent() {
 
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
-  /** A scope (SpellScopeName), an import's source as stored, or '' for all. */
-  const [source, setSource] = useState('');
+  /** Scopes (SpellScopeName) and imports' sources as stored; none for all. */
+  const [sources, setSources] = useState<string[]>([]);
   /** 'touch', 'ranged', or '' for all (Self spells show only there). */
   const [range, setRange] = useState('');
   const [sort, nextSort] = useLibrarySort('spells');
@@ -125,16 +126,15 @@ function SpellLibraryContent() {
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: [LEVEL_WORDS],
     types: [...new Set([...SCHOOL_WORDS, ...spells.flatMap((s) => spellType(s.school)?.label ?? [])])],
-    sources: [...new Set(spells.map(spellSource).filter((src) => !src.own).map((src) => src.label))],
   });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return sortLibrary(spells.filter((s) =>
       (!wanted || s.name.toLowerCase().includes(wanted))
       && (level === '' || s.level === Number(level))
-      && (source === '' || spellScope(s) === source || s.source === source)
+      && fromSources(s, sources)
       && (range === '' || spellRangeKind(s.range) === range)), sort, (s) => s.level);
-  }, [spells, search, level, source, range, sort]);
+  }, [spells, search, level, sources, range, sort]);
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
   // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
@@ -234,24 +234,20 @@ function SpellLibraryContent() {
 
           <LibraryScroll ref={scrollRef}>
             <LibraryFilterRow>
-              <FilterSelect aria-label="Level" short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+              <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
                 <option value="">All levels</option>
                 {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
               </FilterSelect>
-              <FilterSelect aria-label="Range" short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+              <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
                 <option value="">All ranges</option>
                 <option value="touch">Touch</option>
                 <option value="ranged">Ranged</option>
               </FilterSelect>
-              <FilterSelect aria-label="Source" short={shortSourceFilter(source, SCOPE_WORDS)} value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="">All sources</option>
-                {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-                <ImportedSourceOptions sources={spells.map((s) => s.source)} />
-              </FilterSelect>
+              <SourceFilter sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
             </LibraryFilterRow>
 
 
-          <div ref={rowsRef} className="library-rows-typed border-t border-moss-green/10">
+          <div ref={rowsRef} className="library-rows-typed">
             {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
             {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
@@ -280,6 +276,7 @@ function SpellLibraryContent() {
                           </button>
                         </div>
                       )}
+                      <SourceHint from={s} />
                     </SpellDetails>
                   )}
                 </LibraryRow>
@@ -308,7 +305,8 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
     ['Area', spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'],
   ];
   return (
-    <div className="px-4 pb-3 space-y-2 text-sm">
+    // Under a Library row (the one caller with children: its actions and source) in the row's text column; elsewhere the caller's box.
+    <div className={cn('text-sm', children ? 'library-row-details flex flex-col gap-3' : 'space-y-2 px-4 pb-3')}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
         {facts.filter(([, v]) => v).map(([k, v]) => (
           <Fragment key={k}><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></Fragment>
@@ -319,7 +317,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
       </dl>
       {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
       {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
-      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the GM' : 'Description available to an administrator'}</p>}
+      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
     </div>
   );
@@ -352,17 +350,17 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       {draft.id === null && isAdmin && isGM && (
         <label className="block space-y-1">
           <span className="text-xs font-medium text-stone-gray">For</span>
-          <select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="input-field w-full text-sm">
+          <Select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="w-full text-sm">
             <option value="campaign">This campaign</option>
             <option value="instance">Every campaign on this server</option>
-          </select>
+          </Select>
         </label>
       )}
       <label className="block space-y-1">
         <span className="text-xs font-medium text-stone-gray">Level</span>
-        <select value={draft.level} onChange={(e) => set('level', e.target.value)} className="input-field w-full text-sm">
+        <Select value={draft.level} onChange={(e) => set('level', e.target.value)} className="w-full text-sm">
           {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-        </select>
+        </Select>
       </label>
       {text('school', 'School')}
       {text('castingTime', 'Casting time')}
@@ -375,10 +373,10 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
       </div>
       <fieldset className="space-y-2 border-t border-moss-green/20 pt-2">
         <legend className="text-xs font-semibold text-brand-ink">Area</legend>
-        <select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="input-field w-full text-sm">
+        <Select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="w-full text-sm">
           <option value="">No area</option>
           {AREA_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_LABELS[shape]}</option>)}
-        </select>
+        </Select>
         {draft.shape !== '' && (
           <div className="flex gap-2">
             <label className="flex-1 space-y-1">
@@ -395,9 +393,9 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
         )}
         <label className="block space-y-1">
           <span className="text-xs font-medium text-stone-gray">Look</span>
-          <select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="input-field w-full text-sm">
+          <Select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="w-full text-sm">
             {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
-          </select>
+          </Select>
         </label>
       </fieldset>
       <label className="block space-y-1">

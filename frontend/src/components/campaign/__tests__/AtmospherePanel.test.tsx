@@ -83,7 +83,7 @@ beforeEach(() => {
 });
 
 describe('the audio a playlist can be made from', () => {
-  it('offers the GM\'s own track, a global one, and this campaign\'s own', async () => {
+  it('offers the DM\'s own track, a global one, and this campaign\'s own', async () => {
     listAssets.mockResolvedValue({
       assets: [
         track('a1', 'My Rain', AssetScope.USER),
@@ -186,7 +186,7 @@ describe('the playlists', () => {
 });
 
 // Mistwarden: the GM's own playlists, kept in the Dashboard, play here too.
-describe('the GM\'s own playlists', () => {
+describe('the DM\'s own playlists', () => {
   const list = (id: string, name: string) => ({ id, name, shuffle: false, tracks: [{ id: `${id}-t`, assetId: 'a1', name: 'Rain', durationSeconds: 120 }] });
 
   it('are listed apart from the campaign\'s, as theirs in every campaign, and play for the table', async () => {
@@ -204,7 +204,7 @@ describe('the GM\'s own playlists', () => {
     expect(emitAtmosphereControl).toHaveBeenCalledWith({ action: 'play', playlistId: 'own-pl' });
   });
 
-  it('leave no group behind when the GM has none', async () => {
+  it('leave no group behind when the DM has none', async () => {
     render(<AtmospherePanel isOpen onClose={vi.fn()} />);
     await waitFor(() => expect(api.listOwnPlaylists).toHaveBeenCalled());
     expect(screen.queryByRole('region', { name: 'Your own playlists' })).toBeNull();

@@ -23,12 +23,14 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, grantOffersForBuild, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
+import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
+import { showsItemWeight } from '@/utils/encumbrance';
 import { Pill } from './ui';
 import { withSubclassCasting } from '@/utils/levelUp';
 
@@ -108,6 +110,11 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   // A subclass that casts where its class does not (a third caster) makes the spell step a caster's.
   const spellProg = detail ? withSubclassCasting(detail, detail.subclasses.find((s) => s.name === state.cls?.subclass)).progression : prog;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
+
+  // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
+  const grantOffers = useMemo(() => grantOffersForBuild(state, {
+    species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
+  }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data]);
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
@@ -202,7 +209,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
             <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="min-w-0 flex-1">
               <div className="truncate font-heading text-[19px] font-bold leading-[1.15]">{step.label}</div>
-              <div className="truncate text-[12.5px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species ? ` · ${state.species.subspecies || state.species.name}` : ''}</div>
+              <div className="truncate text-[13px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species ? ` · ${state.species.subspecies || state.species.name}` : ''}</div>
             </div>
             <button type="button" aria-label="All steps" aria-expanded={stepsOpen} onClick={() => setStepsOpen((o) => !o)} className={cn(FRAME_BUTTON, 'text-sm px-3')}><List className="size-4" aria-hidden="true" />Steps</button>
           </div>
@@ -213,7 +220,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
               <span className="sr-only">: </span>
               <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">{pills}</span>
             </div>
-            <button type="button" onClick={() => void create()} disabled={saving} className={cn(FRAME_BUTTON, 'justify-self-end px-3.5 text-sm lg:px-4')}>
+            <button type="button" onClick={() => void create()} disabled={saving} className={cn(FRAME_BUTTON, 'justify-self-end px-3 text-sm lg:px-4')}>
               <span className="lg:hidden">Save draft</span><span className="max-lg:hidden">Save as draft</span>
             </button>
           </div>
@@ -252,19 +259,19 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                   {step.id === 'abilities' && (
                     <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
                       speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
-                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} />
+                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} featsAllowed={optionalRulesOf(campaign?.optionalRules).feats} />
                   )}
-                  {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} />}
-                  {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} />}
+                  {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} offers={grantOffers} />}
+                  {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
                   {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
-                  {step.id === 'details' && <DetailsStep state={state} set={set} picture={picture} onPicture={setPictureFile} summary={summary} />}
+                  {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} />}
                 </div>
               )}
           {problem && <p role="alert" className="pt-2 text-sm text-danger-ink">{problem}</p>}
         </main>
 
         {/* Footer: a phone and portrait three equal buttons; from 1024 px Back | Step N of 8 | Skip, Next. */}
-        <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-ink/12 pb-3.5 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
+        <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-ink/12 pb-3 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0 || saving} className={cn(FRAME_BUTTON, 'px-4 max-lg:h-12')}>
             <ArrowLeft className="size-4 max-lg:hidden" aria-hidden="true" />
             <span className="sm:hidden">‹ Back</span><span className="max-sm:hidden lg:hidden">‹ {prev?.label ?? 'Back'}</span><span className="max-lg:hidden">{prev?.label ?? 'Back'}</span>

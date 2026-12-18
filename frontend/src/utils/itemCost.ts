@@ -5,6 +5,9 @@
 // pieces (1 gp = 10 sp = 100 cp). No cost (null) is not a cost of 0.
 // ============================================
 
+/** Whole pieces, grouped by a point from five digits on, whatever the locale (SI-style, Robin 13.12.): 4000 → "4000", 30000 → "30.000". */
+export const groupThousands = (n: number) => (n < 10_000 ? String(n) : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+
 export interface Coins {
   gp: string;
   sp: string;
@@ -18,15 +21,31 @@ export function coinsInWords(costCp: number): string {
     [Math.floor((costCp % 100) / 10), 'sp'],
     [costCp % 10, 'cp'],
   ] as const;
-  const shown = parts.filter(([n]) => n > 0).map(([n, coin]) => `${n.toLocaleString('en-US')} ${coin}`);
+  const shown = parts.filter(([n]) => n > 0).map(([n, coin]) => `${groupThousands(n)} ${coin}`);
   return shown.length ? shown.join(' ') : '0 gp';
 }
 
-/** A Library row's price, in its largest whole coin: 150000 → "1,500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
+/** A Library row's price, in its largest whole coin: 150000 → "1500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
 export function priceInBrief(costCp: number | null): string {
   if (costCp === null) return '';
   const [n, coin] = costCp % 100 === 0 ? [costCp / 100, 'gp'] : costCp % 10 === 0 ? [costCp / 10, 'sp'] : [costCp, 'cp'];
-  return `${n.toLocaleString('en-US')} ${coin}`;
+  return `${groupThousands(n)} ${coin}`;
+}
+
+/**
+ * A Library row's price slot: priceInBrief below 1000 gp ("400 gp", "15 sp"), then thousands (Robin 15.12.: "1.5k gp", "12.5k gp", "160k gp"), then millions
+ * ("1M gp"). The exact cost is in the open row; no cost, no price.
+ */
+export function priceForRow(costCp: number | null): string {
+  if (costCp === null) return '';
+  const gp = costCp / 100;
+  if (gp < 1000) return priceInBrief(costCp);
+  // Two decimals below 10k, so 1250 stays itself ("1.25k").
+  if (gp < 9995) return `${Math.round(gp / 10) / 100}k gp`;
+  // One decimal, ".0" dropped; 999,950 gp and up round to the next unit.
+  const compact = (n: number) => String(Math.round(n * 10) / 10);
+  const thousands = Math.round(gp / 100) / 10;
+  return gp >= 1_000_000 || thousands >= 1000 ? `${compact(gp / 1_000_000)}M gp` : `${compact(thousands)}k gp`;
 }
 
 /** The form's three boxes for a cost; empty boxes for none, and for a coin it has none of. */

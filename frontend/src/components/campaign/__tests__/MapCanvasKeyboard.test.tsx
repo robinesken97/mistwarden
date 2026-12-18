@@ -77,6 +77,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get memberships() { return h.state.memberships; },
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -111,6 +113,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     onMapChanged: (cb: (data: never) => void) => { h.raw.on('map.changed', cb); },
     onTokenMoved: (cb: (data: never) => void) => { h.raw.on('token.moved', cb); },
     onServerRefusal: (cb: (data: never) => void) => { h.raw.on('error', cb); },
+    onTokenMoveRefused: () => {},
     off: (event: string, cb: (data: never) => void) => { h.raw.off(event, cb); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
@@ -334,7 +337,7 @@ describe('what a click selects', () => {
     expect(selected()).toBe('tok-wolf');
   });
 
-  it('leaves the selection as it is while a GM tool takes the click', () => {
+  it('leaves the selection as it is while a DM tool takes the click', () => {
     render(<MapCanvas />);
     show(goblin(), wolf());
     fireEvent.contextMenu(surface(), at(4, 19));
@@ -1378,7 +1381,7 @@ describe('turning while the session is paused or ended', () => {
     expect(screen.queryByText('Rotate Right')).not.toBeInTheDocument();
   });
 
-  it('lets the GM turn any token at any time', async () => {
+  it('lets the DM turn any token at any time', async () => {
     h.set({ status: 'PAUSED' });
     render(<MapCanvas />);
     show(goblin());
@@ -1445,7 +1448,7 @@ describe('Follow my selection', () => {
     expect(memoryAskedFor().slice(-1)).toEqual(['bob']);
   });
 
-  it('keeps the last token it followed when the selection is cleared, never the GM view', async () => {
+  it('keeps the last token it followed when the selection is cleared, never the DM view', async () => {
     render(<MapCanvas />);
     show(alya(), lurker(), borin());
     mouse.move(surface(), at(3, 10));
@@ -1463,7 +1466,7 @@ describe('Follow my selection', () => {
     expect(card('Lurker')).not.toBeInTheDocument();
     // Still previewing: As player offers the way back to the GM view.
     asPlayer();
-    expect(screen.getByRole('button', { name: 'Nobody (GM view)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nobody (DM view)' })).toBeInTheDocument();
   });
 
   it("steps through a split party on a lit map, from nothing selected, and never to what is hidden", async () => {

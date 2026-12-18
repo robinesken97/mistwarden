@@ -89,3 +89,10 @@ describe('cantrip damage', () => {
     expect(first({ damage: '1d10 fire', higherLevel: '1d6', spellLevel: 0, characterLevel: 17 })).toBe('1d10');
   });
 });
+
+describe('a flat higher-level step (a healing spell\'s)', () => {
+  it('reads as a step but changes no damage dice', () => {
+    expect(readHigherLevel('10')).toEqual({ kind: 'slot', dice: '10', every: 1 });
+    expect(spellDamage({ damage: '8d6 fire', higherLevel: '10', spellLevel: 6, slotLevel: 8, characterLevel: 15 })[0].expression).toBe('8d6');
+  });
+});

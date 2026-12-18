@@ -30,10 +30,10 @@ export function sessionLetsPlayersAct(status: string): boolean {
 }
 
 export const DRAW_SPECTATOR_REFUSAL = 'Spectators cannot draw on the map';
-export const DRAW_SETTING_REFUSAL = 'The GM has turned off drawing for players';
+export const DRAW_SETTING_REFUSAL = 'The DM has turned off drawing for players';
 export const DRAW_PAUSED_REFUSAL = 'Players cannot draw while the session is paused or ended';
 export const DRAW_REFUSAL = 'Drawing is not allowed for you right now';
-export const DRAW_LAYER_REFUSAL = 'Only the GM can draw on the ground layer';
+export const DRAW_LAYER_REFUSAL = 'Only the DM can draw on the ground layer';
 export const ERASE_SPECTATOR_REFUSAL = 'Spectators cannot erase drawings';
 export const ERASE_OTHERS_REFUSAL = 'You can erase only your own drawings';
 

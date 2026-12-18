@@ -79,7 +79,7 @@ afterAll(async () => {
 
 const stored = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).playersMayDraw;
 
-it('is turned off by the GM, sent to every member, and answered in the campaign', async () => {
+it('is turned off by the DM, sent to every member, and answered in the campaign', async () => {
   const told = waitForEvent<{ campaignId: string; playersMayDraw: boolean }>(player, 'campaign.settings.updated');
   const res = await gmRest.put(`/api/campaigns/${campaignId}`).send({ playersMayDraw: false });
   expect(res.status).toBe(200);

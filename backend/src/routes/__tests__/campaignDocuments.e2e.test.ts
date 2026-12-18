@@ -39,7 +39,7 @@ const MARKDOWN_THAT_IS_HTML = Buffer.from('<html><body><script>document.title="p
 const TEXT = Buffer.from('Just some notes.\n');
 
 describe('campaign documents', () => {
-  let ownerId: string;   // uploads the documents, and is GM of campaign A
+  let ownerId: string;   // uploads the documents, and is DM of campaign A
   let playerId: string;  // member of campaign A only
   let strangerId: string; // member of campaign B only
   let campaignA: string;
@@ -143,7 +143,7 @@ describe('campaign documents', () => {
   });
 
   describe('sharing', () => {
-    it('the GM can share a document they can read', async () => {
+    it('the DM can share a document they can read', async () => {
       expect((await link(owner, campaignA, pdfId)).status).toBe(201);
     });
 
@@ -157,7 +157,7 @@ describe('campaign documents', () => {
       expect((await link(player, campaignA, pdfId)).status).toBe(403);
     });
 
-    it('a GM cannot share a document they cannot read', async () => {
+    it('a DM cannot share a document they cannot read', async () => {
       // The stranger is GM of campaign B but has never seen the owner's file.
       // Allowing this would let any GM grant a whole table access to a private
       // file from nothing but its id.
@@ -166,7 +166,7 @@ describe('campaign documents', () => {
       expect(await prisma.campaignDocument.count({ where: { assetId: pdfId } })).toBe(0);
     });
 
-    it('a GM cannot pass on a document that was merely shared with them', async () => {
+    it('a DM cannot pass on a document that was merely shared with them', async () => {
       // The owner shares with campaign A. The stranger sits in A as a player
       // and runs campaign B. Reading it in A must not let them share it into
       // B: the owner chose one table, not every table a member of it runs.
@@ -205,7 +205,7 @@ describe('campaign documents', () => {
       }
     });
 
-    it('a GM can share a global document they did not upload', async () => {
+    it('a DM can share a global document they did not upload', async () => {
       const global = await prisma.asset.create({
         data: {
           type: 'DOCUMENT', scope: 'GLOBAL', uploadedById: ownerId,
@@ -408,7 +408,7 @@ describe('campaign documents', () => {
       expect(served.text).toBe('# Typed\n\nHello');
     });
 
-    it('a GM can create a campaign document that members read at once', async () => {
+    it('a DM can create a campaign document that members read at once', async () => {
       const res = await create(owner, {
         name: 'Table Notes', format: 'txt', content: 'Session 1', scope: 'CAMPAIGN', campaignId: campaignA,
       });

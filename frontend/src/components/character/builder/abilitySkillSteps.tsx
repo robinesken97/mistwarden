@@ -8,10 +8,11 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { FIFTH_EDITION_SKILLS, ABILITY_LABELS, abilityModifier } from '@/utils/rules/fifthEdition';
 import {
-  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, pointBuySpent, skillOrigins,
+  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, skillOrigins,
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
+import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented } from './ui';
@@ -32,17 +33,21 @@ const METHODS: Array<{ value: AbilityMethod; label: string }> = [
   { value: 'standard', label: 'Standard' }, { value: 'pointBuy', label: 'Point Buy' }, { value: 'roll', label: 'Roll' }, { value: 'manual', label: 'Manual' },
 ];
 
+const SPLITS: Array<{ value: NonNullable<BuilderState['flexibleSplit']>; label: string }> = [{ value: 'two', label: '+2 and +1' }, { value: 'three', label: '+1 to three' }];
+
 /** What choosing a method sets: Standard array and Point buy start the scores over. */
 export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
   m === 'standard' ? { method: m, base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 } }
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll, methods }: StepProps & {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, rolls, onRoll, methods, featsAllowed = true }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; rolls: number[]; onRoll: () => void;
   /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
   methods?: readonly AbilityMethod[];
+  /** The campaign's Feats rule (Campaign.optionalRules); off, an improvement offers no feat and no extra feat is added. */
+  featsAllowed?: boolean;
 }) {
   const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
@@ -66,7 +71,9 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
     return next >= 1 && next <= 30;
   };
   const set6 = state.method === 'standard' ? [...STANDARD_ARRAY] : rolls;
-  const freeChoices = state.customOrigin ? 0 : numbers.abilityChoices ?? 0;
+  const flexible = !!numbers.flexibleAbilities && !state.customOrigin;
+  const freeChoices = state.customOrigin || flexible ? 0 : numbers.abilityChoices ?? 0;
+  const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
 
   return (
     <div className="flex flex-col gap-4">
@@ -99,14 +106,14 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               <div className="flex h-5 items-center justify-center">
                 <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[.06em] text-brand-ink"><Icon className={LABEL_ICON} aria-hidden="true" />{SHORT[a]}</span>
                 {/* A badge on the top border, so it never crowds the centred label at any width. */}
-                {main.has(a) && <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 rounded-full bg-surface"><span className="inline-flex h-[18px] items-center rounded-full border border-info-ink/60 bg-info-ink/15 px-1.5 text-[10.5px] font-semibold text-info-ink">Class</span></span>}
+                {main.has(a) && <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 rounded-full bg-surface"><span className="inline-flex h-[18px] items-center rounded-full border border-info-ink/60 bg-info-ink/15 px-1.5 text-[11px] font-semibold text-info-ink">Class</span></span>}
               </div>
               <div className="-mt-1.5 text-center text-xs leading-4 text-ink-muted">{capital(a)}</div>
               <div className="mt-1 text-center font-heading text-[40px] font-bold leading-none text-ink">{totals[a]}</div>
               <div className="self-center rounded-full border border-brand/45 bg-brand/12 px-2.5 text-[13px] font-bold leading-[22px] text-brand-ink">{signed(abilityModifier(totals[a]))}</div>
               <div className="mt-1">
                 {state.method === 'standard' || state.method === 'roll' ? (
-                  <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className="h-11 rounded-[10px] text-center text-base font-semibold">
+                  <Select aria-label={`${capital(a)} score`} value={state.base[a]} onChange={(e) => assign(a, Number(e.target.value))} className="min-h-11! rounded-[10px] text-center! text-base font-semibold">
                     {[...new Set([...set6, state.base[a]])].sort((x, y) => y - x).map((v) => <option key={v} value={v}>{v}</option>)}
                   </Select>
                 ) : (
@@ -118,26 +125,43 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 )}
               </div>
               <div className="grid h-10 grid-cols-2 items-center border-t border-ink/10 pt-2 text-center">
-                <div><div className="text-[10.5px] leading-[14px] tracking-[.04em] text-ink-muted">BASE</div><div className="text-sm font-semibold leading-5 tabular-nums text-ink">{state.base[a]}</div></div>
-                <div className="border-l border-ink/10"><div className="text-[10.5px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
+                <div><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BASE</div><div className="text-sm font-semibold leading-5 tabular-nums text-ink">{state.base[a]}</div></div>
+                <div className="border-l border-ink/10"><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
               </div>
             </div>
           );
         })}
       </div>
 
-      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} />
+      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} featsAllowed={featsAllowed} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
           <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
-          <div className="flex min-h-11 flex-wrap items-center gap-1.5">
+          {flexible && (
+            <>
+              <Segmented label="Species bonus split" options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
+              {/* One column per pick, so three fit one line at 360 px; a score already picked is not offered again. */}
+              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${flexibleValues(state).length}, minmax(0, 1fr))` }}>
+                {flexibleValues(state).map((v, i) => (
+                  // Three +1s show the score alone when closed, so each fits one line at 360 px (the split above says +1).
+                  <Select key={i} aria-label={`Species +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="min-h-11! min-w-0 rounded-[10px]" onChange={(e) => pick(i, e.target.value as Ability | '')}
+                    display={state.flexibleSplit === 'three' && state.speciesChoices[i] ? SHORT[state.speciesChoices[i]] : undefined}>
+                    <option value="">+{v}</option>
+                    {ABILITIES.filter((a) => a === state.speciesChoices[i] || !state.speciesChoices.slice(0, flexibleValues(state).length).includes(a))
+                      .map((a) => <option key={a} value={a}>+{v} {SHORT[a]}</option>)}
+                  </Select>
+                ))}
+              </div>
+            </>
+          )}
+          {(!flexible || numbers.abilityBonuses.length > 0) && <div className="flex min-h-11 flex-wrap items-center gap-1.5">
             {!state.customOrigin && numbers.abilityBonuses.map((b, i) => (
               <span key={i} className="inline-flex h-8 items-center rounded-full border border-brand/60 bg-brand/14 px-3 text-[13px] font-semibold text-brand-ink">{signed(b.value)} {SHORT[b.ability]}{subspecies && i >= speciesBase ? ` · ${subspecies}` : ''}</span>
             ))}
             {Array.from({ length: freeChoices }, (_, i) => (
-              <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="h-11! w-36! rounded-[10px]"
-                onChange={(e) => { const next = [...state.speciesChoices]; next[i] = e.target.value as Ability; set({ speciesChoices: next }); }}>
+              <Select key={i} aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className="min-h-11! w-36! rounded-[10px]"
+                onChange={(e) => pick(i, e.target.value as Ability)}>
                 <option value="">+1 to…</option>
                 {ABILITIES.map((a) => <option key={a} value={a}>+1 {SHORT[a]}</option>)}
               </Select>
@@ -146,7 +170,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               const value = v === '+2' ? 2 : 1;
               const current = (Object.entries(state.customOrigin!) as Array<[Ability, number]>).find(([, n]) => n === value)?.[0] ?? '';
               return (
-                <Select key={v} aria-label={`Custom origin ${v}`} value={current} className="h-11! w-36! rounded-[10px]"
+                <Select key={v} aria-label={`Custom origin ${v}`} value={current} className="min-h-11! w-36! rounded-[10px]"
                   onChange={(e) => {
                     const rest = Object.fromEntries(Object.entries(state.customOrigin!).filter(([, n]) => n !== value));
                     set({ customOrigin: e.target.value ? { ...rest, [e.target.value]: value } : rest });
@@ -156,14 +180,17 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                 </Select>
               );
             })}
-            <button type="button" aria-pressed={!!state.customOrigin} onClick={() => set({ customOrigin: state.customOrigin ? null : {} })}
+            {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
+            {(!numbers.flexibleAbilities || state.customOrigin) && <button type="button" aria-pressed={!!state.customOrigin} onClick={() => set({ customOrigin: state.customOrigin ? null : {} })}
               className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[13px]', state.customOrigin ? 'border-brand/60 bg-brand/14 font-semibold text-brand-ink' : 'border-dashed border-ink/30 text-ink-muted')}>
               Custom origin
-            </button>
-          </div>
-          <p className="flex min-h-11 items-center text-[12.5px] leading-[1.35] text-ink-muted">“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.</p>
+            </button>}
+          </div>}
+          <p className="flex min-h-11 items-center text-[13px] leading-[1.35] text-ink-muted">
+            {numbers.flexibleAbilities ? 'Your species places its bonuses freely: +2 and +1 to two scores, or +1 to three.' : '“Custom origin” moves the species bonuses freely (+2 and +1), if your table plays that way.'}
+          </p>
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-2.5 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
           <div className={CARD_TITLE}>Extras</div>
           {state.abilityExtras.map((e, i) => (
             <div key={i} className="flex min-h-11 items-center gap-2 text-[13px]">
@@ -174,10 +201,10 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           ))}
           {adding ? (
             <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); set({ abilityExtras: [...state.abilityExtras, adding] }); setAdding(null); }}>
-              <Select aria-label="Bonus" value={adding.value} onChange={(e) => setAdding({ ...adding, value: Number(e.target.value) })} className="h-11! w-20! rounded-[10px]">
+              <Select aria-label="Bonus" value={adding.value} onChange={(e) => setAdding({ ...adding, value: Number(e.target.value) })} className="min-h-11! w-20! rounded-[10px]">
                 {[1, 2, -1, -2].map((v) => <option key={v} value={v}>{signed(v)}</option>)}
               </Select>
-              <Select aria-label="Ability" value={adding.ability} onChange={(e) => setAdding({ ...adding, ability: e.target.value as Ability })} className="h-11! w-24! rounded-[10px]">
+              <Select aria-label="Ability" value={adding.ability} onChange={(e) => setAdding({ ...adding, ability: e.target.value as Ability })} className="min-h-11! w-24! rounded-[10px]">
                 {ABILITIES.map((a) => <option key={a} value={a}>{SHORT[a]}</option>)}
               </Select>
               <Input aria-label="Source" placeholder="Source" maxLength={80} value={adding.source} onChange={(e) => setAdding({ ...adding, source: e.target.value })} className="h-11 min-w-0 flex-1 rounded-[10px]" />
@@ -192,10 +219,37 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 }
 
+/** One choice a feature gives (expertise, a subclass's skills): its options as pills, or a free line where the feature lists none. */
+function GrantOfferRow({ offer, onPick }: { offer: GrantOffer; onPick: (names: string[]) => void }) {
+  const full = offer.chosen.length >= offer.count;
+  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="text-sm text-ink"><span className="font-semibold">{offer.feature}</span><span className="text-ink-muted"> · choose {offerLabel(offer)} ({offer.chosen.length} of {offer.count})</span></div>
+      {offer.from ? (
+        <div role="group" aria-label={`${offer.feature}: choose ${offerLabel(offer)}`} className="flex flex-wrap gap-1.5">
+          {offer.from.map((name) => {
+            const on = offer.chosen.includes(name);
+            return (
+              <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
+                className={cn('inline-flex h-11 items-center rounded-full border-2 px-3 text-base focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-ink' : 'border-ink/12 text-ink-muted hover:border-ink/25')}>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <Input aria-label={`${offer.feature}: choose ${offerLabel(offer)}`} maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'} className="h-11 rounded-[10px]"
+          defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
+      )}
+    </div>
+  );
+}
+
 const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 const LEGEND: Array<[Origin | 'pickable', string]> = [['background', 'background'], ['class', 'class'], ['species', 'species'], ['extra', 'extra with a source'], ['pickable', 'pickable from class']];
 
-export function SkillsStep({ state, set, numbers, background, prog }: StepProps & { background: BackgroundRow | undefined; prog: ClassProgression | undefined }) {
+export function SkillsStep({ state, set, numbers, background, prog, offers }: StepProps & { background: BackgroundRow | undefined; prog: ClassProgression | undefined; offers: GrantOffer[] }) {
   const origins = skillOrigins(state, numbers, background);
   const choice = prog?.skillChoices;
   const pickable = (label: string) => !!choice && (choice.from.length === 0 || choice.from.includes(label));
@@ -243,7 +297,7 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
             const dashed = !origin && ((pickable(def.label) && classLeft > 0) || speciesLeft > 0);
             return (
               <button key={def.key} type="button" aria-pressed={!!origin} onClick={() => toggle(def.label)}
-                className={cn('flex h-11 items-center gap-2 rounded-[10px] border-2 px-2.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-brand',
+                className={cn('flex h-11 items-center gap-2 rounded-[10px] border-2 px-2.5 text-[0.875rem] focus-visible:outline-2 focus-visible:outline-brand',
                   origin ? cn(ORIGIN_TINT[origin], 'text-ink') : dashed ? cn(PICKABLE, 'text-ink') : 'border-ink/12 text-ink-muted')}>
                 <Dot origin={origin ?? (dashed ? 'pickable' : 'none')} />
                 <span className="min-w-0 flex-1 truncate text-left">{def.label}</span>
@@ -252,10 +306,16 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
             );
           })}
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-2 text-[12.5px] text-ink-muted">
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-ink-muted">
           {LEGEND.map(([origin, label]) => <span key={label} className="flex items-center gap-1.5"><Dot origin={origin} />{label}</span>)}
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        {offers.length > 0 && (
+          <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
+            <div className={CARD_TITLE}>Given by features</div>
+            {offers.map((o) => <GrantOfferRow key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
+          </div>
+        )}
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Extras</div>
           <div className="grid grid-cols-1 items-center gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
             {state.extras.map((e, i) => (
@@ -272,7 +332,7 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
             ))}
             {adding ? (
               <form className="col-span-full flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (adding.name.trim()) { set({ extras: [...state.extras, { ...adding, name: adding.name.trim() }] }); setAdding(null); } }}>
-                <Select aria-label="Kind" value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BuilderExtra['kind'] })} className="h-11! w-32! rounded-[10px]">
+                <Select aria-label="Kind" value={adding.kind} onChange={(e) => setAdding({ ...adding, kind: e.target.value as BuilderExtra['kind'] })} className="min-h-11! w-32! rounded-[10px]">
                   <option value="skill">Skill</option><option value="tool">Tool</option><option value="language">Language</option>
                 </Select>
                 <Input aria-label="Name" placeholder="Name" maxLength={60} value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} className="h-11 min-w-0 flex-1 rounded-[10px]" />
@@ -287,7 +347,7 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
       </section>
 
       <aside className="flex flex-col gap-3 lg:w-[296px] lg:shrink-0">
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Languages</div>
           <div className="flex flex-wrap gap-1.5">
             {fixedLanguages.map(([l, origin]) => <span key={`${origin}-${l}`} className={cn('inline-flex h-[30px] items-center rounded-full border px-2.5 text-[13px] text-ink', ORIGIN_TINT[origin])}>{l}</span>)}
@@ -303,7 +363,7 @@ export function SkillsStep({ state, set, numbers, background, prog }: StepProps 
             </label>
           ))}
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Tools &amp; weapons</div>
           {tools.length ? <DotList items={tools} /> : <p className="text-[13px] text-ink-muted">None yet</p>}
         </div>

@@ -99,7 +99,7 @@ describe('underBand: the Put back bar', () => {
   });
 });
 
-describe('stackCornerTop: the GM tool stack in its corner', () => {
+describe('stackCornerTop: the DM tool stack in its corner', () => {
   // The stack is 200 wide, 8 in from the right: its left edge at 546 on a
   // map 754 wide.
   it('stays beside a toolbar whose buttons end before it', () => {

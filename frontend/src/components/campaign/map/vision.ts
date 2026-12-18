@@ -11,6 +11,7 @@ import type { LightSource, WallSegment } from '@/types/walls';
 import { computeVisibility, type VisibilityPolygon } from '@/utils/raycasting';
 import { mapSizePx, viewportFrame, type Viewport } from './layers/types';
 import { tokenCentre } from '@/utils/tokenCentre';
+import { sightSquares } from '@/utils/visibilityRule';
 
 /**
  * A visibility polygon plus its source center. The center is kept so
@@ -61,7 +62,7 @@ const NO_REACH: VisibilityPolygon = { points: [] };
  */
 function tokenSource(token: Token, viewport: Viewport): { cx: number; cy: number; r: number } {
   const { x, y } = tokenCentre(token, viewportFrame(viewport));
-  return { cx: x, cy: y, r: (token.sightRadius ?? 0) * viewport.gridSize };
+  return { cx: x, cy: y, r: sightSquares(token) * viewport.gridSize };
 }
 
 /**

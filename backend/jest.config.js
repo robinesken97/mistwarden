@@ -28,6 +28,9 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.ts', '**/?(*.)+(spec|test).ts'],
   testPathIgnorePatterns: ['/node_modules/', '/__tests__/helpers/'],
+  // How `--shard` splits the suite in CI, and which tests it leaves to the
+  // cross-project job; see the file.
+  testSequencer: '<rootDir>/jest.sequencer.js',
   // Refuses to start against a database whose name has no "test" in it; the
   // suites write to it freely. See the file.
   globalSetup: '<rootDir>/src/__tests__/helpers/jest.globalSetup.ts',

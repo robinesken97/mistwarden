@@ -34,14 +34,17 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
 import { FilterSelect } from './LibraryRow';
-import CheckChip from '@/components/ui/CheckChip';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { cn } from '@/utils/cn';
+import NumberField from '@/components/ui/NumberField';
+import { toQuarter } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
   return {
@@ -274,6 +277,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       <LibraryScroll>
         <LibraryFilterRow>
           <FilterSelect
+            widest={['Objects', 'NPCs', 'Players']}
             short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
@@ -298,8 +302,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         </div>
       )}
 
-      {/* Template List */}
-      <div className="border-t border-moss-green/10">
+      {/* Template List (no line over the first row: ROWS) */}
+      <div>
         {isLoading && templates.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
@@ -498,7 +502,7 @@ function TemplateRow({
               )}
               {showCopyMenu && gmCampaigns.length === 0 && (
                 <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg p-3 min-w-[180px]">
-                  <p className="text-[10px] text-stone-gray">No other campaigns where you are GM.</p>
+                  <p className="text-[10px] text-stone-gray">No other campaigns where you are DM.</p>
                 </div>
               )}
             </div>
@@ -683,7 +687,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       type: type as TokenTemplate['type'],
       disposition: disposition ? (disposition as TokenTemplate['disposition']) : null,
       displayMode: displayMode as TokenTemplate['displayMode'],
-      size: { width, height },
+      size: { width: toQuarter(width), height: toQuarter(height) },
       notes: notes || null,
       hp: hpMax === null ? null : { current: hpMax, max: hpMax, temp: 0 },
       showHpBar,
@@ -767,19 +771,19 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Token Type</label>
-          <select value={type} onChange={(e) => setType(e.target.value)} className="input-field w-full text-xs">
+          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-full text-xs">
             <option value="object">Object</option>
             <option value="npc">NPC</option>
             <option value="player">Player</option>
-          </select>
+          </Select>
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Display Mode</label>
-          <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="input-field w-full text-xs">
+          <Select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="w-full text-xs">
             <option value="pog">Pog (circular)</option>
             <option value="top-down">Top-Down</option>
             <option value="full-art">Full Art</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -787,20 +791,20 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Width</label>
-          <input type="number" value={width} onChange={(e) => setWidth(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-field input-field-number w-full text-xs text-center" />
+          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className="input-field input-field-number w-full text-xs text-center" />
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Height</label>
-          <input type="number" value={height} onChange={(e) => setHeight(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-field input-field-number w-full text-xs text-center" />
+          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className="input-field input-field-number w-full text-xs text-center" />
         </div>
         <div>
           <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
-          <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="input-field w-full text-xs">
+          <Select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="w-full text-xs">
             <option value="">None</option>
             <option value="friendly">Friendly</option>
             <option value="neutral">Neutral</option>
             <option value="hostile">Hostile</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -818,17 +822,16 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           className="input-field input-field-number w-16 text-xs text-center"
           placeholder="None"
         />
-        <CheckChip
-          className="ml-2"
+        <span className="ml-2 text-sm text-ink">Show HP Bar</span>
+        <OnOff
+          label="Show HP Bar"
           checked={showHpBar}
-          onChange={(e) => {
-            setShowHpBar(e.target.checked);
+          onChange={(on) => {
+            setShowHpBar(on);
             // A bar needs hit points to show; start from 10 as the form always has.
-            if (e.target.checked && hpMaxText.trim() === '') setHpMaxText('10');
+            if (on && hpMaxText.trim() === '') setHpMaxText('10');
           }}
-        >
-          Show HP Bar
-        </CheckChip>
+        />
       </div>
 
       {/* Stat Block (NPC only) */}

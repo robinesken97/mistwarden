@@ -84,7 +84,7 @@ beforeAll(async () => {
   const stamp = Date.now();
   const user = await createTestUser({
     email: `uvtt-image-${stamp}@test.mistwarden.local`,
-    displayName: 'UVTT Image GM',
+    displayName: 'UVTT Image DM',
   });
   gmId = user.id;
   campaignId = (await createTestCampaign(gmId, { name: `UVTT image ${stamp}` })).id;

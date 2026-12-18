@@ -25,7 +25,7 @@ export function registerVibeHandlers(io: Server, socket: AuthenticatedSocket): v
 
       // GM only
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can change the time of day' });
+        socket.emit('error', { message: 'Only the DM can change the time of day' });
         return;
       }
 

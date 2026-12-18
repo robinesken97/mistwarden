@@ -30,7 +30,7 @@ export function registerSpiritHandlers(io: Server, socket: AuthenticatedSocket):
 
       // GM only
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can toggle the spirit layer' });
+        socket.emit('error', { message: 'Only the DM can toggle the spirit layer' });
         return;
       }
 
@@ -96,7 +96,7 @@ export function registerSpiritHandlers(io: Server, socket: AuthenticatedSocket):
     if (!socket.campaignId) return;
     if (!withinCeiling(socket, 'spirit_layer.style_change')) return;
     if (socket.role !== 'GM') {
-      socket.emit('error', { message: 'Only GMs can change spirit layer style' });
+      socket.emit('error', { message: 'Only DMs can change spirit layer style' });
       return;
     }
     // Same allowlist as the REST write path: a named look or custom:#RRGGBB.
@@ -122,7 +122,7 @@ export function registerSpiritHandlers(io: Server, socket: AuthenticatedSocket):
 
       // GM only
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can toggle token visibility' });
+        socket.emit('error', { message: 'Only the DM can toggle token visibility' });
         return;
       }
 

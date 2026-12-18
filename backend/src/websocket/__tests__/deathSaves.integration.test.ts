@@ -135,8 +135,11 @@ describe('hit point changes', () => {
     await setMode('suggest');
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    // The handler proposes after it answers: wait for that, or it leaks into the next test.
+    const proposed = waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000);
     gm.emit('character.hp.update', { characterId, delta: -4 });
     expect((await updated).deathSave).toMatchObject({ proposed: { failures: 1 }, applied: false });
+    await proposed;
     expect((await stored()).deathSaves).toEqual({ successes: 0, failures: 0 });
   });
 
@@ -159,8 +162,10 @@ describe('hit point changes', () => {
     await setMode(mode);
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
+    const proposed = mode === 'suggest' ? waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000) : undefined;
     gm.emit('character.hp.update', { characterId, delta: -2, critical: true });
     expect((await updated).deathSave).toMatchObject({ reason: 'critical', proposed: { failures: 2 }, applied: mode === 'auto', mode });
+    await proposed;
     expect((await stored()).deathSaves).toEqual(saves);
   });
 
@@ -216,7 +221,7 @@ describe('deathSave.roll', () => {
     expect(await stored()).toMatchObject({ hp: { current: 0 }, deathSaves: { successes: 0, failures: 0 } });
   });
 
-  it('suggest: proposes the outcome, and deathSave.accept applies it once, for the owner or the GM only', async () => {
+  it('suggest: proposes the outcome, and deathSave.accept applies it once, for the owner or the DM only', async () => {
     await setMode('suggest');
     const [owner, other] = [await connect('owner'), await connect('other')];
     const result = waitForEvent<{ proposalId?: string; proposed: Saves; applied: boolean }>(other, 'deathSave.result');
@@ -250,7 +255,7 @@ describe('deathSave.roll', () => {
   it('suggest: the failure a hit at 0 proposes can be accepted too, and the accepted one is gone for everyone told', async () => {
     await setMode('suggest');
     const gm = await connect('gm');
-    const proposals = waitForEvent<Proposals>(gm, 'deathSave.proposals');
+    const proposals = waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000);
     gm.emit('character.hp.update', { characterId, delta: -3 });
     const proposalId = (await proposals).proposals[0].id;
     const owner = await connect('owner');
@@ -261,7 +266,7 @@ describe('deathSave.roll', () => {
     expect((await emptied).proposals).toEqual([]);
   });
 
-  it('suggest: a sheet\'s own change at 0 is proposed through deathSave.propose, for the owner or the GM', async () => {
+  it('suggest: a sheet\'s own change at 0 is proposed through deathSave.propose, for the owner or the DM', async () => {
     await setMode('suggest');
     const [owner, other] = [await connect('owner'), await connect('other')];
     const proposals = waitForEvent<Proposals>(owner, 'deathSave.proposals');
@@ -325,7 +330,7 @@ describe('deathSave.roll', () => {
     owner.emit('deathSave.roll', { characterId, result: 3 });
     const proposalId = (await proposals).proposals[0].id;
     const gm = await connect('gm');
-    const emptied = waitForEvent<Proposals>(gm, 'deathSave.proposals');
+    const emptied = waitForEvent<Proposals>(gm, 'deathSave.proposals', 5000);
     owner.emit('deathSave.dismiss', { characterId, proposalId });
     expect((await emptied).proposals).toEqual([]);
     expect(await prisma.deathSaveProposal.count({ where: { id: proposalId } })).toBe(0);
@@ -350,7 +355,7 @@ describe('deathSave.roll', () => {
     expect((await refused).message).toMatch(/no longer open/);
   });
 
-  it('lets the GM roll for the character', async () => {
+  it('lets the DM roll for the character', async () => {
     const gm = await connect('gm');
     const updated = waitForEvent<HpUpdated>(gm, 'character.hp.updated');
     gm.emit('deathSave.roll', { characterId, result: 12 });
@@ -391,7 +396,7 @@ describe('deathSave.prompt', () => {
     setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [entry('goblin'), entry(tokenId)] });
   };
 
-  it('reaches the owner and the GM when the downed character\'s turn begins, and no other player', async () => {
+  it('reaches the owner and the DM when the downed character\'s turn begins, and no other player', async () => {
     await startOn('seen');
     const [gm, owner, other] = [await connect('gm'), await connect('owner'), await connect('other')];
     const toOwner = waitForEvent<{ characterId: string; tokenId: string; round: number }>(owner, 'deathSave.prompt');

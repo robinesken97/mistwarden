@@ -13,6 +13,7 @@ const patchAssetScope = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => ({ user: { id: 'u1', platformRole: 'USER', globalAssetManager: false } }));
 const myCampaigns = vi.hoisted(() => ({ list: [] as Array<{ id: string; name: string; userRole: string }> }));
 import AssetDetailPanel from '../AssetDetailPanel';
+import { optionLabels } from '@/test/select';
 import type { Asset } from '@/types';
 import { AssetType, AssetScope } from '@/types';
 
@@ -67,7 +68,7 @@ describe('AssetDetailPanel', () => {
 describe('a move the server refuses', () => {
   it('says why', async () => {
     patchAssetScope.mockRejectedValue(Object.assign(new Error('Request failed with status code 403'), {
-      response: { status: 403, data: { error: 'Forbidden', message: 'Only the asset owner or campaign GM can move this asset' } },
+      response: { status: 403, data: { error: 'Forbidden', message: 'Only the asset owner or campaign DM can move this asset' } },
     }));
     const art = { ...asset, type: AssetType.TOKEN, scope: AssetScope.CAMPAIGN, campaignId: 'c1', canChange: true } as unknown as Asset;
     render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
@@ -75,8 +76,55 @@ describe('a move the server refuses', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move to Personal' }));
 
-    expect(await screen.findByText('Only the asset owner or campaign GM can move this asset')).toBeInTheDocument();
+    expect(await screen.findByText('Only the asset owner or campaign DM can move this asset')).toBeInTheDocument();
     expect(screen.queryByText('Forbidden')).not.toBeInTheDocument();
+  });
+});
+
+describe('the Move choice and its answer', () => {
+  const art = { ...asset, type: AssetType.TOKEN, scope: AssetScope.CAMPAIGN, campaignId: 'c1', canChange: true } as unknown as Asset;
+
+  it('is a soft button when one scope is offered, segments from two', () => {
+    const { unmount } = render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.queryByRole('group', { name: 'Move to' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Personal' }).className).toMatch(/\bh-11\b/);
+    unmount();
+
+    me.user.globalAssetManager = true;
+    render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
+    expect(within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('says it was moved as a status with its check, and a refusal as an alert, both coloured over the note\'s grey', async () => {
+    patchAssetScope.mockResolvedValue({ asset: { ...art, scope: AssetScope.USER } });
+    // A campaign to move to next keeps the section on screen once the asset is Personal.
+    myCampaigns.list = [{ id: 'c1', name: 'Friday game', userRole: 'GM' }];
+    const { unmount } = render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move to Personal' }));
+    const done = await screen.findByRole('status');
+    expect(done).toHaveTextContent('Asset moved successfully.');
+    expect(done.querySelector('svg')).not.toBeNull();
+    expect(done.className).toMatch(/text-brand-ink!/);
+    unmount();
+
+    patchAssetScope.mockRejectedValue(new Error('nope'));
+    render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move to Personal' }));
+    expect((await screen.findByRole('alert')).className).toMatch(/text-danger-ink!/);
+  });
+});
+
+describe('Technical Details', () => {
+  it('start in the text column of the other facts, with one file symbol among them', () => {
+    render(<AssetDetailPanel asset={asset} onClose={vi.fn()} onDelete={vi.fn()} />);
+    const rows = screen.getByText('Asset ID').closest('section, div[class]')!.parentElement!.querySelectorAll('.row');
+    expect(rows).toHaveLength(2);
+    expect([...rows].every((r) => r.classList.contains('row-lead'))).toBe(true);
+    expect(rows[0].querySelector('.row-ring svg')).not.toBeNull();
+    expect(rows[1].querySelector('.row-ring svg')).toBeNull();
   });
 });
 
@@ -85,7 +133,7 @@ describe('Delete and Move in the panel', () => {
   const campaignArt = (over: Partial<Asset>) =>
     ({ ...asset, type: AssetType.TOKEN, scope: AssetScope.CAMPAIGN, campaignId: 'c1', ...over }) as unknown as Asset;
 
-  it('are offered where the server will allow them, to the campaign\'s GM say', () => {
+  it('are offered where the server will allow them, to the campaign\'s DM say', () => {
     me.user.globalAssetManager = true;
     render(<AssetDetailPanel asset={campaignArt({ uploadedById: 'a-player', canChange: true })} onClose={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
@@ -129,8 +177,9 @@ describe('the Campaign choice', () => {
     myCampaigns.list = [{ id: 'c1', name: 'Friday game', userRole: 'PLAYER' }, { id: 'c2', name: 'My table', userRole: 'GM' }];
     render(<AssetDetailPanel asset={myMap} onClose={vi.fn()} onDelete={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Campaign' }));
-    expect(screen.getByRole('option', { name: 'My table' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Friday game' })).not.toBeInTheDocument();
+    const labels = optionLabels(screen.getByRole('combobox'));
+    expect(labels).toContain('My table');
+    expect(labels).not.toContain('Friday game');
   });
 });
 

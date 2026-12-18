@@ -68,6 +68,8 @@ CALLS = (
     # A whole state, sent to one socket so that only the newest waits for it
     # (websocket/outgoingQueue.ts): the socket first, then the event.
     (r"\bemitNewestState\(", r"emitNewestState\(\s*[^,()]+,\s*" + NAME),
+    # The DM and the players of some tokens (services/turnEconomy.ts): the event after the list of controllers.
+    (r"\bemitToTokenPeople\(", r"emitToTokenPeople\(\s*[^'\"{};]*?" + NAME),
 )
 
 # The helpers whose call sites are read above. Inside them the event is a
@@ -75,7 +77,7 @@ CALLS = (
 # a declaration this table misses.
 FORWARDERS = ('broadcastToCampaign', 'broadcastToUser', 'emitMoveToVisibleSockets',
               'emitToMapReaders', 'emitToMapReadersAs', 'tellMapReaders', 'tellMapReadersAs',
-              'emitNewestState')
+              'emitNewestState', 'emitToTokenPeople')
 
 
 def sources():
@@ -395,6 +397,7 @@ HELPER_RECIPIENTS = {
     'tellMapReaders': 'map readers',
     'emitToMapReadersAs': 'map readers, as their role sees it',
     'tellMapReadersAs': 'map readers, as their role sees it',
+    'emitToTokenPeople': "the GM and the tokens' players",
 }
 MAP_READERS = ('_Sent to: map readers are every member while the map is the one the campaign '
                "is showing, and only the GM's sockets for any other map. Members the handler "

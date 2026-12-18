@@ -28,6 +28,7 @@ import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
+import { applyGrants, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { ASI_FEATURE, addSpells, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -53,7 +54,8 @@ export function rollAbility(random: () => number = Math.random): number {
 }
 
 export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }
-export interface BuilderItem { name: string; quantity: number; libraryItemId?: string }
+/** An item added in the builder; one from the Item Library keeps the library's own data (rules/fifthEdition.ts itemRowData, armorOf). */
+export type BuilderItem = { name: string; quantity: number; libraryItemId?: string } & Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'armor'>;
 export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
 
 /** A feat of the campaign's options (`id`), or the player's own; `ability` is the pick where the feat raises one of several. */
@@ -68,8 +70,10 @@ export interface BuilderState {
   background: { name: string; id?: string } | null;
   method: AbilityMethod;
   base: Record<Ability, number>;
-  /** The abilities the species' free +1s go to. */
+  /** The abilities the species' free +1s go to; for flexible bonuses, the +2's then the +1's (or the three +1s'). */
   speciesChoices: Ability[];
+  /** Flexible bonuses as +2 and +1 (`two`, the default) or as +1 to three scores. */
+  flexibleSplit?: 'two' | 'three';
   /** "Custom origin": the species' bonuses placed freely, in place of its own. */
   customOrigin: Partial<Record<Ability, number>> | null;
   abilityExtras: Array<{ ability: Ability; value: number; source: string }>;
@@ -87,6 +91,8 @@ export interface BuilderState {
   extras: BuilderExtra[];
   /** Languages chosen for the species' and background's free picks. */
   languages: string[];
+  /** Picks for the proficiencies and expertise the features give, by offer id (grantOffersForBuild, utils/profGrants.ts). */
+  grantPicks?: GrantPicks;
   /** Per starting-equipment line, the option taken; a missing entry is the first. */
   equipmentChoices: number[];
   items: BuilderItem[];
@@ -111,7 +117,7 @@ export const emptyBuilderState = (): BuilderState => ({
   name: '',
 });
 
-const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.traits.length);
+const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.flexibleAbilities || r.data.traits.length);
 
 /**
  * One row per species name: a row that only adds subspecies (a book's extra
@@ -156,6 +162,7 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
     darkvision: sub?.darkvision ?? own?.darkvision,
     abilityBonuses: join(base?.abilityBonuses, sub?.abilityBonuses),
     abilityChoices: (base?.abilityChoices ?? 0) + (sub?.abilityChoices ?? 0) || undefined,
+    flexibleAbilities: base?.flexibleAbilities || sub?.flexibleAbilities || undefined,
     skills: join(own?.skills, sub?.skills),
     skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
     languages: join(own?.languages, sub?.languages),
@@ -166,6 +173,9 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
   };
 }
 
+/** The bonus each pick of flexible species bonuses gives, in pick order. */
+export const flexibleValues = (state: Pick<BuilderState, 'flexibleSplit'>): number[] => (state.flexibleSplit === 'three' ? [1, 1, 1] : [2, 1]);
+
 /** Each ability's species bonus: its own (custom origin in place of the species' when set) plus the chosen +1s. */
 export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Record<Ability, number> {
   const out = Object.fromEntries(ABILITIES.map((a) => [a, 0])) as Record<Ability, number>;
@@ -174,7 +184,9 @@ export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Reco
     return out;
   }
   for (const b of numbers.abilityBonuses) out[b.ability] += b.value;
-  for (const a of state.speciesChoices.slice(0, numbers.abilityChoices ?? 0)) out[a] += 1;
+  // shortcut: flexible bonuses take the picks in place of free +1s; no species has both.
+  const values = numbers.flexibleAbilities ? flexibleValues(state) : Array<number>(numbers.abilityChoices ?? 0).fill(1);
+  values.forEach((v, i) => { const a = state.speciesChoices[i]; if (a) out[a] += v; });
   return out;
 }
 
@@ -394,6 +406,23 @@ function withWornArmor(rows: FifthEditionInventoryItem[]): FifthEditionInventory
  * choice written as plain values.
  */
 export function buildCharacter(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): FifthEditionCharacterData {
+  return build(starter, state, ctx).sheet;
+}
+
+/** The server's blank sheet as far as the builder reads it, for working out what the choices offer before the real one is fetched. */
+const PREVIEW_STARTER = {
+  characterName: 'New character', class: '', level: 1, race: '', proficiencyBonus: 2,
+  stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: 10, modifier: 0 }])),
+  hp: { maximum: 10, current: 10, temporary: 0 }, hitDice: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, inventory: [], featuresAndTraits: [], proficienciesAndLanguages: [],
+  spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: {} },
+} as unknown as FifthEditionCharacterData;
+
+/** The proficiency and expertise choices the chosen species, class, subclass, background and feats offer, with the picks made (`state.grantPicks`). */
+export function grantOffersForBuild(state: BuilderState, ctx: BuildContext): GrantOffer[] {
+  try { return build(PREVIEW_STARTER, state, ctx).offers; } catch { return []; }
+}
+
+function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[] } {
   const numbers = speciesNumbers(ctx.species, state.species?.subspecies);
   const totals = startingScores(state, numbers, ctx.feats);
   const species = ctx.species;
@@ -428,7 +457,7 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
   ])];
   const inventory = withWornArmor([
     ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
-    ...state.items.map((i) => ({ name: i.name, quantity: i.quantity, ...(i.libraryItemId ? { libraryItemId: i.libraryItemId } : {}) })),
+    ...state.items.map((i) => ({ ...i })),
   ]);
   const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
 
@@ -520,6 +549,10 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     const ability = ABILITY_LABELS[def.ability].toLowerCase() as Ability;
     return [def.key, { proficient, expertise: false, bonus: derivedBonus(mod(ability), pb, proficient ? 'proficient' : 'none') }];
   })) as unknown as FifthEditionCharacterData['skills'];
+  // What the features give (expertise, a subclass's skills, the Dwarf's tools), added to what the origins above gave; the picks are the player's.
+  const sources = grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []);
+  const offers = grantOffers(sheet, sources, state.grantPicks);
+  sheet = applyGrants(sheet, sources, state.grantPicks);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.
   sheet.initiative = fifthEditionInitiativeModifier(sheet, []);
@@ -535,5 +568,5 @@ export function buildCharacter(starter: FifthEditionCharacterData, state: Builde
     sheet.baseSpeed = numbers.speed;
     sheet.speedMode = 'computed';
   }
-  return sheet;
+  return { sheet, offers };
 }

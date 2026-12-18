@@ -81,6 +81,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const noop = () => undefined;
   const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', spiritLayerEnabled: false, memberships: [], characters: [], gameSystem: 'FIFTH_EDITION' };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -158,7 +160,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmMode, openGmTab } from '@/test/railCards';
+import { gmMode, openGmTab, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useStatBlockCards } from '../map/statCardSlots';
@@ -225,7 +227,7 @@ async function biteBothWays() {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Bite \(Attack \+4\)/ })); });
   act(() => { useStatBlockCards.getState().open('tok-wolf'); });
   const card = screen.getByRole('region', { name: 'Wolf stat block' });
-  expect(within(card).getByText('Square 0 · 19')).toBeInTheDocument();
+  expect(within(card).getByText('Square 0, 19')).toBeInTheDocument();
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'To hit +4' })); });
   return sentOf('dice.roll') as Array<Record<string, unknown>>;
 }
@@ -378,7 +380,7 @@ describe('on a map being prepared', () => {
     h.set({ viewedMap: mapOf('map-prepared', { fogEnabled: false }) });
     render(<MapCanvas />);
     openGmTab('Fog');
-    await act(async () => { choose('Fog', 'On'); });
+    await act(async () => { turn('Fog', true); });
     expect(h.updateMapRequest).toHaveBeenCalledWith('campaign-1', 'map-prepared', { fogEnabled: true });
     expect((h.state.viewedMap as CampaignMap).fogEnabled).toBe(true);
     expect(h.state.tableMap).toBe(TABLE);
@@ -388,7 +390,7 @@ describe('on a map being prepared', () => {
   it("switching Global Illumination changes that map and leaves the table's", async () => {
     render(<MapCanvas />);
     openGmTab('Lights');
-    await act(async () => { choose('Global light', 'Off'); });
+    await act(async () => { turn('Global light', false); });
     expect(h.updateMapRequest).toHaveBeenCalledWith('campaign-1', 'map-prepared', { globalIllumination: false });
     expect(h.state.tableMap).toBe(TABLE);
     expect(h.setCurrentMap).not.toHaveBeenCalled();
@@ -436,13 +438,13 @@ describe('on a map being prepared', () => {
     fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
     const list = screen.getByRole('group', { name: 'View' });
     expect(within(list).getByText('Off while you prepare a scene the table is not on.')).toBeInTheDocument();
-    for (const row of within(list).getAllByRole('button').filter((b) => b.hasAttribute('data-menu-row') && b.getAttribute('aria-label') !== 'Nobody (GM view)')) {
+    for (const row of within(list).getAllByRole('button').filter((b) => b.hasAttribute('data-menu-row') && b.getAttribute('aria-label') !== 'Nobody (DM view)')) {
       expect(row).toBeDisabled();
     }
-    expect(within(within(list).getByRole('radiogroup', { name: 'Hidden tokens' })).getByRole('radio', { name: 'Hidden' })).toBeEnabled();
+    expect(within(list).getByRole('switch', { name: 'Hidden tokens' })).toBeEnabled();
   });
 
-  it("rolls from a token's Roll... for the GM alone", async () => {
+  it("rolls from a token's Roll... for the DM alone", async () => {
     render(<MapCanvas />);
     show(token('tok-lich', 0, 19));
     fireEvent.contextMenu(surface(), square(0, 19));
@@ -457,7 +459,7 @@ describe('a stat block card’s roll buttons', () => {
   /** The token card's Stat block (the token bar over the token has one too). */
   const cardStatBlock = () => screen.getAllByRole('button', { name: 'Stat block' }).find((b) => !b.closest('[role=toolbar]'))!;
 
-  it('roll as the token menu’s Roll... does, secret while the GM prepares', async () => {
+  it('roll as the token menu’s Roll... does, secret while the DM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
     expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true, tokenId: 'tok-wolf', mapId: 'map-prepared' }));

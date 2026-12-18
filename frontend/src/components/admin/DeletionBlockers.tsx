@@ -10,6 +10,7 @@ import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { DeletionBlocker } from '@/types';
+import { Select } from '@/components/ui/Input';
 
 interface DeletionBlockersProps {
   campaigns: DeletionBlocker[];
@@ -39,7 +40,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
   return (
     <div className="mb-3 space-y-2">
       <p className="text-xs text-warm-gray">
-        Hand each campaign to another member as GM, or delete it. The campaign then belongs to its new GM.
+        Hand each campaign to another member as DM, or delete it. The campaign then belongs to its new DM.
       </p>
       {campaigns.map((c) => {
         const heir = heirs[c.id] ?? c.members[0]?.userId ?? '';
@@ -49,19 +50,19 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
             <p className="font-medium text-brand-ink">{c.name}</p>
             {c.members.length > 0 ? (
               <div className="flex items-center gap-2">
-                <select
-                  aria-label={`New GM for ${c.name}`}
+                <Select
+                  aria-label={`New DM for ${c.name}`}
                   value={heir}
                   onChange={(e) => setHeirs((prev) => ({ ...prev, [c.id]: e.target.value }))}
                   disabled={busy}
-                  className="input-field text-xs flex-1"
+                  className="text-xs flex-1"
                 >
                   {c.members.map((m) => (
                     <option key={m.userId} value={m.userId}>
                       {m.displayName} ({m.role.toLowerCase()})
                     </option>
                   ))}
-                </select>
+                </Select>
                 <button
                   type="button"
                   onClick={() => act(c.id, () => api.transferGM(c.id, heir), 'Failed to hand over the campaign')}
@@ -69,7 +70,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-medium bg-moss-green text-brand-text disabled:opacity-50"
                 >
                   {busy && <Loader2 className="w-3 h-3 animate-spin" />}
-                  Make GM
+                  Make DM
                 </button>
               </div>
             ) : (

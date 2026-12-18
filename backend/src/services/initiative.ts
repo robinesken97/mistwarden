@@ -29,6 +29,7 @@ import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
+import { withMagicalDarkness } from './areaZones';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canReadMap } from './permissions';
@@ -44,6 +45,8 @@ import {
   startSend,
   latestSend,
   markPlayerRolled,
+  freshEconomy,
+  startTurn,
   type CombatantEntry,
   type CombatantSource,
   type CombatState,
@@ -53,6 +56,8 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
+import { budgetsOf } from './movement';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -139,9 +144,9 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const [maps, campaign] = await Promise.all([
     prisma.map.findMany({
       where: { id: { in: mapIds }, campaignId },
-      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, ...GRID_FRAME_SELECT },
+      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT },
     }),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, automation: true, rules: true, ...TIME_OF_DAY_SELECT } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
   // A player is sent the map the campaign is showing and no other, so the
@@ -149,21 +154,23 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   // map, added there or moved there mid-fight, stays the GM's.
   const onTable = maps.find((m) => m.id === campaign?.currentMapId);
   // With its Global light as the time of day leaves it (utils/lightsDecide.ts).
-  const shown = onTable && { ...onTable, globalIllumination: effectiveGlobalIllumination(onTable.globalIllumination, campaign) };
+  // Magical darkness counts for what a player is sent (services/areaZones.ts).
+  const shown = onTable && await withMagicalDarkness({ ...onTable, globalIllumination: effectiveGlobalIllumination(onTable.globalIllumination, campaign) });
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+  const budgets = await budgetsOf(campaignId, state, tokens, campaign);
   if (overtaken()) return;
   const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, t]));
 
   const forGM = byId(tokens);
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId)));
+      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId)));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId), r.userId, budgets));
   }
 }
 
@@ -261,12 +268,15 @@ async function broadcastInitiativeState(io: Server, campaignId: string) {
 export async function initiativeForGM(campaignId: string): Promise<CombatState> {
   const state = getCombatState(campaignId);
   if (state.combatants.length === 0) return projectCombatState(state, new Map(), true);
-  const maps = await prisma.map.findMany({
-    where: { id: { in: [...new Set(state.combatants.map((c) => c.mapId))] }, campaignId },
-    select: { tokens: true },
-  });
+  const [maps, campaign] = await Promise.all([
+    prisma.map.findMany({
+      where: { id: { in: [...new Set(state.combatants.map((c) => c.mapId))] }, campaignId },
+      select: { tokens: true },
+    }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
+  ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true);
+  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign));
 }
 
 /** Add a token to the combatant list. */
@@ -306,6 +316,7 @@ export async function addCombatant(io: Server, actor: InitiativeActor, data: { t
     type: token.type ?? 'npc',
     disposition: token.disposition ?? null,
     characterId: token.characterId ?? null,
+    economy: freshEconomy(),
   };
 
   state.combatants = sortCombatants([...state.combatants, entry]);
@@ -418,7 +429,7 @@ export async function rollInitiative(
   const existingIndex = state.combatants.findIndex((c) => c.tokenId === tokenId);
 
   if (actor.role !== 'GM') {
-    const refusal = playerGate ? playerGate(token, existingIndex, state) : 'Only the GM can roll initiative for any token';
+    const refusal = playerGate ? playerGate(token, existingIndex, state) : 'Only the DM can roll initiative for any token';
     if (refusal) return refuse(403, refusal);
   }
 
@@ -636,10 +647,13 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   state.active = true;
   state.round = 1;
   state.currentTokenId = state.combatants[0].tokenId;
+  // A new fight: nobody has spent anything (C-p07 turn economy).
+  for (const c of state.combatants) c.economy = freshEconomy();
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
+  await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
@@ -662,9 +676,12 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
     state.currentTokenId = state.combatants[nextIndex].tokenId;
   }
 
-  setCombatState(actor.campaignId, state);
+  setCombatState(actor.campaignId, startTurn(state));
+  // The turn that ended was the surprised combatant's first: its surprise is over (services/surprise.ts).
+  clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
+  await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true };

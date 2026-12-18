@@ -6,13 +6,14 @@
  * SRD 5.1's (Fighter); the imported class is made up.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail, ClassListRow } from '@/types/classes';
 import minimal from '../../../__tests__/storedSheets/minimal/5e.json';
 import LevelUpWizard from '../LevelUpWizard';
+import { chooseOption, optionLabels } from '@/test/select';
 
 const api = vi.hoisted(() => ({
   listCampaignClasses: vi.fn(),
@@ -20,8 +21,9 @@ const api = vi.hoisted(() => ({
   getCharacter: vi.fn(),
   updateCharacter: vi.fn(),
   listFeatureMappings: vi.fn(),
+  listCampaignSpells: vi.fn(),
 }));
-vi.mock('@/services/api', () => ({ default: api }));
+vi.mock('@/services/api', () => ({ default: api, api }));
 
 const levels = (features: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] }));
 const row = (id: string, name: string, source: string, features: Record<number, string[]>): ClassListRow => ({
@@ -58,6 +60,7 @@ async function nextUntil(title: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.listFeatureMappings.mockResolvedValue([]);
+  api.listCampaignSpells.mockResolvedValue([]);
   api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [] });
   api.getCampaignClass.mockResolvedValue(detail(FIGHTER, { 'Action Surge': 'Starting at 2nd level, you can push yourself beyond your normal limits for a moment.' }));
 });
@@ -110,6 +113,60 @@ describe('the level-up wizard', () => {
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
     const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
     expect((saved.featuresAndTraits as Array<{ name: string; uses?: { max: unknown } }>).find((f) => f.name === 'Lantern Drill')?.uses).toMatchObject({ max: 4, recharge: 'short' });
+  });
+
+  it("offers the proficiencies a feature gives as pills in the features step, and writes the picks to the sheet", async () => {
+    const fighter = row('c-fighter', 'Fighter', 'srd', { 2: ['Lantern Drill'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [fighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(fighter, {}));
+    api.listFeatureMappings.mockResolvedValue([{ kind: 'class', owner: 'fighter', name: 'lantern drill', mapping: { grants: [{ what: 'skill', pick: { count: 2 } }, { what: 'armor', give: ['Heavy armor'] }] } }]);
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
+    await nextUntil('New features');
+    const group = await screen.findByRole('group', { name: 'Lantern Drill: choose two skills' });
+    // The picker sits in the feature's own card, not in a second one.
+    expect(screen.getAllByRole('heading', { name: 'Lantern Drill' })).toHaveLength(1);
+    fireEvent.click(within(group).getByRole('button', { name: 'Arcana' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'History' }));
+    expect(within(group).getByRole('button', { name: 'Arcana' })).toHaveAttribute('aria-pressed', 'true');
+    await nextUntil('Summary');
+    expect(screen.getByText(/Proficiency: Arcana, History/)).toBeInTheDocument();
+    expect(screen.getByText(/Proficiencies: Heavy armor/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
+
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+    expect(saved.skills?.arcana).toMatchObject({ proficient: true, expertise: false });
+    expect(saved.skills?.history.proficient).toBe(true);
+    expect(saved.skills?.athletics.proficient).toBe(false);
+    expect(saved.proficiencies).toMatchObject({ armor: expect.stringContaining('Heavy armor') });
+  });
+
+  it("offers only the druid list's cantrips for Bonus Cantrip, in the spell library picker", async () => {
+    const druid: ClassListRow = { ...row('c-druid', 'Druid', 'srd', { 2: ['Druid Circle'] }), progression: { ...row('c-druid', 'Druid', 'srd', {}).progression, hitDie: 8, casterKind: 'full', subclassLevel: 2, levels: levels({ 2: ['Druid Circle'] }) } };
+    const land = { id: 's-land', name: 'Circle of the Land', className: 'Druid', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z', description: null, progression: { features: [{ level: 2, name: 'Bonus Cantrip' }] } };
+    api.listCampaignClasses.mockResolvedValue({ classes: [druid], subclasses: [land] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(druid, {}), subclasses: [land] });
+    const spell = (id: string, name: string, level: number, classes: string[]) => ({ id, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+    api.listCampaignSpells.mockResolvedValue([
+      spell('sp-1', 'Shillelagh', 0, ['Druid']), spell('sp-2', 'Fire Bolt', 0, ['Sorcerer', 'Wizard']), spell('sp-3', 'Druidcraft', 0, ['Druid']), spell('sp-4', 'Light', 0, ['Cleric', 'Wizard']),
+    ]);
+    open(character({ class: 'Druid', classes: [{ name: 'Druid', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    const select = await screen.findByRole('combobox');
+    await waitFor(() => expect(optionLabels(select)).toContain('Circle of the Land'));
+    chooseOption(select, 'Circle of the Land');
+    await nextUntil('Spells');
+    expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    expect(await screen.findByRole('button', { name: 'Add Shillelagh' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Light' })).not.toBeInTheDocument();
   });
 
   it('keeps the choices and says so when someone else saved first', async () => {
@@ -171,5 +228,45 @@ describe('the level-up wizard', () => {
 
     expect(await screen.findByText('See Lamplighter in the class library.')).toBeInTheDocument();
     expect(screen.queryByText('Made-up imported text.')).not.toBeInTheDocument();
+  });
+  // Mistwarden, 2026-12-14: the campaign's optional rules (Campaign.optionalRules).
+  it('offers no feat in place of the improvement while the campaign plays without feats', async () => {
+    const asiFighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [asiFighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(asiFighter, {}));
+    const c = { ...character({ level: 3, classes: [{ name: 'Fighter', level: 3 }] }), campaign: { id: 'camp-1', name: 'Keep', optionalRules: { feats: false } } } as Character;
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+    expect(screen.getByRole('radio', { name: '+2 to one score' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'A feat instead' })).toBeNull();
+  });
+
+  it('offers a feat with the rule on, as it always did', async () => {
+    const asiFighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [asiFighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(asiFighter, {}));
+    open(character({ level: 3, classes: [{ name: 'Fighter', level: 3 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+    expect(screen.getByRole('radio', { name: 'A feat instead' })).toBeInTheDocument();
+  });
+
+  it('lists only the character\'s own classes while the campaign plays without multiclassing', async () => {
+    const WIZARD = row('c-wizard', 'Wizard', 'srd', { 1: ['Arcane Recovery'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+    const c = { ...character({ classes: [{ name: 'Fighter', level: 1 }] }), campaign: { id: 'camp-1', name: 'Keep', optionalRules: { multiclassing: false } } } as Character;
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    expect(await screen.findByRole('button', { name: /Fighter/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Wizard/ })).toBeNull();
+  });
+
+  it('lists every class with multiclassing on', async () => {
+    const WIZARD = row('c-wizard', 'Wizard', 'srd', { 1: ['Arcane Recovery'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    expect(await screen.findByRole('button', { name: /Wizard/ })).toBeInTheDocument();
   });
 });

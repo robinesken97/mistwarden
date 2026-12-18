@@ -59,7 +59,7 @@ export const CONDITION_TEXTS: Record<string, { summary: string; text: string }> 
     text: '- A poisoned creature has disadvantage on attack rolls and ability checks.',
   },
   Prone: {
-    summary: 'Crawls; attacks depend on range',
+    summary: 'Crawls, attacks depend on range',
     text: "- A prone creature's only movement option is to crawl, unless it stands up and thereby ends the condition.\n- The creature has disadvantage on attack rolls.\n- An attack roll against the creature has advantage if the attacker is within 5 feet of the creature. Otherwise, the attack roll has disadvantage.",
   },
   Restrained: {

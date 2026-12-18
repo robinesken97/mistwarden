@@ -79,6 +79,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get characters() { return h.state.characters; },
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -122,7 +124,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'dm-user', displayName: 'The GM' } }),
+  useAuth: () => ({ user: { id: 'dm-user', displayName: 'The DM' } }),
 }));
 
 vi.mock('@/services/map.service', () => ({
@@ -334,7 +336,7 @@ describe('wall shortcuts while typing', () => {
   });
 });
 
-describe('wall and light events on the GM page', () => {
+describe('wall and light events on the DM page', () => {
   const door = wall('d1', 100, 'door-closed');
   const other = wall('a2', 300);
   const lastReplace = () => {
@@ -346,7 +348,7 @@ describe('wall and light events on the GM page', () => {
     h.set({ currentMap: mapWith('map-a', [door, other]) });
   });
 
-  it("applies a player's door toggle, so the GM's next bulk edit keeps it", () => {
+  it("applies a player's door toggle, so the DM's next bulk edit keeps it", () => {
     render(<MapCanvas />);
     fire('wall:updated', { mapId: 'map-a', segment: { ...door, type: 'door-open' } });
 
@@ -357,7 +359,7 @@ describe('wall and light events on the GM page', () => {
     expect(lastReplace()?.segments.find((s) => s.id === 'd1')?.type).toBe('door-open');
   });
 
-  it("keeps a player's door toggle through the GM's Undo", () => {
+  it("keeps a player's door toggle through the DM's Undo", () => {
     render(<MapCanvas />);
     openWallSelect();
     press('a', { ctrlKey: true });
@@ -420,7 +422,7 @@ describe('wall and light events on the GM page', () => {
     for (const [, payload] of edits) expect(typeof (payload as { opId?: unknown }).opId).toBe('string');
   });
 
-  it('applies what arrived while the GM was a player, after the GM seat comes back', () => {
+  it('applies what arrived while the DM was a player, after the DM seat comes back', () => {
     render(<MapCanvas />);
     act(() => { h.set({ userRole: 'PLAYER' }); });
     fire('wall:added', { mapId: 'map-a', segment: wall('a3', 500) });
@@ -434,7 +436,7 @@ describe('wall and light events on the GM page', () => {
 describe('map changes after a role change without a reload', () => {
   const changed = (spiritVisible: boolean) => ({ mapId: 'map-a', mapData: mapWith('map-a', []), spiritVisible });
 
-  it('no longer tracks a crossing to the spirit realm for a player who became GM', () => {
+  it('no longer tracks a crossing to the spirit realm for a player who became DM', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     act(() => { h.set({ userRole: 'GM' }); });
@@ -444,7 +446,7 @@ describe('map changes after a role change without a reload', () => {
     expect(h.setPlayerSpiritVisible).not.toHaveBeenCalled();
   });
 
-  it('tracks their own crossing for a GM who became a player', () => {
+  it('tracks their own crossing for a DM who became a player', () => {
     render(<MapCanvas />);
     act(() => { h.set({ userRole: 'PLAYER' }); });
 
@@ -654,7 +656,7 @@ describe("the token menu's Rotate Left and Rotate Right", () => {
     expect(await screen.findByText(/Network down|Could not turn the token/)).toBeInTheDocument();
   });
 
-  it('is offered to a player on a token they control, with nothing of the GM\'s', async () => {
+  it('is offered to a player on a token they control, with nothing of the DM\'s', async () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     openMenuOn(wolf({ controlledBy: 'dm-user' }));

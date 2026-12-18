@@ -42,7 +42,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       if (!withinCeiling(socket, 'atmosphere.effect.set')) return;
 
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can set atmosphere effects' });
+        socket.emit('error', { message: 'Only the DM can set atmosphere effects' });
         return;
       }
 
@@ -74,7 +74,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       if (!withinCeiling(socket, 'atmosphere.audio.set')) return;
 
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can control ambient audio' });
+        socket.emit('error', { message: 'Only the DM can control ambient audio' });
         return;
       }
 
@@ -106,7 +106,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       if (!withinCeiling(socket, 'atmosphere.control')) return;
 
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only the GM can control ambient audio' });
+        socket.emit('error', { message: 'Only the DM can control ambient audio' });
         return;
       }
 

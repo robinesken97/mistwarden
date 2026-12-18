@@ -70,6 +70,8 @@ const spellFields = {
   saveAbility: z.enum(SAVE_ABILITIES, { error: `A spell's saving throw is one of ${SAVE_ABILITIES.join(', ')}` }).nullable().optional(),
   attackType: z.enum(ATTACK_TYPES, { error: "A spell's attack is melee or ranged" }).nullable().optional(),
   higherLevel: short('higher-level dice'),
+  // Mistwarden (2026-12-14): the hit points a healing spell gives back ("1d8+mod", "4d8+15", "70"), read from the description when left out.
+  healing: short('healing'),
   // Mistwarden (2026-12-13): the class spell lists the spell is on (the SRD seed and a Markdown import's Classes field), for a picker's class filter.
   classes: spellClasses.optional(),
 };

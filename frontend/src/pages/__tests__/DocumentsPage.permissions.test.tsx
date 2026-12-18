@@ -95,7 +95,7 @@ describe('Documents page: who is offered Edit and Delete', () => {
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
   });
 
-  it("offers both on a campaign's own document to its GM, whoever uploaded it", async () => {
+  it("offers both on a campaign's own document to its DM, whoever uploaded it", async () => {
     listed.assets = [doc({ scope: AssetScope.CAMPAIGN, campaignId: 'c1', uploadedById: 'cohost', canChange: true })];
     renderPage();
     expect(screen.getByRole('button', { name: 'Delete House Rules' })).toBeInTheDocument();

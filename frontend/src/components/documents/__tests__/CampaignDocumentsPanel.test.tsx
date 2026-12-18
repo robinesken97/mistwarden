@@ -55,8 +55,8 @@ const m = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
 
 const doc = (id: string, name: string, extra: Partial<CampaignDocument> = {}): CampaignDocument => ({
   id, name, description: null, filename: `${id}.pdf`, originalName: `${name}.pdf`, mimeType: 'application/pdf', fileSize: 2048,
-  createdAt: '2026-01-01T00:00:00.000Z', uploadedBy: { id: 'dm', displayName: 'The GM' }, linkedAt: '2026-01-02T00:00:00.000Z',
-  linkedBy: { id: 'dm', displayName: 'The GM' }, shared: true, folder: 'Handouts', hidden: false, canEdit: true, ...extra,
+  createdAt: '2026-01-01T00:00:00.000Z', uploadedBy: { id: 'dm', displayName: 'The DM' }, linkedAt: '2026-01-02T00:00:00.000Z',
+  linkedBy: { id: 'dm', displayName: 'The DM' }, shared: true, folder: 'Handouts', hidden: false, canEdit: true, ...extra,
 });
 
 const note = (id: string, title: string, extra: Partial<PersonalNoteSummary> = {}): PersonalNoteSummary => ({
@@ -109,14 +109,14 @@ describe('as a player', () => {
     expect(screen.queryByText(/hidden/i)).toBeNull();
   });
 
-  it("is read-only: no pill, no menu, no plus, and does not ask for the GM's library", async () => {
+  it("is read-only: no pill, no menu, no plus, and does not ask for the DM's library", async () => {
     renderPanel(false);
     await screen.findByText('Town map');
     expect(screen.queryByRole('button', { name: /: (Shared|Hidden)/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
     expect(m(api.listAssets)).not.toHaveBeenCalled();
-    expect(screen.getByText('Note · from the GM')).toBeInTheDocument();
+    expect(screen.getByText('Note · from the DM')).toBeInTheDocument();
     expect(screen.getAllByText('PDF · 2.0 KB')).toHaveLength(2);
   });
 
@@ -132,7 +132,7 @@ describe('as a player', () => {
     m(api.listCampaignDocuments).mockResolvedValue({ documents: [] });
     m(api.listNotes).mockResolvedValue({ notes: [], folders: [] });
     renderPanel(false);
-    expect(await screen.findByText('The GM has not shared anything yet.')).toBeInTheDocument();
+    expect(await screen.findByText('The DM has not shared anything yet.')).toBeInTheDocument();
   });
 
   it('searches across the folders and names the folder of a hit', async () => {
@@ -144,7 +144,7 @@ describe('as a player', () => {
   });
 });
 
-describe('as the GM', () => {
+describe('as the DM', () => {
   it('shows everything, with the three top-level folders, and files existing lore under Lore', async () => {
     renderPanel(true);
     expect(await screen.findByText('History of the harbour')).toBeInTheDocument();
@@ -299,7 +299,7 @@ describe('as the GM', () => {
       expect(screen.getByText('Upload form')).toBeInTheDocument();
     });
 
-    it('offers from the library only what is not here yet and what the GM may share, across pages', async () => {
+    it('offers from the library only what is not here yet and what the DM may share, across pages', async () => {
       m(api.listAssets).mockImplementation(async (params: { page?: number }) => (params.page === 2
         ? { assets: [asset('d7', 'Later handout')], pagination: { page: 2, limit: 100, total: 101, totalPages: 2 } }
         : { assets: [asset('d1', 'Town map'), asset('d8', 'Global handbook', { scope: AssetScope.GLOBAL, uploadedById: 'admin' }), asset('d9', "Someone else's", { scope: AssetScope.CAMPAIGN, uploadedById: 'other' })], pagination: { page: 1, limit: 100, total: 101, totalPages: 2 } }));

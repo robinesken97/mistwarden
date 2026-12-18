@@ -70,7 +70,7 @@ it('drops a ping naming a map from another campaign', async () => {
   await nothing;
 });
 
-it('drops a player\'s ping on a map the GM is preparing', async () => {
+it('drops a player\'s ping on a map the DM is preparing', async () => {
   const gm = await server.connectAndAuth(gmCookie, campaignId);
   const player = await server.connectAndAuth(playerCookie, campaignId);
   const nothing = expectNoEvent(gm, 'map.pinged', 500);

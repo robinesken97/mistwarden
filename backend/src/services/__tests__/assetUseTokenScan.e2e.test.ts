@@ -21,7 +21,7 @@ let usedId: string;
 let unusedId: string;
 
 beforeAll(async () => {
-  const [gm, owner] = await Promise.all([createTestUser({ displayName: 'Scan GM' }), createTestUser({ displayName: 'Scan Owner' })]);
+  const [gm, owner] = await Promise.all([createTestUser({ displayName: 'Scan DM' }), createTestUser({ displayName: 'Scan Owner' })]);
   gmId = gm.id;
   ownerId = owner.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Token scan' })).id;
@@ -64,7 +64,7 @@ afterAll(async () => {
 
 const facts = (id: string) => ({ id, type: 'TOKEN' as const, scope: 'USER' as const, uploadedById: ownerId, campaignId: null });
 
-it('grants the GM a picture a token on one of their maps uses', async () => {
+it('grants the DM a picture a token on one of their maps uses', async () => {
   expect(await canReadAsset(facts(usedId), gmId, false)).toBe(true);
 });
 

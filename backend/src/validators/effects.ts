@@ -22,7 +22,10 @@ import {
   CONTEXT_TAGS,
   DAMAGE_TYPES,
   DICE_SIDES,
+  EFFECT_CONDITIONS,
+  FEATURE_TEMP_HP_ON,
   EFFECT_SOURCE_KINDS,
+  EFFECT_TONES,
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
   MODIFIERS_PER_EFFECT_MAX,
@@ -30,14 +33,19 @@ import {
   PROFICIENCY_WHATS,
   ROLL_SELECTOR_KINDS,
   SENSES,
+  ATTACK_ONS,
+  ATTACK_IGNORES,
   SHEET_TAGS,
   SPEED_KINDS,
+  SPEED_FACTORS,
+  AURA_EFFECTS,
   type Effect,
   type Formula,
   type Modifier,
   type StatTarget,
 } from '../utils/rules/effects/model';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
+import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
@@ -76,8 +84,8 @@ const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n
 
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(
-  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|passive\\.perception`
-  + `|speed\\.(${SPEED_KINDS.join('|')})|ability\\.(${ABILITY})|(save|check)\\.(${ABILITY}|all)|skill\\.[A-Za-z]{1,40}`
+  `^(ac|initiative|hpMax|hpMaxPerLevel|spellDC|spellAttack|carry|attunementMax|proficiencyBonus|passive\\.(${PASSIVE_SKILLS.join('|')})`
+  + `|speed\\.(${SPEED_KINDS.join('|')})|(ability|score)\\.(${ABILITY})|(save|check)\\.(${ABILITY}|all)|skill\\.[A-Za-z]{1,40}`
   + `|(attack|damage)\\.(melee|ranged|spell|all))$`,
 );
 const statTarget = z.string().regex(STAT_TARGET, 'Not a stat an effect can change').transform((s) => s as StatTarget);
@@ -86,20 +94,28 @@ const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abil
 const damageType = z.enum(DAMAGE_TYPES);
 
 export const modifierSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), when: when.optional() })
+  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
-  z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), when: when.optional() }),
+  // Dice off a roll (Bane), a floor on the Armor Class (Barkskin), every speed scaled (Haste, Slow), an aura the map works out (Aura of Protection): evaluate.ts.
+  z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula }).strict(),
+  z.object({ kind: z.literal('acFloor'), value: formulaSchema }).strict(),
+  z.object({ kind: z.literal('speedScale'), factor: z.union(SPEED_FACTORS.map((f) => z.literal(f)) as unknown as [z.ZodLiteral<0>, z.ZodLiteral<0.5>, z.ZodLiteral<2>]) }).strict(),
+  z.object({ kind: z.literal('aura'), effect: z.enum(AURA_EFFECTS), feet: formulaSchema }).strict(),
+  z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), asWalk: z.literal(true).optional(), when: when.optional() })
+    .refine((m) => !m.asWalk || /^speed\.(fly|swim|climb|burrow)$/.test(m.target), { message: 'asWalk is for a speed other than walking' }),
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
   z.object({ kind: z.literal('minRoll'), on: rollSelector, value: whole(2, 20).optional(), ofScore: abilityKey.optional(), when: when.optional() })
     .refine((m) => (m.value === undefined) !== (m.ofScore === undefined), { message: 'A floor is a die value or an ability score, not both' }),
-  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional() }),
+  z.object({ kind: z.literal('resist'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), level: z.enum(['resistance', 'immunity', 'vulnerability']), nonmagical: z.literal(true).optional(), except: z.enum(['silvered', 'adamantine']).optional() }),
   z.object({ kind: z.literal('conditionImmunity'), conditions: z.array(shortText.min(1)).min(1).max(15) }),
+  z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
   z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
-  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional() })
+  // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).
+  z.object({ kind: z.literal('tempHp'), amount: formulaSchema.optional(), dice: diceFormula.optional(), on: z.enum(FEATURE_TEMP_HP_ON).optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' }),
   z.object({ kind: z.literal('absorb') }).strict(),
   // A feature's attack (effects/attacks.ts FeatureAttack): its die's sides may follow a class table, so both are formulas.
@@ -136,12 +152,31 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       z.object({ at: z.literal('combatStart'), do: z.literal('prompt'), text: shortText.min(1) }).strict(),
     ]),
   }),
+  // A feature's kill hook (effects/kill.ts): temporary hit points when the holder reduces a creature to 0 hit points.
+  z.object({
+    kind: z.literal('kill'),
+    hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
+  }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
+  // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
+  z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
+  // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
+  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS) }).strict(),
+  z.object({ kind: z.literal('attackCount'), count: formulaSchema }).strict(),
+  z.object({ kind: z.literal('magicStrikes') }).strict(),
+  // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.
+  z.object({
+    kind: z.literal('attackOption'), on: z.enum(ATTACK_ONS), toHit: whole(-10, 10).optional(), damage: whole(1, 20).optional(),
+    proficient: z.literal(true).optional(), reckless: z.literal(true).optional(),
+  }).strict(),
+  z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
+  // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
+  z.object({ kind: z.literal('attackIgnore'), on: z.enum(ATTACK_ONS), ignore: z.enum(ATTACK_IGNORES) }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({
     kind: z.literal('spellMod'),
     mod: z.discriminatedUnion('do', [
-      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional() }).strict(),
+      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional() }).strict(),
       z.object({ do: z.literal('heal'), flat: whole(0, 20), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
       z.object({ do: z.literal('maximize'), on: z.literal('healing') }).strict(),
     ]),
@@ -165,15 +200,37 @@ const trigger = z.object({
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
 export const EFFECT_JSON_MAX = 8000;
 
-export const effectSchema = z.object({
+/** What a higher slot changes (model.ts SpellUpcast). */
+const spellUpcast = z.object({
+  base: whole(1, 9),
+  every: whole(1, 4).optional(),
+  dice: whole(1, 4).optional(),
+  amount: whole(1, 20).optional(),
+  rounds: z.array(z.object({ from: whole(2, 9), rounds: whole(1, 14400) }).strict()).min(1).max(4).optional(),
+}).strict();
+
+const effectFields = {
   name: shortText.min(1),
-  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS), name: shortText.min(1), id: z.string().max(100).optional() }),
+  // An area's effect is the server's to put on and take off (services/areaZones.ts): never sent.
+  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS).refine((k) => k !== 'area', { message: 'An area puts its own effects on' }), name: shortText.min(1), id: z.string().max(100).optional() }),
   modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX),
   duration: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]).optional(),
   concentration: z.boolean().optional(),
   hooks: z.array(turnHook).max(4).optional(),
   trigger: trigger.optional(),
   off: z.literal(true).optional(),
+  tone: z.enum(EFFECT_TONES).optional(),
+  // An instance's mark (Hunter's Mark): the server sets it from `markTarget` (effect.apply) and `effect.mark`, never from what is sent here.
+  markTargetId: z.string().min(1).max(100).optional(),
+  // The slot level it was cast with (Dispel Magic reads it), and what a higher slot changes.
+  spellLevel: whole(0, 9).optional(),
+  upcast: spellUpcast.optional(),
+};
+
+export const effectSchema = z.object({
+  ...effectFields,
+  // An end hook (Haste's lethargy): an effect of its own, without an end hook in turn.
+  onEnd: z.object(effectFields).strict().optional(),
 }).refine((e) => JSON.stringify(e).length <= EFFECT_JSON_MAX, { message: 'Effect too large' }) as unknown as z.ZodType<Effect>;
 
 /**
@@ -198,7 +255,7 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
-  origin: z.object({ kind: z.enum(FEATURE_KINDS), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
+  origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
   blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
 };
 
@@ -209,9 +266,14 @@ const id = z.string().min(1).max(100);
 /** The most targets one effect.apply names. */
 export const EFFECT_TARGETS_MAX = 20;
 
+/** One creature: a character, or a token. */
+const creature = z.union([z.object({ characterId: id }).strict(), z.object({ tokenId: id }).strict()]);
+
 /** `effect.apply`: one effect put on up to EFFECT_TARGETS_MAX characters or tokens. */
 export const EffectApplySchema = z.object({
-  targets: z.array(z.union([z.object({ characterId: id }).strict(), z.object({ tokenId: id }).strict()])).min(1).max(EFFECT_TARGETS_MAX),
+  targets: z.array(creature).min(1).max(EFFECT_TARGETS_MAX),
+  /** The creature its `onlyMarked` rider holds against (Hunter's Mark), picked at the cast: stored as the effect's `markTargetId`. */
+  markTarget: creature.optional(),
   effect: effectSchema,
   /** Who it came from: a character (a player's own) or, for the GM, a token. */
   sourceCharacterId: id.optional(),
@@ -222,11 +284,46 @@ export const EffectApplySchema = z.object({
   concentration: z.boolean().optional(),
   /** GM only: never sent to a player. */
   hidden: z.boolean().optional(),
+  /**
+   * GM only: the effect hands its targets' tokens to another controller while it lasts (Dominate Person).
+   * `controlledBy` is a player of the campaign, or null for the DM; `returnsTo` who gets them back (a
+   * player, or null for the DM), left out for whoever controls them now; `rounds` how long the control
+   * lasts on the effect's clock, left out for as long as the effect; `endsOnDamage` suggests the effect's
+   * save each time the target takes damage (services/effectControl.ts).
+   */
+  control: z.object({
+    controlledBy: id.nullable(),
+    returnsTo: id.nullable().optional(),
+    rounds: whole(1, 14400).optional(),
+    endsOnDamage: z.boolean().optional(),
+  }).strict().optional(),
 }).strict();
 export type EffectApply = z.infer<typeof EffectApplySchema>;
 
-/** `effect.end` and `effect.accept`. */
+/** `effect.mark`: the mark of an effect's `onlyMarked` rider moves to another creature (Hunter's Mark's bonus action). */
+/**
+ * effect.dispel: Dispel Magic on one effect, cast with `slotLevel` (3rd to 9th), from `casterCharacterId` (a player's own
+ * character; the GM may leave it out and name the check's bonus). `spellLevel`: the level the spell was cast at, where the
+ * effect does not say (services/effectDispel.ts).
+ */
+export const EffectDispelSchema = z.object({
+  id,
+  slotLevel: whole(3, 9),
+  casterCharacterId: id.optional(),
+  spellLevel: whole(0, 9).optional(),
+  checkBonus: whole(-10, 30).optional(),
+  // The caster's sheet spent the slot already (Dispel Magic cast from its spell list): this dispel is that cast, nothing more is spent.
+  slotSpent: z.boolean().optional(),
+}).strict();
+export type EffectDispel = z.infer<typeof EffectDispelSchema>;
+
+export const EffectMarkSchema = z.object({ id, target: creature }).strict();
+
+/** `effect.end`, `effect.accept` and `effect.giveBack`. */
 export const EffectIdSchema = z.object({ id }).strict();
+
+/** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */
+export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
@@ -236,3 +333,24 @@ export const TimePassSchema = z.union([
   z.object({ rest: z.enum(['short', 'long']) }).strict(),
 ]);
 export type TimePass = z.infer<typeof TimePassSchema>;
+
+// ── Typed damage by hand (websocket/handlers/damage.ts) ──
+
+/** The most hit points one change may take: as character.hp.update's delta. */
+export const DAMAGE_AMOUNT_MAX = 100_000;
+const traitFlag = z.boolean().optional();
+
+/** `token.damage`: one hit on a token without a sheet, one part per damage type (at most 4: a weapon and its riders). */
+export const TokenDamageSchema = z.object({
+  mapId: id,
+  tokenId: id,
+  parts: z.array(z.object({ amount: whole(0, DAMAGE_AMOUNT_MAX), type: damageType.optional() }).strict()).min(1).max(4),
+  /** The weapon from the Item Library: the type of a part without one, and its traits. */
+  itemId: id.optional(),
+  magical: traitFlag,
+  silvered: traitFlag,
+  adamantine: traitFlag,
+  /** The character whose hit this is (its sheet's attack, or the GM's damage on its turn): a kill is told and its kill hooks act (services/featureKill.ts). */
+  attackerCharacterId: id.optional(),
+}).strict();
+export type TokenDamage = z.infer<typeof TokenDamageSchema>;

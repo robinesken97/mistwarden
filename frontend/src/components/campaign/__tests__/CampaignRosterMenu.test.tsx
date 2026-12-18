@@ -85,7 +85,7 @@ const EVERY_ITEM = [
 ];
 
 describe("a roster character's menu", () => {
-  it("offers the GM everything on a player's character", async () => {
+  it("offers the DM everything on a player's character", async () => {
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
 
@@ -93,7 +93,7 @@ describe("a roster character's menu", () => {
     expect(openCharacterMenu()!.getAttribute('style')).toBe('left: 40px; top: 60px; visibility: visible;');
   });
 
-  it('offers the GM no Add to Map with no map showing', async () => {
+  it('offers the DM no Add to Map with no map showing', async () => {
     h.currentMap = null;
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
@@ -191,7 +191,7 @@ describe('Temporary HP... on a roster character', () => {
 
   beforeEach(() => { h.emitCharacterTemporaryHp.mockReset(); });
 
-  it("follows Roll... for the GM and for the character's owner", async () => {
+  it("follows Roll... for the DM and for the character's owner", async () => {
     h.api.getCampaignCharacters.mockResolvedValue({ roster: inSystem('FIFTH_EDITION') });
     render(<CampaignRoster />);
     await rightClick("Ash's hero");

@@ -51,7 +51,7 @@ const entry = (tokenId: string, initiative: number): CombatantEntry => ({
 
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
-  tokens: toJson([token(tokenA), token(tokenB), token(tokenC)]),
+  tokens: toJson([token(tokenA), token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
   wallSegments: toJson([wall]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
@@ -65,6 +65,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'dice.clearHistory': () => undefined,
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
   'effect.accept': () => ({ id: pendingEffectId }),
+  'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'exploration:reset': () => ({ mapId }),
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
@@ -79,10 +80,12 @@ const PAYLOADS: Record<string, () => unknown> = {
   'light:update': () => ({ mapId, light: { ...light, brightRadius: 3, dimRadius: 6 } }),
   'lights:replace': () => ({ mapId, lights: [] }),
   'map.change': () => ({ mapId }),
+  'ready.fire': () => ({ tokenId: tokenA }),
   'spirit_layer.style_change': () => ({ style: 'ethereal' }),
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
   'time.pass': () => ({ minutes: 1 }),
+  'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
@@ -100,6 +103,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
   'effect.accept': 'effects.state',
+  'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
   'fog:operation': 'fog:cells',
   'initiative.add': 'initiative.state',
@@ -114,10 +118,13 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'light:update': 'light:updated',
   'lights:replace': 'lights:replaced',
   'map.change': 'map.changed',
+  // Token A is the player's and has readied an action (beforeEach): its player gets the reaction card.
+  'ready.fire': 'reaction.offer',
   'spirit_layer.style_change': 'spirit_layer.style_changed',
   'spirit_layer.toggle': 'spirit_layer.toggled',
   'spirit_layer.token.toggle': 'map.changed',
   'time.pass': 'effects.state',
+  'token.damage': 'map.changed',
   'vibe.update': 'vibe.updated',
   'wall:add': 'wall:added',
   'wall:remove': 'wall:removed',
@@ -179,7 +186,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await prisma.map.update({ where: { id: mapId }, data: MAP_CONTENTS });
+  // Token A is the player's, for the reaction card ready.fire offers.
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -188,7 +196,10 @@ beforeEach(async () => {
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
   clearState(campaignId);
-  setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [entry(tokenA, 15), entry(tokenB, 10)] });
+  setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
+    { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
+    entry(tokenB, 10),
+  ] });
 });
 
 afterAll(async () => {
@@ -202,16 +213,16 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it('has a payload for every event the guide marks GM only, and none for any other', () => {
+it('has a payload for every event the guide marks DM only, and none for any other', () => {
   expect(Object.keys(PAYLOADS).sort()).toEqual(gmOnlyInGuide().sort());
 });
 
-it('knows what the table hears from the GM for every one of those events', () => {
+it('knows what the table hears from the DM for every one of those events', () => {
   expect(Object.keys(REACHES_TABLE_AS).sort()).toEqual(Object.keys(PAYLOADS).sort());
 });
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
-  it('is refused every GM-only event, and nobody else hears of it or sees it stored', async () => {
+  it('is refused every DM-only event, and nobody else hears of it or sees it stored', async () => {
     const gm = await server.connectAndAuth(cookies.GM, campaignId);
     const otherRole = role === 'PLAYER' ? 'SPECTATOR' : 'PLAYER';
     const other = await server.connectAndAuth(cookies[otherRole], campaignId);
@@ -238,7 +249,7 @@ describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
   });
 });
 
-describe('the GM, sending the same payloads', () => {
+describe('the DM, sending the same payloads', () => {
   let gm: ClientSocket;
   let player: ClientSocket;
 

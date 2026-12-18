@@ -7,6 +7,7 @@
 import { Keyboard } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { shortcutsFor, type MapShortcut } from './map/keyboard';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface ShortcutsPanelProps {
   open: boolean;
@@ -18,7 +19,7 @@ interface ShortcutsPanelProps {
 function ShortcutTable({ caption, shortcuts }: { caption: string; shortcuts: MapShortcut[] }) {
   return (
     <table className="w-full text-sm">
-      <caption className="mb-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">{caption}</caption>
+      <caption className="mb-(--sub-gap) text-left"><BlockHeader as="div" tone="sub">{caption}</BlockHeader></caption>
       <thead className="sr-only">
         <tr>
           <th scope="col">Keys</th>

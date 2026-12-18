@@ -102,7 +102,7 @@ describe('copyController', () => {
   // stale id made Duplicate fail on a token that moves and draws fine.
   it.each([
     ['who became a spectator', 'watcher'],
-    ['who became the GM', 'dm'],
+    ['who became the DM', 'dm'],
     ['who left the campaign', 'gone'],
   ])('drops a controller %s', (_why, id) => {
     expect(copyController(id, members)).toBeNull();
@@ -129,7 +129,7 @@ describe('tokenControllerStanding', () => {
   // Token had no entry for them, while they could no longer move it.
   it.each([
     ['who became a spectator', 'watcher', 'Wes'],
-    ['who became the GM', 'dm', 'Dee'],
+    ['who became the DM', 'dm', 'Dee'],
     ['who left the campaign', 'gone', null],
   ])('says a controller %s is no longer a player', (_why, id, name) => {
     expect(tokenControllerStanding(id, members)).toEqual({ kind: 'not a player', name });

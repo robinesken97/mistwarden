@@ -21,6 +21,7 @@ import logger from '../utils/logger';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
+import { withAreaWalls } from '../services/areaZones';
 
 /**
  * A token as stored in the `Map.tokens` JSON column.
@@ -54,6 +55,8 @@ export interface Token {
   notes?: string;
   initiative?: number | null;
   sightRadius?: number;
+  /** Sight in squares the effects on the creature give (a Darkvision spell); a copy kept by utils/sheetConditions.ts tokensFollowEffectSight, never typed. */
+  effectSightRadius?: number;
   displayMode?: 'pog' | 'top-down' | 'full-art';
   statBlock?: Record<string, unknown> | null;
   creatureTemplateId?: string | null;
@@ -71,6 +74,15 @@ export interface Token {
   visionEnabled?: boolean;
   /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
   revealedTo?: string[];
+  /** The conditions of `conditions` only the GM sees, never on a token bound to a character; see utils/tokenMask.ts. GM-only on write. */
+  hiddenConditions?: string[];
+  /** How high the token flies, in feet; absent or 0 on the ground. */
+  elevation?: number;
+  /** Blindsight and truesight in squares (like `sightRadius`), and two flags; the controller's alone (utils/tokenMask.ts), see utils/visibilityRule.ts sensesOf. GM-only on write. */
+  blindsightRadius?: number;
+  truesightRadius?: number;
+  seesInvisible?: boolean;
+  ignoresMagicalDarkness?: boolean;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
 }
@@ -334,6 +346,8 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 5, windowMs: 10 * SECOND }],
     refusal: 'Too many clears of the areas at once. Wait a few seconds, then try again.',
   },
+  // A trigger's card answered (Mistwarden, C-p10).
+  'trigger.resolve': gmEvent('trigger answers'),
   // Effects at the table (Mistwarden, 2026-12-12): a tap each in the web client, a tool call each from the bridge.
   'effect.apply': {
     windows: [{ limit: 50, windowMs: SECOND }],
@@ -343,11 +357,43 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects ended at once. Wait a moment, then try again.',
   },
+  // Dispel Magic: a check rolled and posted each.
+  'effect.dispel': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many dispels at once. Wait a moment, then try again.',
+  },
   'effect.accept': {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects accepted at once. Wait a moment, then try again.',
   },
+  'effect.hide': {
+    windows: [{ limit: 50, windowMs: SECOND }],
+    refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
+  },
+  'effect.mark': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many marks moved at once. Wait a moment, then try again.',
+  },
+  'effect.giveBack': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many creatures given back at once. Wait a moment, then try again.',
+  },
+  // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
+  'token.damage': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
+  },
   'time.pass': gmEvent('time passes'),
+  // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
+  'economy.use': gmEvent('actions'),
+  'economy.set': gmEvent('changes to the turn'),
+  'economy.equip': gmEvent('equipment changes'),
+  'contest.start': gmEvent('contests'),
+  'contest.roll': gmEvent('contest rolls'),
+  'reaction.resolve': gmEvent('reaction answers'),
+  'ready.fire': gmEvent('readied triggers'),
+  // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
+  'token.teleport': gmEvent('teleports'),
   // A check that the connection still answers, which the web client never
   // sends; each is answered with a `pong` to the sender.
   ping: {
@@ -386,7 +432,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
   'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'drawings:request', 'areas:request',
-  'presence.request', 'initiative.request_state', 'effects.request_state',
+  'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
 export const TOO_MANY_SOCKET_EVENTS =
@@ -637,14 +683,19 @@ export async function broadcastMapData(
   // way when the GM switches maps, and would put the table back. The time
   // of day is read with it, the last read before sending, so a period
   // switched meanwhile counts here (its own re-send follows).
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
+  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
+  // Read beside the campaign, so the send waits no longer than it did.
+  const [campaign, forPlayers] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+    withAreaWalls(map),
+  ]);
   if (campaign?.currentMapId !== map.id) return;
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(map, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
+    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
 }

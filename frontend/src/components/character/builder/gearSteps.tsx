@@ -9,10 +9,13 @@ import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { spellsByLevel, type BuilderState } from '@/utils/characterBuilder';
+import { armorOf } from '@/utils/rules/fifthEdition';
+import { libraryRowData } from '@/utils/libraryRows';
 import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { CARD, CARD_TITLE, DotList } from './ui';
 import { Aside } from './originSteps';
+import BackstoryHelp from '@/components/ai/BackstoryHelp';
 import { AddedItem, EntryList, ItemEntry, SpellEntry } from './libraryEntries';
 
 interface StepProps {
@@ -34,14 +37,14 @@ function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string
   );
 }
 
-export function EquipmentStep({ state, set, campaignId, prog, className, background }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined }) {
+export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   const [picking, setPicking] = useState(false);
   const lines = prog?.startingEquipment ?? [];
   const gold = state.gold ?? background?.data.gold ?? 0;
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Starting equipment{className ? ` · ${className}` : ''}</div>
           {lines.length === 0 && <p className="text-[13px] text-ink-muted">{className ? `${className} lists no starting equipment here. Add what you carry on the right.` : 'Choose a class for its starting equipment, or add items on the right.'}</p>}
           {lines.map((options, i) => {
@@ -52,7 +55,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
                 {options.map((o, j) => (
                   <button key={j} type="button" role="radio" aria-checked={j === chosen}
                     onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }}
-                    className={cn('min-h-11 rounded-[10px] border-2 px-2.5 py-1.5 text-left text-[13.5px] leading-[1.3] focus-visible:outline-2 focus-visible:outline-brand',
+                    className={cn('min-h-11 rounded-[10px] border-2 px-2.5 py-1.5 text-left text-[0.875rem] leading-[1.3] focus-visible:outline-2 focus-visible:outline-brand',
                       j === chosen ? 'border-info-ink/60 bg-info-ink/13 text-ink' : 'border-ink/12 text-ink-muted hover:bg-ink/5')}>
                     {o}
                   </button>
@@ -62,15 +65,15 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           })}
           {lines.some((options) => options.length === 1) && (
             <EntryList campaignId={campaignId} kind="items">
-              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" />)}
+              {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" showWeight={showWeight} />)}
             </EntryList>
           )}
         </div>
         {background && background.data.equipment.length > 0 && (
-          <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+          <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
             <div className={CARD_TITLE}>From the background · {background.name}</div>
             <EntryList campaignId={campaignId} kind="items">
-              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" />)}
+              {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" showWeight={showWeight} />)}
             </EntryList>
           </div>
         )}
@@ -83,7 +86,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <div className="shrink-0">
             <EntryList campaignId={campaignId} kind="items">
               {state.items.map((item, i) => (
-                <AddedItem key={i} campaignId={campaignId} item={item}
+                <AddedItem key={i} campaignId={campaignId} item={item} showWeight={showWeight}
                   onQuantity={(quantity) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity } : x)) })}
                   onRemove={() => set({ items: state.items.filter((_, j) => j !== i) })} />
               ))}
@@ -98,7 +101,8 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
       </Aside>
       {picking && (
         <ItemPicker campaignId={campaignId} onClose={() => setPicking(false)} onPick={(row) => {
-          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id }] });
+          const armor = armorOf(row);
+          set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
           return `Added ${row.name}`;
         }} />
       )}
@@ -123,7 +127,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
-        <div className={cn(CARD, 'flex flex-col gap-2 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
           <div className={CARD_TITLE}>Spells{className ? ` · ${className} ${classLevel}` : ''}</div>
           {!caster && <p className="text-[13px] text-ink-muted">{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
           {caster && (
@@ -150,7 +154,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
         <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
         <OwnEntry label="Spell of your own" onAdd={(name) => { if (add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }).startsWith('Added')) setDescription(''); }}
           extra={(<>
-            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="h-11! w-28! rounded-[10px]">
+            <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11! w-28! rounded-[10px]">
               {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
             </Select>
             <Textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className="rounded-[10px]" />
@@ -171,13 +175,13 @@ const AREA = 'min-h-[88px] rounded-[10px] text-base';
 
 const ALIGNMENTS = ['Lawful good', 'Neutral good', 'Chaotic good', 'Lawful neutral', 'Neutral', 'Chaotic neutral', 'Lawful evil', 'Neutral evil', 'Chaotic evil'];
 
-export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<StepProps, 'campaignId'> & {
+export function DetailsStep({ state, set, campaignId, picture, onPicture, summary }: StepProps & {
   picture: string | null; onPicture: (file: File | null) => void; summary: Array<{ key: string; origin: 'species' | 'class' | 'background' | 'extra'; children: React.ReactNode }>;
 }) {
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
-        <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-3.5 sm:grid-cols-[120px_minmax(0,1fr)]')}>
+        <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-4 sm:grid-cols-[120px_minmax(0,1fr)]')}>
           <div className="flex flex-col items-center gap-2">
             <span className="grid size-[120px] place-items-center overflow-hidden rounded-full border-2 border-ink/12 bg-canvas">
               {picture ? <img src={picture} alt="" className="size-full object-cover" /> : <Upload className="size-6 text-ink-muted" aria-hidden="true" />}
@@ -193,14 +197,14 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
               <Input value={state.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} placeholder="Your character's name" className="h-11 rounded-[10px] text-base" />
             </label>
             <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Alignment
-              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="h-11 rounded-[10px]">
+              <Select value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className="min-h-11! rounded-[10px]">
                 <option value="">Not set</option>
                 {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
               </Select>
             </label>
           </div>
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-3 p-4')}>
           <div className={CARD_TITLE}>Personality</div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {PERSONALITY.map(([key, label]) => (
@@ -210,11 +214,17 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
             ))}
           </div>
         </div>
-        <div className={cn(CARD, 'flex flex-col gap-3 p-3.5')}>
+        <div className={cn(CARD, 'flex flex-col gap-3 p-4')}>
           <div className={CARD_TITLE}>Backstory and appearance</div>
-          <label className={FIELD}>Backstory
-            <Textarea rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA} />
-          </label>
+          <div className={FIELD}>
+            <BackstoryHelp
+              campaignId={campaignId}
+              fieldId="builder-backstory"
+              facts={{ name: state.name, species: state.species?.subspecies || state.species?.name || '', className: state.cls?.name ?? '', background: state.background?.name ?? '', alignment: state.alignment ?? '' }}
+              onUse={(text) => set({ backstory: text })}
+            />
+            <Textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA} />
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {APPEARANCE.map(([key, label]) => (
               <label key={key} className={FIELD}>{label}
@@ -227,7 +237,7 @@ export function DetailsStep({ state, set, picture, onPicture, summary }: Omit<St
       <Aside label="Summary">
         <div className={CARD_TITLE}>What the sheet gets</div>
         {summary.length ? <DotList items={summary} /> : <p className="text-[13px] text-ink-muted">Nothing chosen yet: a blank sheet with this name.</p>}
-        <p className="text-[12.5px] text-ink-muted">Everything stays editable on the sheet afterwards.</p>
+        <p className="text-[13px] text-ink-muted">Everything stays editable on the sheet afterwards.</p>
       </Aside>
     </div>
   );

@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import CreatureLibrary from '../CreatureLibrary';
+import { nativeSelect } from '@/test/select';
 import type { CreatureTemplate } from '@/types';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 
@@ -102,8 +103,9 @@ describe('the SRD credit in the Creature Library', () => {
 
     expect(await screen.findByText('Goblin')).toBeInTheDocument();
     for (const line of [screen.getByText(CREDIT), screen.getByText(SRD_MODIFIED)]) {
-      expect(line).toHaveClass('text-xs', 'text-ink-muted');
-      expect(line.className).not.toMatch(/text-\[\d+px\]|\/\d+\b/);
+      // The note's own block (ui/Hint) sets the size and the muted colour.
+      expect(line.parentElement).toHaveClass('text-ink-muted');
+      expect(line.parentElement?.className).not.toMatch(/text-\[\d+px\]|\/\d+\b/);
     }
   });
 
@@ -112,8 +114,9 @@ describe('the SRD credit in the Creature Library', () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 320, customCount: 0, seedInProgress: false, canSeed: false });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
-    expect(await screen.findByRole('option', { name: 'SRD 5.1' })).toHaveValue('srd');
-    expect(screen.queryByRole('option', { name: /Official/ })).not.toBeInTheDocument();
+    const options = Array.from(nativeSelect(await screen.findByRole('combobox', { name: 'Source' })).options);
+    expect(options.find((o) => o.text === 'SRD 5.1')?.value).toBe('srd');
+    expect(options.some((o) => /Official/.test(o.text))).toBe(false);
   });
 
   it('shows beside the import an administrator is offered', async () => {

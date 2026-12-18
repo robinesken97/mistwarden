@@ -11,6 +11,19 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
   'class:*:channel divinity': { uses: { max: 1, recharge: 'short' } },
   'class:*:great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
+  // Archery (Fighting Style; Fighter, Ranger): +2 to attack rolls with ranged weapons.
+  'class:*:archery': {
+    effects: [{ name: 'Archery', source: { kind: 'feature', name: 'Archery' }, modifiers: [{ kind: 'bonus', target: 'attack.ranged', amount: 2 }] }],
+  },
+  // Defense (Fighting Style; Fighter, Paladin, Ranger): +1 to AC while wearing armor.
+  'class:*:defense': {
+    effects: [{ name: 'Defense', source: { kind: 'feature', name: 'Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1, when: ['wearingArmor'] }] }],
+  },
+  // Dueling (Fighting Style; Fighter, Paladin, Ranger): +2 to damage rolls with a melee weapon in one hand and no other weapons.
+  // shortcut: a damage.melee bonus, so a feature's unarmed strike row gets it too while one such weapon is in use; split it once a bonus can name weapon rows only.
+  'class:*:dueling': {
+    effects: [{ name: 'Dueling', source: { kind: 'feature', name: 'Dueling' }, modifiers: [{ kind: 'bonus', target: 'damage.melee', amount: 2, when: ['oneMeleeWeaponOnly'] }] }],
+  },
   // Two-Weapon Fighting: the ability modifier is added to the damage of the off-hand attack.
   'class:*:two-weapon fighting': {
     effects: [{ name: 'Two-Weapon Fighting', source: { kind: 'feature', name: 'Two-Weapon Fighting' }, modifiers: [{ kind: 'offhandAbility' }] }],
@@ -45,14 +58,29 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
     rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
   },
+  // Brutal Critical, from 9th level: one weapon damage die more on a critical hit with a melee attack, two from 13th, three from 17th (attacks.ts critDiceOf).
+  'class:barbarian:brutal critical': {
+    level: 9,
+    effects: [{ name: 'Brutal Critical', source: { kind: 'feature', name: 'Brutal Critical' }, modifiers: [{ kind: 'critDice', count: { class: 'barbarian', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, on: 'melee' }] }],
+  },
   // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
   'class:barbarian:persistent rage': {
     level: 15,
     effects: [{ name: 'Persistent Rage', source: { kind: 'feature', name: 'Persistent Rage' }, modifiers: [{ kind: 'turn', hook: { at: 'turnEnd', do: 'rage', persistent: true } }] }],
   },
+  // Reckless Attack, from 2nd level: offered as a switch on a melee attack with Strength (attacks.ts attackOptions); on, it puts Reckless on the barbarian.
+  'class:barbarian:reckless attack': {
+    level: 2,
+    effects: [{ name: 'Reckless Attack', source: { kind: 'feature', name: 'Reckless Attack' }, modifiers: [{ kind: 'attackOption', on: 'strengthMelee', reckless: true }] }],
+  },
   // Unarmored Defense: 10 + DEX + CON "while you are not wearing any armor"; a shield still adds.
   'class:barbarian:unarmored defense': {
     effects: [{ name: 'Unarmored Defense', source: { kind: 'feature', name: 'Unarmored Defense' }, modifiers: [{ kind: 'set', target: 'ac', value: { sum: [10, { ability: 'con' }] }, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] }] }],
+  },
+  // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
+  'class:barbarian:extra attack': {
+    level: 5,
+    effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
   'class:bard:bardic inspiration': {
     uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
@@ -83,6 +111,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     }],
   },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
+  // Extra Attack: two attacks with the Attack action from 5th level, three from 11th, four from 20th.
+  'class:fighter:extra attack': {
+    level: 5,
+    effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: { class: 'fighter', steps: [{ level: 5, value: 2 }, { level: 11, value: 3 }, { level: 20, value: 4 }] } }] }],
+  },
   // Indomitable: a failed saving throw rolled again, and the new roll must be used (a reroll: the log's new roll is the one that counts).
   'class:fighter:indomitable': {
     uses: { max: { class: 'fighter', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, recharge: 'long' },
@@ -96,6 +129,16 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       source: { kind: 'feature', name: 'Martial Arts' },
       modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning', monkWeapons: true, when: ['noBodyArmor', 'noShield'] } }],
     }],
+  },
+  // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
+  'class:monk:extra attack': {
+    level: 5,
+    effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
+  },
+  // Ki-Empowered Strikes, from 6th level: unarmed strikes count as magical against resistance and immunity to nonmagical attacks and damage.
+  'class:monk:ki-empowered strikes': {
+    level: 6,
+    effects: [{ name: 'Ki-Empowered Strikes', source: { kind: 'feature', name: 'Ki-Empowered Strikes' }, modifiers: [{ kind: 'magicStrikes' }] }],
   },
   // Diamond Soul, from 14th level: proficiency in all saving throws.
   'class:monk:diamond soul': {
@@ -126,6 +169,16 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: { class: 'monk', steps: [{ level: 2, value: 10 }, { level: 6, value: 15 }, { level: 10, value: 20 }, { level: 14, value: 25 }, { level: 18, value: 30 }] }, when: ['noBodyArmor', 'noShield'] }],
     }],
   },
+  // Divine Health, from 3rd level: immune to disease.
+  'class:paladin:divine health': {
+    level: 3,
+    effects: [{ name: 'Divine Health', source: { kind: 'feature', name: 'Divine Health' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['disease'] }] }],
+  },
+  // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
+  'class:paladin:extra attack': {
+    level: 5,
+    effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
+  },
   // Cleansing Touch, from 14th level: a number of times equal to the Charisma modifier, at least once.
   'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
   // Divine Sense: 1 + the Charisma modifier times.
@@ -133,7 +186,23 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
   // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
   'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
+  // Aura of Protection, from 6th level: the paladin and friendly creatures within 10 feet (30 from 18th) add the paladin's Charisma
+  // modifier (at least +1) to saving throws, while the paladin is conscious. The map's zones work it out (services/areaZones.ts featureAuras).
+  'class:paladin:aura of protection': {
+    level: 6,
+    effects: [{ name: 'Aura of Protection', source: { kind: 'feature', name: 'Aura of Protection' }, modifiers: [{ kind: 'aura', effect: 'protection', feet: { class: 'paladin', steps: [{ level: 6, value: 10 }, { level: 18, value: 30 }] } }] }],
+  },
+  // Aura of Courage, from 10th level: the paladin and friendly creatures within 10 feet (30 from 18th) can't be frightened, while the paladin is conscious.
+  'class:paladin:aura of courage': {
+    level: 10,
+    effects: [{ name: 'Aura of Courage', source: { kind: 'feature', name: 'Aura of Courage' }, modifiers: [{ kind: 'aura', effect: 'courage', feet: { class: 'paladin', steps: [{ level: 10, value: 10 }, { level: 18, value: 30 }] } }] }],
+  },
   'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
+  'class:ranger:extra attack': {
+    level: 5,
+    effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
+  },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).

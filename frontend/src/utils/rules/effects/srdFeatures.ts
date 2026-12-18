@@ -25,17 +25,22 @@
 import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
 import type { Effect, Formula } from './model';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
+import { SRD_GRANT_FEATURES } from './srdFeatures.grants';
 import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
 import { SRD_SUBCLASS_FEATURES } from './srdFeatures.subclass';
 
-export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item'] as const;
+/**
+ * `spell`: what a spell puts on its targets, an instance's own (srdSpells.ts spellEffectFor), keyed `spell:*:<name>`; the SRD's
+ * spells are srdSpells.ts's table, never here. A feature's origin is never a spell.
+ */
+export const FEATURE_KINDS = ['class', 'subclass', 'species', 'background', 'feat', 'item', 'spell'] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
 
 /** Where a sheet's feature came from: "Cleric" level 2, "Life Domain", "Hill Dwarf". */
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'effects'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 
@@ -57,13 +62,47 @@ export interface LearnSpells {
   cantrips?: string[];
 }
 
+export const GRANT_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
+export type GrantWhat = (typeof GRANT_WHATS)[number];
+
+/**
+ * A proficiency a feature gives when it is gained: `give` outright, by name
+ * (a skill's label, a save's ability, an armor, weapon, tool or language);
+ * `pick` is the player's choice, `count` of `from` (any where absent; `fromClassList`: the skills of the class's own list, for a multiclass level). The
+ * level-up and the builder write it once into the sheet's flags and boxes
+ * (frontend utils/profGrants.ts), as `learn` is written into the spells;
+ * nothing is evaluated later. `level: 'expertise'` (skills) doubles a
+ * proficiency the character holds: its pick is from those.
+ */
+export interface ProfGrant {
+  what: GrantWhat;
+  give?: string[];
+  pick?: { count: number; from?: string[]; fromClassList?: true };
+  level?: 'expertise';
+}
+
 export interface FeatureMapping extends FeatureBlocks {
   uses?: MappingUses;
   effects?: Effect[];
   learn?: LearnSpells;
+  /** Proficiencies and expertise the feature gives as it is gained. */
+  grants?: ProfGrant[];
   /** For a class feature: the class level it comes at. Absent: whenever the sheet has the class. */
   level?: number;
+  /**
+   * Spells the feature keeps always prepared (domain and oath spells), by the
+   * level of the feature's class at which each group comes. The level-up adds
+   * a group's spells as rows marked `alwaysPrepared`, which the prepared
+   * maximum does not count (rules/fifthEdition.ts countsAsPrepared).
+   */
+  alwaysSpells?: AlwaysSpells[];
 }
+
+/** One group of always-prepared spells: the class level it comes at, and the spells by name. */
+export interface AlwaysSpells { level: number; spells: string[] }
+
+const IOUN_SCORES = { agility: 'dex', fortitude: 'con', insight: 'wis', intellect: 'int', leadership: 'cha', strength: 'str' } as const;
+const titled = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   // Applies while equipped, and attuned where the row asks, as an item's own acBonus does.
@@ -81,6 +120,10 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   'item:*:stone of good luck': {
     effects: [{ name: 'Stone of Good Luck', source: { kind: 'item', name: 'Stone of Good Luck' }, modifiers: [{ kind: 'bonus', target: 'check.all', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }] }],
   },
+  // SRD 5.1 Ioun Stones with a static number. Absorption, Awareness, Greater Absorption, Regeneration, Reserve and Sustenance have none.
+  ...Object.fromEntries(Object.entries(IOUN_SCORES).map(([variant, key]) => [`item:*:ioun stone of ${variant}`, { effects: [{ name: `Ioun Stone of ${titled(variant)}`, source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: `score.${key}`, amount: 2, max: 20 }] }] }])),
+  'item:*:ioun stone of protection': { effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }] },
+  'item:*:ioun stone of mastery': { effects: [{ name: 'Ioun Stone of Mastery', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'proficiencyBonus', amount: 1 }] }] },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
   // Bonus Cantrip: one druid cantrip more.
@@ -91,7 +134,13 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   },
 };
 
-export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_OTHER_FEATURES };
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_OTHER_FEATURES };
+
+/** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, otherwise the base name. */
+export function itemMappingKey(rowName: string): string {
+  const variant = /^ioun stone\s*(?:\(\s*([a-z ]+?)\s*\)|of\s+([a-z ]+?))\s*$/i.exec(rowName.trim());
+  return `item:*:${variant ? `ioun stone of ${(variant[1] ?? variant[2]).toLowerCase()}` : baseFeatureName(rowName)}`;
+}
 
 /** A key's parts: `class:monk:ki` → kind class, owner monk, name ki. */
 export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string; name: string } {
@@ -116,7 +165,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 
 /** A feature's origin as stored, or undefined. */
 export function readFeatureOrigin(raw: unknown): FeatureOrigin | undefined {
-  if (!isRecord(raw) || !(FEATURE_KINDS as readonly unknown[]).includes(raw.kind) || typeof raw.owner !== 'string' || !raw.owner.trim()) return undefined;
+  if (!isRecord(raw) || !(FEATURE_KINDS as readonly unknown[]).includes(raw.kind) || raw.kind === 'spell' || typeof raw.owner !== 'string' || !raw.owner.trim()) return undefined;
   const level = typeof raw.level === 'number' && Number.isInteger(raw.level) && raw.level >= 1 && raw.level <= 20 ? raw.level : undefined;
   return { kind: raw.kind as FeatureKind, owner: raw.owner.trim(), ...(level !== undefined && { level }) };
 }

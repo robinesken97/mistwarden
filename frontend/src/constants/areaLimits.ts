@@ -20,6 +20,32 @@ export const AREA_ELEMENTS = [
 ] as const;
 export type AreaElement = (typeof AREA_ELEMENTS)[number];
 
+/**
+ * What an area does to the creatures inside it (services/areaZones.ts):
+ * - `slowed`: half speed, moving costs double (Spirit Guardians); a `Slowed` effect while inside;
+ * - `damage`: only the dice below, on entering and at the start of a turn inside;
+ * - `difficult`: moving costs double, no effect on the creature;
+ * - `heavilyObscured`, `magicalDarkness`: what sight reads off the map, no effect on the creature;
+ * - `protection`: the followed creature's Charisma modifier (at least +1) on its allies' saving throws (Aura of Protection);
+ * - `courage`: the followed creature and its allies can't be frightened (Aura of Courage);
+ * - `light`: a light at its centre, bright to its radius and dim as far again (Light, Daylight, Continual Flame);
+ * - `dimLight`: a light at its centre, dim to its radius (Dancing Lights). Both light what sight reads (areaGeometry.ts areaLights).
+ * Dice set with any of them are dealt as well (Spirit Guardians is `slowed` with 3d8).
+ */
+export const AREA_EFFECTS = ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection', 'courage', 'light', 'dimLight'] as const;
+export type AreaEffect = (typeof AREA_EFFECTS)[number];
+
+/**
+ * What an area is (p10): `area` is drawn on the map; `trigger` waits on its
+ * square for a creature to enter it, then asks the DM (services/areaTriggers.ts).
+ */
+export const AREA_KINDS = ['area', 'trigger'] as const;
+export type AreaKind = (typeof AREA_KINDS)[number];
+
+/** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
+export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
+export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
+
 export const AREA_LIMITS = {
   /**
    * Areas one share of a map holds: the GM's (those for the GM alone, and
@@ -37,4 +63,9 @@ export const AREA_LIMITS = {
   maxLabelLength: 60,
   /** Characters in the reference to the spell it came from. */
   maxSpellIdLength: 64,
+  /** Rounds an area lasts at most: a day, as an effect's (validators/effects.ts). */
+  maxRounds: 14400,
+  /** A save DC. */
+  minSaveDc: 1,
+  maxSaveDc: 30,
 } as const;

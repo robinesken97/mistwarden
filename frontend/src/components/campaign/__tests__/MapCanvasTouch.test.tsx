@@ -73,6 +73,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     get characters() { return h.state.characters; },
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -137,7 +139,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, radio } from '@/test/railCards';
+import { choose, gmCard, gmMode, radio, turn } from '@/test/railCards';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -339,7 +341,7 @@ describe('a carried token that leaves the map', () => {
   }
   // The GM can remove, hide or move a token while someone carries it. The
   // page must not go on carrying a token it no longer has, and send its put-down.
-  it('is let go when the GM removes it, and the lift sends nothing for it', () => {
+  it('is let go when the DM removes it, and the lift sends nothing for it', () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19), token('tok-wolf', 'Wolf', 9, 9));
     const finger = carry();
@@ -787,7 +789,7 @@ describe('a long-press', () => {
   });
 
   it.each([
-    ['the GM, on a creature', 'GM', () => token('tok-goblin', 'Goblin', 0, 19)],
+    ['the DM, on a creature', 'GM', () => token('tok-goblin', 'Goblin', 0, 19)],
     ['a player, on their own character', 'PLAYER', () => token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me', characterId: 'char-me' })],
     ['a spectator, on a character', 'SPECTATOR', () => token('tok-mara', 'Mara', 0, 19, { type: TokenType.PLAYER, controlledBy: 'other', characterId: 'char-other' })],
   ] as const)('offers %s what a right-click there offers, in the same order', (_who, userRole, which) => {
@@ -880,7 +882,7 @@ describe('a long-press', () => {
   });
 
   // A press under a GM tool is the tool's for as long as it is held.
-  it('does not exist under a GM tool: a press held 600 ms then dragged draws a fog box', () => {
+  it('does not exist under a DM tool: a press held 600 ms then dragged draws a fog box', () => {
     h.set({ currentMap: mapWith({ fogEnabled: true }) });
     render(<MapCanvas />);
     show(goblin());
@@ -1002,7 +1004,7 @@ describe('a long-press', () => {
       expect(sentOf('map.ping')).toHaveLength(1);
     });
 
-    it('opens nothing under a GM tool, and the press can still drag', () => {
+    it('opens nothing under a DM tool, and the press can still drag', () => {
       h.set({ currentMap: mapWith({ fogEnabled: true }) });
       render(<MapCanvas />);
       fire('fog:updated', { mapId: 'map-a', fogState: { fogCols: 20, fogRows: 20, cellPx: 50, revealed: new Array(400).fill(false) } });
@@ -1293,7 +1295,7 @@ describe('a double tap', () => {
     ['the pen', () => draw('Pen')],
     ['the eraser', () => draw('Eraser')],
     ['the laser pointer', () => draw('Laser pointer')],
-    ["the GM's ruler", () => fireEvent.click(screen.getByRole('button', { name: 'Measure' }))],
+    ["the DM's ruler", () => fireEvent.click(screen.getByRole('button', { name: 'Measure' }))],
     ['the AoE template', () => fireEvent.click(screen.getByRole('button', { name: 'Spell area' }))],
   ])('pings nothing with %s up', (_tool, choose, map = {}) => {
     h.set({ currentMap: mapWith(map) });
@@ -1378,7 +1380,7 @@ describe('a double tap', () => {
 
   it.each([
     ['a player, on their own token', 'PLAYER', () => token('tok-mine', 'Aldra', 0, 19, { type: TokenType.PLAYER, controlledBy: 'me' })],
-    ['the GM, on a creature', 'GM', () => token('tok-goblin', 'Goblin', 0, 19)],
+    ['the DM, on a creature', 'GM', () => token('tok-goblin', 'Goblin', 0, 19)],
   ] as const)('selects the token for %s, moving nothing, and pings nothing', (_who, userRole, which) => {
     h.set({ userRole });
     render(<MapCanvas />);
@@ -1722,7 +1724,7 @@ describe('the details of the selected token', () => {
 
   // A re-tap of a token the GM may move shows its card again (the iPad
   // report: a token tapped again after its menu closed showed nothing).
-  it('come back on a re-tap of a token the GM may move', () => {
+  it('come back on a re-tap of a token the DM may move', () => {
     render(<MapCanvas />);
     show(wolf());
     tap(1, square(4, 19));
@@ -1846,7 +1848,7 @@ describe('the details of the selected token', () => {
       expect(card()).toBeNull();
     });
 
-    it('show nothing once spirit tokens are hidden from the GM', () => {
+    it('show nothing once spirit tokens are hidden from the DM', () => {
       render(<MapCanvas />);
       show(token('tok-wolf', 'Dire Wolf', 4, 19, { layer: TokenLayer.SPIRIT }));
       tap(1, square(4, 19));
@@ -1854,7 +1856,7 @@ describe('the details of the selected token', () => {
       expect(card()).not.toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
-      choose('Spirit tokens', 'Hidden');
+      turn('Spirit tokens', false);
 
       // The Spirit Layer card names the spirit tokens too; the details are what must go.
       const spiritCard = screen.getByRole('region', { name: 'Spirit Layer' });
@@ -2408,7 +2410,7 @@ describe('a pen', () => {
   });
 });
 
-describe('choosing another GM tool', () => {
+describe('choosing another DM tool', () => {
   // Leaving Select keeps a wall being moved, so the finger's lift under the
   // new tool dropped the wall where it was.
   it("drops a finger's drag under way, putting a moved wall back", () => {
@@ -2557,7 +2559,7 @@ describe('the AoE template by touch', () => {
       addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
     }));
     await shown();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), { target: { value: 'cone' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));
     expect(screen.getByText(/Snap Off places it freely, off the grid\./)).toBeInTheDocument();
 
     tap(1, px(125, 125));
@@ -2572,7 +2574,7 @@ describe('the AoE template by touch', () => {
     ['west', -75, (x: number) => x < 100],
   ])('aims a cone by the drag, %s, and keeps the aim after the lift', async (_way, toX, onThatSide) => {
     await shown();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), { target: { value: 'cone' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));
 
     swipe(1, px(125, 125), px(125 + (toX - 125) / 2, 125), px(toX, 125));
 
@@ -2614,7 +2616,7 @@ describe('the ruler by touch', () => {
     };
   }
 
-  it("gives the GM a start at the first tap, an end at the second that stays after the lift, and a new start at the third", async () => {
+  it("gives the DM a start at the first tap, an end at the second that stays after the lift, and a new start at the third", async () => {
     await shown();
 
     tap(1, square(0, 19));

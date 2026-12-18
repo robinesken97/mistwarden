@@ -21,10 +21,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
 import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast } from '@/types';
+import type { OptionalRules } from '@/utils/rules/optionalRules';
 import socketClient from '@/services/socket';
 import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
 import { withMemberRole } from '@/utils/campaignRoles';
 import { optionalSessionStorage } from '@/utils/optionalStorage';
+import { showsItemWeight } from '@/utils/encumbrance';
 
 // ============================================
 // Types
@@ -100,6 +102,13 @@ interface CampaignContextState {
   viewedMap: CampaignMap | null;
   /** Whether the GM is preparing a map the table is not on, on this page. */
   isPreparing: boolean;
+
+  /**
+   * The campaign's Track encumbrance setting (utils/encumbrance.ts): off,
+   * item lists and sheets hide what items weigh. Off for a new campaign;
+   * true while no campaign is loaded.
+   */
+  trackEncumbrance: boolean;
 
   // User Role
   userRole: CampaignRole | null;
@@ -223,7 +232,8 @@ interface CampaignContextState {
 // Context Creation
 // ============================================
 
-const CampaignContext = createContext<CampaignContextState | undefined>(
+/** Exported for dev harnesses (pages/dev) that render a campaign screen with sample data. */
+export const CampaignContext = createContext<CampaignContextState | undefined>(
   undefined
 );
 
@@ -672,8 +682,8 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   useEffect(() => {
     const handleSettings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (shownCampaignId.current !== data?.campaignId) return;
-      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation, rules } = data;
-      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams> } : null));
+      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules } = data;
+      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }) } : null));
     };
     socketClient.on('campaign.settings.updated', handleSettings);
     return () => {
@@ -1058,8 +1068,10 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // no longer force the whole campaign subtree to reconcile).
   const viewedMap = preparedMap ?? currentMap;
   const isPreparing = preparedMap !== null;
+  const trackEncumbrance = showsItemWeight(campaign);
   const value: CampaignContextState = useMemo(() => ({
     campaign,
+    trackEncumbrance,
     currentMap,
     viewedMap,
     isPreparing,
@@ -1098,6 +1110,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     updateAtmosphereEffect,
   }), [
     campaign,
+    trackEncumbrance,
     currentMap,
     viewedMap,
     isPreparing,

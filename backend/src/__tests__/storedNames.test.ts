@@ -69,6 +69,13 @@ interface Kept {
   written: RegExp;
 }
 
+/** The files that write the role's on-screen label, DM, as a string of its own: the label map and the tests that read it. */
+const ROLE_LABEL_FILES = [
+  'frontend/src/utils/campaignRoles.ts',
+  'frontend/src/utils/__tests__/campaignRoles.test.ts',
+  'frontend/src/components/campaign/__tests__/ChatPanelWhisper.test.tsx',
+];
+
 /** The database's enums that hold a game system or the GM, with the values each holds now. */
 const ENUMS: Array<{ enumName: string; values: readonly string[]; expected: readonly string[] }> = [
   { enumName: 'GameSystem', values: Object.values(GameSystem), expected: ['FIFTH_EDITION', 'FANTASY_D20', 'HORROR_D100'] },
@@ -189,7 +196,7 @@ describe('the values older versions stored and sent', () => {
     ['a message type', normaliseMessageType],
     ['a drawing audience', normaliseDrawingAudience],
     ['a drawing share', normaliseDrawingShare],
-  ])('read the GM\'s old value as GM in %s, and leave anything else as given', (_what, normalise) => {
+  ])('read the DM\'s old value as DM in %s, and leave anything else as given', (_what, normalise) => {
     expect(normalise(LEGACY_GM)).toBe('GM');
     expect(normalise('GM')).toBe('GM');
     for (const value of ['PLAYER', 'ALL', 'PLAYERS', 'dm', undefined, null, 3]) expect(normalise(value)).toBe(value);
@@ -200,8 +207,10 @@ describe('the values older versions stored and sent', () => {
   // alias table. A test showing one is read gets it from the table.
   it.each(['backend', 'frontend'] as const)('appear in no %s source file but the alias table and the tests beside it', (pkg) => {
     const legacy = `${pkg}/src/legacy/`;
-    const old = new RegExp(`\\b(${[...Object.keys(LEGACY_GAME_SYSTEMS), LEGACY_GM].join('|')})\\b`);
-    const writing = [...sources(pkg, true)].filter(([rel, text]) => !rel.startsWith(legacy) && old.test(text)).map(([rel]) => rel);
+    // The DM is the role's name on screen since 13.12. (Robin), so the word alone is no longer the old value:
+    // what is looked for is the old value written as a string of its own, outside the files that hold the role's label.
+    const old = new RegExp(`\\b(${Object.keys(LEGACY_GAME_SYSTEMS).join('|')})\\b|(['"\`])${LEGACY_GM}\\2`);
+    const writing = [...sources(pkg, true)].filter(([rel, text]) => !rel.startsWith(legacy) && !ROLE_LABEL_FILES.includes(rel) && old.test(text)).map(([rel]) => rel);
     expect(writing).toEqual([]);
   });
 });

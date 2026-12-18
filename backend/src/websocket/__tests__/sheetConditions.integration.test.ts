@@ -176,7 +176,7 @@ describe('a tick on the sheet', () => {
 });
 
 describe('a condition set on a coupled token', () => {
-  it("by the GM is written to the sheet, reaches the character's other tokens, and an open sheet hears of it", async () => {
+  it("by the DM is written to the sheet, reaches the character's other tokens, and an open sheet hears of it", async () => {
     const sheetOpen = await server.connectAndAuth(ownerCookie, campaignId);
     const told = waitForEvent<{ character: { data: Record<string, unknown> } }>(sheetOpen, 'character.updated');
 

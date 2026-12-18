@@ -25,7 +25,7 @@ export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): vo
     try {
       if (!socket.campaignId) return;
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can modify fog of war' });
+        socket.emit('error', { message: 'Only DMs can modify fog of war' });
         return;
       }
 

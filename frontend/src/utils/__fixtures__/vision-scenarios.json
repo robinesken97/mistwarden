@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vision scenarios. Tokens are in grid units (x from the left, y from the bottom row); walls, lights and samples are map pixels (y from the top). Both packages run every scenario; the backend checks which tokens are sent, the frontend checks the tier at each sample and that a token is seen exactly when it is sent. A token's `light` is the torch it carries, lit at its centre; `visible: false` is a hidden token, which no player is sent. Keep both copies identical. A scenario's `grid` replaces the map's grid type and offset for it; on a hex map a token's x and y are its hex (utils/tokenCentre.ts). A token's x and y may lie between squares (a map whose tokens do not snap): it sees and is seen from the centre of its box, never from a square.",
+  "_comment": "Shared vision scenarios. Tokens are in grid units (x from the left, y from the bottom row); walls, lights and samples are map pixels (y from the top). Both packages run every scenario; the backend checks which tokens are sent, the frontend checks the tier at each sample and that a token is seen exactly when it is sent. A token's `light` is the torch it carries, lit at its centre; `visible: false` is a hidden token, which no player is sent. Keep both copies identical. A scenario's `grid` replaces the map's grid type and offset for it; on a hex map a token's x and y are its hex (utils/tokenCentre.ts). A token's x and y may lie between squares (a map whose tokens do not snap): it sees and is seen from the centre of its box, never from a square. A scenario's `areas` are spell areas on the map, as the server stores them (feet per square 5): one with effect `magicalDarkness` is the Darkness spell's, one with `light` or `dimLight` sheds a light at its centre (utils/areaGeometry.ts darknessOutlines and areaLights).",
   "map": {
     "width": 20,
     "height": 20,
@@ -917,6 +917,936 @@
         {
           "x": 350,
           "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "no blindsight: a wall hides a creature behind it in the dark",
+      "globalIllumination": false,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "behind",
+          "x": 3,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "blindsight 4 sees a creature through a wall within 4 squares and not beyond",
+      "globalIllumination": false,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "blindsightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "far",
+          "x": 6,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dim"
+        },
+        {
+          "x": 650,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "truesight 4 sees in the dark within its radius and not beyond",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "truesightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "far",
+          "x": 6,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dim"
+        },
+        {
+          "x": 650,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "truesight is sight: a wall hides what is behind it",
+      "globalIllumination": false,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "truesightRadius": 4
+        },
+        {
+          "id": "behind",
+          "x": 3,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 350,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "an invisible creature in the light is not seen",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "plain",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "plain"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "the Invisible condition is read in any case and with spaces",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            " invisible "
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": []
+    },
+    {
+      "name": "sees invisible: the invisible creature in the light is seen",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "seesInvisible": true
+        },
+        {
+          "id": "plain",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "plain",
+        "ghost"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "sees invisible does not see in the dark: darkvision does not help it either way",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "seesInvisible": true
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "darkvision alone does not see an invisible creature",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "sightRadius": 12
+        },
+        {
+          "id": "plain",
+          "x": 3,
+          "y": 5
+        },
+        {
+          "id": "ghost",
+          "x": 4,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "plain"
+      ],
+      "samples": [
+        {
+          "x": 450,
+          "y": 1450,
+          "tier": "dim"
+        }
+      ]
+    },
+    {
+      "name": "truesight 4 sees an invisible creature within its radius and not beyond",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "truesightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "far",
+          "x": 8,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": []
+    },
+    {
+      "name": "blindsight 4 perceives an invisible creature through a wall within its radius",
+      "globalIllumination": true,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 300,
+          "y1": 0,
+          "x2": 300,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "blindsightRadius": 4
+        },
+        {
+          "id": "near",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "far",
+          "x": 8,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": []
+    },
+    {
+      "name": "an invisible creature's torch lights nothing for a viewer that cannot perceive it",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "ghost",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ],
+          "light": {
+            "enabled": true,
+            "brightRadius": 4,
+            "dimRadius": 8,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "id": "bystander",
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1450,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "an invisible creature's torch lights its surroundings for a viewer that sees invisible",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1",
+          "seesInvisible": true
+        },
+        {
+          "id": "ghost",
+          "x": 3,
+          "y": 5,
+          "conditions": [
+            "Invisible"
+          ],
+          "light": {
+            "enabled": true,
+            "brightRadius": 4,
+            "dimRadius": 8,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "id": "bystander",
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "ghost",
+        "bystander"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "allies see each other: an invisible creature another player controls, or a friendly one, is seen; a hostile or neutral one is not",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "partner",
+          "x": 2,
+          "y": 5,
+          "controlledBy": "p2",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "friend",
+          "x": 3,
+          "y": 5,
+          "disposition": "friendly",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "pc",
+          "x": 3,
+          "y": 6,
+          "type": "player",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "foe",
+          "x": 4,
+          "y": 5,
+          "disposition": "hostile",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "bystander",
+          "x": 4,
+          "y": 6,
+          "disposition": "neutral",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "turncoat",
+          "x": 4,
+          "y": 4,
+          "type": "player",
+          "disposition": "hostile",
+          "conditions": [
+            "Invisible"
+          ]
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "partner",
+        "friend",
+        "pc"
+      ],
+      "samples": []
+    },
+    {
+      "name": "an invisible ally is still hidden by a wall, and by the GM's hide",
+      "globalIllumination": true,
+      "walls": [
+        {
+          "id": "w1",
+          "x1": 250,
+          "y1": 0,
+          "x2": 250,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "behind",
+          "x": 4,
+          "y": 5,
+          "disposition": "friendly",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "gmHidden",
+          "x": 1,
+          "y": 5,
+          "controlledBy": "p2",
+          "conditions": [
+            "Invisible"
+          ],
+          "visible": false
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": []
+    },
+    {
+      "name": "an invisible ally's torch lights its surroundings for everyone",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 0,
+          "y": 5,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "partner",
+          "x": 3,
+          "y": 5,
+          "controlledBy": "p2",
+          "conditions": [
+            "Invisible"
+          ],
+          "light": {
+            "enabled": true,
+            "brightRadius": 4,
+            "dimRadius": 8,
+            "color": "#ffffff"
+          }
+        },
+        {
+          "id": "bystander",
+          "x": 5,
+          "y": 5
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "partner",
+        "bystander"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "a Darkness spell (15 ft radius): darkvision does not see a creature inside it, nor past it, and sees one short of it",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "darkness",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "magicalDarkness",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1",
+          "sightRadius": 12
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 14,
+          "y": 9
+        },
+        {
+          "id": "short",
+          "x": 6,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "short"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1450,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a Light spell's area (20 ft): bright to 4 squares from its centre, dim to 8, dark beyond",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "light",
+          "shape": "sphere",
+          "anchorX": 950,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 20,
+          "widthFt": null,
+          "exact": true,
+          "effect": "light",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "lit",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "far",
+          "x": 19,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "lit"
+      ],
+      "samples": [
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "bright"
+        },
+        {
+          "x": 1450,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1850,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a Dancing Lights area (10 ft, dim only): dim to 2 squares, never bright",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "dancing",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 10,
+          "widthFt": null,
+          "exact": true,
+          "effect": "dimLight",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "near",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "beyond",
+          "x": 13,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "near"
+      ],
+      "samples": [
+        {
+          "x": 1150,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1450,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a Light spell inside a Darkness spell is smothered: nothing around it is lit",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "darkness",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "magicalDarkness",
+          "audience": "ALL",
+          "kind": "area"
+        },
+        {
+          "id": "light",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 20,
+          "widthFt": null,
+          "exact": true,
+          "effect": "light",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "edge",
+          "x": 5,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 550,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
           "tier": "dark"
         }
       ]

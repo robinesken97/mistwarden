@@ -139,7 +139,7 @@ describe('POST /api/spells/import-markdown', () => {
     await prisma.spellTemplate.delete({ where: { id: srd.id } });
   });
 
-  it('shows a player everything of an imported spell but its description, which the GM and an administrator read', async () => {
+  it('shows a player everything of an imported spell but its description, which the DM and an administrator read', async () => {
     const [bloom] = await imported();
     const list = await player.agent.get(`/api/campaigns/${campaignId}/spells`);
     const listed = list.body.spells.find((s: { id: string }) => s.id === bloom.id);
@@ -157,7 +157,7 @@ describe('POST /api/spells/import-markdown', () => {
     expect((await player.agent.get(`/api/campaigns/${campaignId}/spells/${srd.id}`)).body.description).toBe('Free text.');
   });
 
-  it("lets the GM give the campaign's players an imported spell's text, that campaign's alone", async () => {
+  it("lets the DM give the campaign's players an imported spell's text, that campaign's alone", async () => {
     const [bloom] = await imported();
     const read = (who: { agent: request.Agent }, id: string) => who.agent.get(`/api/campaigns/${id}/spells/${bloom.id}`);
     // A player may not turn it on.

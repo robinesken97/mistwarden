@@ -141,6 +141,21 @@ describe('species', () => {
     expect(entry.description).toContain('Ash, Ember.');
     expect(rows.filter((r) => r.status === 'skipped').map((r) => r.status === 'skipped' && r.reason)).toEqual([SKIPPED_NOT_SPECIES, SKIPPED_NOT_SPECIES]);
   });
+
+  it('reads bonuses the player places as +2 and +1 or as three +1s, without a warning', () => {
+    const file = [
+      '## Lamplit',
+      'Folk of the lamps.',
+      '### Lamplit Traits',
+      '**Ability Score Increase.** Raise one score by 2 and another by 1, or raise three scores by 1.',
+      '**Speed.** Your base walking speed is 30 feet.',
+      '**Glow.** You shed dim light.',
+    ].join('\n');
+    const rows = readOptionMarkdown('species', file);
+    const [found] = entries(rows);
+    expect(CreateSpeciesSchema.parse(found.entry).data).toMatchObject({ abilityBonuses: [], flexibleAbilities: true, traits: ['Glow'] });
+    expect(found.warnings).toEqual([]);
+  });
 });
 
 describe('feats', () => {
@@ -172,6 +187,20 @@ describe('feats', () => {
     ]);
     expect(found[0].description).toBe('Increase your Wisdom or Charisma score by 1, to a maximum of 20.\n\nYou keep a lamp lit.');
     expect(found[2].description).toContain('Fast Mending');
+  });
+
+  it('leaves out comments, joining the sentence one broke, and puts back a word a line wrap split', () => {
+    const file = [
+      '## Lantern Ward',
+      'You keep a lamp lit. Any crea-',
+      'ture you choose within 30 feet of the',
+      '',
+      '<!-- Book p. 3 -->',
+      '',
+      'lamp sees by its light. <!-- p. 4 --> No other creature does.',
+    ].join('\n');
+    const [feat] = entries(readOptionMarkdown('feat', file)).map((e) => CreateFeatSchema.parse(e.entry));
+    expect(feat.description).toBe('You keep a lamp lit. Any creature you choose within 30 feet of the lamp sees by its light. No other creature does.');
   });
 
   it('reads a list of feats one per item, under a named heading', () => {

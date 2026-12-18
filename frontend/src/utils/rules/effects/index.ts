@@ -12,3 +12,6 @@ export * from './rest';
 export * from './dice';
 export * from './spellMods';
 export * from './revival';
+export * from './kill';
+export * from './chargedItems';
+export * from './damageParts';

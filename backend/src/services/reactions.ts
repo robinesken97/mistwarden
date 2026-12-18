@@ -1,0 +1,307 @@
+// Added for Mistwarden on 2026-12-14 (C-p07).
+/**
+ * Reaction cards: opportunity attacks and readied actions.
+ *
+ * - A token that leaves a foe's reach in a fight (token-moved hook,
+ *   services/tokenMoved.ts) offers the foe an opportunity attack, unless the
+ *   mover took Disengage this turn. The campaign's
+ *   `automation.opportunityAttacks` decides: `manual` offers nothing, `auto`
+ *   and `suggest` send the card (`reaction.offer`, its `mode` says which, for
+ *   the card to open at once or wait to be tapped). Only a combatant whose
+ *   reaction is not spent, that is not incapacitated and not at 0 hit points,
+ *   on the other side (players and friendly creatures against hostile ones)
+ *   is offered one.
+ * - A surprised combatant (services/turnEconomy.ts surpriseRefusal) is offered
+ *   no card and cannot use one until its first turn ends.
+ * - A readied action (`economy.use` Ready) is offered when the DM fires it
+ *   (`ready.fire`).
+ * - The holder's controller or the DM answers with `reaction.resolve`: `use`
+ *   spends the reaction (the attack itself is rolled from the card as any
+ *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
+ *   60s the card counts as Skip when the time runs out; with no limit (the
+ *   default) it waits for the holder or the DM. Either way the outcome goes
+ *   out as `reaction.resolved`.
+ * - A grapple ends when the grappled creature is moved out of its
+ *   grappler's reach (SRD 5.1, Grappled).
+ *
+ * The cards are held in memory: a restart drops the open ones, as a fight
+ * that ends does (an offer outside an active fight is dropped when next read).
+ */
+
+import { randomUUID } from 'crypto';
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import logger from '../utils/logger';
+import { tokenPublicName } from '../utils/tokenDisplayName';
+import { readEffects } from '../utils/rules/effects/model';
+import { canControlToken } from './permissions';
+import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
+import { changeEconomy, campaignSettings, emitToTokenPeople, mapTokens, modeOf, openContests, surpriseRefusal, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
+import { resendInitiativeState } from './initiative';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { endRows, inForce, sendEffectsState } from './effects';
+import { economyOf, getState } from '../websocket/initiativeState';
+import { getSocketInstance } from '../websocket/utils';
+import type { Token } from '../websocket/shared';
+
+/** A reaction card, as `reaction.offer` sends it. */
+export interface ReactionOffer {
+  id: string;
+  kind: 'opportunityAttack' | 'ready';
+  /** The creature that may react, and its map. */
+  reactorTokenId: string;
+  mapId: string;
+  reactorName: string;
+  /** The creature that set it off (the one leaving reach); null for a readied action. */
+  triggerTokenId: string | null;
+  triggerName: string | null;
+  /** One line for the card: "Cult Fanatic leaves your reach." or the readied trigger. */
+  text: string;
+  /** The automation mode it was offered in. */
+  mode: AutomationMode;
+  /** When it counts as Skip (ms since the epoch), or null for no limit. */
+  expiresAt: number | null;
+}
+
+/** What `reaction.resolved` sends. `by`: the holder's side, the DM, or the time running out. */
+export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'player' | 'dm' | 'timeout' }
+
+interface HeldOffer { offer: ReactionOffer; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null }
+
+const offers = new Map<string, HeldOffer>();
+
+/** The time to react, in ms, or null for no limit. */
+export function reactionTimeoutMs(automation: Record<string, unknown>): number | null {
+  return automation.reactionTimeout === '30s' ? 30_000 : automation.reactionTimeout === '60s' ? 60_000 : null;
+}
+
+/** The open offers of a campaign; those of a fight that has ended are dropped here. */
+function campaignOffers(campaignId: string): HeldOffer[] {
+  const active = getState(campaignId).active;
+  const held = [...offers.values()].filter((h) => h.campaignId === campaignId);
+  if (active) return held;
+  for (const h of held) drop(h);
+  return [];
+}
+
+function drop(held: HeldOffer): void {
+  if (held.timer) clearTimeout(held.timer);
+  offers.delete(held.offer.id);
+}
+
+/** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
+export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null): Promise<ReactionOffer | null> {
+  const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId);
+  if (same) return null;
+  const full: ReactionOffer = { ...offer, id: randomUUID(), expiresAt: timeoutMs === null ? null : Date.now() + timeoutMs };
+  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null };
+  if (timeoutMs !== null) {
+    held.timer = setTimeout(() => {
+      void finish(io, held, 'skip', 'timeout').catch((err) => logger.warn('reaction timeout failed', { err }));
+    }, timeoutMs);
+    held.timer.unref();
+  }
+  offers.set(full.id, held);
+  await emitToTokenPeople(io, campaignId, [controlledBy], 'reaction.offer', full);
+  return full;
+}
+
+/** Close an offer: `use` spends the reaction (and a readied action), then everyone it was offered to is told. */
+async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: ReactionResolved['by']): Promise<Outcome> {
+  const over = () => offers.get(held.offer.id) !== held;
+  if (over()) return { ok: false, error: 'That reaction is over' };
+  if (choice === 'use') {
+    const { rules } = await campaignSettings(held.campaignId);
+    // A skip (or the timeout) may have closed it during the read: from here to the drop nothing waits.
+    if (over()) return { ok: false, error: 'That reaction is over' };
+    const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
+    if (surprised) return { ok: false, error: surprised };
+    const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
+      if (e.reaction) return 'The reaction is used this round';
+      const next = { ...e, reaction: true };
+      if (held.offer.kind === 'ready') delete next.readied;
+      return next;
+    });
+    if (!changed.ok) return changed;
+    drop(held);
+    await resendInitiativeState(io, held.campaignId);
+  }
+  drop(held);
+  const resolved: ReactionResolved = { id: held.offer.id, choice, by };
+  await emitToTokenPeople(io, held.campaignId, [held.controlledBy], 'reaction.resolved', resolved);
+  return { ok: true };
+}
+
+/** The holder's controller or the DM answers a card. */
+export async function resolveReaction(io: Server, actor: EconomyActor, id: string, choice: 'use' | 'skip'): Promise<Outcome> {
+  const held = offers.get(id);
+  if (!held || held.campaignId !== actor.campaignId || !campaignOffers(actor.campaignId).includes(held)) return { ok: false, error: 'That reaction is over' };
+  if (!canControlToken(actor.role, held.controlledBy, actor.userId)) return { ok: false, error: 'Only the creature\'s player or the DM can answer this' };
+  return finish(io, held, choice, actor.role === 'GM' ? 'dm' : 'player');
+}
+
+/** The DM says a readied trigger happened: its holder is offered the reaction. */
+export async function fireReady(io: Server, actor: EconomyActor, tokenId: string): Promise<Outcome<{ offer: ReactionOffer }>> {
+  const entry = getState(actor.campaignId).active ? getState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId) : undefined;
+  if (!entry) return { ok: false, error: 'Only a creature in the fight has a readied action' };
+  const economy = economyOf(entry);
+  if (!economy.readied) return { ok: false, error: 'Nothing is readied' };
+  if (economy.reaction) return { ok: false, error: 'The reaction is used this round' };
+  const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
+  if (!token) return { ok: false, error: 'Token not found' };
+  const { automation, rules } = await campaignSettings(actor.campaignId);
+  const surprised = surpriseRefusal(entry, rules, 'react');
+  if (surprised) return { ok: false, error: surprised };
+  const offer = await offerReaction(io, actor.campaignId, token.controlledBy ?? null, {
+    kind: 'ready', reactorTokenId: tokenId, mapId: entry.mapId, reactorName: tokenPublicName(token),
+    triggerTokenId: null, triggerName: null, text: economy.readied.trigger, mode: 'auto',
+  }, reactionTimeoutMs(automation));
+  return offer ? { ok: true, offer } : { ok: false, error: 'That reaction is offered already' };
+}
+
+/** What a member is still waiting on after a reload: their open cards and contests. */
+export function openFor(campaignId: string, role: string | undefined, userId: string | undefined): { offers: ReactionOffer[]; contests: ReturnType<typeof openContests> } {
+  const mine = campaignOffers(campaignId).filter((h) => canControlToken(role, h.controlledBy, userId)).map((h) => h.offer);
+  return { offers: mine, contests: openContests(campaignId, role, userId) };
+}
+
+/** Forget every open card (tests). */
+export function clearOffers(): void {
+  for (const held of [...offers.values()]) drop(held);
+}
+
+// ── Geometry (square grid; positions and sizes in squares) ──
+
+/** Squares between two tokens' footprints: 0 when they touch or overlap. */
+export function squaresBetween(a: Pick<Token, 'position' | 'size'>, b: Pick<Token, 'position' | 'size'>): number {
+  const gap = (a0: number, aw: number, b0: number, bw: number) => Math.max(0, b0 - (a0 + aw), a0 - (b0 + bw));
+  const w = (t: Pick<Token, 'size'>) => t.size?.width ?? 1;
+  const h = (t: Pick<Token, 'size'>) => t.size?.height ?? 1;
+  return Math.max(gap(a.position.x, w(a), b.position.x, w(b)), gap(a.position.y, h(a), b.position.y, h(b)));
+}
+
+/**
+ * Whether `b` stands within `reachFt` of `a`: a creature next to another is 5
+ * feet from it, every diagonal one square (5E flat).
+ * shortcut: square grid only, elevation ignored; hex maps and flying tokens count as squares on the ground.
+ */
+export function withinReach(a: Pick<Token, 'position' | 'size'>, b: Pick<Token, 'position' | 'size'>, reachFt: number, feetPerSquare: number): boolean {
+  return (squaresBetween(a, b) + 1) * feetPerSquare <= reachFt;
+}
+
+/**
+ * A creature's reach in feet: the longest "reach N ft." in its stat block,
+ * else 5.
+ * shortcut: a character's reach weapon (glaive, whip) is not read off the sheet; it counts 5 ft until the sheet's attacks are read here.
+ */
+export function reachFt(token: Pick<Token, 'statBlock'>): number {
+  const text = token.statBlock ? JSON.stringify(token.statBlock) : '';
+  const found = [...text.matchAll(/reach (\d+) ?(?:ft|feet)/gi)].map((m) => Number(m[1]));
+  return Math.max(5, ...found);
+}
+
+/** Which side a token fights on: players and friendly creatures, or hostile ones; neutral takes none. */
+export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'foes' | null {
+  if (token.disposition === 'hostile') return 'foes';
+  if (token.type === 'player' || token.disposition === 'friendly') return 'party';
+  return null;
+}
+
+const OUT_OF_ACTION = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+
+/** Whether a token can take a reaction now: not incapacitated, not at 0 hit points. */
+export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
+  const conditions = (Array.isArray(token.conditions) ? token.conditions : []).map((c) => String(c).toLowerCase());
+  if (conditions.some((c) => OUT_OF_ACTION.includes(c))) return false;
+  return !(token.hp && token.hp.max > 0 && token.hp.current <= 0);
+}
+
+/**
+ * The foes whose reach the mover left in this move: on the other side, able
+ * to react, within reach where it started and out of it where it stopped.
+ * shortcut: only where the move starts and ends counts; a drag that passes through a reach and out again in one go offers nothing.
+ */
+export function reachesLeft(mover: Token, from: { x: number; y: number }, reactors: readonly Token[], feetPerSquare: number): Token[] {
+  const moverSide = sideOf(mover);
+  if (!moverSide) return [];
+  const before = { ...mover, position: from };
+  return reactors.filter((r) => {
+    const side = sideOf(r);
+    if (r.id === mover.id || !side || side === moverSide || !canReact(r)) return false;
+    if (r.mountedOn === mover.id || mover.mountedOn === r.id) return false;
+    const reach = reachFt(r);
+    return withinReach(r, before, reach, feetPerSquare) && !withinReach(r, mover, reach, feetPerSquare);
+  });
+}
+
+// ── The move hook ──
+
+/** Offer the opportunity attacks a move sets off. */
+export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
+  const state = getState(event.campaignId);
+  // A teleport leaves no reach by moving through it (SRD 5.1, Opportunity Attacks: teleportation provokes none).
+  if (!state.active || event.kind === 'drop' || event.kind === 'teleport') return 0;
+  const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
+  if (moverEntry && economyOf(moverEntry).disengaged) return 0;
+  const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);
+  if (reactorsHere.length === 0) return 0;
+  const { automation, rules } = await campaignSettings(event.campaignId);
+  const mode = modeOf(automation, 'opportunityAttacks');
+  if (mode === 'manual') return 0;
+  const map = await mapTokens(event.campaignId, event.mapId);
+  const mover = map?.tokens.find((t) => t.id === event.tokenId);
+  // A hidden mover is not named on any card: the DM handles it by hand.
+  if (!map || !mover || mover.visible === false) return 0;
+  // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
+  const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
+  const foes = reachesLeft(mover, event.from, map.tokens.filter((t) => ids.has(t.id)), map.feetPerSquare);
+  let offered = 0;
+  for (const foe of foes) {
+    const offer = await offerReaction(io, event.campaignId, foe.controlledBy ?? null, {
+      kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
+      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} leaves your reach.`, mode,
+    }, reactionTimeoutMs(automation));
+    if (offer) offered += 1;
+  }
+  return offered;
+}
+
+/**
+ * End the grapples a move breaks: the grappled creature moved out of its
+ * grappler's reach. A grappler that moves drags the creature along (SRD 5.1,
+ * Moving a Grappled Creature), so its own move ends nothing.
+ */
+export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
+  const rows = (await prisma.activeEffect.findMany({ where: inForce(event.campaignId) }))
+    .filter((r) => { const e = readEffects([r.effect])?.[0]; return e?.name === 'Grappled' && e.source.kind === 'condition' && e.source.name === 'Grapple'; });
+  if (rows.length === 0) return 0;
+  const map = await mapTokens(event.campaignId, event.mapId);
+  if (!map) return 0;
+  const tokenOf = (tokenId: string | null, characterId: string | null) => map.tokens.find((t) => (tokenId && t.id === tokenId) || (characterId && t.characterId === characterId));
+  const moved = map.tokens.find((t) => t.id === event.tokenId);
+  if (!moved) return 0;
+  const broken = rows.filter((r) => {
+    const target = tokenOf(r.targetTokenId, r.targetCharacterId);
+    const grappler = tokenOf(r.sourceTokenId, r.sourceCharacterId);
+    if (!target || !grappler || target.id !== moved.id) return false;
+    return !withinReach(grappler, target, reachFt(grappler), map.feetPerSquare);
+  });
+  if (broken.length === 0) return 0;
+  const ended: EndedRow[] = [];
+  const count = await endRows(prisma, { campaignId: event.campaignId, id: { in: broken.map((r) => r.id) } }, ended);
+  await clearEffectConditions(ended);
+  if (count) await sendEffectsState(io, event.campaignId);
+  return count;
+}
+
+let unhook: (() => void) | null = null;
+
+/** Hook the opportunity attacks and grapple ends onto token moves, once per process. */
+export function registerReactionHooks(): void {
+  if (unhook) return;
+  unhook = onTokenMoved(async (event) => {
+    const io = getSocketInstance();
+    await grapplesAfterMove(io, event);
+    await opportunityAttacksAfterMove(io, event);
+  });
+}

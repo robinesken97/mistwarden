@@ -263,7 +263,7 @@ describe('malformed multipart upload bodies', () => {
 
   beforeAll(async () => {
     const user = await createTestUser({ displayName: 'Malformed Upload User' });
-    const gm = await createTestUser({ displayName: 'Malformed Upload GM' });
+    const gm = await createTestUser({ displayName: 'Malformed Upload DM' });
     const admin = await createTestUser({ displayName: 'Malformed Upload Admin', role: PlatformRole.ADMIN });
     userIds = [user.id, gm.id, admin.id];
     campaignId = (await createTestCampaign(gm.id, { name: `Malformed upload ${Date.now()}` })).id;

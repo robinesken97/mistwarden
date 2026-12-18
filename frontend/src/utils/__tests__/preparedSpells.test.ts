@@ -147,11 +147,11 @@ describe('Mage Armor', () => {
 
 describe('armor by name', () => {
   it('reads the SRD armor and shield, and nothing else', () => {
-    expect(srdArmorByName('Chain mail')).toEqual({ kind: 'heavy', base: 16, strengthReq: 13 });
+    expect(srdArmorByName('Chain mail')).toEqual({ kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true });
     expect(srdArmorByName('leather armor')).toEqual({ kind: 'light', base: 11 });
     expect(srdArmorByName('Studded Leather Armor')).toEqual({ kind: 'light', base: 12 });
     expect(srdArmorByName('a Shield')).toEqual({ kind: 'shield', base: 2 });
-    expect(srdArmorByName('Plate')).toEqual({ kind: 'heavy', base: 18, strengthReq: 15 });
+    expect(srdArmorByName('Plate')).toEqual({ kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true });
     expect(srdArmorByName('+1 chain mail')).toBeUndefined();
     expect(srdArmorByName('Shield of Faith')).toBeUndefined();
     expect(srdArmorByName('Dagger')).toBeUndefined();
@@ -165,6 +165,11 @@ describe('Armor Class with Mage Armor, kept generic', () => {
     expect(fifthEditionArmorClassBreakdown(sheet({ activeEffects: [effect], inventory: [{ name: 'Shield', equipped: true, armor: { kind: 'shield', base: 2 } }] })).total).toBe(17);
     expect(fifthEditionArmorClassBreakdown(sheet({ activeEffects: [effect], inventory: [{ name: 'Chain mail', equipped: true, armor: { kind: 'heavy', base: 16 } }] })).total).toBe(16);
     expect(fifthEditionArmorClassBreakdown(sheet({ activeEffects: [{ id: 'a', name: 'Weak', acBase: 8 }] })).total).toBe(12);
+  });
+
+  it('names magic armor as the sheet shows it, the bonus after the name', () => {
+    const terms = fifthEditionArmorClassBreakdown(sheet({ inventory: [{ name: '+1 Chain Mail', equipped: true, armor: { kind: 'heavy', base: 16 } }] })).terms;
+    expect(terms.map((t) => t.label)).toEqual(['Chain Mail +1', 'Chain Mail +1 (magic)']);
   });
   it('a Barbarian with a higher Unarmored Defense keeps it over the effect base', () => {
     const barbarian = sheet({ ...classes(['Barbarian', 3]), stats: { ...sheet().stats, constitution: stat(20) }, activeEffects: [{ id: 'a', name: 'Mage Armor', acBase: 13 }] });

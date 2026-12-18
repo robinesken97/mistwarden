@@ -14,6 +14,7 @@
  * carries, so the person importing learns what changed on the way in.
  */
 
+import { withItemFields } from '../utils/rules/effects/itemFields';
 import { randomUUID } from 'crypto';
 import type { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -291,6 +292,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.fogEnabled !== undefined ? { fogEnabled: map.fogEnabled } : {}),
       ...(map.globalIllumination !== undefined ? { globalIllumination: map.globalIllumination } : {}),
       ...(map.explorationEnabled !== undefined ? { explorationEnabled: map.explorationEnabled } : {}),
+      // Absent in archives from before C-p08: none.
+      ...(map.difficultCells !== undefined ? { difficultCells: map.difficultCells as unknown as Prisma.InputJsonValue } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };
@@ -423,7 +426,7 @@ export type PreparedDrawing = Omit<Prisma.MapDrawingCreateManyInput, 'id' | 'map
 };
 
 /** A share by the name an import's warnings give it. */
-const SHARE_NAMES: Record<MarkupShare, string> = { GM: "the GM's share", PLAYERS: "the players' share" };
+const SHARE_NAMES: Record<MarkupShare, string> = { GM: "the DM's share", PLAYERS: "the players' share" };
 
 /**
  * A map's drawings, from its file's `drawings`, where an export writes
@@ -777,8 +780,14 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
     report.warn(`Left out item "${label(rawName, fallback)}": ${describeIssue(fitted.issue)}`);
     return null;
   }
-  const { gameSystem, base, ...item } = fitted.value;
-  const whose = `Item "${label(item.name, fallback)}"`;
+  const { gameSystem, base, ...fields } = fitted.value;
+  const whose = `Item "${label(fields.name, fallback)}"`;
+  // An archive made before the editor's structured fields carries only their text: read from it.
+  const item = withItemFields(null, fields);
+  if (typeof item === 'string') {
+    report.warn(`Left out ${whose.charAt(0).toLowerCase()}${whose.slice(1)}: ${item}`);
+    return null;
+  }
   sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
   return {
     row: {

@@ -83,7 +83,7 @@ it('labels the token name box', () => {
   expect(screen.getByRole('textbox', { name: 'Token name' })).toHaveValue('Cultist');
 });
 
-it('shows a condition added elsewhere, and keeps it when the GM adds another', async () => {
+it('shows a condition added elsewhere, and keeps it when the DM adds another', async () => {
   open();
   changedElsewhere({ conditions: ['Prone'] });
   // Listed, and above the list as a condition the token has.
@@ -120,10 +120,10 @@ it('shows a rename made elsewhere', () => {
   expect(screen.getByDisplayValue('Cult Leader')).toBeInTheDocument();
 });
 
-it('keeps what the GM is typing over a change made elsewhere, until it is saved', async () => {
+it('keeps what the DM is typing over a change made elsewhere, until it is saved', async () => {
   open();
   await waitForDialogFocus();
-  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot…');
+  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot');
   await userEvent.type(notes, 'Carries the key');
   changedElsewhere({ notes: 'Written in another tab' });
   expect(notes).toHaveValue('Carries the key');
@@ -181,7 +181,7 @@ it('saves what is typed in a field when Escape closes the editor', async () => {
   useGameStore.getState().setTokens([cultist]);
   render(<Page />);
   await waitForDialogFocus();
-  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot…');
+  const notes = screen.getByPlaceholderText('Guard post, special abilities, loot');
   await userEvent.type(notes, 'Carries the key');
 
   fireEvent.keyDown(notes, { key: 'Escape' });

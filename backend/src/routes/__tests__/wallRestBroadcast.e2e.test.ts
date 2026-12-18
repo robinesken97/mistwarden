@@ -82,7 +82,7 @@ it('tells an open page of every wall change made over the API', async () => {
 
 // The same rule as the socket edits: a map the GM is preparing is theirs
 // alone, so its walls reach the GM's pages and no player's.
-it("tells only the GM's pages of a wall added to a prepared map", async () => {
+it("tells only the DM's pages of a wall added to a prepared map", async () => {
   const preparedId = (await prisma.map.create({
     data: { campaignId, name: 'Prepared', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] },
   })).id;

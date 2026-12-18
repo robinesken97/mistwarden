@@ -1,0 +1,326 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// The shared blocks on one page, for ui-check at the five widths: a dev-only
+// route (/dev/blocks, App.tsx, never in a production build). Sample names are
+// SRD 5.1 or neutral.
+// ============================================
+
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Undo2, Wand2, X } from 'lucide-react';
+import { DieButton, DieIcon } from '@/components/ui/DieButton';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
+import StateIcon from '@/components/ui/StateIcon';
+import StatusPill from '@/components/ui/StatusPill';
+import Button from '@/components/ui/Button';
+import Price from '@/components/ui/Price';
+import QuantitySelect from '@/components/ui/QuantitySelect';
+import AutomationHint from '@/components/ui/AutomationHint';
+import Tooltip from '@/components/ui/Tooltip';
+import { CAP, OnOff, SettingsCard } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
+import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { itemType } from '@/utils/libraryRowContent';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
+import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import EffectRow from '@/components/ui/EffectRow';
+import LibraryField from '@/components/ui/LibraryField';
+import PromptCard from '@/components/ui/PromptCard';
+import { FeedLine, What, Who } from '@/components/ui/FeedLine';
+import DiceResult from '@/components/campaign/DiceResult';
+import HealChipSample from './HealChipSample';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
+import { drawMapTip, type MapTipTone } from '@/components/campaign/map/mapTip';
+import { spellSymbol, spellType } from '@/utils/libraryRowContent';
+import type { DiceRolledEvent } from '@/types';
+
+const EFFECTS: StateIconName[] = ['bless', 'mark', 'crown', 'ghost', 'glyph', 'target', 'sun', 'portal', 'waves', 'wall', 'frightened', 'prone', 'charmed'];
+
+const ring = (icon: StateIconName) => (
+  <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
+    <StateIcon name={icon} size={20} />
+  </span>
+);
+
+/** A 40 px disc in a school's ring with an effect symbol (EffectRow, LibraryField). */
+const disc = (icon: StateIconName, school: string | null) => (
+  <SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>
+);
+
+/** A dice log roll for the gallery: the dice, the modifiers, the total. */
+const roll = (purpose: string, expression: string, dice: { sides: number; results: number[] } | null, mods: number[], result: number): DiceRolledEvent => ({
+  userId: 'u1', userName: 'Robin', characterName: 'Ilse', expression, result, purpose, timestamp: new Date().toISOString(),
+  breakdown: {
+    expression, total: result, formula: '',
+    rolls: [
+      ...(dice ? [{ type: 'dice' as const, notation: `${dice.results.length}d${dice.sides}`, sides: dice.sides, count: dice.results.length, results: dice.results }] : []),
+      ...mods.map((value) => ({ type: 'modifier' as const, value })),
+    ],
+  },
+});
+
+const TIPS: Array<{ text: string; tone: MapTipTone; x: number; y: number }> = [
+  { text: 'Spirit Guardians', tone: 'accent', x: 0.3, y: 0.3 },
+  { text: '15 ft', tone: 'neutral', x: 0.7, y: 0.3 },
+  { text: 'Can be seen', tone: 'ok', x: 0.3, y: 0.72 },
+  { text: 'Blocked by the wall', tone: 'danger', x: 0.68, y: 0.72 },
+];
+
+/** Map tips on a grid, at the size they take on this screen (11 px below 820 px, 13 px from it, as the mock). */
+function MapTips() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const { width, height } = canvas.getBoundingClientRect();
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = 'rgb(38, 42, 34)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+      for (let x = 0; x <= width; x += width / 12) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+      for (let y = 0; y <= height; y += height / 6) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+      const size = window.innerWidth >= 820 ? 13 : 11;
+      for (const tip of TIPS) drawMapTip(ctx, tip.text, tip.x * width, tip.y * height, size, 1, { tone: tip.tone });
+    };
+    draw();
+    window.addEventListener('resize', draw);
+    return () => window.removeEventListener('resize', draw);
+  }, []);
+  return <canvas ref={ref} aria-label="Map tips on a grid" className="block aspect-[2/1] w-full rounded-[10px]" />;
+}
+
+// As the live SpellPicker draws them: school, casting time, range, and a description behind the toggle (one row with a long SRD name).
+const details = (text: string) => <p className="pb-3 text-sm text-ink-muted">{text}</p>;
+const PICKER_ROWS = [
+  { id: 'sg', name: 'Spirit Guardians', parts: ['Conjuration', '1 action', 'Self (15 ft)'], group: 'Level 3', symbol: spellSymbol('conjuration'), details: details('Spirits flit around you to a distance of 15 feet.') },
+  { id: 'gw', name: 'Glyph of Warding', parts: ['Abjuration', '1 hour', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('A glyph that harms creatures who enter it.') },
+  { id: 'pe', name: 'Protection from Energy', parts: ['Abjuration', '1 action', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('The willing creature you touch has resistance to one damage type.') },
+  { id: 'gf', name: 'Guardian of Faith', parts: ['Conjuration', '1 action', '30 ft'], group: 'Level 4', symbol: spellSymbol('conjuration'), details: details('A spectral guardian appears and occupies an unoccupied space.') },
+];
+
+/** The shared picker, open: /dev/blocks?picker (a dialog covers the page, so ui-check takes it on its own URL). */
+function PickerSample() {
+  const [search, setSearch] = useState('');
+  const shown = PICKER_ROWS.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()));
+  return (
+    <PickerDialog title="Choose a spell" what="spells" search={search} onSearch={setSearch} action="Use" chosenId="sg"
+      filters={<>
+        <Select aria-label="Level" defaultValue=""><option value="">All levels</option><option value="3">Level 3</option><option value="4">Level 4</option></Select>
+        <Select aria-label="Shape" defaultValue="area"><option value="">Any shape</option><option value="area">Area only</option></Select>
+      </>}
+      query={{ isLoading: false, isError: false, error: null }} total={PICKER_ROWS.length} rows={shown}
+      onPick={(id) => `Using ${PICKER_ROWS.find((r) => r.id === id)?.name}`} onClose={() => {}} />
+  );
+}
+
+export default function BlocksGallery() {
+  const [type, setType] = useState<DamageType>('bludgeoning');
+  const [arrows, setArrows] = useState(12);
+  const [potions, setPotions] = useState(3);
+  const [equipped, setEquipped] = useState(true);
+  const [open, setOpen] = useState<number | null>(null);
+  const [hidden, setHidden] = useState(true);
+  const [darkness, setDarkness] = useState(false);
+  if (new URLSearchParams(window.location.search).has('picker')) return <main className="min-h-page bg-canvas"><PickerSample /></main>;
+  if (new URLSearchParams(window.location.search).has('heal')) return <HealChipSample />;
+  return (
+    <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
+      <div className="w-full max-w-[85rem]">
+      <h1 className="font-heading text-xl font-semibold">Shared blocks</h1>
+      <div className="mt-6 grid gap-6 md:grid-cols-2">
+        <SettingsCard title="Damage types" note="Each symbol in its colour, beside its word">
+          <div className="flex flex-wrap gap-x-4 gap-y-3">
+            {DAMAGE_TYPES.map((t) => (
+              <span key={t} className="inline-flex items-center gap-1.5 text-base">
+                <DamageTypeIcon type={t} />
+                <span className={CAP}>{damageTypeName(t)}</span>
+              </span>
+            ))}
+          </div>
+          <label htmlFor="gallery-dt" className="mt-4 text-sm text-ink-muted"><span className={CAP}>Amount and type</span></label>
+          <div className="mt-1.5 flex">
+            <DamageTypeSelect id="gallery-dt" aria-label="Damage type" value={type} onChange={setType} className="w-auto" />
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Dice" note="44 px die buttons, then two d20 for advantage and disadvantage, then the 20 px dice of chips">
+          <div className="flex flex-wrap items-center gap-2">
+            {['1d4', '1d6', '1d8', '1d10', '1d12', '1d20+7'].map((e) => <DieButton key={e} expression={e} />)}
+            <DieButton expression="1d20+7" mode="adv" />
+            <DieButton expression="1d20+7" mode="dis" />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {([4, 6, 8, 10, 12, 20] as const).map((f) => <DieIcon key={f} face={f} label={`+1d${f}`} />)}
+          </div>
+        </SettingsCard>
+
+
+        <SettingsCard title="Effect symbols" note="The map pictograms in a panel, named on a tap">
+          <div className="flex flex-wrap items-center gap-3 text-accent-ink">
+            {EFFECTS.map((name) => <StateIcon key={name} name={name} label={name} />)}
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Chips" note="Terms, riders, reasons and states">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill size="md">WIS +3</StatusPill>
+            <StatusPill size="md" tone="brand" icon={<StateIcon name="mark" size={14} />}>Hunter&apos;s Mark</StatusPill>
+            <StatusPill size="md" tone="brand" icon={<DieIcon face={6} size={14} />}>Divine Favor</StatusPill>
+            <StatusPill size="md" tone="ok">Supreme Healing, maximised</StatusPill>
+            <StatusPill size="md" tone="warn">Used</StatusPill>
+            <StatusPill size="md" tone="danger" icon={<DamageTypeIcon type="fire" size={14} />}>Resisted</StatusPill>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Buttons" note="One soft button system, the main action in the accent">
+          <div className="grid grid-cols-2 gap-3">
+            <Button variant="soft">Cancel</Button>
+            <Button variant="soft-accent">Cast</Button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button variant="soft" icon={ArrowRight}>Move</Button>
+            <Button variant="soft">End</Button>
+            <Button variant="soft" iconOnly icon={X} aria-label="Close" />
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Prices" note="A coin in its metal, the number, the unit muted">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-base">
+            <Price costCp={500000} named />
+            <Price costCp={3000000} exact named />
+            <Price costCp={1250000} named />
+            <Price costCp={150} named />
+            <Price costCp={7} named />
+          </div>
+          <div className="mt-3 text-[13px] leading-[18px] text-ink-muted">
+            <Price costCp={5000} small />
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Rows with slots" note="Quantity and a switch in fixed columns, an empty slot keeps its width" body="list">
+          <ul>
+            <StaticLibraryRow symbol={ring('target')} name="Arrows" parts={['Ammunition', '1 lb']} slots={[{ width: 64, node: <QuantitySelect value={arrows} onChange={setArrows} aria-label="Quantity of Arrows" /> }, { width: 44 }]} />
+            <StaticLibraryRow symbol={ring('faith')} name="Longsword" parts={['Martial weapon', '1d8 slashing']} slots={[{ width: 64, node: <QuantitySelect value={1} onChange={() => {}} aria-label="Quantity of Longsword" /> }, { width: 44, node: <OnOff label="Equipped" checked={equipped} onChange={setEquipped} /> }]} />
+            <StaticLibraryRow symbol={ring('drop')} name="Potion of Healing" parts={['Potion', 'Common']} slots={[{ width: 64, node: <QuantitySelect value={potions} onChange={setPotions} aria-label="Quantity of Potion of Healing" /> }, { width: 44 }]} />
+            <StaticLibraryRow symbol={ring('bless')} name="Bless" parts={['3 creatures', '1 min']} slots={[{ width: 64, node: <Button variant="soft" className="w-full px-0!">Move</Button> }, { width: 64, node: <Button variant="soft" className="w-full px-0!">End</Button> }]} />
+          </ul>
+        </SettingsCard>
+
+        <SettingsCard title="Rarity over price" note="One right slot, the pills one width" body="list">
+          <ul className="@container library-rows-item">
+            {[
+              { name: 'Flame Tongue', parts: ['Weapon', 'Sword'], rarity: 'rare', cost: 500000 },
+              { name: 'Ring of Protection', parts: ['Ring'], rarity: 'rare', cost: 350000 },
+              { name: 'Potion of Healing', parts: ['Potion'], rarity: 'common', cost: 5000 },
+              { name: 'Cloak of Displacement', parts: ['Wondrous item'], rarity: 'rare', cost: 1600000 },
+            ].map((item, i) => (
+              <ItemRow key={item.name} symbol={ring('glyph')} name={item.name} parts={item.parts} rarity={itemType(item.rarity).label} price={<Price costCp={item.cost} />} expanded={open === i} onToggle={() => setOpen(open === i ? null : i)} />
+            ))}
+          </ul>
+        </SettingsCard>
+
+        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, sub-headers in the accent without one. 12 px inside a block, 24 px between blocks">
+          <BlockStack>
+            <Block>
+              <BlockHeader icon={Wand2}>Spell</BlockHeader>
+              <LibraryField ghost aria-label="Spell: Misty Step" symbol={disc('portal', 'conjuration')} name="Misty Step" parts={['Level 2', '30 ft', 'Bonus action']} placeholder="Choose a spell" />
+              <Hint>Opens the spell picker. The destination is the green ghost on the map.</Hint>
+            </Block>
+            <Block>
+              <BlockHeader tone="sub" count="2 left">Spell slots</BlockHeader>
+              <Hint>A higher slot heals more.</Hint>
+            </Block>
+          </BlockStack>
+        </SettingsCard>
+
+        <SettingsCard title="Library fields" note="The picked spell or item, a press opens the shared picker">
+          <BlockStack>
+            <LibraryField aria-label="Effect or spell: Dominate Person" symbol={disc('crown', 'enchantment')} name="Dominate Person" parts={['Level 5', 'Wisdom save']} placeholder="Choose an effect or spell" />
+            <LibraryField aria-label="Effect or spell" placeholder="Choose an effect or spell" />
+          </BlockStack>
+        </SettingsCard>
+
+        <SettingsCard title="Effect rows" note="Library rows: the ring, one meta line, chips, actions in fixed slots" body="list">
+          <ul>
+            <EffectRow icon={<StateIcon name="crown" size={20} />} ring={spellType('enchantment')!.color} name="Dominate Person" parts={['Odo', '3 rounds']}
+              chips={<StatusPill size="md" tone="brand">Ends on damage</StatusPill>}
+              slotWidth={[72, 64]} actions={[{ label: 'Return', ariaLabel: 'Give back Dominate Person', onClick: () => {} }, { label: 'End', onClick: () => {} }]} />
+            <EffectRow icon={<StateIcon name="mark" size={20} />} ring={spellType('divination')!.color} name="Hunter's Mark" parts={['Bandit Captain', '58 min']}
+              slotWidth={[72, 64]} actions={[{ label: 'Move', onClick: () => {} }, { label: 'End', onClick: () => {} }]} />
+            <EffectRow icon={<StateIcon name="bless" size={20} />} ring={spellType('enchantment')!.color} name="Bless" parts={['8 rounds left', 'Tamsin']}
+              chips={hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
+              slotWidth={[72, 64]} actions={[{ label: 'Hide', pressed: hidden, onClick: () => setHidden(!hidden) }, { label: 'End', onClick: () => {} }]} />
+            <EffectRow icon={<StateIcon name="frightened" size={20} />} ring={spellSymbol(null).ring} name="Frightened" parts={['Until the end of its next turn']}
+              slotWidth={[72, 64]} actions={[null, null]} />
+          </ul>
+        </SettingsCard>
+
+        <SettingsCard title="Effect rows without actions" note="A player's view: the text runs to the right edge" body="list">
+          <ul>
+            <EffectRow icon={<StateIcon name="ghost" size={20} />} ring={spellType('conjuration')!.color} name="Spirit Guardians" parts={['Ilse', 'Speed halved']} />
+            <EffectRow icon={<StateIcon name="prone" size={20} />} ring={spellSymbol(null).ring} name="Prone" />
+            <EffectRow icon={<StateIcon name="faith" size={20} />} ring={spellType('abjuration')!.color} name="Shield of Faith" parts={['8 rounds left']} chips={<StatusPill size="md" tone="ok">+2 AC</StatusPill>} />
+          </ul>
+        </SettingsCard>
+
+        <SettingsCard title="Dice log" note="Heal in green, the slot level muted, the terms as chips; a typed damage roll names its type">
+          <div className="flex flex-col gap-2">
+            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, Disciple of Life +4)', '2d8+3+4', { sides: 8, results: [5, 6] }, [3, 4], 18)} />
+            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, Disciple of Life +4, Supreme Healing: highest)', '16+3+4', null, [16, 3, 4], 23)} />
+            <DiceResult dense isCurrentUser roll={roll('Longbow Damage (piercing)', '1d8+3', { sides: 8, results: [6] }, [3], 9)} />
+          </div>
+          <ul className="mt-3">
+            <FeedLine when="Round 4"><Who>Ilse</Who> regains <What>4 HP</What> from <What>Blessed Healer</What> for healing Brann</FeedLine>
+            <FeedLine when="Round 4"><Who>Brann</Who> set off <What>Glyph of Warding</What> and takes <What>26</What> fire damage</FeedLine>
+          </ul>
+        </SettingsCard>
+
+        <SettingsCard title="Prompt cards" note="One question, one row, two equal buttons; the countdown is the caller's">
+          <BlockStack>
+            <PromptCard title="Reaction" countdown={{ left: 8, total: 10 }}
+              lead={<><Who>Bandit Captain</Who> hits you with <What>Scimitar</What>.</>} note="17 to hit against your AC 15"
+              row={<StaticLibraryRow symbol={disc('faith', 'abjuration')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
+              primary={{ label: 'Use', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }} />
+            <PromptCard title="Trigger"
+              lead={<><Who>Brann</Who> enters the <What>Glyph of Warding</What> square.</>}
+              row={<StaticLibraryRow symbol={disc('glyph', 'abjuration')} name="Explosive runes" parts={['5d8 fire', 'DC 14 DEX']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn">Hidden</StatusPill> }]} />}
+              primary={{ label: 'Resolve', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }}>
+              <AutomationHint ruleKey="attackDamage">Resolve rolls the damage and the save by itself.</AutomationHint>
+            </PromptCard>
+          </BlockStack>
+        </SettingsCard>
+
+        <SettingsCard title="Map tips and card buttons" note="Tooltip labels on the map, bordered by state; the rail cards' soft buttons">
+          <MapTips />
+          <div className="mt-4">
+            <ButtonRow>
+              <CardButton icon={Undo2} onClick={() => {}}>Undo</CardButton>
+              <CardButton pressed={darkness} onClick={() => setDarkness(!darkness)}>Darkness</CardButton>
+              <CardButton danger onClick={() => {}}>Clear</CardButton>
+            </ButtonRow>
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Hints and tooltips" note="What the app does by itself, and a tooltip">
+          <AutomationHint ruleKey="opportunityAttacks">Asked by the app.</AutomationHint>
+          <div className="mt-3">
+            <AutomationHint ruleKey="standardActions">Use marks the action as used above. Tap a yellow chip to undo it by hand.</AutomationHint>
+          </div>
+          <div className="mt-3 flex items-center gap-2 text-base">
+            <Tooltip content="Radiant" tap><DamageTypeIcon type="radiant" /></Tooltip>
+            <span className={CAP}>Tap the sun for its name</span>
+          </div>
+        </SettingsCard>
+      </div>
+      </div>
+    </main>
+  );
+}

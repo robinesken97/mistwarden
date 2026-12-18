@@ -11,8 +11,8 @@
 
 import { useEffect, useState } from 'react';
 import type { CarriedLight } from '@/types/walls';
-import CheckChip from '@/components/ui/CheckChip';
 import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const MAX_RADIUS = 100;
 const MIN_DIM = 0.5;
@@ -68,9 +68,9 @@ export default function TokenLightField({ value, onChange, disabled }: TokenLigh
 
   return (
     <div className="mb-3">
-      <CheckChip checked={lit} disabled={disabled} onChange={(e) => change({ enabled: e.target.checked })}>
-        Carries a light
-      </CheckChip>
+      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it">
+        <OnOff label="Carries a light" checked={lit} disabled={disabled} onChange={(on) => change({ enabled: on })} />
+      </SettingsRow>
       {lit && (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap gap-1" role="group" aria-label="Light presets">

@@ -67,6 +67,8 @@ vi.mock('@/contexts/CampaignContext', async () => {
     maps: [{ id: 'map-a', name: 'Map A' }, { id: 'map-b', name: 'Map B' }],
   };
   return {
+    // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
+    useOptionalCampaign: () => undefined,
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return {
@@ -129,7 +131,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvas from '../MapCanvas';
 import mapService from '@/services/map.service';
-import { choose, radio } from '@/test/railCards';
+import { choose, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -235,7 +237,7 @@ describe("the rail's names", () => {
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
       const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'GM tools',
+        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools',
       ]);
       for (const button of cells) {
         expect(button).not.toHaveAttribute('title');
@@ -249,11 +251,12 @@ describe("the rail's names", () => {
         expect(screen.queryByRole('tooltip')).toBeNull();
       }
 
-      expect(within(openPopover('Grid')).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label')))
-        .toEqual(['Grid', 'Markers', 'Place freely', 'Line colour', 'Line width', 'Grid lines', 'Snap tokens']);
+      const gridCard = openPopover('Grid');
+      expect(within(gridCard).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toEqual(['Grid', 'Markers', 'Place freely', 'Grid lines']);
+      expect(within(gridCard).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Line colour', 'Line width', 'Snap tokens']);
       fireEvent.keyDown(document, { key: 'Escape' });
       fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
-      expect(radio('Spirit tokens', 'Shown')).toBeChecked();
+      expect(switchOf('Spirit tokens')).toBeChecked();
     } finally {
       vi.useRealTimers();
     }
@@ -293,8 +296,8 @@ describe("the rail's names", () => {
 
     fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
     const spirit = screen.getByRole('region', { name: 'Spirit Layer' });
-    choose('Spirit tokens', 'Hidden', spirit);
-    expect(radio('Spirit tokens', 'Hidden', spirit)).toBeChecked();
+    turn('Spirit tokens', false, spirit);
+    expect(switchOf('Spirit tokens', spirit)).not.toBeChecked();
   });
 
   // Toggle Grid is a row now, its state its pressed state; a press outside closes the popover.
@@ -302,9 +305,9 @@ describe("the rail's names", () => {
     render(<MapCanvas />);
     const grid = openPopover('Grid');
     expect(within(rail()).getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-expanded', 'true');
-    choose('Grid', 'Hidden', grid);
+    turn('Grid', false, grid);
 
-    expect(radio('Grid', 'Hidden', grid)).toBeChecked();
+    expect(switchOf('Grid', grid)).not.toBeChecked();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
   });
@@ -355,9 +358,28 @@ describe("the Spell area card's size", () => {
     mouse.up(canvas, { clientX: 125, clientY: 125 });
 
     const card = screen.getByRole('region', { name: 'Spell area' });
-    expect(classesOf(within(card).getByRole('button', { name: 'Clear placement' }))).toContain('pointer-coarse:h-11');
-    for (const name of ['10', '15', '20', '30', '60']) expect(classesOf(radio('Common sizes (ft)', name, card))).toContain('pointer-coarse:h-11');
-    for (const name of ['Grid', 'Off']) expect(classesOf(radio('Snap', name, card))).toContain('pointer-coarse:h-11');
+    // The soft card button is 44 px for every pointer (Blocks-2, B21).
+    expect(classesOf(within(card).getByRole('button', { name: 'Clear placement' }))).toContain('h-11');
+    // The card's segments are 44 px at any pointer; the common sizes 40 in a 44 px track, beside the 44 px number box (round 7).
+    for (const name of ['10', '15', '20', '30']) expect(classesOf(radio('Common sizes in feet', name, card))).toContain('h-10');
+    for (const name of ['Grid', 'Off']) expect(classesOf(radio('Snap', name, card))).toContain('h-11');
+  });
+});
+
+describe('Active effects', () => {
+  // The GM's overview (approved token mock, card 6): a card beside its cell; a row's tap selects the token.
+  it('opens beside its cell, lists the tokens with a state, and selects one by a tap', () => {
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([{ ...token('tok-goblin', 'Goblin', 0, 19), conditions: ['Prone'] }, token('tok-crate', 'Crate', 2, 19)]); });
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Active effects' }));
+    const card = screen.getByRole('region', { name: 'Active effects' });
+    const row = within(card).getByRole('button', { name: 'Goblin: Prone. Show its details' });
+    expect(within(card).queryByText('Crate')).toBeNull();
+    fireEvent.click(row);
+    expect(useGameStore.getState().selectedTokenIds).toEqual(['tok-goblin']);
+    // A second press on its cell puts it away.
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Active effects' }));
+    expect(screen.queryByRole('region', { name: 'Active effects' })).toBeNull();
   });
 });
 
@@ -456,29 +478,29 @@ describe('the rail', () => {
     mapIsTall(800);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'GM tools']);
+    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
     const column = rail().lastElementChild!;
     // The zoom between its buttons, and a line before Measure and before GM tools.
     const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'GM tools']);
+    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'Active effects', 'DM tools']);
   });
 
-  // One column of a mouse's 12 cells is 542 pixels; with 16 to spare it no longer fits a map 550 tall.
-  it('goes to two columns on a short map: the tools inside, the view and the GM’s layers outside', () => {
+  // One column of a mouse's 13 cells is 586 pixels; with 16 to spare it no longer fits a map 594 tall.
+  it('goes to two columns on a short map: the tools inside, the view and the DM’s layers outside', () => {
     render(<MapCanvas />);
-    mapIsTall(550);
+    mapIsTall(594);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
     const [inner, outer] = Array.from(rail().children) as HTMLElement[];
     expect(railNames(inner)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer']);
-    expect(railNames(outer)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'GM tools']);
+    expect(railNames(outer)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Active effects', 'DM tools']);
 
-    mapIsTall(560);
+    mapIsTall(604);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
   });
 
   // This campaign does not let its players draw, so Draw is not offered.
-  it('gives a player the view and the tools, and no layers of the GM', () => {
+  it('gives a player the view and the tools, and no layers of the DM', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Select tokens']);
@@ -577,14 +599,14 @@ describe('what sits at the map’s top', () => {
     });
   }
 
-  const showGmTools = () => fireEvent.click(within(rail()).getByRole('button', { name: 'GM tools' }));
+  const showGmTools = () => fireEvent.click(within(rail()).getByRole('button', { name: 'DM tools' }));
 
   // No toolbar on the map's top: the GM tools card starts 8 pixels under it,
   // left of the rail, 8 from the rail's edge.
-  it('starts the GM tools card at the map’s top, beside the rail', () => {
+  it('starts the DM tools card at the map’s top, beside the rail', () => {
     render(<MapCanvas />);
     showGmTools();
-    const card = screen.getByRole('region', { name: 'GM tools' });
+    const card = screen.getByRole('region', { name: 'DM tools' });
     const area = card.closest<HTMLElement>('[data-rail-area]')!;
     const column = card.parentElement!.parentElement!;
     const cell = column.parentElement!;
@@ -600,7 +622,7 @@ describe('what sits at the map’s top', () => {
   });
 
   // A touch screen's 44-pixel cells make the rail taller; on a short map it takes two columns.
-  it('puts the rail in two columns on a short touch screen, the GM tools card open', () => {
+  it('puts the rail in two columns on a short touch screen, the DM tools card open', () => {
     coarsePointer();
     render(<MapCanvas />);
     showGmTools();
@@ -609,6 +631,6 @@ describe('what sits at the map’s top', () => {
 
     layOut(500);
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
-    expect(screen.getByRole('region', { name: 'GM tools' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'DM tools' })).toBeInTheDocument();
   });
 });

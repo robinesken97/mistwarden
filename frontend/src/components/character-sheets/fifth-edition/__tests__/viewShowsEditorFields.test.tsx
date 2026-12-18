@@ -23,16 +23,27 @@ describe('the inventory', () => {
 
   it('weighs the load against the carrying capacity Strength gives, and names push, drag or lift', () => {
     render(<InventoryList inventory={[]} strengthScore={14} />);
-    const note = screen.getByText('0 / 3 attuned').parentElement;
-    expect(note).toHaveTextContent('0 / 3 attuned · 0 / 210 lb');
+    const note = screen.getByText('0 / 210 lb');
     expect(note).toHaveAttribute('title', 'Push, drag or lift 420 lb');
+    // The attunement count is the equipment block's, not the inventory's.
+    expect(screen.queryByText(/attuned/)).toBeNull();
+  });
+
+  it('hides the weight and the capacity when the campaign does not track encumbrance', () => {
+    render(<InventoryList inventory={[{ name: 'Anvil', quantity: 1, weight: 50 }]} strengthScore={14} showWeight={false} />);
+    expect(screen.queryByText(/lb$/)).toBeNull();
   });
 });
 
 describe('the read-only sheet', () => {
   it("works the carrying capacity out from the character's Strength", () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
-    expect(screen.getByText(/^[0-9]+ \/ 3 attuned$/).parentElement).toHaveTextContent('/ 240 lb');
+    expect(screen.getByText(/^[0-9]+ \/ 240 lb$/)).toBeInTheDocument();
+  });
+
+  it('hides the carry line from the whole sheet when the campaign does not track encumbrance', () => {
+    render(<FifthEditionCharacterView trackEncumbrance={false} character={fifthEditionCharacter({ stats: { ...stats, strength: { score: 16, modifier: 3 } } })} />);
+    expect(screen.queryByText(/lb$/)).toBeNull();
   });
 
   it('names the player', () => {

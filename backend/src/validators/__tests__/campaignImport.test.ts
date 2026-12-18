@@ -1,4 +1,4 @@
-import { CampaignSettingsSchema, ImportMapSchema, CreatureTemplateSchema, TokenTemplateImportSchema } from '../campaignImport';
+import { CampaignSettingsSchema, ImportMapSchema, ImportTokenSchema, CreatureTemplateSchema, TokenTemplateImportSchema } from '../campaignImport';
 import { prepareMap, ImportReport } from '../../services/campaignImportContent';
 
 /** The tokens a map in an archive imports with. */
@@ -225,3 +225,13 @@ describe("an imported map's grid look", () => {
     }
   });
 });
+
+/** Mistwarden, 2026-12-14. */
+it('keeps the senses of an imported token and drops what is not one', () => {
+  const base = { name: 'Solar', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token' as const };
+  const read = ImportTokenSchema.parse({ ...base, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
+  expect(read).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
+  const bad = ImportTokenSchema.parse({ ...base, blindsightRadius: -3, truesightRadius: 'far', seesInvisible: 'yes', ignoresMagicalDarkness: 1 });
+  for (const key of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const) expect(bad[key]).toBeUndefined();
+});
+

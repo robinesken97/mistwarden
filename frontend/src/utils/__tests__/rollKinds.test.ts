@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed } from '../rollKinds';
+import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts } from '../rollKinds';
 import type { DiceRollBreakdown } from '@/types';
 
 const d = (notation: string, sides: number, results: number[], kept?: number[]): DiceRollBreakdown => ({
@@ -16,8 +16,46 @@ describe('rollMode', () => {
     expect(rollMode(d('1d20', 20, [12]))).toBeNull();
   });
   it('prints an advantage roll as 1d20', () => {
-    expect(displayExpression('2d20kh1+5', d('2d20kh1', 20, [17, 6], [17]))).toBe('1d20+5');
+    expect(displayExpression('2d20kh1+5', d('2d20kh1', 20, [17, 6], [17]))).toBe('1d20 + 5');
     expect(displayExpression('4d6kh3', d('4d6kh3', 6, [6, 5, 4, 1], [6, 5, 4]))).toBe('4d6kh3');
+  });
+  it('writes the dice terms first and adds the flat parts into one number', () => {
+    expect(displayExpression('2d8+4+1d6')).toBe('2d8 + 1d6 + 4');
+    expect(displayExpression('4+2d6+3')).toBe('2d6 + 7');
+    expect(displayExpression('1d20+3-1')).toBe('1d20 + 2');
+    expect(displayExpression(' 2d6 + 1d4 ')).toBe('2d6 + 1d4');
+  });
+  it('keeps a minus, a leading minus and a negative flat sum', () => {
+    expect(displayExpression('1d20-1')).toBe('1d20 - 1');
+    expect(displayExpression('2d6-1d4+2')).toBe('2d6 - 1d4 + 2');
+    expect(displayExpression('-1d4+1d8')).toBe('-1d4 + 1d8');
+    expect(displayExpression('1d8+2-5')).toBe('1d8 - 3');
+  });
+  it('never turns a minus into a plus', () => {
+    expect(displayExpression('1d20+5-1d4')).toBe('1d20 - 1d4 + 5');
+    expect(displayExpression('2d6-3')).toBe('2d6 - 3');
+    expect(displayExpression('1d8-1d4-2')).toBe('1d8 - 1d4 - 2');
+    expect(displayExpression('1d20+2-2')).toBe('1d20');
+    expect(displayExpression('-3+1d6')).toBe('1d6 - 3');
+    expect(displayExpression('-1d4-1d6')).toBe('-1d4 - 1d6');
+    expect(displayExpression('-2')).toBe('-2');
+  });
+  it('shows no bonus for a flat part of 0, and a number alone as that number', () => {
+    expect(displayExpression('1d20+0')).toBe('1d20');
+    expect(displayExpression('1d20+3-3')).toBe('1d20');
+    expect(displayExpression('16+3+4')).toBe('23');
+    expect(displayExpression('7')).toBe('7');
+  });
+  it('keeps the keep and drop suffixes of a term', () => {
+    expect(displayExpression('4d6kh3+2')).toBe('4d6kh3 + 2');
+    expect(displayExpression('4d6dl1')).toBe('4d6dl1');
+    expect(displayExpression('d20+2')).toBe('d20 + 2');
+  });
+  it('shows an expression it cannot read as a sum as written', () => {
+    expect(displayExpression('2d6*2+1')).toBe('2d6*2+1');
+    expect(displayExpression('(1d6+2)*2')).toBe('(1d6+2)*2');
+    expect(displayExpression('adv')).toBe('adv');
+    expect(displayExpression('1d20+x')).toBe('1d20+x');
   });
 });
 
@@ -45,6 +83,9 @@ describe('rollKindLabel', () => {
   it('reads old rows off their purpose', () => {
     expect(rollKindLabel({ purpose: 'Longsword Attack (Advantage)' })).toEqual({ kind: 'attack', label: 'Longsword' });
     expect(rollKindLabel({ purpose: 'Longsword Strike' })).toEqual({ kind: 'attack', label: 'Longsword' });
+    expect(rollKindLabel({ purpose: 'Power Strike (Greatsword) Damage (slashing)' }).kind).toBe('damage');
+    expect(rollKindLabel({ purpose: 'Unarmed Strike Damage (bludgeoning)' }).kind).toBe('damage');
+    expect(rollKindLabel({ purpose: 'Power Strike (Greatsword) Attack' }).kind).toBe('attack');
     expect(rollKindLabel({ purpose: 'Dexterity Saving Throw' })).toEqual({ kind: 'save', label: 'Dexterity' });
     expect(rollKindLabel({ purpose: 'Wisdom Save (Disadvantage)' })).toEqual({ kind: 'save', label: 'Wisdom' });
     expect(rollKindLabel({ purpose: 'Perception Check' })).toEqual({ kind: 'check', label: 'Perception' });
@@ -85,5 +126,40 @@ describe('an automatic failure in the log (Mistwarden, 2026-12-12)', () => {
     expect(rollKindLabel({ purpose })).toEqual({ kind: 'save', label: 'Dexterity · Stunned' });
     expect(autoFailed(purpose)).toBe(true);
     expect(autoFailed('Dexterity Saving Throw (Normal, the rules say fails: Stunned)')).toBe(false);
+  });
+});
+
+describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
+  it('reads a heal off its purpose: the level muted, the terms as chips, maximised dice in green', () => {
+    const { kind, label } = rollKindLabel({ purpose: 'Cure Wounds Healing (2nd level, Disciple of Life +4, Supreme Healing: highest)' });
+    expect(kind).toBe('heal');
+    expect(rollParts(kind, label)).toEqual({
+      what: 'Cure Wounds', at: 'at 2nd level',
+      terms: [{ text: 'Disciple of Life +4', tone: 'brand' }, { text: 'Supreme Healing, maximised', tone: 'ok' }],
+    });
+    expect(rollParts('heal', 'Cure Wounds')).toEqual({ what: 'Cure Wounds', terms: [] });
+    expect(rollParts('heal', 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4)').terms).toEqual([{ text: 'WIS +3', tone: 'muted' }, { text: 'Disciple of Life +4', tone: 'brand' }]);
+  });
+  it('names a damage type for the header and keeps any other note in the label', () => {
+    expect(rollParts('damage', 'Longbow (piercing)')).toEqual({ what: 'Longbow', terms: [], damageTypes: ['piercing'] });
+    expect(rollParts('damage', 'Longsword (Two-handed, Slashing)')).toEqual({ what: 'Longsword (Two-handed)', terms: [], damageTypes: ['slashing'] });
+    expect(rollParts('damage', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
+  });
+  it('reads only a cast as heal: an item named Potion of Healing stays a plain roll', () => {
+    expect(rollKindLabel({ purpose: 'Potion of Healing' })).toEqual({ kind: null, label: 'Potion of Healing' });
+    expect(rollKindLabel({ purpose: 'Potion of Healing (healing)' })).toEqual({ kind: null, label: 'Potion of Healing (healing)' });
+    expect(rollKindLabel({ purpose: 'Potion of Greater Healing, 2 charges' }).kind).toBeNull();
+    expect(rollKindLabel({ purpose: 'Healing Word Healing (1st level)' })).toEqual({ kind: 'heal', label: 'Healing Word (1st level)' });
+  });
+  it('makes a rider die a chip', () => {
+    expect(rollParts('damage', 'Longbow (piercing, Hunter\'s Mark +1d6)')).toEqual({ what: 'Longbow', terms: [{ text: 'Hunter\'s Mark +1d6', tone: 'brand' }], damageTypes: ['piercing'] });
+  });
+  it('names every damage type of a hit with riders, each once', () => {
+    expect(rollParts('damage', "Longbow (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4, radiant)")).toEqual({
+      what: 'Longbow', terms: [{ text: "Hunter's Mark +1d6", tone: 'brand' }, { text: 'Divine Favor +1d4', tone: 'brand' }], damageTypes: ['piercing', 'radiant'],
+    });
+  });
+  it('leaves other kinds whole', () => {
+    expect(rollParts('attack', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
   });
 });

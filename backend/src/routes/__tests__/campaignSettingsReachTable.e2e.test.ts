@@ -67,7 +67,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it('sends every member the chat cooldown the GM turned on', async () => {
+it('sends every member the chat cooldown the DM turned on', async () => {
   const saved = waitForEvent<SettingsSaved>(player, 'campaign.settings.updated');
   const res = await gmRest.put(`/api/campaigns/${campaignId}`).send({ chatCooldownEnabled: true, chatCooldownSeconds: 7 });
   expect(res.status).toBe(200);

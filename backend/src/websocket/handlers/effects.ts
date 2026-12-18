@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / accept, effects.request_state, time.pass.
+// effect.apply / end / dispel / accept / hide / mark / giveBack, effects.request_state, time.pass.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -11,9 +11,11 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { EffectApplySchema, EffectIdSchema, TimePassSchema } from '../../validators/effects';
-import { acceptEffect, applyEffect, endEffect, sendEffectsState, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
+import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
+import { dispelEffect } from '../../services/effectDispel';
+import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
@@ -23,7 +25,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.APPLY — put an effect on characters or tokens.
-   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden? }`. Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
+   * Takes `{ targets, effect, sourceCharacterId?, concentration?, hidden?, markTarget?, control? }`; `markTarget` (`{ characterId }` or `{ tokenId }`) is the creature a marked rider holds against (Hunter's Mark).
+   * `control` (GM only, `{ controlledBy, returnsTo?, rounds?, endsOnDamage? }`) hands the targets' tokens to a player or the DM while it lasts (services/effectControl.ts). Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
    * An effect with a `tempHp` modifier gives its targets temporary hit points as its rows go into force (services/effectTempHp.ts), before the answer; a proposal gives them when the GM accepts it.
    */
   socket.on('effect.apply', async (data: unknown, ackArg?: unknown) => {
@@ -36,7 +39,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
       const outcome = await applyEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
-      await grantEffectTempHp(io, socket.campaignId, outcome.applied);
+      await grantEffectTempHp(io, socket.campaignId, outcome.created);
       ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending });
     } catch (error) {
       logger.error('effect.apply failed', { err: error });
@@ -66,6 +69,70 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
+   * EFFECT.DISPEL — Dispel Magic on one spell effect (services/effectDispel.ts).
+   * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus? }`. A spell of a level above the slot needs an ability check with the
+   * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` or `{ ok: false, error }`.
+   */
+  socket.on('effect.dispel', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.dispel', ack)) return;
+      const parsed = EffectDispelSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) and slotLevel (3 to 9) are required');
+      const outcome = await dispelEffect(io, member(), parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true, ended: outcome.ended, ...(outcome.check && { check: outcome.check }) });
+    } catch (error) {
+      logger.error('effect.dispel failed', { err: error });
+      refuse('Failed to dispel the effect');
+    }
+  });
+
+  /**
+   * EFFECT.MARK — move an effect's mark (Hunter's Mark) to another creature.
+   * Takes `{ id, target: { characterId } | { tokenId } }`. Answered `{ ok: true, markTargetId }` or `{ ok: false, error }`; the new state comes as `effects.state`.
+   */
+  socket.on('effect.mark', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.mark', ack)) return;
+      const parsed = EffectMarkSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) and target ({ characterId } or { tokenId }) are required');
+      const outcome = await markEffect(io, member(), parsed.data.id, parsed.data.target);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true, markTargetId: outcome.markTargetId });
+    } catch (error) {
+      logger.error('effect.mark failed', { err: error });
+      refuse('Failed to move the mark');
+    }
+  });
+
+  /**
+   * EFFECT.GIVEBACK — the one who controls a creature through an effect (Dominate Person), or the GM, hands it back now.
+   * Takes `{ id }`. The tokens go to the effect's `returnsTo`; the effect itself stays. Answered `{ ok: true }` or `{ ok: false, error }`.
+   */
+  socket.on('effect.giveBack', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.giveBack', ack)) return;
+      const parsed = EffectIdSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) is required');
+      const outcome = await giveBackControl(member(), parsed.data.id);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('effect.giveBack failed', { err: error });
+      refuse('Failed to give the creature back');
+    }
+  });
+
+  /**
    * EFFECT.ACCEPT — the GM puts a player's proposed effect in force.
    * Takes `{ id }`.
    */
@@ -75,7 +142,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'effect.accept', ack)) return;
-      if (socket.role !== 'GM') { refuse('Only the GM can accept an effect'); return; }
+      if (socket.role !== 'GM') { refuse('Only the DM can accept an effect'); return; }
       const parsed = EffectIdSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) is required');
       const outcome = await acceptEffect(io, member(), parsed.data.id);
@@ -89,6 +156,28 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
+   * EFFECT.HIDE — the GM marks an effect DM only, or shows it to the table again.
+   * Takes `{ id, hidden }`. A DM-only effect is sent to no player.
+   */
+  socket.on('effect.hide', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'effect.hide', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the GM can hide an effect'); return; }
+      const parsed = EffectHideSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) and hidden (boolean) are required');
+      const outcome = await setEffectHidden(io, member(), parsed.data.id, parsed.data.hidden);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('effect.hide failed', { err: error });
+      refuse('Failed to hide the effect');
+    }
+  });
+
+    /**
    * EFFECTS.REQUEST_STATE — a client asks for the effects it may see.
    * Sent on (re)connect and when the tokens the client is sent change.
    */
@@ -112,10 +201,12 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'time.pass', ack)) return;
-      if (socket.role !== 'GM') { refuse('Only the GM can let time pass'); return; }
+      if (socket.role !== 'GM') { refuse('Only the DM can let time pass'); return; }
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
       const ended = await passTime(io, socket.campaignId, parsed.data);
+      // The control an effect hands over counts its own rounds (services/effectControl.ts).
+      await passControlTime(socket.campaignId, 'rest' in parsed.data ? (parsed.data.rest === 'short' ? 60 : 480) : parsed.data.minutes);
       ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });

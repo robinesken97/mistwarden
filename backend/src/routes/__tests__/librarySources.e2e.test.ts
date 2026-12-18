@@ -159,7 +159,7 @@ describe('enforcement', () => {
     expect((await gm.agent.get(`/api/campaigns/${c14}/creatures/${row.creature}`)).status).toBe(200);
   });
 
-  it('follows the GM turning a book of the campaign\'s edition off and on again', async () => {
+  it('follows the DM turning a book of the campaign\'s edition off and on again', async () => {
     const off = await gm.agent.put(`/api/campaigns/${c14}/sources/${encodeURIComponent(OLD)}`).send({ allowed: false });
     expect(off.status).toBe(200);
     expect(off.body).toEqual({ tag: OLD, edition: '2014', allowed: false, isDefault: false });
@@ -175,7 +175,7 @@ describe('enforcement', () => {
     expect((await listed(c14)).spells).toEqual([name(OLD, 'Spell')]);
   });
 
-  it('is the GM\'s to change, checked', async () => {
+  it('is the DM\'s to change, checked', async () => {
     const url = `/api/campaigns/${c14}/sources/${encodeURIComponent(OLD)}`;
     expect((await player.agent.put(url).send({ allowed: false })).status).toBe(403);
     expect((await gm.agent.put(url).send({ allowed: 'no' })).status).toBe(400);
@@ -286,7 +286,7 @@ describe('GET and PATCH /api/admin/library', () => {
 });
 
 describe('campaign edition, automation and ability methods', () => {
-  it('are set by the GM, checked, and shown in the campaign', async () => {
+  it('are set by the DM, checked, and shown in the campaign', async () => {
     const automation = { attackDamage: 'auto', deathSaves: 'suggest', ammoCharges: 'manual' };
     const res = await gm.agent.put(`/api/campaigns/${c14}`).send({ automation });
     expect(res.status).toBe(200);
@@ -341,7 +341,7 @@ describe('rule parameters and content policy', () => {
     expect(bad.status).toBe(400);
   });
 
-  it('is set by the GM, checked, and shown to every member', async () => {
+  it('is set by the DM, checked, and shown to every member', async () => {
     expect((await gm.agent.put(`/api/campaigns/${c14}`).send({ rules: picked.rules, contentPolicy: '2014-only' })).status).toBe(200);
     expect((await player.agent.get(`/api/campaigns/${c14}`)).body.campaign).toMatchObject({ rules: picked.rules, contentPolicy: '2014-only' });
     const bad = [
@@ -363,7 +363,7 @@ describe('rule parameters and content policy', () => {
     await prisma.campaign.update({ where: { id: c14 }, data: { rules: {} } });
   });
 
-  it('is the GM\'s alone: a player is refused and nothing changes', async () => {
+  it('is the DM\'s alone: a player is refused and nothing changes', async () => {
     for (const body of [{ rules: { bloodied: true } }, { contentPolicy: '2024-strict' }, { edition: '2024' }]) {
       expect((await player.agent.put(`/api/campaigns/${c14}`).send(body)).status).toBe(403);
     }

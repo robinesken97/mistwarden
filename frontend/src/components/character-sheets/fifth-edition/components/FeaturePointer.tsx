@@ -2,21 +2,25 @@
  * What a sheet holds back as "See Wizard in the class library." (written by
  * the level-up and the builder for an imported book): the library's text,
  * read when shown (FeatureGroups). `PointerText` is a feature's own text,
- * `OriginLink` an origin's header name that opens the origin's description.
+ * `OriginLink` the ghost button in an origin's header that opens the origin's description.
  * Where the reader has no right to the text it says so. A sheet in no
  * campaign keeps the plain sentence unless its page may read the instance's
  * library (InstanceLibraryContext).
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, ScrollText } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText } from '@/utils/levelUp';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { cn } from '@/utils/cn';
+import { CAP, HEAD_GHOST } from '../sheetStyle';
 import { useLibraryReadable } from './LibraryLink';
 
-const LINK = "relative cursor-pointer font-bold leading-none text-(--sheet-accent) underline decoration-dotted underline-offset-2 hover:decoration-solid pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 pointer-coarse:after:content-[''] focus-visible:outline-2 focus-visible:outline-(--sheet-accent)";
+/** What a group's header says at its right in plain words: "Feat", "Typed by hand". */
+export const GROUP_NOTE = 'shrink-0 text-[13px] leading-[18px] text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
 type Found = { text: string | null; withheld: boolean };
 
@@ -62,13 +66,22 @@ export function PointerText({ sentence, ...pointer }: Pointer & { sentence: stri
   return found.isLoading ? <span className="text-ink-muted">Loading...</span>
     : found.isError ? <span className="text-danger-ink">The library could not be read.</span>
       : found.data?.text ? <span className="prose-notes block"><Markdown>{found.data.text}</Markdown></span>
-        : <span className="text-ink-muted">{found.data?.withheld ? 'The GM has not shared this text.' : 'The library has no text for this.'}</span>;
+        : <span className="text-ink-muted">{found.data?.withheld ? 'The DM has not shared this text.' : 'The library has no text for this.'}</span>;
 }
 
-/** A group's origin name: a link that opens the origin's own description under it; plain text where the sheet cannot read the library. */
-export function OriginLink({ open, onToggle, panelId, label, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string; /** What the link says; the owner's name without it. */ label?: string }) {
+/**
+ * A group's link to its origin's own description: a ghost button naming the kind ("Class", "Subclass"), its 44 px
+ * touch area over the line, that opens the description under the group's header; the kind in plain words where the sheet cannot read the library.
+ */
+export function OriginLink({ open, onToggle, panelId, kind, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string; /** What the chip says: "Class", "Species". */ kind: string }) {
   const readable = useLibraryReadable(pointer.campaignId);
   return readable
-    ? <button type="button" className={LINK} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>{label ?? pointer.owner}</button>
-    : <span className="font-bold text-(--sheet-accent)">{label ?? pointer.owner}</span>;
+    ? (
+      <button type="button" className={cn(HEAD_GHOST, 'text-sm text-ink-secondary pointer-coarse:text-base')} aria-expanded={open} aria-controls={panelId} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
+        <ScrollText className="-my-1 size-4" aria-hidden="true" />
+        <span className={CAP}>{kind}</span>
+        <ChevronDown className={cn('-my-1 size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+      </button>
+    )
+    : <span className={GROUP_NOTE}>{kind}</span>;
 }

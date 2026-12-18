@@ -19,7 +19,7 @@ const rows = (items: MenuItem[]) => items.map((i) => {
   return `${i.kind}: ${i.label}`;
 });
 
-describe("the GM's door menu", () => {
+describe("the DM's door menu", () => {
   it.each([
     ['door-closed', ['heading: 🚪 Closed Door', 'command: Open Door (brand)', 'command: Lock Door (danger)']],
     ['door-open', ['heading: 🚪 Open Door', 'command: Close Door (brand)', 'command: Lock Door (danger)']],
