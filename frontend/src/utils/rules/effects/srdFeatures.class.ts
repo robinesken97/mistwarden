@@ -110,6 +110,18 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'rest', hook: { do: 'heal', die: { count: 1, sides: { class: 'bard', steps: [{ level: 2, value: 6 }, { level: 9, value: 8 }, { level: 13, value: 10 }, { level: 17, value: 12 }] } } } }],
     }],
   },
+  // Wild Shape, from 2nd level: twice per short or long rest, into a beast; the Beast Shapes table's limits by druid level, for hours equal to half the druid level (rules/transform.ts).
+  'class:druid:wild shape': {
+    level: 2,
+    uses: { max: 2, recharge: 'short' },
+    transform: {
+      class: 'druid',
+      types: ['beast'],
+      maxCr: [{ level: 2, cr: 0.25 }, { level: 4, cr: 0.5 }, { level: 8, cr: 1 }],
+      noSpeed: [{ speed: 'fly', below: 8 }, { speed: 'swim', below: 4 }],
+      hoursDivisor: 2,
+    },
+  },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
   // Extra Attack: two attacks with the Attack action from 5th level, three from 11th, four from 20th.
   'class:fighter:extra attack': {

@@ -2,8 +2,9 @@
 // ============================================
 // Turn economy handlers (services/turnEconomy.ts, services/reactions.ts):
 // economy.use / economy.set / economy.equip, contest.start / contest.roll,
-// reaction.resolve, ready.fire, reactions.request_state; and token.teleport
-// (services/teleport.ts, C-p08).
+// reaction.resolve, ready.fire, reactions.request_state; token.teleport
+// (services/teleport.ts, C-p08); token.push (services/forcedMove.ts, D2)
+// and area.move (services/areaMove.ts, D2).
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. The economy itself goes out in `initiative.state`
@@ -19,7 +20,9 @@ import { canRollDice } from '../../services/permissions';
 import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
-import { TeleportSchema } from '../../validators/movement';
+import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
+import { forceMove } from '../../services/forcedMove';
+import { moveArea } from '../../services/areaMove';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
@@ -73,6 +76,12 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
 
   /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
   socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
+
+  /** TOKEN.PUSH — forced movement: push or pull a token N feet from a creature or a point (ForcedMoveSchema, services/forcedMove.ts); answered with where it stopped and why. */
+  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d)));
+
+  /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. */
+  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d)));
 
   /** REACTIONS.REQUEST_STATE — the open reaction cards and contests of this member, sent again after a reload. */
   socket.on('reactions.request_state', () => {

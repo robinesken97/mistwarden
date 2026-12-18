@@ -53,6 +53,11 @@ import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest'
 import { defenseLines } from '../../utils/rules/effects/res';
 import { hitByItem, withTraits } from './damage';
 import { emitToSheetHpReaders, sheetReadByAll } from '../../services/sheetHp';
+import { formDamage, formHealing } from '../../utils/rules/transform';
+import { formEnded, formOf, type StoredForm } from '../../services/transform';
+
+/** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
+const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -82,7 +87,16 @@ interface CharacterHpData {
 type Refusal = { error: string };
 
 /** A hit point change as applied, with what it did to a 5E sheet's death saves. */
-type HpApplied = { data: CharacterHpData; hp: { current: number; max: number; temp: number }; deathSave?: DeathSaveChange; /** A buffer pool took damage: the sheet changed beyond its hit points. */ buffered?: true };
+type HpApplied = {
+  data: CharacterHpData;
+  /** `form`: the hit points of a form the character is in, on top of its own (services/transform.ts). */
+  hp: { current: number; max: number; temp: number; form?: { current: number; max: number } };
+  deathSave?: DeathSaveChange;
+  /** A buffer pool took damage: the sheet changed beyond its hit points. */
+  buffered?: true;
+  /** The form whose hit points the change took to 0: off the sheet, for formEnded to carry through. */
+  formEnded?: StoredForm;
+};
 
 /**
  * `data` with the death save rules applied to a 5E sheet whose current hit
@@ -147,11 +161,29 @@ function applyHpDelta(
       const max = effectiveMaxHitPoints(charData.hp.maximum, maxBonus);
       const heldTemp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
       const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
+      // A form (services/transform.ts): damage past temporary hit points meets its hit points, healing heals it, and only
+      // what goes past its 0 reaches the character's own, the form ending (rules/transform.ts formDamage).
+      const form = gameSystem === 'FIFTH_EDITION' ? formOf(charData) : null;
+      if (form && change !== 0) {
+        const temp = change < 0 ? Math.max(0, heldTemp + change) : heldTemp;
+        const past = change < 0 ? -change - (heldTemp - temp) : 0;
+        const met = change < 0 ? formDamage(form, past) : { form: formHealing(form, change), through: 0, ended: false };
+        const { current } = applyHitPointChange({ current: before, max, temp: 0 }, -met.through);
+        const own = { ...charData.hp, current, ...(temp !== heldTemp && { temporary: temp }) };
+        const { form: _old, ...bare } = own as typeof own & { form?: unknown };
+        const hp = met.ended ? bare : { ...bare, form: met.form };
+        return withDeathSaves(gameSystem, {
+          data: { ...sheet, hp },
+          hp: { current, max, temp, ...(!met.ended && { form: { current: met.form.current, max: met.form.maximum } }) },
+          ...(warded && warded.absorbed > 0 && { buffered: true as const }),
+          ...(met.ended && { formEnded: form }),
+        }, { before, damageThrough: met.through }, mode, critical);
+      }
       const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, change);
       const hp = temp !== heldTemp ? { ...charData.hp, current, temporary: temp } : { ...charData.hp, current };
       // The damage neither a buffer pool nor temporary hit points took.
       const damageThrough = change < 0 ? -change - (heldTemp - temp) : 0;
-      return withDeathSaves(gameSystem, { data: { ...sheet, hp }, hp: { current, max, temp }, ...(warded && warded.absorbed > 0 && { buffered: true as const }) }, { before, damageThrough }, mode, critical);
+      return withDeathSaves(gameSystem, { data: { ...sheet, hp }, hp: { current, max, temp, ...formHp(form) }, ...(warded && warded.absorbed > 0 && { buffered: true as const }) }, { before, damageThrough }, mode, critical);
     }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {
@@ -193,8 +225,17 @@ function applyHpSet(
       }
       const max = effectiveMaxHitPoints(charData.hp.maximum, maxBonus);
       const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
-      const current = Math.min(max, Math.max(0, target));
       const temp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
+      // In a form, a typed number is the form's hit points, the top layer; at 0 the form ends with nothing carried over.
+      const form = gameSystem === 'FIFTH_EDITION' ? formOf(charData) : null;
+      if (form) {
+        const set = Math.min(form.maximum, Math.max(0, target));
+        const { form: _old, ...bare } = charData.hp as HpBlock & { form?: unknown };
+        const hp = set > 0 ? { ...bare, form: { ...form, current: set } } : bare;
+        const own = typeof charData.hp.current === 'number' ? charData.hp.current : max;
+        return { data: { ...charData, hp }, hp: { current: own, max, temp, ...(set > 0 && { form: { current: set, max: form.maximum } }) }, ...(set <= 0 && { formEnded: form }) };
+      }
+      const current = Math.min(max, Math.max(0, target));
       // A typed number is not damage: only healing from 0 touches the death saves.
       return withDeathSaves(gameSystem, { data: { ...charData, hp: { ...charData.hp, current } }, hp: { current, max, temp } }, { before, damageThrough: 0 }, mode);
     }
@@ -476,6 +517,8 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     await sendProposals(io, campaignId, characterId);
   }
   if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, tokensChanged: false });
+  // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).
+  if (outcome.formEnded) await formEnded(io, campaignId, characterId, outcome.formEnded, 'zero', outcome.updated);
   if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
@@ -706,7 +749,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const campaignId = socket.campaignId;
       await sendHpUpdated(io, campaignId, character.userId, {
         characterId,
-        hp: { current, max, temp },
+        hp: { current, max, temp, ...(outcome.hp.form && { form: outcome.hp.form }) },
         ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
       }, outcome.secret ? null : outcome.defense);
       if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
@@ -715,6 +758,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       // The save owed is on the sheet: sent as a sheet change, which every open sheet and prompt reads.
       if (outcome.owesSave) await emitCharacterUpdated(campaignId, outcome.updated, { characterId, userId: socket.userId, tokensChanged: false });
+      // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).
+      if (outcome.formEnded) await formEnded(io, campaignId, characterId, outcome.formEnded, 'zero', outcome.updated);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, current)) {

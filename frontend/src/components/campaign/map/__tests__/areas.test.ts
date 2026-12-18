@@ -131,6 +131,7 @@ describe('the area layer', () => {
     id: element, authorId: null, audience: 'ALL', shape: 'cone', anchorX: 130, anchorY: 120, angle: 0.3, sizeFt: 15, widthFt: null,
     exact: false, element, animated: true, label: null, spellId: null,
     followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null,
     kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
     createdAt: '2026-11-28T00:00:00.000Z', ...over,
   });
