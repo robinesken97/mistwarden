@@ -24,6 +24,9 @@
  *   controls), whose bonus action it spends where the `standardActions`
  *   automation marks one; refused once it is spent. The DM moves it at any
  *   time and spends nothing.
+ * - **Unseen creature:** a player not sent the creature it stops at (or
+ *   rams) is told it stopped `'early'`, with no token id, and a later move
+ *   that turn is refused without naming a creature (forcedMove.ts memberSees).
  *
  * Square grids only. Its anchor is put in the middle of the square it stops in.
  */
@@ -38,7 +41,7 @@ import { gridFeet, straightPath } from '../utils/movementCost';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { frameOf, ramDamage, syncZones } from './areaZones';
 import { resendAreas } from './mapAreas';
-import { bodyWalls, segmentCrosses } from './forcedMove';
+import { bodyWalls, memberSees, segmentCrosses } from './forcedMove';
 import { campaignSettings, changeEconomy, modeOf, spendsSlot, type EconomyActor } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
@@ -58,9 +61,10 @@ export interface AreaMoveResult {
   /** Its new anchor, in map pixels. */
   anchor: Pt;
   movedFt: number;
-  /** The creature it rammed, by token id. */
+  /** The creature it rammed, by token id; null to a player not sent it. */
   rammed: string | null;
-  stoppedBy: 'wall' | 'edge' | 'creature' | null;
+  /** `'early'` to a player not sent the creature it stopped at. */
+  stoppedBy: 'wall' | 'edge' | 'creature' | 'early' | null;
 }
 
 export type AreaMoveOutcome = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };
@@ -93,9 +97,10 @@ export function walkArea(
   walls: Parameters<typeof segmentCrosses>[2][],
   creatures: ReadonlyArray<Pick<Token, 'id' | 'position' | 'size'>>,
   rams: boolean,
-): { to: Pt; movedFt: number; rammed: string | null; stoppedBy: AreaMoveResult['stoppedBy'] } {
+): { to: Pt; movedFt: number; rammed: string | null; stoppedBy: AreaMoveResult['stoppedBy']; blocker: string | null } {
   let at = from;
   let rammed: string | null = null;
+  let blocker: string | null = null;
   let stoppedBy: AreaMoveResult['stoppedBy'] = null;
   for (const cell of straightPath(from, to)) {
     if (gridFeet(from, cell, frame.feetPerSquare, frame.diagonalRule) > feet) break;
@@ -104,12 +109,13 @@ export function walkArea(
     const hit = creatures.find((t) => cell.x >= t.position.x && cell.x < t.position.x + (t.size?.width ?? 1) && cell.y >= t.position.y && cell.y < t.position.y + (t.size?.height ?? 1));
     if (hit) {
       stoppedBy = 'creature';
+      blocker = hit.id;
       if (rams) rammed = hit.id;
       break;
     }
     at = cell;
   }
-  return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule), rammed, stoppedBy };
+  return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule), rammed, stoppedBy, blocker };
 }
 
 /** The token whose turn moving it spends: its concentration's character's, else one the actor controls in the fight. */
@@ -138,7 +144,7 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     const caster = area.concentrationOf ? await prisma.character.findFirst({ where: { id: area.concentrationOf, campaignId: actor.campaignId }, select: { userId: true } }) : null;
     if (area.authorId !== actor.userId && caster?.userId !== actor.userId) return refuse('Only its caster or the DM can move this area');
   }
-  if (stoppedThisTurn.get(area.id) === turnNow(actor.campaignId)) return refuse('It rammed a creature: it stops moving this turn');
+  if (stoppedThisTurn.get(area.id) === turnNow(actor.campaignId)) return refuse(gm ? 'It rammed a creature: it stops moving this turn' : 'It was stopped: it moves no further this turn');
 
   const frame = { ...frameOf(map, map.campaign.gameSystem), diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' as const : 'flat' as const };
   const walls = await bodyWalls(map.id, { ...frame, wallSegments: map.wallSegments }, map.campaign.gameSystem);
@@ -150,7 +156,14 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     return { ...walked, anchor: cellCentre(walked.to, frame) };
   };
 
-  if (data.preview) return { ok: true, result: walk(tokens, area), moved: false };
+  // What the actor is sent of it: a creature they are not sent stops it 'early', unnamed.
+  const sent = async (walked: ReturnType<typeof walk>): Promise<AreaMoveResult> => {
+    const { blocker, ...result } = walked;
+    if (!blocker || await memberSees(actor.campaignId, actor, blocker)) return result;
+    return { ...result, rammed: null, stoppedBy: 'early' };
+  };
+
+  if (data.preview) return { ok: true, result: await sent(walk(tokens, area)), moved: false };
   if (!canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
 
   // In a fight, a player's move is its caster's bonus action on its own turn.
@@ -186,7 +199,7 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     const moved = { ...area, anchorX: written.anchor.x, anchorY: written.anchor.y };
     if (hit) await ramDamage(io, actor.campaignId, moved, hit, undefined);
   }
-  return { ok: true, result: written, moved: written.movedFt > 0 };
+  return { ok: true, result: await sent(written), moved: written.movedFt > 0 };
 }
 
 /** Forget which areas rammed this turn (tests). */

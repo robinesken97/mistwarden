@@ -24,14 +24,16 @@ export const PUSH_SOURCES: ReadonlyArray<{ name: string; feet: number }> = [
   { name: 'Shove', feet: 5 },
 ];
 
-const STOPPED: Record<NonNullable<PushResult['stoppedBy']>, string> = {
+const STOPPED: Record<Exclude<PushResult['stoppedBy'], null | 'early'>, string> = {
   edge: 'the edge of the map', wall: 'a wall', creature: 'another creature', origin: 'the creature it is pulled to',
 };
 
 /** The preview's words: how far it goes, and what stops it short. */
 export function pushPreview(result: PushResult, feet: number): string {
-  if (result.movedFt === 0) return `It cannot move: ${STOPPED[result.stoppedBy ?? 'edge']} is in the way.`;
-  const short = result.movedFt < feet && result.stoppedBy ? `, then ${STOPPED[result.stoppedBy]} stops it` : '';
+  const by = result.stoppedBy;
+  // `early`: something this player is not sent stops it, and is not named.
+  if (result.movedFt === 0) return by === 'early' ? 'It is stopped at once.' : `It cannot move: ${STOPPED[by ?? 'edge']} is in the way.`;
+  const short = result.movedFt < feet && by ? (by === 'early' ? ', then it is stopped early' : `, then ${STOPPED[by]} stops it`) : '';
   return `It moves ${result.movedFt} ft${short}.`;
 }
 

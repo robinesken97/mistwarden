@@ -27,6 +27,12 @@
  *   caster or the shover.
  * - **Log:** a system message in the chat says who was moved how far, and
  *   what stopped it; none for a token hidden from the players.
+ * - **Unseen creature:** a creature that stops it still stops it (it is
+ *   there), but one a player is not sent is neither named nor called a
+ *   creature to them: that player's preview and answer say only that it
+ *   stopped early (`'early'`), and so does the chat line unless every player
+ *   of the campaign is sent it. The GM's chat line says what stopped it
+ *   (sendSystemMessage's `gmContent`).
  * - A rider or a mount that is pushed lets go of the other, as a teleport
  *   does (utils/mounts.ts uncouple); the rider's save to stay on is the DM's.
  *
@@ -49,14 +55,19 @@ import { afterTokenMoved } from './tokenMoved';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
+import { seenBy } from './effects';
 import type { ForcedMoveRequest } from '../validators/movement';
 import type { EconomyActor } from './turnEconomy';
 
 type Pt = { x: number; y: number };
 export interface Segment { x1: number; y1: number; x2: number; y2: number }
 
-/** What stopped a push short of its feet: the map's edge, a wall, a creature, or (a pull) the origin reached. */
-export type PushStop = 'edge' | 'wall' | 'creature' | 'origin' | null;
+/**
+ * What stopped a push short of its feet: the map's edge, a wall, a creature,
+ * or (a pull) the origin reached; `'early'` to a player not sent the creature
+ * that stopped it.
+ */
+export type PushStop = 'edge' | 'wall' | 'creature' | 'origin' | 'early' | null;
 
 export interface PushResult {
   /** Where the token stands after it. */
@@ -67,6 +78,9 @@ export interface PushResult {
   movedFt: number;
   stoppedBy: PushStop;
 }
+
+/** A walk as the server knows it: also which creature stopped it, sent to nobody. */
+export type PushWalked = PushResult & { blocker: string | null };
 
 export type ForcedMoveOutcome = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
 
@@ -116,8 +130,8 @@ export function walkPush(
   direction: 'away' | 'toward',
   frame: GridFrame & { feetPerSquare: number },
   walls: readonly Segment[],
-  others: ReadonlyArray<Pick<Token, 'position' | 'size'>>,
-): PushResult | { error: string } {
+  others: ReadonlyArray<Pick<Token, 'id' | 'position' | 'size'>>,
+): PushWalked | { error: string } {
   const start = token.position;
   const centre = tokenCentre(token, frame);
   const vx = centre.x - origin.x;
@@ -132,6 +146,7 @@ export function walkPush(
   const path: Pt[] = [];
   let at = start;
   let stoppedBy: PushStop = null;
+  let blocker: string | null = null;
   for (const step of straightPath({ x: 0, y: 0 }, end)) {
     const next = { x: start.x + step.x, y: start.y + step.y };
     const from = tokenCentre({ ...token, position: at }, frame);
@@ -139,11 +154,12 @@ export function walkPush(
     if (direction === 'toward' && Math.hypot(to.x - origin.x, to.y - origin.y) >= Math.hypot(from.x - origin.x, from.y - origin.y) - 1e-6) { stoppedBy = 'origin'; break; }
     if (!fitsOnMap(next, size, frame)) { stoppedBy = 'edge'; break; }
     if (walls.some((w) => segmentCrosses(from, to, w))) { stoppedBy = 'wall'; break; }
-    if (others.some((o) => overlaps(next, size, o.position, sizeOf(o)))) { stoppedBy = 'creature'; break; }
+    const hit = others.find((o) => overlaps(next, size, o.position, sizeOf(o)));
+    if (hit) { stoppedBy = 'creature'; blocker = hit.id; break; }
     path.push(next);
     at = next;
   }
-  return { to: at, path, movedFt: path.length * (frame.feetPerSquare || 5), stoppedBy };
+  return { to: at, path, movedFt: path.length * (frame.feetPerSquare || 5), stoppedBy, blocker };
 }
 
 /** The segments that stop a body on this map: its walls, and its areas' walls that block movement. */
@@ -154,9 +170,28 @@ export async function bodyWalls(mapId: string, map: GridFrame & { feetPerSquare:
   return [...stored.filter((w) => BLOCKS_BODY.has(w.type)), ...fromAreas];
 }
 
-const STOPPED_WORDS: Record<Exclude<PushStop, null>, string> = {
+const STOPPED_WORDS: Record<Exclude<PushStop, null | 'early'>, string> = {
   edge: 'the edge of the map', wall: 'a wall', creature: 'another creature', origin: 'where it was pulled to',
 };
+
+/** Whether this member is sent the token on the table's map (seenBy): the GM always. */
+export async function memberSees(campaignId: string, member: { userId: string; role?: string }, tokenId: string): Promise<boolean> {
+  if (member.role === 'GM') return true;
+  return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.tokenIds.has(tokenId) ?? false;
+}
+
+/** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
+export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
+  const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
+  const seen = await seenBy(campaignId, players);
+  return players.every((p) => seen.get(p.userId)?.tokenIds.has(tokenId) ?? false);
+}
+
+/** A walk as a reader is sent it: no blocker, and a creature the reader is not sent stops it `'early'`. */
+export function pushSent(walked: PushWalked, seesBlocker: boolean): PushResult {
+  const { blocker, ...result } = walked;
+  return blocker && !seesBlocker ? { ...result, stoppedBy: 'early' } : result;
+}
 
 /** Push or pull a token (the head of this file says the rules). */
 export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMoveRequest): Promise<ForcedMoveOutcome> {
@@ -189,7 +224,9 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     const origin = originOf(tokens);
     if (!origin) return refuse('The creature it is pushed from is not on this map');
     const walked = walkPush(token, origin, data.feet, data.direction, frame, walls, othersOf(tokens, token));
-    return 'error' in walked ? refuse(walked.error) : { ok: true, result: walked, moved: false };
+    if ('error' in walked) return refuse(walked.error);
+    const sees = !walked.blocker || await memberSees(actor.campaignId, actor, walked.blocker);
+    return { ok: true, result: pushSent(walked, sees), moved: false };
   }
 
   const written = await withMapsLocked([map.id], async (tx) => {
@@ -213,8 +250,14 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     await broadcastMapData(io, actor.campaignId, row);
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });
   }
-  if (token.visible !== false) await sendSystemMessage(actor.campaignId, pushMessage(token, source, data, walked), { action: 'token.push', tokenId: token.id });
-  return { ok: true, result: walked, moved: !!row };
+  const full = pushMessage(token, source, data, walked);
+  if (token.visible !== false) {
+    const shown = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
+    const plain = shown ? full : pushMessage(token, source, data, pushSent(walked, false));
+    await sendSystemMessage(actor.campaignId, plain, { action: 'token.push', tokenId: token.id }, plain === full ? undefined : full);
+  }
+  const sees = !walked.blocker || await memberSees(actor.campaignId, actor, walked.blocker);
+  return { ok: true, result: pushSent(walked, sees), moved: !!row };
 }
 
 /** The chat's line for a push: "Goblin is pushed 10 ft away from Ilse (Thunderwave)." and what stopped it. */
@@ -224,7 +267,10 @@ export function pushMessage(token: Token, source: Token | undefined, data: Pick<
   const verb = data.direction === 'away' ? 'pushed' : 'pulled';
   const how = data.direction === 'away' ? `away from ${from}` : `toward ${from}`;
   const why = data.source ? ` (${data.source})` : '';
-  if (walked.movedFt === 0) return `${who} is not ${verb}${why}: ${STOPPED_WORDS[walked.stoppedBy ?? 'edge']} is in the way.`;
-  const stop = walked.movedFt < data.feet && walked.stoppedBy ? `, stopped by ${STOPPED_WORDS[walked.stoppedBy]}` : '';
+  const by = walked.stoppedBy;
+  if (walked.movedFt === 0) return by === 'early' ? `${who} is not ${verb}${why}: it is stopped at once.` : `${who} is not ${verb}${why}: ${STOPPED_WORDS[by ?? 'edge']} is in the way.`;
+  const stop = walked.movedFt < data.feet && walked.stoppedBy
+    ? (walked.stoppedBy === 'early' ? ', stopped early' : `, stopped by ${STOPPED_WORDS[walked.stoppedBy]}`)
+    : '';
   return `${who} is ${verb} ${walked.movedFt} ft ${how}${why}${stop}.`;
 }

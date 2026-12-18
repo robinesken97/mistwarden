@@ -205,6 +205,43 @@ describe('token.push', () => {
     expect(economy('brann')?.movementFt ?? 0).toBe(0);
   });
 
+  it('stops at a creature the players are not sent without naming or typing it to them; the GM reads what stopped it', async () => {
+    await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 8, 5, { visible: false })]);
+    const preview = await push(player, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away', preview: true });
+    expect(preview).toMatchObject({ ok: true, result: { to: { x: 7, y: 5 }, movedFt: 5, stoppedBy: 'early' } });
+    expect(JSON.stringify(preview)).not.toMatch(/ogre|creature/);
+
+    const lines = [gm, player, other].map((s) => waitForEvent<{ content: string; metadata: Record<string, unknown> | null }>(s, 'chat.system'));
+    const done = await push(player, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away', source: 'Thunderwave' });
+    expect(done).toMatchObject({ ok: true, moved: true, result: { to: { x: 7, y: 5 }, stoppedBy: 'early' } });
+    expect(JSON.stringify(done)).not.toMatch(/ogre|creature/);
+    const [toGm, toPlayer, toOther] = await Promise.all(lines);
+    expect(toGm.content).toBe('cultist is pushed 5 ft away from brann (Thunderwave), stopped by another creature.');
+    for (const line of [toPlayer, toOther]) {
+      expect(line.content).toBe('cultist is pushed 5 ft away from brann (Thunderwave), stopped early.');
+      expect(JSON.stringify(line)).not.toMatch(/ogre|creature/);
+    }
+    // Stored once: the players' line, the GM's kept beside it for the GM's history.
+    const row = await prisma.message.findFirstOrThrow({ where: { campaignId, type: 'SYSTEM' }, orderBy: { createdAt: 'desc' } });
+    expect(row.content).toBe('cultist is pushed 5 ft away from brann (Thunderwave), stopped early.');
+    expect(row.metadata).toMatchObject({ gmContent: 'cultist is pushed 5 ft away from brann (Thunderwave), stopped by another creature.' });
+
+    // The GM's own push is answered in full; nothing is stopped at once for the players either.
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 5, direction: 'away', preview: true })).toMatchObject({ result: { movedFt: 0, stoppedBy: 'creature' } });
+    const blocked = waitForEvent<{ content: string }>(other, 'chat.system');
+    await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 5, direction: 'away' });
+    expect((await blocked).content).toBe('cultist is not pushed: it is stopped at once.');
+  });
+
+  it('names a creature every player is sent, in one line for all', async () => {
+    await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 8, 5)]);
+    const line = waitForEvent<{ content: string }>(other, 'chat.system');
+    await push(player, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away' });
+    expect((await line).content).toBe('cultist is pushed 5 ft away from brann, stopped by another creature.');
+    const row = await prisma.message.findFirstOrThrow({ where: { campaignId, type: 'SYSTEM' }, orderBy: { createdAt: 'desc' } });
+    expect(row.metadata).not.toHaveProperty('gmContent');
+  });
+
   it('lets a player push from their own creature only', async () => {
     expect(await push(player, { tokenId: 'brann', fromTokenId: 'cultist', feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
     expect(await push(player, { tokenId: 'cultist', from: centre(5, 5), feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
@@ -304,7 +341,20 @@ describe('Flaming Sphere', () => {
     const told = damageTold('ram');
     expect(await moveTo(id!, 8, 2)).toMatchObject({ ok: true, result: { to: { x: 4, y: 2 }, rammed: 'cultist', stoppedBy: 'creature' } });
     expect(await told).toMatchObject({ tokenId: 'cultist', dice: '2d6', damageType: 'fire', save: { ability: 'dex' } });
-    expect(await moveTo(id!, 4, 8)).toEqual({ ok: false, error: 'It rammed a creature: it stops moving this turn' });
+    expect(await moveTo(id!, 4, 8)).toEqual({ ok: false, error: 'It was stopped: it moves no further this turn' });
+  });
+
+  it('rams a creature the player is not sent without naming it to them', async () => {
+    await concentrateOn('Flaming Sphere');
+    await setTokens([brann(), tok('cultist', 5, 2, { visible: false })]);
+    const { id } = await place(2, 2);
+    expect(await moveTo(id!, 8, 2, true)).toMatchObject({ ok: true, result: { to: { x: 4, y: 2 }, rammed: null, stoppedBy: 'early' } });
+    const told = damageTold('ram');
+    const done = await moveTo(id!, 8, 2);
+    expect(done).toMatchObject({ ok: true, result: { to: { x: 4, y: 2 }, rammed: null, stoppedBy: 'early' } });
+    expect(JSON.stringify(done)).not.toContain('cultist');
+    // The ram still happens: the GM is told.
+    expect(await told).toMatchObject({ tokenId: 'cultist', dice: '2d6' });
   });
 
   it('is its caster\'s bonus action on its own turn', async () => {

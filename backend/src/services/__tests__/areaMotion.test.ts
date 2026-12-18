@@ -12,7 +12,7 @@ import { moveMultiplier, pathCostFt, stepCosts, straightPath } from '../../utils
 import { areaDifficultCells, areaMovementCosts, areaPath, type AreaFrame } from '../../utils/areaGeometry';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { feetInside, timesDice, withinAreaReach, zoneEffect } from '../areaZones';
-import { pushMessage, segmentCrosses, walkPush } from '../forcedMove';
+import { pushMessage, pushSent, segmentCrosses, walkPush } from '../forcedMove';
 import { walkArea } from '../areaMove';
 import { holdsArea } from '../areaConcentration';
 import type { Token } from '../../websocket/shared';
@@ -113,14 +113,27 @@ describe('a push', () => {
     expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Imp', visible: false }), { feet: 5, direction: 'toward' }, { ...walked, movedFt: 0, path: [], stoppedBy: 'creature' }))
       .toBe('Goblin is not pulled: another creature is in the way.');
   });
+
+  it('says only that it stopped early where a creature the reader is not sent stopped it', () => {
+    const walked = { to: { x: 8, y: 5 }, path: [{ x: 7, y: 5 }, { x: 8, y: 5 }], movedFt: 10, stoppedBy: 'creature' as const, blocker: 'hidden' };
+    expect(pushSent(walked, true)).toEqual({ to: { x: 8, y: 5 }, path: walked.path, movedFt: 10, stoppedBy: 'creature' });
+    const unseen = pushSent(walked, false);
+    expect(unseen).toEqual({ to: { x: 8, y: 5 }, path: walked.path, movedFt: 10, stoppedBy: 'early' });
+    expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Ilse' }), { feet: 20, direction: 'away' }, unseen))
+      .toBe('Goblin is pushed 10 ft away from Ilse, stopped early.');
+    expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Ilse' }), { feet: 20, direction: 'away' }, { ...unseen, movedFt: 0, path: [] }))
+      .toBe('Goblin is not pushed: it is stopped at once.');
+    // A wall is no creature: nothing to hide.
+    expect(pushSent({ ...walked, stoppedBy: 'wall', blocker: null }, false).stoppedBy).toBe('wall');
+  });
 });
 
 describe('an area moved by its caster (Flaming Sphere)', () => {
   const frame = { ...FRAME, diagonalRule: 'flat' as const };
 
   it('goes at most its feet, and stops before a creature it rams', () => {
-    expect(walkArea({ x: 2, y: 2 }, { x: 12, y: 2 }, 30, frame, [], [], true)).toEqual({ to: { x: 8, y: 2 }, movedFt: 30, rammed: null, stoppedBy: null });
-    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [], [tok('gob', 5, 2)], true)).toEqual({ to: { x: 4, y: 2 }, movedFt: 10, rammed: 'gob', stoppedBy: 'creature' });
+    expect(walkArea({ x: 2, y: 2 }, { x: 12, y: 2 }, 30, frame, [], [], true)).toEqual({ to: { x: 8, y: 2 }, movedFt: 30, rammed: null, stoppedBy: null, blocker: null });
+    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [], [tok('gob', 5, 2)], true)).toEqual({ to: { x: 4, y: 2 }, movedFt: 10, rammed: 'gob', stoppedBy: 'creature', blocker: 'gob' });
     expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [{ x1: 200, y1: 0, x2: 200, y2: 1000 }], [], true)).toMatchObject({ to: { x: 3, y: 2 }, stoppedBy: 'wall' });
   });
 

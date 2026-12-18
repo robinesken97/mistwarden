@@ -74,7 +74,8 @@ export interface PushResult {
   to: GridCell;
   path: GridCell[];
   movedFt: number;
-  stoppedBy: 'edge' | 'wall' | 'creature' | 'origin' | null;
+  /** `early`: a creature this player is not sent stopped it, unnamed. */
+  stoppedBy: 'edge' | 'wall' | 'creature' | 'origin' | 'early' | null;
 }
 
 export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
@@ -91,9 +92,10 @@ export interface AreaMoveResult {
   to: GridCell;
   anchor: { x: number; y: number };
   movedFt: number;
-  /** The creature it rammed, by token id. */
+  /** The creature it rammed, by token id; null to a player not sent it. */
   rammed: string | null;
-  stoppedBy: 'wall' | 'edge' | 'creature' | null;
+  /** `early`: a creature this player is not sent stopped it, unnamed. */
+  stoppedBy: 'wall' | 'edge' | 'creature' | 'early' | null;
 }
 
 export type AreaMoveAck = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };

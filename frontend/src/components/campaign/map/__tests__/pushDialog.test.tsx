@@ -20,6 +20,9 @@ describe('pushPreview', () => {
     expect(pushPreview({ to: { x: 4, y: 3 }, path: [], movedFt: 10, stoppedBy: null }, 10)).toBe('It moves 10 ft.');
     expect(pushPreview({ to: { x: 3, y: 3 }, path: [], movedFt: 5, stoppedBy: 'wall' }, 10)).toBe('It moves 5 ft, then a wall stops it.');
     expect(pushPreview({ to: { x: 2, y: 3 }, path: [], movedFt: 0, stoppedBy: 'creature' }, 10)).toBe('It cannot move: another creature is in the way.');
+    // A creature this player is not sent: neither named nor called a creature.
+    expect(pushPreview({ to: { x: 3, y: 3 }, path: [], movedFt: 5, stoppedBy: 'early' }, 10)).toBe('It moves 5 ft, then it is stopped early.');
+    expect(pushPreview({ to: { x: 2, y: 3 }, path: [], movedFt: 0, stoppedBy: 'early' }, 10)).toBe('It is stopped at once.');
   });
 });
 
