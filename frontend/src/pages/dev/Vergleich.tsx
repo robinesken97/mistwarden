@@ -70,7 +70,7 @@ const CSS = `
 .vgl-entry { display: block; margin-top: 4px; }
 .vgl-prof p[data-grouped] + p { margin-top: 12px; }
 .vgl-entry > span:first-child { display: inline-block; width: 14px; height: 14px; margin-right: 4px; line-height: 0; vertical-align: calc(.5cap - 7px); }
-.vgl-entry > span:first-child svg { width: 14px; height: 14px; color: var(--sheet-accent); }
+.vgl-entry > span:first-child svg { width: 14px; height: 14px; color: var(--color-ink-secondary); }
 `;
 
 
