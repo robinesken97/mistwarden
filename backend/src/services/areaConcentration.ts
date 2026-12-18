@@ -65,15 +65,21 @@ export function holdsArea(sheet: unknown, area: Pick<MapArea, 'spellId' | 'label
 }
 
 /**
- * The areas this character held before a cast again of the spell it concentrates on (SRD 5.1: a new cast of a
- * concentration spell ends the one before). The sheet tells it by a new `startedAt` on the same spell; another spell
- * ends the old areas through areasLetGo. Judged on the sheet's save, never when an area is placed.
+ * How a sheet's concentration moved between two saves while it held one both times: `switched` to another spell, or
+ * `recast` (the same spell with a new `startedAt`, SRD 5.1: a new cast of a concentration spell ends the one before).
+ * Judged on the sheet's save, never when an area is placed.
  */
-export async function areasOfRecast(campaignId: string, characterId: string, before: unknown, after: unknown): Promise<MapArea[]> {
+export function concentrationChange(before: unknown, after: unknown): 'switched' | 'recast' | null {
   const [was, now] = [heldOf(before), heldOf(after)];
-  if (!was || !now || typeof now.startedAt !== 'string' || was.startedAt === now.startedAt) return [];
+  if (!was || !now) return null;
   const sameSpell = (typeof was.librarySpellId === 'string' && !!was.librarySpellId && was.librarySpellId === now.librarySpellId) || (!!lower(now.spell) && lower(was.spell) === lower(now.spell));
-  if (!sameSpell) return [];
+  if (!sameSpell) return 'switched';
+  return typeof now.startedAt === 'string' && was.startedAt !== now.startedAt ? 'recast' : null;
+}
+
+/** The areas this character held before a cast again of its spell. Another spell ends the old areas through areasLetGo. */
+export async function areasOfRecast(campaignId: string, characterId: string, before: unknown, after: unknown): Promise<MapArea[]> {
+  if (concentrationChange(before, after) !== 'recast') return [];
   return prisma.mapArea.findMany({ where: { concentrationOf: characterId, map: { campaignId } } });
 }
 

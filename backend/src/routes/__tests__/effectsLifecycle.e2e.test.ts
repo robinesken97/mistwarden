@@ -152,6 +152,31 @@ describe('a spell cast again from the sheet', () => {
   });
 });
 
+describe('the effects of a concentration the sheet replaces', () => {
+  const put = (data: object) => player.put(`/api/characters/${caster}`).send({ data });
+  const concentrating = (spell: string, startedAt: string) => ({ ...blank(), concentration: { spell, startedAt } });
+  const held = () => row({ targetTokenId: 'gob', concentrationOf: caster });
+  beforeEach(() => prisma.character.update({ where: { id: caster }, data: { data: toJson(concentrating('Bless', '2026-12-18T10:00:00.000Z')) } }));
+
+  it('another spell ends the effects of the old one', async () => {
+    const old = await held();
+    expect((await put(concentrating('Haste', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+  });
+
+  it('the same spell cast again ends the effects of the cast before', async () => {
+    const old = await held();
+    expect((await put(concentrating('Bless', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+  });
+
+  it('an unchanged concentration keeps them', async () => {
+    const old = await held();
+    expect((await put({ ...concentrating('Bless', '2026-12-18T10:00:00.000Z'), characterName: 'Caster again' })).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(1);
+  });
+});
+
 describe('tokens and maps', () => {
   it('a deleted token takes the effects on it, and those its concentration held', async () => {
     await row({ targetTokenId: 'gob' });

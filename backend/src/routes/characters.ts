@@ -29,7 +29,7 @@ import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/char
 import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCharacter, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
-import { areasOfRecast } from '../services/areaConcentration';
+import { areasOfRecast, concentrationChange } from '../services/areaConcentration';
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
@@ -984,10 +984,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
-    // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts).
+    // A concentration the sheet no longer holds, or holds on another spell or a new cast, ends every effect it held, on every character and token (services/effects.ts).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
       const concentrating = (sheet: unknown) => !!(sheet as { concentration?: unknown } | null)?.concentration;
-      if (concentrating(character.data) && !concentrating(sheetData)) {
+      if (concentrating(character.data) && (!concentrating(sheetData) || concentrationChange(character.data, sheetData))) {
         const ended: EndedRow[] = [];
         await afterLifecycle(updatedCharacter.campaignId, 'concentration ended', await endConcentration(updatedCharacter.campaignId, id, undefined, ended));
         await clearEffectConditions(ended);
