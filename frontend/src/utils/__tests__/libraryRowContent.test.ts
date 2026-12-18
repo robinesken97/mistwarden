@@ -2,12 +2,13 @@
 import { describe, it, expect } from 'vitest';
 import {
   creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
-  classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
+  classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, spellOwnSymbol, SRD_SPELL_GLYPHS, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { ItemSummary } from '@/types/items';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { parseChallengeRating } from '@/utils/rules/fifthEdition';
+import srdSpells from '../../../../backend/src/services/__tests__/fixtures/open5eSrdSpells.json';
 
 const creature = (challengeRating: string | null, creatureType: string | null) =>
   ({ challengeRating, creatureType, statBlock: { creatureType } as NpcStatBlock }) as Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>;
@@ -172,6 +173,59 @@ describe("a Library row's symbol", () => {
     for (const src of [...spells, ...items]) expect(src).toBeTruthy();
     expect(itemSymbol('ring', 'rare').ring).toBe(itemType('rare').color);
     expect(spellSymbol('necromancy').ring).toBe(spellType('necromancy')?.color);
+  });
+});
+
+describe("a spell's own symbol", () => {
+  const school = spellSymbol('Evocation');
+  it('maps only SRD 5.1 spell names, each to a glyph file that exists and is not a school glyph', () => {
+    const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
+    for (const name of Object.keys(SRD_SPELL_GLYPHS)) {
+      expect(srd.has(name), name).toBe(true);
+      expect(spellOwnSymbol(name)?.src, name).toBeTruthy();
+      expect(spellOwnSymbol(name)?.src, name).not.toBe(spellSymbol(null).src);
+    }
+    expect(Object.keys(SRD_SPELL_GLYPHS).length).toBeGreaterThanOrEqual(20);
+  });
+  it('gives each mapped spell its own glyph, in its school ring, whatever the case', () => {
+    const fireball = spellSymbol({ name: ' FIREBALL ', school: 'Evocation' });
+    expect(fireball.src).not.toBe(school.src);
+    expect(fireball.ring).toBe(school.ring);
+    expect(fireball.tier).toBeUndefined();
+    const glyphs = Object.keys(SRD_SPELL_GLYPHS).map((name) => spellOwnSymbol(name)!.src);
+    expect(new Set(glyphs).size).toBe(glyphs.length);
+  });
+  it('marks a family tier on its base glyph: Mass, Greater, and Hold Monster as a Greater Hold Person', () => {
+    const pair = (base: string, higher: string) => [spellSymbol({ name: base }), spellSymbol({ name: higher })];
+    for (const [base, higher, tier] of [['Cure Wounds', 'Mass Cure Wounds', 'mass'], ['Healing Word', 'Mass Healing Word', 'mass'], ['Heal', 'Mass Heal', 'mass'],
+      ['Lesser Restoration', 'Greater Restoration', 'greater'], ['Invisibility', 'Greater Invisibility', 'greater'], ['Hold Person', 'Hold Monster', 'greater']] as const) {
+      const [a, b] = pair(base, higher);
+      expect(b.src, higher).toBe(a.src);
+      expect(a.tier, base).toBeUndefined();
+      expect(b.tier, higher).toBe(tier);
+    }
+    // A tier word on a spell whose base has no glyph marks nothing.
+    expect(spellOwnSymbol('Mass Suggestion')).toBeNull();
+    expect(spellOwnSymbol('Greater Fireball')).toEqual({ ...spellOwnSymbol('Fireball'), tier: 'greater' });
+  });
+  it('falls back to what the spell does, then to its school', () => {
+    const heal = spellSymbol({ name: 'Prayer of Healing', school: 'Evocation', healing: '2d8+mod' });
+    expect(heal.src).not.toBe(school.src);
+    expect(heal.damage).toBeUndefined();
+    expect(spellSymbol({ name: 'Burning Hands', school: 'Evocation', damage: '3d6 fire' })).toEqual({ ...school, damage: 'fire' });
+    expect(spellSymbol({ name: 'Glimmer Lance', school: 'Evocation', damage: '3d8 radiant' }).damage).toBe('radiant');
+    expect(spellSymbol({ name: 'Frost Thing', school: 'Evocation', damage: '', element: 'cold' }).damage).toBe('cold');
+    // Water and none are no damage type; an unknown word neither.
+    expect(spellSymbol({ name: 'Tide', school: 'Evocation', element: 'water' })).toEqual(school);
+    expect(spellSymbol({ name: 'Detect Magic', school: 'Divination' })).toEqual(spellSymbol('divination'));
+    expect(spellSymbol({ name: 'Tome Spell', damage: '1d6 arcane' })).toEqual(spellSymbol(null));
+    // Healing comes before damage; an own glyph before both.
+    expect(spellSymbol({ name: 'X', healing: '1d4', damage: '1d4 fire' }).damage).toBeUndefined();
+    expect(spellSymbol({ name: 'Fireball', damage: '8d6 fire' }).damage).toBeUndefined();
+  });
+  it('keeps the grey ring for null and the school form for a bare school', () => {
+    expect(spellSymbol(null).ring).toBe(spellSymbol(undefined).ring);
+    expect(spellSymbol({ name: 'Fireball' }).ring).toBe(spellSymbol(null).ring);
   });
 });
 

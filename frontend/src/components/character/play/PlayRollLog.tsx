@@ -20,6 +20,7 @@ import { dieForExpression } from '@/utils/rollFormula';
 import { displayExpression, KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import { logParts } from '@/utils/logLine';
+import { spellOwnSymbol } from '@/utils/libraryRowContent';
 import type { DiceRolledEvent } from '@/types';
 import type { PlayLogEntry } from './usePlayRolls';
 
@@ -64,6 +65,13 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
 /** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
 const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+/** A cast's spell as the line shows it: its own glyph in the text colour (a mask, so the light scheme keeps it), the wand for a spell with none by name (the line has only the name). */
+function CastIcon({ name }: { name: string }) {
+  const own = spellOwnSymbol(name);
+  if (!own) return <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />;
+  const mask = { maskImage: `url("${own.src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
+  return <span aria-hidden="true" className={cn(LINE_ICON, 'bg-ink')} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;
+}
 /** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
 const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
 
@@ -127,7 +135,7 @@ function LineCard({ entry }: { entry: LineEntry }) {
             {p && verb && what ? (
               <>
                 {verb}{' '}
-                {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />}
+                {verb === 'casts' && <CastIcon name={what} />}
                 <What>{what}</What>{filler}
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}

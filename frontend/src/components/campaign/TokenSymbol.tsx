@@ -8,6 +8,9 @@
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Token } from '@/types';
+import type { SpellTier } from '@/utils/libraryRowContent';
+import type { DamageType } from '@/utils/rules/effects/model';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { useCharacterIcons } from '@/stores/gameStore';
 import { SYMBOL_DISC_CENTRE, SYMBOL_DISC_EDGE, tokenIcon, tokenIconUrl } from './map/tokenSymbols';
 
@@ -20,18 +23,33 @@ export default function TokenSymbol({ icon, type, disposition, className = 'w-8 
   return <SymbolDisc src={tokenIconUrl(icon)} ring={hueColour(TOKEN_HUES[tokenKind(type, disposition)])} className={className} />;
 }
 
-/** The dark disc with a white symbol (`src`, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's, or a Library spell's or item's (utils/libraryRowContent.ts). */
-export function SymbolDisc({ src, ring, className = 'w-8 h-8', children }: { src?: string; ring: string; className?: string; children?: React.ReactNode }) {
+/** Where the three pips of a Mass spell sit, as degrees from the disc's bottom: on the ring's lower arc, inside it. */
+const MASS_PIPS = [-38, 0, 38];
+
+/**
+ * The dark disc with a white symbol (`src`, a `damage` type's own symbol, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's,
+ * or a Library spell's or item's (utils/libraryRowContent.ts). A spell of a family's higher `tier` carries its mark inside the 40 px: Greater a
+ * second ring inside the first, Mass three pips on the ring's lower arc (drawn here, not part of the glyph).
+ */
+export function SymbolDisc({ src, ring, tier, damage, className = 'w-8 h-8', children }: { src?: string; ring: string; tier?: SpellTier; damage?: DamageType; className?: string; children?: React.ReactNode }) {
+  const shadows = [`inset 0 0 0 2px ${ring}`, ...(tier === 'greater' ? [`inset 0 0 0 4px ${SYMBOL_DISC_EDGE}`, `inset 0 0 0 6px ${ring}`] : []), '0 0 0 1px rgb(0 0 0 / 0.5)'];
   return (
     <div
       aria-hidden="true"
-      className={`${className} rounded-full shrink-0 flex items-center justify-center text-white`}
+      className={`${className} relative rounded-full shrink-0 flex items-center justify-center text-white`}
       style={{
         background: `radial-gradient(circle at 50% 40%, ${SYMBOL_DISC_CENTRE}, ${SYMBOL_DISC_EDGE})`,
-        boxShadow: `inset 0 0 0 2px ${ring}, 0 0 0 1px rgb(0 0 0 / 0.5)`,
+        boxShadow: shadows.join(', '),
       }}
     >
-      {children ?? <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />}
+      {children ?? (damage ? <DamageTypeIcon type={damage} size={20} /> : <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />)}
+      {tier === 'mass' && MASS_PIPS.map((deg) => (
+        <span
+          key={deg}
+          className="absolute size-[12.5%] rounded-full"
+          style={{ background: ring, left: `${50 + 37.5 * Math.sin((deg * Math.PI) / 180)}%`, top: `${50 + 37.5 * Math.cos((deg * Math.PI) / 180)}%`, transform: 'translate(-50%, -50%)' }}
+        />
+      ))}
     </div>
   );
 }

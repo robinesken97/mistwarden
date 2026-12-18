@@ -17,7 +17,8 @@ import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
 import { filledStructure } from '@/utils/rules/effects/itemFields';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
-import type { DamageType } from '@/utils/rules/effects/model';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import { damageParts } from '@/utils/spellDice';
 
 /** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
 export interface RowSource {
@@ -339,10 +340,74 @@ export function itemType(rarity: string | null): RowType {
   return { label: key ? capital(key) : 'Mundane', color: RARITY_COLOURS[key] ?? GREY };
 }
 
-/** A spell's symbol by its school (sparkles without one), ringed in its colour. */
-export function spellSymbol(school: string | null | undefined): { src: string; ring: string } {
-  const key = (school ?? '').trim().toLowerCase();
-  return { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
+// ── A spell's own symbol: one glyph per SRD spell, tiers of a family drawn by the disc ──
+
+/** A family's higher tier, drawn on the disc (TokenSymbol.tsx SymbolDisc): Greater a second inner ring, Mass three pips on the ring's lower arc. The base spell (Lesser, Cure Wounds) has no mark. */
+export type SpellTier = 'greater' | 'mass';
+
+/**
+ * SRD 5.1 spell names (lower case) to the glyph file (assets/library-icons/glyph-<name>.svg) that is theirs. Names only from the SRD; a spell not
+ * here is drawn by what it does, then by its school. shortcut: about 25 of the ~320 SRD spells so far, the rest in the same table when the owner approves the look.
+ */
+export const SRD_SPELL_GLYPHS: Record<string, string> = {
+  'fireball': 'fire-bomb', 'fire bolt': 'fire-ray', 'lightning bolt': 'lightning-branches', 'magic missile': 'arrow-cluster',
+  'eldritch blast': 'laser-precision', 'thunderwave': 'sonic-shout', 'moonbeam': 'moon', 'ice storm': 'ice-bolt',
+  'spiritual weapon': 'rune-sword', 'darkness': 'eclipse', 'shield': 'energy-shield', 'mage armor': 'robe',
+  'counterspell': 'cancel', 'bless': 'prayer', 'sleep': 'night-sleep', 'misty step': 'teleport', 'revivify': 'heart-wings',
+  'cure wounds': 'hand-bandage', 'healing word': 'healing', 'heal': 'health-increase', 'lesser restoration': 'lotus',
+  'invisibility': 'invisible-face', 'hold person': 'imprisoned',
+};
+/** A family's higher spell whose name has no "Mass" or "Greater" in front: the base spell and its tier. */
+const SPELL_TIERS: Record<string, [base: string, SpellTier]> = { 'hold monster': ['hold person', 'greater'] };
+const TIER_PREFIX = /^(mass|greater) (.+)$/;
+
+function spellFamily(key: string): [base: string, tier?: SpellTier] | null {
+  if (SRD_SPELL_GLYPHS[key]) return [key];
+  if (SPELL_TIERS[key]) return SPELL_TIERS[key];
+  const m = TIER_PREFIX.exec(key);
+  const base = m && [m[2], `lesser ${m[2]}`].find((name) => SRD_SPELL_GLYPHS[name]);
+  return base ? [base, m[1] as SpellTier] : null;
+}
+
+/** The glyph a spell's name earns, with its tier: "Mass Cure Wounds" is Cure Wounds' glyph marked Mass; "Greater Restoration" is Lesser Restoration's marked Greater. */
+export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {
+  const family = spellFamily((name ?? '').trim().toLowerCase().replace(/\s+/g, ' '));
+  const src = family && ICON_URLS[`glyph-${SRD_SPELL_GLYPHS[family[0]]}`];
+  return src ? { src, ...(family[1] && { tier: family[1] }) } : null;
+}
+
+/** What a spell's mechanics (backend services/spellMechanics.ts) and name give the symbol; a SpellSummary or a sheet's spell row fits. */
+export interface SpellIconInput {
+  name?: string | null;
+  school?: string | null;
+  damage?: string | null;
+  healing?: string | null;
+  element?: string | null;
+}
+/** The disc's content: a glyph file, or (`damage`) the damage type's own symbol, the one the dice log draws. */
+export interface SpellSymbolSpec { src: string; ring: string; tier?: SpellTier; damage?: DamageType }
+
+const DAMAGE_WORDS: readonly string[] = DAMAGE_TYPES;
+/** The type of a spell's first damage entry ("8d6 fire"), else its area's element; null for neither (a "water" or "none" element has no damage symbol). */
+function damageTypeOf(spell: SpellIconInput): DamageType | null {
+  const word = damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t)) ?? (spell.element ?? '').toLowerCase();
+  return DAMAGE_WORDS.includes(word) ? (word as DamageType) : null;
+}
+
+/**
+ * A spell's symbol, ringed in its school's colour: its own glyph by SRD name (with its family tier), else by what it does (healing: a cross;
+ * damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare school gives the school's, as every caller without
+ * a spell at hand (a pick, a grey ring with `null`) does.
+ */
+export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
+  const input = typeof spell === 'string' || !spell ? { school: spell } : spell;
+  const key = (input.school ?? '').trim().toLowerCase();
+  const school = { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
+  const own = spellOwnSymbol(input.name);
+  if (own) return { ...school, ...own };
+  if (input.healing) return { ...school, src: ICON_URLS['glyph-hospital-cross'] ?? school.src };
+  const damage = damageTypeOf(input);
+  return damage ? { ...school, damage } : school;
 }
 
 /** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour. */
