@@ -207,6 +207,11 @@ export interface NpcStatBlock {
   reactions?: Array<{ name: string; description: string }>;
   /** Legendary actions */
   legendaryActions?: Array<{ name: string; description: string }>;
+  /** Mistwarden, 2026-12-18: the words before the legendary actions, which say how many it can take */
+  legendaryDescription?: string;
+  /** The creature's lair, as an import keeps it */
+  lairActions?: Array<{ name: string; description: string }>;
+  regionalEffects?: Array<{ name: string; description: string }>;
   /** Creature type, e.g. "Medium humanoid (goblinoid)" */
   creatureType?: string;
   /** Alignment, e.g. "neutral evil" */
