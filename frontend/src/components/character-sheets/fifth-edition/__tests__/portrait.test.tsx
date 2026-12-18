@@ -42,7 +42,7 @@ describe('the portrait in the editor', () => {
   it('refuses a file that is not a picture', async () => {
     render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={saved()} onCancel={vi.fn()} />);
     pick(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
-    expect(await screen.findByText('Please select an image file')).toBeInTheDocument();
+    expect(await screen.findByText('Please select an image file.')).toBeInTheDocument();
   });
 
   const url = '/api/assets/tokens/stored';

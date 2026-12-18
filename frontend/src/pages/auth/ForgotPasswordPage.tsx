@@ -36,11 +36,11 @@ export default function ForgotPasswordPage() {
 
   const validate = (): boolean => {
     if (!email) {
-      setEmailError('Email is required');
+      setEmailError('Email is required.');
       return false;
     }
     if (!isValidEmail(email)) {
-      setEmailError('Please enter a valid email address');
+      setEmailError('Please enter a valid email address.');
       return false;
     }
     setEmailError('');

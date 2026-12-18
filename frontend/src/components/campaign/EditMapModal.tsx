@@ -630,7 +630,7 @@ export default function EditMapModal({
                   )}
 
                   <p className="text-xs text-stone-gray text-center leading-relaxed">
-                    Zoom in to verify the grid aligns<br />with the lines on your map image.
+                    Zoom in to verify the grid aligns.<br />with the lines on your map image.
                   </p>
                 </div>
               </div>
@@ -640,7 +640,7 @@ export default function EditMapModal({
               <Block role="group" aria-labelledby="edit-map-lighting-fog" className="mt-10">
                 <BlockHeader tone="sub" id="edit-map-lighting-fog">Lighting and Fog</BlockHeader>
                 <BlockRows>
-                  <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
+                  <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls." hintId="edit-map-lighting-help">
                     <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
                   </BlockRow>
                   <BlockRow
@@ -652,10 +652,10 @@ export default function EditMapModal({
                   >
                     <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
                   </BlockRow>
-                  <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
+                  <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again." hintId="edit-map-explored-help">
                     <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
                   </BlockRow>
-                  <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
+                  <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)." hintId="edit-map-fog-help">
                     <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
                   </BlockRow>
                 </BlockRows>

@@ -53,7 +53,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       await applyAtmosphereEffect(io, socket.campaignId, socket.userId, effect);
     } catch (error) {
       logger.error('atmosphere.effect.set failed', { err: error });
-      socket.emit('error', { message: 'Failed to set atmosphere effect' });
+      socket.emit('error', { message: 'Failed to set atmosphere effect.' });
     }
   });
 
@@ -87,7 +87,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       }
     } catch (error) {
       logger.error('atmosphere.audio.set failed', { err: error });
-      socket.emit('error', { message: 'Failed to set atmosphere audio' });
+      socket.emit('error', { message: 'Failed to set atmosphere audio.' });
     }
   });
 
@@ -131,7 +131,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       else if ('notice' in outcome && outcome.notice) socket.emit('error', { message: outcome.notice });
     } catch (error) {
       logger.error('atmosphere.control failed', { err: error });
-      socket.emit('error', { message: 'Failed to control atmosphere audio' });
+      socket.emit('error', { message: 'Failed to control atmosphere audio.' });
     }
   });
 
@@ -150,7 +150,7 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
       if (!outcome.ok) socket.emit('error', { message: outcome.message });
     } catch (error) {
       logger.error('atmosphere.queue failed', { err: error });
-      socket.emit('error', { message: 'Failed to change the queue' });
+      socket.emit('error', { message: 'Failed to change the queue.' });
     }
   });
 

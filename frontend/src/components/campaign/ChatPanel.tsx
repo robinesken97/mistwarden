@@ -131,7 +131,7 @@ function withinCap(held: Held, atNewest: boolean): Held {
 }
 
 /** How the box sends and breaks lines: its title and its description. */
-const CHAT_KEYS_HINT = 'Press Enter to send, Shift+Enter for new line';
+const CHAT_KEYS_HINT = 'Press Enter to send, Shift+Enter for new line.';
 
 export default function ChatPanel() {
   const { id: campaignId } = useParams<{ id: string }>();
@@ -370,7 +370,7 @@ export default function ChatPanel() {
         setTimeout(() => scrollToBottom(false), 100);
       } catch (err) {
         console.error('[ChatPanel] Failed to load messages:', errorSummary(err));
-        setError(errorMessage(err) || 'Failed to load messages');
+        setError(errorMessage(err) || 'Failed to load messages.');
       } finally {
         setIsLoading(false);
       }
@@ -484,7 +484,7 @@ export default function ChatPanel() {
       });
     } catch (err) {
       console.error('[ChatPanel] Failed to load more messages:', errorSummary(err));
-      setError(errorMessage(err) || 'Failed to load more messages');
+      setError(errorMessage(err) || 'Failed to load more messages.');
     } finally {
       setIsLoadingMore(false);
     }
@@ -975,7 +975,7 @@ export default function ChatPanel() {
           <div className="flex flex-col items-center gap-3 py-8 text-center">
             <MessageCircle className="w-12 h-12 text-brand-ink/30" />
             <p className="text-sm text-ink-muted">No messages yet</p>
-            <Hint>Start a conversation with your party</Hint>
+            <Hint>Start a conversation with your party.</Hint>
           </div>
         ) : (
           <>

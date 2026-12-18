@@ -214,7 +214,7 @@ router.get('/stats', async (_req, res) => {
     });
   } catch (error) {
     logger.error('Error fetching admin stats', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats.' });
   }
 });
 
@@ -256,7 +256,7 @@ router.get('/settings', async (_req, res) => {
     return res.json({ settings });
   } catch (error) {
     logger.error('Error fetching system settings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch settings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch settings.' });
   }
 });
 
@@ -354,7 +354,7 @@ router.put('/settings', async (req, res) => {
     return res.json({ message: 'Settings updated successfully', settings });
   } catch (error) {
     logger.error('Error updating system settings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update settings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update settings.' });
   }
 });
 
@@ -428,7 +428,7 @@ router.post('/users', hashingPerAddress, async (req, res) => {
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error creating user', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create user' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create user.' });
   }
 });
 
@@ -529,7 +529,7 @@ router.post('/users/invite', hashingPerAddress, async (req, res) => {
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error inviting user', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to invite user' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to invite user.' });
   }
 });
 
@@ -595,7 +595,7 @@ router.post('/users/:id/resend-invite', async (req, res) => {
     });
   } catch (error) {
     logger.error('Error resending invitation', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to resend invitation' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to resend invitation.' });
   }
 });
 
@@ -634,7 +634,7 @@ router.post('/users/:id/approve', async (req, res) => {
     return res.json({ message: 'User account approved.' });
   } catch (error) {
     logger.error('Error approving user', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to approve user' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to approve user.' });
   }
 });
 
@@ -658,7 +658,7 @@ router.delete('/users/:id/sign-in-lock', async (req, res) => {
     return res.json({ message: 'Sign-in lock cleared.' });
   } catch (error) {
     logger.error('Error clearing a sign-in lock', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the sign-in lock' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the sign-in lock.' });
   }
 });
 
@@ -712,7 +712,7 @@ router.post('/users/:id/reset-mfa', async (req, res) => {
     return res.json({ message: 'MFA has been reset. The user signs in with their password alone until they turn it on again; an administrator is asked to set it up again within 7 days.' });
   } catch (error) {
     logger.error('Error resetting MFA', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset MFA' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset MFA.' });
   }
 });
 
@@ -726,7 +726,7 @@ router.get('/library', async (_req, res) => {
     return res.json(await adminLibrary());
   } catch (error) {
     logger.error('Error listing the library sources', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources.' });
   }
 });
 
@@ -743,7 +743,7 @@ router.patch('/library/:tag', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error updating a library source', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source.' });
   }
 });
 
@@ -761,7 +761,7 @@ router.delete('/library/:tag', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error deleting a library source', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the library source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the library source.' });
   }
 });
 
@@ -774,7 +774,7 @@ router.get('/feature-mappings', async (_req, res) => {
     return res.json({ mappings: await listFeatureMappings() });
   } catch (error) {
     logger.error('Error listing the feature mappings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the feature mappings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the feature mappings.' });
   }
 });
 
@@ -797,7 +797,7 @@ router.put('/feature-mappings', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error writing a feature mapping', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the feature mapping' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the feature mapping.' });
   }
 });
 
@@ -896,7 +896,7 @@ router.get('/activity', async (_req, res) => {
     return res.json({ recentUsers, recentSessions, onlineUsers, recentLogs: logs });
   } catch (error) {
     logger.error('Error fetching admin activity', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch activity' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch activity.' });
   }
 });
 
@@ -1219,7 +1219,7 @@ router.post('/backups', async (req, res) => {
       return res.status(500).json({ error: 'Backup Failed', message: 'Database dump failed. Check server logs for details.' });
     }
     logger.error('Backup error', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create backup' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create backup.' });
   }
 });
 

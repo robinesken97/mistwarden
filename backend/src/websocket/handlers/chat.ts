@@ -129,7 +129,7 @@ export function registerChatHandlers(io: Server, socket: AuthenticatedSocket): v
     } catch (error) {
       if (rememberedKey) sentByClientId.delete(rememberedKey);
       logger.error('chat.message failed', { err: error });
-      refuse('Failed to send chat message');
+      refuse('Failed to send chat message.');
     }
   });
 }

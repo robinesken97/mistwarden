@@ -348,7 +348,7 @@ const AttackEntry: React.FC<{
           {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
           {onMakeManual && (
             <button type="button" className={cn(SHEET_CHIP, 'mt-2')} onClick={() => { setOpen(false); onMakeManual(derived); }}
-              title="Write these numbers into the sheet's attacks, to change them by hand">
+              title="Write these numbers into the sheet's attacks, to change them by hand.">
               <span className={CAP}>Make manual</span>
             </button>
           )}

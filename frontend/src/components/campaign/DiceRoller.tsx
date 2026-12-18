@@ -878,8 +878,8 @@ export default function DiceRoller() {
       className={showSecretRolls ? undefined : 'bg-fill text-brand-ink'}
       title={
         showSecretRolls
-          ? 'Hide secret rolls in this list (only affects your view)'
-          : 'Show secret rolls in this list (only affects your view)'
+          ? 'Hide secret rolls in this list (only affects your view).'
+          : 'Show secret rolls in this list (only affects your view).'
       }
     />
   );
@@ -1113,7 +1113,7 @@ export default function DiceRoller() {
         }
       >
         <p className="text-sm leading-5 text-ink-muted -mt-4 mb-4">
-          {userRole === 'GM' ? 'Hidden from the players' : 'Hidden from other players — your DM can still see it'}
+          {userRole === 'GM' ? 'Hidden from the players' : 'Hidden from other players — your DM can still see it.'}
         </p>
         {secretRollResult && (
           <DiceResult

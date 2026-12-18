@@ -49,21 +49,21 @@ const BONUS_HINT: Record<string, string> = {
   weapon: 'Added to attack and damage rolls',
   armor: 'Added to AC',
   shield: 'Added to AC',
-  wondrous: 'Shown on the item. Its rules or the sheet say what it adds to',
+  wondrous: 'Shown on the item. Its rules or the sheet say what it adds to.',
 };
 const PILL_WORDS: Record<WeaponPill, string> = {
   finesse: 'Finesse', light: 'Light', heavy: 'Heavy', reach: 'Reach', thrown: 'Thrown', ammunition: 'Ammunition', loading: 'Loading', special: 'Special',
 };
 const MATERIAL_ROWS: Record<ItemMaterial, [string, string]> = {
   none: ['Normal', 'No special effect'],
-  silvered: ['Silvered', 'Overcomes resistance of some creatures to non-silvered weapons'],
-  adamantine: ['Adamantine', 'Critical hits against you become normal hits'],
+  silvered: ['Silvered', 'Overcomes resistance of some creatures to non-silvered weapons.'],
+  adamantine: ['Adamantine', 'Critical hits against you become normal hits.'],
   mithral: ['Mithral', 'No Strength requirement, no stealth disadvantage'],
 };
 const DEX_LINE: Record<ArmorCategory, string> = {
-  light: 'AC before Dexterity. Light armor adds the full Dex bonus',
-  medium: 'AC before Dexterity. Medium armor adds at most +2 Dex',
-  heavy: 'AC before Dexterity. Heavy armor adds no Dex bonus',
+  light: 'AC before Dexterity. Light armor adds the full Dex bonus.',
+  medium: 'AC before Dexterity. Medium armor adds at most +2 Dex.',
+  heavy: 'AC before Dexterity. Heavy armor adds no Dex bonus.',
 };
 
 interface Draft {
@@ -340,7 +340,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
           </p>
         )}
 
-        <SettingsField label="Type" hint="What the item is. The groups below follow it. Trade means goods for sale, like grain or silk">
+        <SettingsField label="Type" hint="What the item is. The groups below follow it. Trade means goods for sale, like grain or silk.">
           <TypeTiles value={kind} onChange={chooseKind} />
         </SettingsField>
 
@@ -349,11 +349,11 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
         </SettingsField>
 
         <SettingsGroup title="Magic">
-          <SettingsRow label="Magical" hint="Magic items have a rarity. Magic weapons overcome nonmagical resistance" hintId={`${id}-magical`}>
+          <SettingsRow label="Magical" hint="Magic items have a rarity. Magic weapons overcome nonmagical resistance." hintId={`${id}-magical`}>
             <OnOff label="Magical" checked={draft.magical} onChange={(v) => set('magical', v)} describedBy={`${id}-magical`} />
           </SettingsRow>
           {draft.magical && (<>
-            <SettingsRow label="Rarity" hint="How rare it is. Shown in the library" hintId={`${id}-rarity`}>
+            <SettingsRow label="Rarity" hint="How rare it is. Shown in the library." hintId={`${id}-rarity`}>
               <Select aria-label="Rarity" aria-describedby={`${id}-rarity`} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
                 {ITEM_RARITIES.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
               </Select>
@@ -380,20 +380,20 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         {kind === 'weapon' && (
           <SettingsGroup title="Weapon">
-            <SettingsRow stacked label="Category" hint="Decides which classes are proficient">
+            <SettingsRow stacked label="Category" hint="Decides which classes are proficient.">
               <div><Seg label="Category" caption={null} size="field" value={draft.weaponCategory} onChange={(v) => v && set('weaponCategory', v)}
                 options={[{ value: 'simple', label: 'Simple' }, { value: 'martial', label: 'Martial' }]} /></div>
             </SettingsRow>
-            <SettingsRow stacked label="Range" hint="Melee attacks use Strength, ranged use Dexterity">
+            <SettingsRow stacked label="Range" hint="Melee attacks use Strength, ranged use Dexterity.">
               <div><Seg label="Range" caption={null} size="field" value={draft.weaponRange} onChange={(v) => v && set('weaponRange', v)}
                 options={[{ value: 'melee', label: 'Melee' }, { value: 'ranged', label: 'Ranged' }]} /></div>
             </SettingsRow>
-            <SettingsRow stacked label="Damage" hint="Rolled on a hit. The type decides who resists it">
+            <SettingsRow stacked label="Damage" hint="Rolled on a hit. The type decides who resists it.">
               <DiceRow value={draft.damageDice} onChange={(v) => set('damageDice', v)} label="Damage dice">
                 <DamageTypeSelect aria-label="Damage type" value={draft.damageType} onChange={(t) => set('damageType', t)} className="-ml-3 min-h-11! w-auto text-base" />
               </DiceRow>
             </SettingsRow>
-            <SettingsRow stacked label="Hands" hint="Two hands fill both hand slots">
+            <SettingsRow stacked label="Hands" hint="Two hands fill both hand slots.">
               <div><Seg label="Hands" caption={null} size="field" value={draft.hands} onChange={(v) => v && set('hands', v)}
                 options={[{ value: 'one', label: 'One hand' }, { value: 'two', label: 'Two hands' }, { value: 'versatile', label: 'Versatile' }]} /></div>
               {draft.hands === 'versatile' && (
@@ -416,7 +416,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
               )}
               <Hint>
                 Finesse: Str or Dex. Light: fits two-weapon fighting. Heavy: Small creatures have disadvantage. Reach: 5 ft farther. Thrown: can be thrown, has a range.
-                Ammunition: needs ammo, has a range. Loading: one shot per action. Special: see the description
+                Ammunition: needs ammo, has a range. Loading: one shot per action. Special: see the description.
               </Hint>
             </SettingsRow>
           </SettingsGroup>
@@ -424,14 +424,14 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
         {kind === 'armor' && (
           <SettingsGroup title="Armor">
-            <SettingsRow stacked label="Category" hint="Decides how much Dexterity adds to AC">
+            <SettingsRow stacked label="Category" hint="Decides how much Dexterity adds to AC.">
               <div><Seg label="Armor category" caption={null} size="field" value={draft.armorCategory} onChange={(v) => v && set('armorCategory', v)}
                 options={[{ value: 'light', label: 'Light' }, { value: 'medium', label: 'Medium' }, { value: 'heavy', label: 'Heavy' }]} /></div>
             </SettingsRow>
-            <SettingsRow label="Base AC" hint={draft.armorCategory ? DEX_LINE[draft.armorCategory] : 'AC before Dexterity. Pick a category for the Dex bonus'} hintId={`${id}-ac`}>
+            <SettingsRow label="Base AC" hint={draft.armorCategory ? DEX_LINE[draft.armorCategory] : 'AC before Dexterity. Pick a category for the Dex bonus.'} hintId={`${id}-ac`}>
               <Input type="number" inputMode="numeric" min={0} max={30} value={draft.baseAc} onChange={(e) => set('baseAc', e.target.value)} aria-label="Base AC" aria-describedby={`${id}-ac`} className={cn(BOX, 'w-11!')} />
             </SettingsRow>
-            <SettingsRow label="Strength requirement" hint={mithral ? 'Mithral armor has none' : 'Below it, speed drops by 10 ft'} hintId={`${id}-str`}>
+            <SettingsRow label="Strength requirement" hint={mithral ? 'Mithral armor has none' : 'Below it, speed drops by 10 ft.'} hintId={`${id}-str`}>
               <Select aria-label="Strength requirement" aria-describedby={`${id}-str`} value={String(draft.strengthReq ?? '')} disabled={mithral}
                 onChange={(e) => set('strengthReq', e.target.value ? Number(e.target.value) : null)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
                 <option value="">None</option>
@@ -487,7 +487,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
             </div>
           </SettingsRow>
           {showWeight && (
-            <SettingsRow label="Weight" hint="In pounds. Shown because this campaign tracks encumbrance" hintId={`${id}-weight`}>
+            <SettingsRow label="Weight" hint="In pounds. Shown because this campaign tracks encumbrance." hintId={`${id}-weight`}>
               <span className="flex items-center gap-2">
                 <Input type="number" inputMode="decimal" min={0} step="any" value={draft.weight} onChange={(e) => set('weight', e.target.value)} aria-label="Weight in pounds" aria-describedby={`${id}-weight`} className={cn(BOX, 'w-11!')} />
                 <span className={cn('text-base', CAP)}>lb</span>
@@ -503,7 +503,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
         </SettingsGroup>
 
         <SettingsGroup title="Visibility">
-          <SettingsRow label="Hidden from players" hint="Players see it once a character of theirs holds it" hintId={`${id}-hidden`}>
+          <SettingsRow label="Hidden from players" hint="Players see it once a character of theirs holds it." hintId={`${id}-hidden`}>
             <OnOff label="Hidden from players" checked={draft.hidden} onChange={(v) => set('hidden', v)} describedBy={`${id}-hidden`} />
           </SettingsRow>
         </SettingsGroup>

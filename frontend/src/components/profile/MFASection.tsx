@@ -57,7 +57,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setError('');
     if (!password || !token) {
-      setError('Password and authentication code are required');
+      setError('Password and authentication code are required.');
       return;
     }
     try {
@@ -66,7 +66,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       setSuccess(true);
       setTimeout(onClose, 1500);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to disable MFA');
+      setError(apiErrorMessage(err) || 'Failed to disable MFA.');
     } finally {
       setSubmitting(false);
     }
@@ -151,7 +151,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setError('');
     if (!password) {
-      setError('Password is required');
+      setError('Password is required.');
       return;
     }
     try {
@@ -163,7 +163,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
       // The count of codes left, shown beside Enabled, starts again.
       void refreshUser();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to regenerate backup codes');
+      setError(apiErrorMessage(err) || 'Failed to regenerate backup codes.');
     } finally {
       setSubmitting(false);
     }
@@ -284,7 +284,7 @@ export default function MFASection() {
                 'Not enabled'
               )}
               {!isEnabled && isAdmin && (
-                <span className="ml-2 text-accent-ink font-medium">Admin accounts should enable MFA</span>
+                <span className="ml-2 text-accent-ink font-medium">Admin accounts should enable MFA.</span>
               )}
             </>}
           />

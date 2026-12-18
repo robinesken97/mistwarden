@@ -25,7 +25,7 @@ export interface TurnCast { level: number; slot: boolean; cost: CastCost }
 
 /** The warning `next` gets after the casts `before` of the same turn, or null. */
 export function spellTurnWarning(before: readonly TurnCast[], next: TurnCast, oneSlotPerTurn: boolean): string | null {
-  if (oneSlotPerTurn && next.slot && before.some((c) => c.slot)) return 'One spell slot per turn: a slot was already spent on a spell this turn';
+  if (oneSlotPerTurn && next.slot && before.some((c) => c.slot)) return 'One spell slot per turn: a slot was already spent on a spell this turn.';
   if (next.cost === 'reaction') return null;
   const bonusBefore = before.some((c) => c.cost === 'bonus');
   const leveledActionBefore = before.some((c) => c.cost !== 'bonus' && c.cost !== 'reaction' && c.level > 0);

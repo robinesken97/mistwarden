@@ -40,7 +40,7 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
       queryClient.setQueryData<Campaign[]>(queryKeys.campaigns, (prev) => prev?.filter((c) => c.id !== campaign.id));
       showToast(`${campaign.name} was deleted.`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to delete campaign', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to delete campaign.', 'error');
       setDeleting(false);
       setConfirmDelete(false);
     }

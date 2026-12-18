@@ -320,7 +320,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         )}
         {reason ? (
           <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
-        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode</Hint>}
+        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode.</Hint>}
       </Block>
       {attack && table && (
         <div className={SECTION}>
@@ -392,7 +392,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
               </button>
             ))}
           </div>
-          <Hint className="mb-1">Each rolls at once</Hint>
+          <Hint className="mb-1">Each rolls at once.</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

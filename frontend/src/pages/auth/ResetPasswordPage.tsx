@@ -48,14 +48,14 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
   const validate = (): boolean => {
     const errors: typeof fieldErrors = {};
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     } else if (!allRequirementsMet) {
-      errors.password = 'Password does not meet requirements';
+      errors.password = 'Password does not meet requirements.';
     }
     if (!confirmPassword) {
-      errors.confirm = 'Please confirm your password';
+      errors.confirm = 'Please confirm your password.';
     } else if (password !== confirmPassword) {
-      errors.confirm = 'Passwords do not match';
+      errors.confirm = 'Passwords do not match.';
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;

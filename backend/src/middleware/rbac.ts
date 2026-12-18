@@ -95,7 +95,7 @@ export async function loadCampaignMembership(
     logger.error('Error loading campaign membership', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to verify campaign membership',
+      message: 'Failed to verify campaign membership.',
     });
   }
 }

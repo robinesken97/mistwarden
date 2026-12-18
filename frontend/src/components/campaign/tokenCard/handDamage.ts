@@ -109,7 +109,7 @@ function hitLines(parts: readonly PartDefense[], total: number, applied: boolean
   if (hit.length === 0) {
     const through = typed.find((p) => p.bypassed)?.bypassed;
     if (through) reasons.push([`Full damage, ${through.by} weapon`]);
-  } else if (!applied) reasons.push(['Not applied, effects are kept by hand']);
+  } else if (!applied) reasons.push(['Not applied, effects are kept by hand.']);
   return { rows: hit.length ? typed.map((p) => ({ type: p.type as DamageType, level: p.level, from: p.from, amount: p.amount })) : [], total, reasons };
 }
 

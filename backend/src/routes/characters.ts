@@ -384,7 +384,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     logger.error('Error creating character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to create character',
+      message: 'Failed to create character.',
     });
   }
 });
@@ -412,7 +412,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     logger.error('Error fetching characters', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch characters',
+      message: 'Failed to fetch characters.',
     });
   }
 });
@@ -469,7 +469,7 @@ router.get(
       logger.error('Error fetching character template', { err: error });
       return res.status(500).json({
         error: 'Internal Server Error',
-        message: 'Failed to fetch character template',
+        message: 'Failed to fetch character template.',
       });
     }
   }
@@ -567,7 +567,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error fetching character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch character',
+      message: 'Failed to fetch character.',
     });
   }
 });
@@ -645,7 +645,7 @@ router.get('/:id/validate', authenticated, async (req: AuthenticatedRequest, res
     logger.error('Error validating character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to validate character',
+      message: 'Failed to validate character.',
     });
   }
 });
@@ -1245,7 +1245,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error updating character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update character',
+      message: 'Failed to update character.',
     });
   }
 });
@@ -1285,7 +1285,7 @@ router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedReque
     return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId) });
   } catch (error) {
     logger.error('Error spending a foretold roll', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the foretold roll' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the foretold roll.' });
   }
 });
 
@@ -1331,7 +1331,7 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
     return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId) });
   } catch (error) {
     logger.error('Error spending a granted die', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die.' });
   }
 });
 
@@ -1383,7 +1383,7 @@ router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedR
     return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId), ...(rolls && { die: rolls }) });
   } catch (error) {
     logger.error('Error spending a feature die', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the feature die' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the feature die.' });
   }
 });
 
@@ -1411,7 +1411,7 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
     return res.status(200).json({ dryRun, ...outcome.result, ...(updated && { character: characterForReader(updated, access.isGm, userId) }) });
   } catch (error) {
     logger.error('Error re-syncing features', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to re-sync the features' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to re-sync the features.' });
   }
 });
 
@@ -1435,7 +1435,7 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
     return res.status(200).json(body);
   } catch (error) {
     logger.error('Error listing choices', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the choices' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the choices.' });
   }
 });
 
@@ -1465,7 +1465,7 @@ router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res
     return res.status(200).json({ character: characterForReader(updated, access.isGm, userId), choice: outcome.view, ...(outcome.learn !== undefined && { learn: outcome.learn }) });
   } catch (error) {
     logger.error('Error changing a choice', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the choice' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the choice.' });
   }
 });
 
@@ -1523,7 +1523,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
     logger.error('Error deleting character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to delete character',
+      message: 'Failed to delete character.',
     });
   }
 });
@@ -1742,7 +1742,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     logger.error('Error assigning character to campaign', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to assign character to campaign',
+      message: 'Failed to assign character to campaign.',
     });
   }
 });
@@ -1836,7 +1836,7 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     logger.error('Error copying character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to copy character',
+      message: 'Failed to copy character.',
     });
   }
 });

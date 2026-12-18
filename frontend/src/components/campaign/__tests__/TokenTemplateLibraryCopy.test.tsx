@@ -2,7 +2,7 @@
  * Copying a token template to another campaign says what happened.
  *
  * A copy that worked only closed the menu, with nothing to say it had, and a
- * refused one showed "Failed to copy template" without the server's reason.
+ * refused one showed "Failed to copy template." without the server's reason.
  * The menu could also be clicked again while the copy was on its way, making
  * a second copy. The library now names the campaign the template went to,
  * shows the server's reason for a refusal, and sends one copy at a time.

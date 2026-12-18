@@ -68,7 +68,7 @@ export function loadYouTubeApi(): Promise<YouTubeNamespace> {
     script.onerror = () => {
       loading = null;
       script.remove();
-      reject(new Error('The YouTube player could not be loaded'));
+      reject(new Error('The YouTube player could not be loaded.'));
     };
     document.head.appendChild(script);
   });

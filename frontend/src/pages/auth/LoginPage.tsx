@@ -70,14 +70,14 @@ export default function LoginPage() {
 
     // Validate email
     if (!email) {
-      errors.email = 'Email is required';
+      errors.email = 'Email is required.';
     } else if (!isValidEmail(email)) {
-      errors.email = 'Please enter a valid email address';
+      errors.email = 'Please enter a valid email address.';
     }
 
     // Validate password
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     }
 
     setFieldErrors(errors);
@@ -133,7 +133,7 @@ export default function LoginPage() {
             Welcome Back
           </h1>
           <p className="text-sm text-warm-gray">
-            Sign in to your Mistwarden account
+            Sign in to your Mistwarden account.
           </p>
         </div>
 

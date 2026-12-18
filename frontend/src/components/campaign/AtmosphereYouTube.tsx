@@ -106,7 +106,7 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
       <div className="px-1.5 pt-2 pb-1">
         <p className="truncate text-sm font-semibold text-ink">{nowPlaying?.title ?? 'YouTube video'}</p>
         <p className="truncate text-xs text-ink-secondary">
-          {failure ?? (blocked ? 'Tap Sound on to play' : fromGM ? 'YouTube · for everyone' : 'YouTube · from the DM')}
+          {failure ?? (blocked ? 'Tap Sound on to play.' : fromGM ? 'YouTube · for everyone' : 'YouTube · from the DM')}
         </p>
       </div>
     </aside>
