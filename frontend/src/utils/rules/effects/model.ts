@@ -20,7 +20,7 @@
  * A character's own passive features are never stored as instances: they are
  * evaluated from the sheet every time, so a corrected mapping applies at once.
  *
- * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale` and `aura` are evaluated so far (evaluate.ts),
+ * Only the kinds `bonus`, `set`, `roll`, `minRoll`, `proficiency`, `minusDice`, `acFloor`, `speedScale`, `aura` and `hpMaxKept` are evaluated so far (evaluate.ts),
  * `spellMod` (spellMods.ts), `condition` (services/effectConditions.ts),
  * and `critRange`, `critDice`, `attackCount`, `magicStrikes`, `attackOption`, `attackNote` and `attackIgnore` (attacks.ts), `kill` (kill.ts);
  * the others are declared so stored data needs no migration when they are.
@@ -76,7 +76,11 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
-export const CONTEXT_TAGS = ['vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight'] as const;
+export const CONTEXT_TAGS = [
+  'vsMagic', 'vsPoison', 'vsFrightened', 'vsCharmed', 'vsSeenEffect', 'inDimLight', 'targetWithin5ft', 'allyNearTarget', 'movedHalfSpeed', 'withProficiency', 'inSunlight',
+  // A save against a spell, or against being given one of these conditions (a generic aura's `saveAdvantage`, aura.ts).
+  'vsSpell', 'vsBlinded', 'vsDeafened', 'vsParalyzed', 'vsPetrified', 'vsPoisoned', 'vsRestrained', 'vsStunned',
+] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /** All listed tags must hold. Unarmored Defense (Monk) = ['noBodyArmor', 'noShield']; Fast Movement = ['noHeavyArmor']. */
 export type When = Array<SheetTag | ContextTag>;
@@ -120,8 +124,12 @@ export type Modifier =
   /**
    * An aura around the holder, as the map's zones work it (services/areaZones.ts featureAuras): `effect` is the area effect it gives
    * its own side within `feet` (Aura of Protection: protection, 10 feet, 30 from paladin level 18). None while the holder is unconscious.
+   * A generic aura names no `effect`: it gives `grants` (aura.ts auraGrantEffect) to the creatures `reach` names (allies where absent),
+   * and ends with the effect that carries it (a concentration, a duration) as well.
    */
-  | { kind: 'aura'; effect: (typeof AURA_EFFECTS)[number]; feet: Formula }
+  | ({ kind: 'aura'; feet: Formula } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
+  /** The hit point maximum cannot be reduced: a negative `hpMax` bonus counts for nothing while it lasts (evaluate.ts hpMaxTerms). */
+  | { kind: 'hpMaxKept' }
   /**
    * A base of its own (Mage Armor: AC 13 + Dexterity without body armor); `ifHigher` only where it beats the usual one.
    * `asWalk`, on a speed other than walking: the walking speed, where it is more than `value` (a swim speed equal to the walking speed).
@@ -209,7 +217,37 @@ export type AttackOn = (typeof ATTACK_ONS)[number];
 export const SPEED_FACTORS = [0, 0.5, 2] as const;
 /** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
 export const AURA_EFFECTS = ['protection', 'courage'] as const;
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
+/** Whom a generic aura reaches: its holder and its holder's side, every other side, or every creature (its holder too). */
+export const AURA_REACHES = ['allies', 'enemies', 'all'] as const;
+export type AuraReach = (typeof AURA_REACHES)[number];
+/** The conditions a generic aura's save advantage can name, each with the tag a roll reads it by (CONTEXT_TAGS). */
+export const AURA_SAVE_CONDITIONS = {
+  blinded: 'vsBlinded', charmed: 'vsCharmed', deafened: 'vsDeafened', frightened: 'vsFrightened', paralyzed: 'vsParalyzed',
+  petrified: 'vsPetrified', poisoned: 'vsPoisoned', restrained: 'vsRestrained', stunned: 'vsStunned',
+} as const satisfies Partial<Record<EffectCondition, ContextTag>>;
+export type AuraSaveCondition = keyof typeof AURA_SAVE_CONDITIONS;
+/** The die sides a generic aura's weapon die may have (a damage rider's: rules/fifthEdition.ts RIDER_DIE_SIDES). */
+export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
+/**
+ * What a generic aura gives each creature it reaches, as data (aura.ts auraGrantEffect turns it into modifiers and hooks):
+ * - `resist`: resistance to these damage types;
+ * - `conditionImmunity`: it can't be given these conditions;
+ * - `saveAdvantage`: advantage on every saving throw, on those against spells, or on those against the listed conditions;
+ * - `healPrompt`: said to the holder as its turn starts: with an action or a bonus action, one creature in the aura regains `dice` hit points;
+ * - `weaponDie`: `dice` of `type` more on each weapon hit;
+ * - `zeroHpRegain`: a creature at 0 hit points that starts its turn in the aura regains this many;
+ * - `hpMaxKept`: its hit point maximum cannot be reduced.
+ */
+export interface AuraGrants {
+  resist?: DamageType[];
+  conditionImmunity?: EffectCondition[];
+  saveAdvantage?: 'all' | 'spells' | AuraSaveCondition[];
+  healPrompt?: { dice: DiceFormula; action: 'action' | 'bonus' };
+  weaponDie?: { dice: { count: number; sides: (typeof AURA_WEAPON_DIE_SIDES)[number] }; type: DamageType };
+  zeroHpRegain?: Formula;
+  hpMaxKept?: true;
+}
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
 
 /**
  * A spell modifier, by what it does:
@@ -267,7 +305,8 @@ export type HookAction =
   | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
   | { tempHp: Formula | DiceFormula }
   | { prompt: string };
-export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction }
+/** `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
+export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 
 /** Declared now so stored data needs no migration later; not evaluated yet. */
 export interface Trigger { on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea'; reaction?: boolean; action: HookAction | { modifiers: Modifier[] } }

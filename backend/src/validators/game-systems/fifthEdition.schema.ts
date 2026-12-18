@@ -11,7 +11,7 @@ import {
   sheetLongTextSchema as longText,
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
-import { FORETOLD_MAX } from '../../utils/featureEntries';
+import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
 import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
@@ -300,6 +300,10 @@ const libraryLink = {
  * Inventory item
  * Most fields optional for quick item addition
  */
+/** Bounds of the item-use fields (C4): pieces fired before a recovery, spells an item lists. */
+const ITEM_USE_COUNT_MAX = 10000;
+const ITEM_SPELLS_MAX = 30;
+
 const inventoryItemSchema = z.object({
   name: shortText.min(1),
   quantity: z.number().int().min(0).optional(),
@@ -363,6 +367,24 @@ const inventoryItemSchema = z.object({
   hands: z.union([z.literal(1), z.literal(2)]).optional(),
   // Mistwarden (2026-12-15): the hand an equipped item is in, `each` for two of the row, one in each; absent, its place in the list decides (rules/fifthEdition.ts equipPlaces).
   hand: z.enum(['main', 'off', 'each']).optional(),
+  // Mistwarden (2026-12-18, C4; utils/rules/itemUse.ts): ammunition fired from this row since its last recovery (half
+  // comes back after the battle); the spells an item not in SRD_ITEM_SPELLS casts, with their charges and whose save DC
+  // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
+  // by the owner, never by a migration.
+  ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  itemSpells: z.object({
+    spells: z.array(z.object({
+      name: shortText.min(1),
+      level: z.number().int().min(0).max(9),
+      charges: z.number().int().min(0).max(FEATURE_USES_MAX),
+      perCharge: z.literal(true).optional(),
+      maxLevel: z.number().int().min(1).max(9).optional(),
+    })).max(ITEM_SPELLS_MAX),
+    from: z.enum(['item', 'wielder']),
+    saveDc: z.number().int().min(1).max(30).optional(),
+    attackBonus: z.number().int().min(-10).max(20).optional(),
+  }).optional(),
+  scroll: z.object({ spell: shortText.min(1), level: z.number().int().min(0).max(9).optional() }).optional(),
 });
 
 /**
