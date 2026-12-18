@@ -1,0 +1,164 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * GET and POST /api/characters/:id/choices (services/characterChoices.ts): who
+ * may (the owner, the campaign's GM; another player and a spectator are told
+ * it is not there), the list with its open picks and the level-up's step, a
+ * pick written with its entry, a refusal that writes nothing, an instance's
+ * own option (a FeatureMapping row), and a swap.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { GameSystem } from '@prisma/client';
+import request from 'supertest';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { getBlankTemplate } from '../../utils/character-templates';
+import { toJson } from '../../utils/prisma-json';
+
+const app = createTestApp();
+const blank = () => getBlankTemplate(GameSystem.FIFTH_EDITION).data as Record<string, unknown>;
+const INVOCATIONS = 'class:warlock:eldritch invocations';
+
+const warlockSheet = () => ({
+  ...blank(),
+  characterName: 'Mora',
+  classes: [{ name: 'Warlock', level: 4 }],
+  level: 4,
+  spellcasting: { ...(blank().spellcasting as object), cantrips: ['Eldritch Blast'] },
+  featuresAndTraits: [{ name: 'Eldritch Invocations', description: '' }],
+});
+
+type Who = { id: string; agent: request.Agent };
+const users: string[] = [];
+const campaigns: string[] = [];
+let gm: Who;
+let owner: Who;
+let otherPlayer: Who;
+let spectator: Who;
+let warlockId: string;
+// Invented, as an instance's own data would be: never a book's name in the repository.
+const ROW = { kind: 'class', owner: '*', name: 'testing glyph' };
+
+async function signedIn(displayName: string): Promise<Who> {
+  const user = await createTestUser({ displayName });
+  users.push(user.id);
+  const agent = request.agent(app);
+  expect((await agent.post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+  return { id: user.id, agent };
+}
+
+const list = (who: Who, query = '') => who.agent.get(`/api/characters/${warlockId}/choices${query}`);
+const change = (who: Who, body: object) => who.agent.post(`/api/characters/${warlockId}/choices`).send(body);
+const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: warlockId } })).data as Record<string, unknown>;
+
+beforeAll(async () => {
+  [gm, owner, otherPlayer, spectator] = [await signedIn('Choice DM'), await signedIn('Choice owner'), await signedIn('Choice other'), await signedIn('Choice watcher')];
+  const campaign = await createTestCampaign(gm.id, { gameSystem: 'FIFTH_EDITION' });
+  campaigns.push(campaign.id);
+  warlockId = (await prisma.character.create({ data: { userId: owner.id, campaignId: campaign.id, name: 'Mora', gameSystem: 'FIFTH_EDITION', data: toJson(warlockSheet()) } })).id;
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: gm.id, campaignId: campaign.id, role: 'GM', characterIds: [] },
+      { userId: owner.id, campaignId: campaign.id, role: 'PLAYER', characterIds: [warlockId] },
+      { userId: otherPlayer.id, campaignId: campaign.id, role: 'PLAYER', characterIds: [] },
+      { userId: spectator.id, campaignId: campaign.id, role: 'SPECTATOR', characterIds: [] },
+    ],
+  });
+});
+
+beforeEach(async () => {
+  await prisma.character.update({ where: { id: warlockId }, data: { data: toJson(warlockSheet()) } });
+  await prisma.featureMapping.deleteMany({ where: ROW });
+});
+
+afterAll(async () => {
+  await prisma.featureMapping.deleteMany({ where: ROW });
+  await prisma.featureMapping.deleteMany({ where: { kind: 'class', owner: 'warlock', name: 'eldritch invocations' } });
+  await prisma.character.deleteMany({ where: { id: warlockId } });
+  await cleanupCampaigns(campaigns);
+  await cleanupUsers(users);
+  await prisma.$disconnect();
+});
+
+describe('who may', () => {
+  it('turns away another player, a spectator and a caller not signed in', async () => {
+    expect((await list(otherPlayer)).status).toBe(404);
+    expect((await list(spectator)).status).toBe(404);
+    expect((await change(otherPlayer, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' })).status).toBe(404);
+    expect((await change(spectator, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' })).status).toBe(404);
+    expect((await request(app).get(`/api/characters/${warlockId}/choices`)).status).toBe(401);
+    expect(await stored()).not.toHaveProperty('choices');
+  });
+
+  it('lets the GM pick', async () => {
+    expect((await change(gm, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' })).status).toBe(200);
+  });
+});
+
+describe('the list', () => {
+  it('the open choices, and what the next level opens', async () => {
+    const res = await list(owner, '?class=Warlock&level=5');
+    expect(res.status).toBe(200);
+    expect(res.body.choices.map((c: { feature: string; open: number }) => [c.feature, c.open])).toEqual([[INVOCATIONS, 2], ['class:warlock:pact boon', 1]]);
+    expect(res.body.levelUp).toEqual([expect.objectContaining({ feature: INVOCATIONS, gained: 1, open: 3, swapOffered: false })]);
+  });
+
+  it('refuses a class without a level', async () => {
+    expect((await list(owner, '?class=Warlock')).status).toBe(400);
+  });
+});
+
+describe('a change', () => {
+  it('a pick is stored with its entry; a refusal writes nothing', async () => {
+    const res = await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Agonizing Blast' });
+    expect(res.status).toBe(200);
+    expect(res.body.choice).toMatchObject({ feature: INVOCATIONS, open: 1, picked: [{ option: 'agonizing blast', name: 'Agonizing Blast' }] });
+    const data = await stored();
+    expect(data.choices).toEqual([{ feature: INVOCATIONS, option: 'agonizing blast', level: 4 }]);
+    expect((data.featuresAndTraits as Array<{ name: string }>).map((e) => e.name)).toEqual(['Eldritch Invocations', 'Agonizing Blast']);
+    expect(res.body.character.data.choices).toEqual(data.choices);
+
+    const refused = await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Mire the Mind' });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toBe('Mire the Mind needs level 5');
+    expect(await stored()).toEqual(data);
+  });
+
+  it('takes a pick back, its entry with it, and drops the empty list', async () => {
+    expect((await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' })).status).toBe(200);
+    expect((await change(owner, { action: 'unpick', feature: INVOCATIONS, option: 'Beast Speech' })).status).toBe(200);
+    const data = await stored();
+    expect(data).not.toHaveProperty('choices');
+    expect(data.featuresAndTraits).toEqual(warlockSheet().featuresAndTraits);
+  });
+
+  it('a swap at a level, once', async () => {
+    await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' });
+    await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Eldritch Sight' });
+    expect((await change(owner, { action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Misty Visions' })).status).toBe(200);
+    const again = await change(owner, { action: 'swap', feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Armor of Shadows' });
+    expect(again.status).toBe(400);
+    expect(((await stored()).choices as Array<{ option: string }>).map((p) => p.option)).toEqual(['eldritch sight', 'misty visions']);
+  });
+
+  it("an instance's own option added to an SRD list, its effects copied onto the entry", async () => {
+    await prisma.featureMapping.create({ data: { ...ROW, mapping: toJson({ effects: [{ name: 'Testing Glyph', source: { kind: 'feature', name: 'Testing Glyph' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }] }) } });
+    await prisma.featureMapping.upsert({
+      where: { kind_owner_name: { kind: 'class', owner: 'warlock', name: 'eldritch invocations' } },
+      create: { kind: 'class', owner: 'warlock', name: 'eldritch invocations', mapping: toJson({ choice: { name: 'x', count: 1, options: [{ name: 'Testing Glyph' }], extend: true } }) },
+      update: {},
+    });
+    const res = await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Testing Glyph' });
+    expect(res.status).toBe(200);
+    expect((await stored()).featuresAndTraits).toEqual([
+      { name: 'Eldritch Invocations', description: '' },
+      expect.objectContaining({ name: 'Testing Glyph', effects: [expect.objectContaining({ name: 'Testing Glyph' })], blocksMode: { effects: 'computed' } }),
+    ]);
+  });
+
+  it('refuses a malformed request', async () => {
+    expect((await change(owner, { action: 'swap', feature: INVOCATIONS, option: 'Beast Speech' })).status).toBe(400);
+    expect((await change(owner, { action: 'pick', feature: 'class:fighter:fighting style', option: 'Archery' })).status).toBe(400);
+  });
+});
