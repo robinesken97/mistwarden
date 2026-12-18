@@ -83,7 +83,7 @@ it('shows damage the parser refuses as no roll too', () => {
     />
   );
   const damage = screen.getByText('1d4+');
-  expect(shownTitle(damage)).toBe('Invalid dice expression: Failed to evaluate expression');
+  expect(shownTitle(damage)).toBe('Invalid dice expression: Failed to evaluate expression.');
   fireEvent.click(damage);
   expect(onRoll).toHaveBeenCalledWith('1d4+', 'Knife Damage');
 });

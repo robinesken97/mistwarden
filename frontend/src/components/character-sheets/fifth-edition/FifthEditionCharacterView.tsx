@@ -799,7 +799,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onRoll && (
-        <p className="mt-2.5 text-center text-[13px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage, breakdown</p>
+        <p className="mt-2.5 text-center text-[13px] text-ink-secondary">Click to roll · right-click or long-press: advantage, disadvantage, breakdown.</p>
       )}
     </div>
   );
@@ -907,7 +907,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     showsSpells ? (
       <SpellcastingBlock spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
-      <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
+      <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )
   );
 

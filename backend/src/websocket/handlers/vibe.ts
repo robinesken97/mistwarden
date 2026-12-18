@@ -36,7 +36,7 @@ export function registerVibeHandlers(io: Server, socket: AuthenticatedSocket): v
       }
     } catch (error) {
       logger.error('vibe.update failed', { err: error });
-      socket.emit('error', { message: 'Failed to change the time of day' });
+      socket.emit('error', { message: 'Failed to change the time of day.' });
     }
   });
 }

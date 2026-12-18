@@ -115,36 +115,36 @@ export default function SetupWizardPage() {
 
     // Setup token
     if (!setupToken.trim()) {
-      errors.setupToken = 'Setup token is required';
+      errors.setupToken = 'Setup token is required.';
     }
 
     // Display name
     if (adminData.displayName.trim().length < DISPLAY_NAME_MIN_LENGTH) {
-      errors.displayName = 'Display name is required';
+      errors.displayName = 'Display name is required.';
     } else if (adminData.displayName.trim().length > DISPLAY_NAME_MAX_LENGTH) {
       errors.displayName = `Display name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer`;
     }
 
     // Email
     if (!adminData.email) {
-      errors.email = 'Email is required';
+      errors.email = 'Email is required.';
     } else if (!isValidEmail(adminData.email)) {
-      errors.email = 'Please enter a valid email address';
+      errors.email = 'Please enter a valid email address.';
     }
 
     // Password
     if (!adminData.password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     } else if (!isStrongPassword(adminData.password)) {
       errors.password =
-        'Password must be at least 12 characters with uppercase, lowercase, number, and special character';
+        'Password must be at least 12 characters with uppercase, lowercase, number, and special character.';
     }
 
     // Confirm password
     if (!adminData.confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password';
+      errors.confirmPassword = 'Please confirm your password.';
     } else if (adminData.password !== adminData.confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match';
+      errors.confirmPassword = 'Passwords do not match.';
     }
 
     setFieldErrors(errors);
@@ -155,9 +155,9 @@ export default function SetupWizardPage() {
     const errors: Record<string, string> = {};
 
     if (!systemConfig.instanceName) {
-      errors.instanceName = 'Instance name is required';
+      errors.instanceName = 'Instance name is required.';
     } else if (systemConfig.instanceName.length < 2) {
-      errors.instanceName = 'Instance name must be at least 2 characters';
+      errors.instanceName = 'Instance name must be at least 2 characters.';
     }
 
     setFieldErrors(errors);
@@ -232,7 +232,7 @@ export default function SetupWizardPage() {
       if (serverError) {
         setError(apiErrorMessage(err) || serverError);
       } else if (apiErrorStatus(err) === 400) {
-        setError('Setup has already been completed');
+        setError('Setup has already been completed.');
       } else {
         setError('An error occurred during setup. Please try again.');
       }
@@ -482,7 +482,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
           Create Admin Account
         </h2>
         <p className="text-sm text-stone-gray">
-          This account will have full system access
+          This account will have full system access.
         </p>
       </div>
 
@@ -679,7 +679,7 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
           Review & Confirm
         </h2>
         <p className="text-sm text-stone-gray">
-          Please review your configuration before completing setup
+          Please review your configuration before completing setup.
         </p>
       </div>
 

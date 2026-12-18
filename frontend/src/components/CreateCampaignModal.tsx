@@ -61,7 +61,7 @@ export default function CreateCampaignModal({
 
     // The box stops at the server's longest name; an empty one is refused here.
     if (!name.trim()) {
-      setError('Campaign name is required');
+      setError('Campaign name is required.');
       return;
     }
 
@@ -88,7 +88,7 @@ export default function CreateCampaignModal({
       // Close modal
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to create campaign');
+      setError(apiErrorMessage(err) || 'Failed to create campaign.');
     } finally {
       setLoading(false);
     }

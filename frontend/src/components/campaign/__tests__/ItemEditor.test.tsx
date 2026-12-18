@@ -107,7 +107,7 @@ describe('ItemForm', () => {
     const { dialog, onSave } = renderForm({ item: PLATE });
     expect(within(dialog).getByRole('radio', { name: 'Heavy' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByLabelText('Base AC')).toHaveValue(18);
-    expect(within(dialog).getByText('AC before Dexterity. Heavy armor adds no Dex bonus')).toBeInTheDocument();
+    expect(within(dialog).getByText('AC before Dexterity. Heavy armor adds no Dex bonus.')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Mithral/ }));
     expect(within(dialog).getByRole('switch', { name: 'Stealth disadvantage' })).toBeDisabled();
     expect(within(dialog).getByRole('combobox', { name: 'Strength requirement' })).toBeDisabled();

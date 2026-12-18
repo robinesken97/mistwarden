@@ -50,7 +50,7 @@ export default function OrphanedFilesPanel() {
     try {
       setReport(await api.listOrphanedFiles());
     } catch (err: unknown) {
-      setError(apiErrorMessage(err) ?? 'Failed to check the uploads folder');
+      setError(apiErrorMessage(err) ?? 'Failed to check the uploads folder.');
     } finally {
       setChecking(false);
     }
@@ -73,7 +73,7 @@ export default function OrphanedFilesPanel() {
       });
       setResult(deletionSummary(outcome));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err) ?? 'Failed to delete the files');
+      setError(apiErrorMessage(err) ?? 'Failed to delete the files.');
     } finally {
       setDeleting(false);
       setConfirming(false);

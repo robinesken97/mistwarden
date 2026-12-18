@@ -61,7 +61,7 @@ describe('a combatant whose token is on another map', () => {
 
   it('has its value set on its own map', () => {
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByTitle('Click to edit initiative value'));
+    fireEvent.click(screen.getByTitle('Click to edit initiative value.'));
     const input = screen.getByDisplayValue('7');
     fireEvent.change(input, { target: { value: '15' } });
     fireEvent.blur(input);

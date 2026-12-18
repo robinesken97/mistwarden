@@ -272,7 +272,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
       }
       onClose();
     } catch (err) {
-      setRefused(apiErrorMessage(err) || (err instanceof Error ? err.message : 'The change was not saved'));
+      setRefused(apiErrorMessage(err) || (err instanceof Error ? err.message : 'The change was not saved.'));
     } finally {
       setBusy(false);
     }

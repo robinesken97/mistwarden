@@ -525,7 +525,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     logger.error('Error creating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to create map',
+      message: 'Failed to create map.',
     });
   }
 });
@@ -575,7 +575,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     logger.error('Error fetching maps', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch maps',
+      message: 'Failed to fetch maps.',
     });
   }
 });
@@ -600,7 +600,7 @@ router.put('/folders', campaignGM, async (req: AuthenticatedRequest, res: Respon
     return res.status(200).json({ folders: orderedFolders(scenes.map((m) => m.folder), folders) });
   } catch (error) {
     logger.error('Error ordering scene folders', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders.' });
   }
 });
 
@@ -646,7 +646,7 @@ router.post(
         res.status(503).json({ error: 'Service Unavailable', message: UVTT_IMPORT_TOO_SLOW_MESSAGE });
       } else if (!(err instanceof QueueCallerLeft)) {
         logger.error('Error importing UVTT file:', err);
-        if (!res.headersSent) res.status(500).json({ error: 'Internal Server Error', message: 'Failed to import UVTT file' });
+        if (!res.headersSent) res.status(500).json({ error: 'Internal Server Error', message: 'Failed to import UVTT file.' });
       }
     } finally {
       if (uploaded) {
@@ -935,7 +935,7 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
         return undefined;
       }
       logger.error('Error importing UVTT file:', error);
-      return answer(500, { error: 'Internal Server Error', message: 'Failed to import UVTT file' });
+      return answer(500, { error: 'Internal Server Error', message: 'Failed to import UVTT file.' });
     }
 }
 
@@ -1039,7 +1039,7 @@ router.get(
         return res.send(uvttBuffer);
       } catch (error) {
         logger.error('Error exporting UVTT file:', error);
-        return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to export UVTT file' });
+        return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to export UVTT file.' });
       }
     });
   }
@@ -1126,7 +1126,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     logger.error('Error fetching map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch map',
+      message: 'Failed to fetch map.',
     });
   }
 });
@@ -1625,7 +1625,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     logger.error('Error updating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update map',
+      message: 'Failed to update map.',
     });
   }
 });
@@ -1698,7 +1698,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error deleting map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to delete map',
+      message: 'Failed to delete map.',
     });
   }
 });
@@ -1864,7 +1864,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
     return res.status(201).json({ map: copied.done });
   } catch (error) {
     logger.error('Error duplicating map', { err: error, kind });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate map' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate map.' });
   }
 };
 
@@ -1963,7 +1963,7 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     logger.error('Error setting current map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to set current map',
+      message: 'Failed to set current map.',
     });
   }
 });
@@ -2238,7 +2238,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     logger.error('Error adding token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to add token',
+      message: 'Failed to add token.',
     });
   }
 });
@@ -2660,7 +2660,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     logger.error('Error updating token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update token',
+      message: 'Failed to update token.',
     });
   }
 });
@@ -2773,7 +2773,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     return res.status(200).json({ message: `${moved.length} token(s) moved`, moved });
   } catch (error) {
     logger.error('Error moving tokens', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to move tokens' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to move tokens.' });
   }
 });
 
@@ -2857,7 +2857,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     logger.error('Error removing token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to remove token',
+      message: 'Failed to remove token.',
     });
   }
 });
@@ -2931,7 +2931,7 @@ router.get('/:id/walls', campaignMember, async (req: AuthenticatedRequest, res: 
     return res.status(200).json({ segments: wallsSentTo(req.campaignMembership!.role, map.wallSegments) });
   } catch (error) {
     logger.error('Error fetching wall segments', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch wall segments' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch wall segments.' });
   }
 });
 
@@ -2950,7 +2950,7 @@ router.get('/:id/drawings', campaignMember, async (req: AuthenticatedRequest, re
     return res.status(200).json({ drawings: await drawingsFor(id, role) });
   } catch (error) {
     logger.error('Error fetching drawings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch drawings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch drawings.' });
   }
 });
 
@@ -2974,7 +2974,7 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     return res.status(200).json({ areas: areas.filter((a) => followSentTo(role, userId, a, sight)) });
   } catch (error) {
     logger.error('Error fetching areas', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas.' });
   }
 });
 
@@ -3007,7 +3007,7 @@ router.post('/:id/areas', campaignGM, gmActionLimiter, async (req: Authenticated
     return res.status(201).json({ id: outcome.id });
   } catch (error) {
     logger.error('Error placing area', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to place the area' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to place the area.' });
   }
 });
 
@@ -3027,7 +3027,7 @@ router.delete('/:id/areas/:areaId', campaignGM, gmActionLimiter, async (req: Aut
     return res.status(200).json({ message: 'Area erased' });
   } catch (error) {
     logger.error('Error erasing area', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to erase the area' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to erase the area.' });
   }
 });
 
@@ -3046,7 +3046,7 @@ router.delete('/:id/areas', campaignGM, gmActionLimiter, async (req: Authenticat
     return res.status(200).json({ message: 'Areas cleared' });
   } catch (error) {
     logger.error('Error clearing areas', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the areas' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the areas.' });
   }
 });
 
@@ -3068,7 +3068,7 @@ router.post('/:id/exploration/reset', campaignGM, gmActionLimiter, async (req: A
     return res.status(200).json({ message: 'Explored areas reset' });
   } catch (error) {
     logger.error('Error resetting explored areas', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset explored areas' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset explored areas.' });
   }
 });
 
@@ -3107,7 +3107,7 @@ router.put('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Resp
     return res.status(200).json({ segments: next });
   } catch (error) {
     logger.error('Error replacing wall segments', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segments' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segments.' });
   }
 });
 
@@ -3156,7 +3156,7 @@ router.post('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Res
     return res.status(201).json({ segment, total: outcome.done });
   } catch (error) {
     logger.error('Error adding wall segment', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segment' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segment.' });
   }
 });
 
@@ -3241,7 +3241,7 @@ router.post('/:id/walls/batch', campaignGM, async (req: AuthenticatedRequest, re
     return res.status(200).json(answer);
   } catch (error) {
     logger.error('Error adding wall segments', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segments' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segments.' });
   }
 });
 
@@ -3273,7 +3273,7 @@ router.delete('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, r
     return res.status(200).json({ message: 'Wall segment deleted' });
   } catch (error) {
     logger.error('Error deleting wall segment', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete wall segment' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete wall segment.' });
   }
 });
 
@@ -3318,7 +3318,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
     return res.status(200).json({ segment: after });
   } catch (error) {
     logger.error('Error updating wall segment', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segment' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segment.' });
   }
 });
 
@@ -3339,7 +3339,7 @@ router.get('/:id/lights', campaignMember, async (req: AuthenticatedRequest, res:
     return res.status(200).json({ lights: lightsSentTo(req.campaignMembership!.role, map.lights) });
   } catch (error) {
     logger.error('Error fetching light sources:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch light sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch light sources.' });
   }
 });
 
@@ -3377,7 +3377,7 @@ router.put('/:id/lights', campaignGM, async (req: AuthenticatedRequest, res: Res
     return res.status(200).json({ lights: next });
   } catch (error) {
     logger.error('Error replacing light sources:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light sources.' });
   }
 });
 
@@ -3427,7 +3427,7 @@ router.post('/:id/lights', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.status(201).json({ light: added, total: outcome.done });
   } catch (error) {
     logger.error('Error adding light source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add light source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add light source.' });
   }
 });
 
@@ -3487,7 +3487,7 @@ router.patch('/:id/lights/:lightId', campaignGM, async (req: AuthenticatedReques
     return res.status(200).json({ light: outcome.done });
   } catch (error) {
     logger.error('Error updating light source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light source.' });
   }
 });
 
@@ -3521,7 +3521,7 @@ router.delete('/:id/lights/:lightId', campaignGM, async (req: AuthenticatedReque
     return res.status(200).json({ message: 'Light source deleted' });
   } catch (error) {
     logger.error('Error deleting light source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete light source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete light source.' });
   }
 });
 
@@ -3545,7 +3545,7 @@ router.get('/:id/fog', campaignGM, async (req: AuthenticatedRequest, res: Respon
       return res.status(409).json({ error: 'Conflict', message: error.message });
     }
     logger.error('Error fetching fog state', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch fog state' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch fog state.' });
   }
 });
 
@@ -3594,7 +3594,7 @@ router.post('/:id/fog/operation', campaignGM, async (req: AuthenticatedRequest, 
       return res.status(409).json({ error: 'Conflict', message: error.message });
     }
     logger.error('Error applying fog operation', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to apply fog operation' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to apply fog operation.' });
   }
 });
 
@@ -3634,7 +3634,7 @@ router.put('/:id/lighting', campaignGM, async (req: AuthenticatedRequest, res: R
     return res.status(200).json({ lightingEnabled: updated.lightingEnabled });
   } catch (error) {
     logger.error('Error updating lighting setting', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update lighting setting' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update lighting setting.' });
   }
 });
 

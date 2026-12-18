@@ -89,7 +89,7 @@ describe('SetupWizardPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
 
-    expect(await screen.findByText('Setup token is required')).toBeInTheDocument();
+    expect(await screen.findByText('Setup token is required.')).toBeInTheDocument();
     expect(screen.getByText('Create Admin Account')).toBeInTheDocument();
   });
 

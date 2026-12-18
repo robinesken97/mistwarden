@@ -117,8 +117,8 @@ describe('saving', () => {
     const onSave = open({ race: '', class: ' ' });
     pressSave();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Race is required');
-    expect(screen.getByRole('alert')).toHaveTextContent('Class is required');
+    expect(screen.getByRole('alert')).toHaveTextContent('Race is required.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Class is required.');
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -127,7 +127,7 @@ describe('saving', () => {
     pressSave();
 
     expect(shownTab()).toContain('Combat');
-    expect(screen.getAllByText('Maximum hit points must be at least 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Maximum hit points must be at least 1.').length).toBeGreaterThan(0);
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -147,7 +147,7 @@ describe('saving', () => {
     pressSave();
 
     expect(shownTab()).toContain('Combat');
-    expect(screen.getAllByText('Name this attack, or remove it').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Name this attack, or remove it.').length).toBeGreaterThan(0);
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -158,8 +158,8 @@ describe('saving', () => {
     });
     pressSave();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Name this item, or remove it');
-    expect(screen.getByRole('alert')).toHaveTextContent('Name this spell, or remove it');
+    expect(screen.getByRole('alert')).toHaveTextContent('Name this item, or remove it.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Name this spell, or remove it.');
   });
 
   it('names a spell save DC below 1', () => {
@@ -228,6 +228,6 @@ describe('what Save named', () => {
     tab(/Inventory/);
     fireEvent.click(screen.getByLabelText('Requires Attunement'));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Name this item, or remove it');
+    expect(screen.getByRole('alert')).toHaveTextContent('Name this item, or remove it.');
   });
 });

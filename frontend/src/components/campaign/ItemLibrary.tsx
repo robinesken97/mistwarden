@@ -261,7 +261,7 @@ function ItemLibraryContent() {
                           </Button>
                         )}
                       </div>
-                      <Hint>{from === 'server' ? 'Change edits it for this campaign. ' : ''}Give puts a copy on a character. {i.hidden ? 'Show lets the players see it' : 'Hide keeps it from the players'}</Hint>
+                      <Hint>{from === 'server' ? 'Change edits it for this campaign. ' : ''}Give puts a copy on a character. {i.hidden ? 'Show lets the players see it.' : 'Hide keeps it from the players.'}</Hint>
                     </Block>
                     {/* The source only here, as the open row's last line (mock itemvar 7). */}
                     <SourceHint from={i} />
@@ -407,14 +407,14 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
           <FieldLabel as="div">Give as</FieldLabel>
           <ChoiceSegments label="Give as" hideLabel describedBy={hintId} value={String(variant.bonus) as (typeof BONUS_CHOICES)[number][0]} options={BONUS_CHOICES}
             onChange={(v) => onChange({ bonus: Number(v) as Variant['bonus'], base: null })} />
-          <Hint id={hintId}>The bonus the copy gets. Base is the plain item</Hint>
+          <Hint id={hintId}>The bonus the copy gets. Base is the plain item.</Hint>
         </Block>
       ) : (
         <Block>
           <FieldLabel as="div">Base {noun}</FieldLabel>
           <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
             symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base ? itemDisplayName(base.name) : undefined} parts={base ? baseParts(base) : []} />
-          <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC' : 'The base gives the damage'}</Hint>
+          <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC.' : 'The base gives the damage.'}</Hint>
         </Block>
       )}
       {base && (
@@ -537,7 +537,7 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
                 <FieldLabel htmlFor={quantityField}>Quantity</FieldLabel>
                 <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
                   aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
-                <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped</Hint>
+                <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped.</Hint>
               </Block>
             </>
           )}

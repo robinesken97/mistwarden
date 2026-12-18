@@ -143,7 +143,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
           <button
             type="button"
             onClick={() => onSetLevel(kind, row.key, 'custom')}
-            title="Set this bonus by hand instead of deriving it"
+            title="Set this bonus by hand instead of deriving it."
             aria-label={`Override ${row.label}`}
             className={cn(ROW_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
           >
@@ -196,7 +196,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
               <button
                 type="button"
                 onClick={() => onChange(setProficiencyBonusOverride(statBlock, null))}
-                title="Go back to the value derived from Challenge Rating"
+                title="Go back to the value derived from Challenge Rating."
                 aria-label="Reset proficiency bonus"
                 className={cn(ROW_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
               >

@@ -196,7 +196,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const slot = data.slot ?? 'action';
   const spend = spendsSlot(mode, data.spend);
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
-    if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn' : 'The action is used this turn';
+    if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : 'The action is used this turn.';
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
     return {
       ...e,
@@ -398,7 +398,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   // In a fight, the attacker spends its action (one attack of it, SRD 5.1); out of one there is nothing to spend.
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const spend = spendsSlot(modeOf(automation, 'standardActions'), data.spend);
-    const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => (spend && e.action ? 'The action is used this turn' : { ...e, ...(spend && { action: true }) }));
+    const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => (spend && e.action ? 'The action is used this turn.' : { ...e, ...(spend && { action: true }) }));
     if (!changed.ok) return changed;
     if (spend) await resendInitiativeState(io, actor.campaignId);
   }

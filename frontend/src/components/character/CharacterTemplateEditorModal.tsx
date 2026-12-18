@@ -125,7 +125,7 @@ export default function CharacterTemplateEditorModal({
     } catch (err) {
       setError(
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-          'Failed to update the template'
+          'Failed to update the template.'
       );
     } finally {
       setSavingDetails(false);
@@ -168,7 +168,7 @@ export default function CharacterTemplateEditorModal({
       // Name each box the server refused, as the character editors do, so
       // whoever is over a limit knows what to shorten.
       showToast(
-        refusedSaveMessage(apiValidationIssues(err) ?? [], apiErrorMessage(err), 'Failed to save the sheet'),
+        refusedSaveMessage(apiValidationIssues(err) ?? [], apiErrorMessage(err), 'Failed to save the sheet.'),
         'error'
       );
       throw err;

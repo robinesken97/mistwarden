@@ -87,7 +87,7 @@ export default function NewCharacterTemplateModal({
     } catch (err) {
       const message =
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-        'Failed to create the template';
+        'Failed to create the template.';
       setError(message);
     } finally {
       setSaving(false);

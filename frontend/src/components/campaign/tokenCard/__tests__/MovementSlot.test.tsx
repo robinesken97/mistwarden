@@ -88,7 +88,7 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     fight({ movementFt: 0, action: true });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
     expect(screen.getByRole('button', { name: 'Use Dash' })).toBeDisabled();
-    expect(screen.getByText('The action is used this turn')).toBeInTheDocument();
+    expect(screen.getByText('The action is used this turn.')).toBeInTheDocument();
   });
 
   it('undoes Dash and gives the action back when the bonus action is not used', async () => {

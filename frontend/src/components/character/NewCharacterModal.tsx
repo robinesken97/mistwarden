@@ -49,7 +49,7 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     {
       value: 'blank',
       label: 'Blank Character Sheet',
-      description: 'Start with an empty Level 1 character',
+      description: 'Start with an empty Level 1 character.',
     },
     {
       value: 'fighter',
@@ -61,7 +61,7 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     {
       value: 'blank',
       label: 'Blank Character Sheet',
-      description: 'Start with an empty Level 1 character',
+      description: 'Start with an empty Level 1 character.',
     },
     {
       value: 'fighter',
@@ -73,7 +73,7 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     {
       value: 'blank',
       label: 'Blank Character Sheet',
-      description: 'Start with an empty character',
+      description: 'Start with an empty character.',
     },
     {
       value: 'privateinvestigator',
@@ -160,7 +160,7 @@ export default function NewCharacterModal({
         {
           value: 'blank',
           label: 'Blank Character',
-          description: 'Start with an empty flexible character sheet',
+          description: 'Start with an empty flexible character sheet.',
         },
         {
           value: 'basic',
@@ -198,7 +198,7 @@ export default function NewCharacterModal({
 
     // Validation
     if (name.trim().length < 2) {
-      setError('Character name must be at least 2 characters');
+      setError('Character name must be at least 2 characters.');
       return;
     }
 
@@ -273,7 +273,7 @@ export default function NewCharacterModal({
         setError(`${apiErrorMessage(err)}\n\n${errorList}`);
         console.error('Validation errors:', issues);
       } else {
-        setError(apiErrorMessage(err) || errorMessage(err) || 'Failed to create character');
+        setError(apiErrorMessage(err) || errorMessage(err) || 'Failed to create character.');
       }
     } finally {
       setLoading(false);
@@ -325,7 +325,7 @@ export default function NewCharacterModal({
             variant="secondary"
             disabled={loading || !isFormValid}
             onClick={publishAndCreate}
-            title="Create this character and also publish it as a template others can copy"
+            title="Create this character and also publish it as a template others can copy."
             className="disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Create &amp; Publish as Template
@@ -381,7 +381,7 @@ export default function NewCharacterModal({
                         </option>
                       ))}
                     </Select>
-                    <Hint>Assign to a campaign now, or leave unassigned for later</Hint>
+                    <Hint>Assign to a campaign now, or leave unassigned for later.</Hint>
                   </Block>
                 )}
 
@@ -409,8 +409,8 @@ export default function NewCharacterModal({
                     ))}
                   </Select>
                   <Hint>{isGameSystemLocked()
-                      ? 'Game system is inherited from the selected campaign'
-                      : 'Select a game system to use pre-built templates'}</Hint>
+                      ? 'Game system is inherited from the selected campaign.'
+                      : 'Select a game system to use pre-built templates.'}</Hint>
                 </Block>
 
                 {/* Template Selection (only if game system is selected) */}

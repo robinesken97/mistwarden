@@ -119,7 +119,7 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
               onClick={() => onDelete(index)}
               disabled={!canDelete}
               aria-label={`Remove ${period.name.trim() || `period ${index + 1}`}`}
-              title={canDelete ? 'Remove this period' : 'Cannot remove the only period'}
+              title={canDelete ? 'Remove this period' : 'Cannot remove the only period.'}
               className="touch-target inline-flex shrink-0 items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <Trash2 className="w-4 h-4" />
@@ -325,7 +325,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       setTimeout(onClose, 900);
     } catch (err) {
       console.error('Failed to save the times of day:', errorSummary(err));
-      showToast(apiErrorMessage(err) || 'Failed to save the times of day', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to save the times of day.', 'error');
     } finally {
       setIsSaving(false);
     }

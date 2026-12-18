@@ -77,7 +77,7 @@ export default function CharacterTemplatesPage() {
     try {
       setEditing(await api.getCharacterTemplate(summary.id));
     } catch {
-      showToast('Failed to open the template', 'error');
+      showToast('Failed to open the template.', 'error');
     } finally {
       setOpeningId(null);
     }
@@ -100,7 +100,7 @@ export default function CharacterTemplatesPage() {
       navigate(`/characters/${created.character.id}/edit`);
     } catch (err) {
       // The server says why, such as an account already at its most characters.
-      showToast(apiErrorMessage(err) || 'Failed to create a character from this template', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to create a character from this template.', 'error');
     } finally {
       setUsingId(null);
     }
@@ -115,7 +115,7 @@ export default function CharacterTemplatesPage() {
       setDeleting(null);
       refresh();
     } catch {
-      showToast('Failed to delete the template', 'error');
+      showToast('Failed to delete the template.', 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -134,7 +134,7 @@ export default function CharacterTemplatesPage() {
               <div>
                 <h1 className="text-3xl font-bold text-brand-ink mb-2">Character Templates</h1>
                 <p className="text-stone-gray">
-                  Starter sheets shared across this instance — copy one, or publish your own
+                  Starter sheets shared across this instance — copy one, or publish your own.
                 </p>
               </div>
             </div>
@@ -219,7 +219,7 @@ export default function CharacterTemplatesPage() {
           />
         ) : templates.length === 0 ? (
           <EmptyState
-            title={search || systemFilter || mineOnly ? 'No templates match your filters' : 'No templates yet'}
+            title={search || systemFilter || mineOnly ? 'No templates match your filters.' : 'No templates yet'}
             description={
               search || systemFilter || mineOnly
                 ? 'Try clearing the search or filters.'
@@ -329,7 +329,7 @@ export default function CharacterTemplatesPage() {
           onClose={() => setShowImport(false)}
           onImport={async ({ name, gameSystem, data, description }) => {
             await api.createCharacterTemplate({ name, gameSystem, data, description });
-            showToast('Template published from the imported file', 'success');
+            showToast('Template published from the imported file.', 'success');
             refresh();
           }}
         />

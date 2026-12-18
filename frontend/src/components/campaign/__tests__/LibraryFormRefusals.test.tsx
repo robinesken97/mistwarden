@@ -2,7 +2,7 @@
  * The Creature Library and Token Templates say why the server refused, and
  * their boxes stop where the server's limits are.
  *
- * Every refusal showed a fixed sentence, such as "Failed to create creature",
+ * Every refusal showed a fixed sentence, such as "Failed to create creature.",
  * so a stat block over 64 KB, or one field over its limit, gave the GM nothing
  * to go on. No text box had a limit, so the form took what the server would
  * refuse. The forms now show the server's reason, and each box stops at the

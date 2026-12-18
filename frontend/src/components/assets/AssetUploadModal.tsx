@@ -251,17 +251,17 @@ export default function AssetUploadModal({
 
   const handleUpload = async () => {
     if (!selectedFile) {
-      setError('Please select a file');
+      setError('Please select a file.');
       return;
     }
 
     if (!name.trim()) {
-      setError('Please enter a name for the asset');
+      setError('Please enter a name for the asset.');
       return;
     }
 
     if (assetScope === AssetScope.CAMPAIGN && !selectedCampaignId) {
-      setError('Please select a campaign');
+      setError('Please select a campaign.');
       return;
     }
 
@@ -299,7 +299,7 @@ export default function AssetUploadModal({
         onClose();
       }, 500);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to upload asset');
+      setError(apiErrorMessage(err) || 'Failed to upload asset.');
       setUploadProgress(0);
     } finally {
       setUploading(false);
@@ -557,7 +557,7 @@ export default function AssetUploadModal({
                 ) : (
                   <>
                     <Upload className="w-12 h-12 mx-auto mb-3 text-stone-gray/40" />
-                    <p className="text-stone-gray font-medium mb-1">Drag and drop your file here</p>
+                    <p className="text-stone-gray font-medium mb-1">Drag and drop your file here.</p>
                     <p className="text-sm text-stone-gray">or click to browse</p>
                   </>
                 )}

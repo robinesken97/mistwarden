@@ -232,7 +232,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // only when it has a warning; a refused or lost call leaves the sheet saved and says so.
   const chargeEquipChange = async (fight: { socket: NonNullable<typeof socket>; tokenId: string }, change: ReturnType<typeof equipChangeOf>) => {
     if (!change) return;
-    const answer = await fight.socket.equipChange({ tokenId: fight.tokenId, change }).catch((): { ok: false; error: string } => ({ ok: false, error: 'No answer from the server' }));
+    const answer = await fight.socket.equipChange({ tokenId: fight.tokenId, change }).catch((): { ok: false; error: string } => ({ ok: false, error: 'No answer from the server.' }));
     if (!answer.ok) showToast?.(`The change is saved, but the turn was not updated: ${answer.error}`, 'error');
     else if (answer.warning) showToast?.(answer.warning, 'warning');
   };
