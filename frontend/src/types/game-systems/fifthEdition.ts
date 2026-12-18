@@ -12,6 +12,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { ItemSpellList } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
 /**
@@ -243,6 +244,12 @@ export interface FifthEditionInventoryItem {
   hands?: 1 | 2;
   /** The hand an equipped item is in; `each` is two of the row, one in each. Absent, its place in the list decides (rules/fifthEdition.ts equipPlaces). */
   hand?: 'main' | 'off' | 'each';
+  /** Ammunition fired from this row since its last recovery (utils/rules/itemUse.ts; the server's item.ammo.* events). */
+  ammoSpent?: number;
+  /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
+  itemSpells?: ItemSpellList;
+  /** A Spell Scroll's spell and level, where its name does not give them. */
+  scroll?: { spell: string; level?: number };
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */

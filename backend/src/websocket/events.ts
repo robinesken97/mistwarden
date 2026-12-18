@@ -32,6 +32,7 @@ import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
 import { registerEffectHandlers } from './handlers/effects';
 import { registerEconomyHandlers } from './handlers/economy';
+import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerAreaZoneHooks } from '../services/areaZones';
@@ -357,6 +358,7 @@ export function registerEventHandlers(io: Server): void {
     registerAreaHandlers(io, socket);
     registerEffectHandlers(io, socket);
     registerEconomyHandlers(io, socket);
+    registerItemUseHandlers(io, socket);
     registerDamageHandlers(io, socket);
 
     // ============================================

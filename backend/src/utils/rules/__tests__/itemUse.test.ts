@@ -1,0 +1,221 @@
+// Added for Mistwarden on 2026-12-18 (C4).
+/**
+ * utils/rules/itemUse.ts: ammunition (SRD 5.1 Weapon Properties, Ammunition),
+ * spells cast from wands and staffs (Magic Items, Spells; each item's text),
+ * the Spell Scroll; and the file's byte-for-byte copy in the frontend.
+ */
+import { readFileSync } from 'fs';
+import path from 'path';
+import {
+  ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
+  scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
+} from '../itemUse';
+import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
+
+describe('the item-use rules file', () => {
+  it('is the same file in the browser and on the server', () => {
+    const backend = readFileSync(path.resolve(__dirname, '../itemUse.ts'), 'utf8');
+    const frontend = readFileSync(path.resolve(__dirname, '../../../../../frontend/src/utils/rules/itemUse.ts'), 'utf8');
+    expect(frontend).toBe(backend);
+  });
+});
+
+const longbow: UseRow = { name: 'Longbow', properties: ['Ammunition (range 150/600)', 'Heavy', 'Two-handed'] };
+const crossbow: UseRow = { name: 'Light Crossbow', properties: ['Ammunition (range 80/320)', 'Loading', 'Two-handed'] };
+
+describe('ammunition', () => {
+  it('reads which weapons fire it and which ammunition they fire', () => {
+    expect(usesAmmunition(longbow)).toBe(true);
+    expect(usesAmmunition({ properties: ['Finesse', 'Light', 'Thrown (range 20/60)'] })).toBe(false);
+    expect(weaponAmmoKind(longbow)).toBe('arrow');
+    expect(weaponAmmoKind({ name: '+1 Shortbow' })).toBe('arrow');
+    expect(weaponAmmoKind(crossbow)).toBe('bolt');
+    expect(weaponAmmoKind({ name: 'Hand Crossbow' })).toBe('bolt');
+    expect(weaponAmmoKind({ name: 'Sling' })).toBe('bullet');
+    expect(weaponAmmoKind({ name: 'Blowgun' })).toBe('needle');
+    expect(weaponAmmoKind({ name: 'Star Thrower' })).toBeNull();
+  });
+
+  it('knows an ammunition row by its name, a magic one too, and not a shield named for arrows', () => {
+    expect(ammoKindOf({ name: 'Arrows' })).toBe('arrow');
+    expect(ammoKindOf({ name: '+1 Arrows' })).toBe('arrow');
+    expect(ammoKindOf({ name: 'Arrow of Slaying' })).toBe('arrow');
+    expect(ammoKindOf({ name: 'Crossbow bolts' })).toBe('bolt');
+    expect(ammoKindOf({ name: 'Sling bullets (20)' })).toBe('bullet');
+    expect(ammoKindOf({ name: 'Blowgun needles' })).toBe('needle');
+    expect(ammoKindOf({ name: 'Arrow-Catching Shield' })).toBeNull();
+    expect(ammoKindOf({ name: 'Rope' })).toBeNull();
+    expect(ammoKindOf({ name: 'Elven arrows', subtype: 'Ammunition' })).toBe('arrow');
+  });
+
+  it('spends one piece of the matching row on an attack, and counts it as expended', () => {
+    const inventory: UseRow[] = [longbow, { name: 'Crossbow bolts', quantity: 10 }, { name: 'Arrows', quantity: 20 }];
+    const shot = spendAmmunition(inventory, 0);
+    expect(shot).toMatchObject({ ok: true, index: 2, left: 19 });
+    if (!shot.ok) throw new Error(shot.error);
+    expect(shot.inventory[2]).toEqual({ name: 'Arrows', quantity: 19, ammoSpent: 1 });
+    expect(shot.inventory[1]).toBe(inventory[1]);
+    expect(inventory[2]).toEqual({ name: 'Arrows', quantity: 20 });
+    const again = spendAmmunition(shot.inventory, 0);
+    expect(again.ok && again.inventory[2]).toEqual({ name: 'Arrows', quantity: 18, ammoSpent: 2 });
+  });
+
+  it('fires plain ammunition before magic ammunition, and a picked row when one is named', () => {
+    const inventory: UseRow[] = [longbow, { name: '+1 Arrows', quantity: 5, libraryBonus: 1 }, { name: 'Arrows', quantity: 3 }];
+    expect(spendAmmunition(inventory, 0)).toMatchObject({ ok: true, index: 2 });
+    expect(spendAmmunition(inventory, 0, 1)).toMatchObject({ ok: true, index: 1, left: 4 });
+  });
+
+  it('refuses ammunition the weapon does not fire, and a weapon without the property', () => {
+    const inventory: UseRow[] = [longbow, { name: 'Crossbow bolts', quantity: 10 }, { name: 'Dagger', properties: ['Finesse'] }];
+    expect(spendAmmunition(inventory, 0, 1)).toEqual({ ok: false, error: 'Longbow fires arrows, not crossbow bolts' });
+    expect(spendAmmunition(inventory, 2)).toEqual({ ok: false, error: 'Dagger does not fire ammunition' });
+    expect(spendAmmunition(inventory, 0, 2)).toEqual({ ok: false, error: 'That item is no ammunition' });
+    expect(spendAmmunition(inventory, 7)).toEqual({ ok: false, error: 'No item at that place in the inventory' });
+  });
+
+  it('warns, and spends nothing, when none is left', () => {
+    const inventory: UseRow[] = [longbow, { name: 'Arrows', quantity: 0, ammoSpent: 20 }];
+    expect(spendAmmunition(inventory, 0)).toEqual({ ok: true, index: null, inventory, left: 0, warning: 'No arrows left for Longbow' });
+    expect(spendAmmunition(inventory, 0, 1)).toMatchObject({ ok: true, index: null, warning: 'No Arrows left' });
+  });
+
+  it('keeps the row at none after the last piece, with a warning', () => {
+    const shot = spendAmmunition([longbow, { name: 'Arrows', quantity: 1 }], 0);
+    expect(shot).toMatchObject({ ok: true, index: 1, left: 0, warning: 'That was the last of the Arrows' });
+    expect(shot.ok && shot.inventory[1]).toEqual({ name: 'Arrows', quantity: 0, ammoSpent: 1 });
+  });
+
+  it('gives a weapon of an unknown name the first ammunition row with some', () => {
+    const inventory: UseRow[] = [{ name: 'Star Thrower', properties: ['Ammunition'] }, { name: 'Sling bullets', quantity: 0 }, { name: 'Crossbow bolts', quantity: 2 }];
+    expect(spendAmmunition(inventory, 0)).toMatchObject({ ok: true, index: 2, left: 1 });
+  });
+
+  it('recovers half the expended ammunition, rounded down, and starts the count over', () => {
+    const inventory: UseRow[] = [longbow, { name: 'Arrows', quantity: 2, ammoSpent: 7 }, { name: 'Crossbow bolts', quantity: 0, ammoSpent: 1 }, { name: 'Rope' }];
+    const { inventory: after, recovered } = recoverAmmunition(inventory);
+    expect(recovered).toEqual([{ index: 1, name: 'Arrows', count: 3 }, { index: 2, name: 'Crossbow bolts', count: 0 }]);
+    expect(after[1]).toEqual({ name: 'Arrows', quantity: 5 });
+    expect(after[2]).toEqual({ name: 'Crossbow bolts', quantity: 0 });
+    expect(after[3]).toBe(inventory[3]);
+    expect(recoverAmmunition(after).recovered).toEqual([]);
+  });
+
+  it('counts an unset quantity as one', () => {
+    expect(quantityOf({})).toBe(1);
+    expect(quantityOf({ quantity: 0 })).toBe(0);
+  });
+});
+
+const wielder = { saveDc: 14, attackBonus: 6, abilityModifier: 3 };
+
+describe('spells cast from items', () => {
+  it('lists the SRD wands and staffs that cast spells, each with charges in the charge table', () => {
+    for (const name of Object.keys(SRD_ITEM_SPELLS)) expect(SRD_CHARGED_ITEMS[name]).toBeDefined();
+    expect(itemSpellsOf({ name: 'Staff of Fire' })?.spells.map((s) => [s.name, s.charges])).toEqual([['Burning Hands', 1], ['Fireball', 3], ['Wall of Fire', 4]]);
+    expect(itemSpellsOf({ name: 'Rope' })).toBeUndefined();
+  });
+
+  it('casts a wand spell at its level for one charge, a level higher for each charge more, with the wand\'s DC', () => {
+    expect(itemSpellCast({ name: 'Wand of Fireballs' }, 'Fireball', wielder)).toEqual({ ok: true, spell: 'Fireball', level: 3, charges: 1, from: 'item', saveDc: 15 });
+    expect(itemSpellCast({ name: 'Wand of Fireballs' }, 'fireball', wielder, 3)).toMatchObject({ ok: true, level: 5, charges: 3, saveDc: 15 });
+    expect(itemSpellCast({ name: 'Wand of Magic Missiles' }, 'Magic Missile', wielder, 2)).toEqual({ ok: true, spell: 'Magic Missile', level: 2, charges: 2, from: 'item' });
+    expect(itemSpellCast({ name: 'Wand of Fireballs' }, 'Fireball', wielder, 8)).toEqual({ ok: false, error: 'Wand of Fireballs casts Fireball at level 9 at most' });
+  });
+
+  it('uses the wielder\'s numbers for a staff that says so, and holds Cure Wounds to 4th level', () => {
+    expect(itemSpellCast({ name: 'Staff of Healing' }, 'Cure Wounds', wielder, 4)).toEqual({ ok: true, spell: 'Cure Wounds', level: 4, charges: 4, from: 'wielder', ...wielder });
+    expect(itemSpellCast({ name: 'Staff of Healing' }, 'Cure Wounds', wielder, 5)).toEqual({ ok: false, error: 'Staff of Healing casts Cure Wounds at level 4 at most' });
+    expect(itemSpellCast({ name: 'Staff of Fire' }, 'Fireball', wielder)).toMatchObject({ ok: true, level: 3, charges: 3, saveDc: 14, attackBonus: 6 });
+  });
+
+  it('casts a spell at the level the item names, and one that costs no charge', () => {
+    expect(itemSpellCast({ name: 'Staff of Power' }, 'Fireball', wielder)).toMatchObject({ ok: true, level: 5, charges: 5 });
+    expect(itemSpellCast({ name: 'Staff of Frost' }, 'Wall of Ice', wielder)).toMatchObject({ ok: true, level: 6, charges: 4 });
+    expect(itemSpellCast({ name: 'Staff of the Magi' }, 'Light', wielder)).toMatchObject({ ok: true, level: 0, charges: 0 });
+  });
+
+  it('refuses a spell the item does not cast, a cost it does not take, and an item that casts none', () => {
+    expect(itemSpellCast({ name: 'Staff of Fire' }, 'Cone of Cold', wielder)).toEqual({ ok: false, error: 'Staff of Fire does not cast Cone of Cold' });
+    expect(itemSpellCast({ name: 'Staff of Fire' }, 'Fireball', wielder, 4)).toEqual({ ok: false, error: 'Fireball takes 3 charges' });
+    expect(itemSpellCast({ name: 'Wand of Fireballs' }, 'Fireball', wielder, 0)).toEqual({ ok: false, error: 'Fireball takes at least 1 charge' });
+    expect(itemSpellCast({ name: 'Wand of Paralysis' }, 'Hold Person', wielder)).toEqual({ ok: false, error: 'Wand of Paralysis casts no spells' });
+  });
+
+  it('reads an item\'s own list before the SRD\'s', () => {
+    const row = { name: 'Rod of Embers', itemSpells: { from: 'item' as const, saveDc: 13, attackBonus: 5, spells: [{ name: 'Fire Bolt', level: 0, charges: 1 }] } };
+    expect(itemSpellCast(row, 'Fire Bolt', wielder)).toEqual({ ok: true, spell: 'Fire Bolt', level: 0, charges: 1, from: 'item', saveDc: 13, attackBonus: 5 });
+  });
+});
+
+describe('charges', () => {
+  const wand = { name: 'Wand of Fireballs', charges: { max: 7, used: 5, recharge: 'dawn', rechargeRoll: '1d6+1' } };
+
+  it('spends charges and says what is left', () => {
+    const spent = spendItemCharges(wand, 1);
+    expect(spent).toEqual({ ok: true, row: { ...wand, charges: { ...wand.charges, used: 6 } }, left: 1, lastChargeD20: false });
+  });
+
+  it('asks for the d20 when the last charge of an item whose text says so is spent', () => {
+    expect(spendItemCharges(wand, 2)).toMatchObject({ ok: true, left: 0, lastChargeD20: true });
+    expect(spendItemCharges({ name: 'Wand of Magic Detection', charges: { max: 3, used: 2, recharge: 'dawn' } }, 1)).toMatchObject({ ok: true, left: 0, lastChargeD20: false });
+  });
+
+  it('refuses more charges than are left, and an item without charges', () => {
+    expect(spendItemCharges(wand, 3)).toEqual({ ok: false, error: 'Wand of Fireballs has 2 charges left' });
+    expect(spendItemCharges({ name: 'Rope' }, 1)).toEqual({ ok: false, error: 'Rope has no charges' });
+  });
+
+  it('gives a stored SRD row without charges its full charges', () => {
+    expect(chargesOf({ name: 'Staff of Fire' })).toEqual({ max: 10, used: 0, recharge: 'dawn', rechargeRoll: '1d6+4' });
+    expect(spendItemCharges({ name: 'Staff of Fire' }, 3)).toMatchObject({ ok: true, left: 7, row: { charges: { max: 10, used: 3 } } });
+  });
+});
+
+describe('the Spell Scroll', () => {
+  it('reads the spell and level off a row', () => {
+    expect(scrollSpellOf({ name: 'Spell Scroll (Fireball)', subtype: 'Level 3' })).toEqual({ spell: 'Fireball', level: 3 });
+    expect(scrollSpellOf({ name: 'Spell Scroll: Shield' })).toEqual({ spell: 'Shield', level: null });
+    expect(scrollSpellOf({ name: 'Spell Scroll (3rd Level)' })).toEqual({ spell: null, level: 3 });
+    expect(scrollSpellOf({ name: 'Spell Scroll', scroll: { spell: 'Light', level: 0 } })).toEqual({ spell: 'Light', level: 0 });
+    expect(scrollSpellOf({ name: 'Scroll case' })).toBeNull();
+    expect(levelWord('Cantrip')).toBe(0);
+    expect(levelWord('9th-level')).toBe(9);
+  });
+
+  it('gives the save DC and attack bonus of the Spell Scroll table', () => {
+    expect(SPELL_SCROLL_NUMBERS.map((n) => n.saveDc)).toEqual([13, 13, 13, 15, 15, 17, 17, 18, 18, 19]);
+    expect(SPELL_SCROLL_NUMBERS.map((n) => n.attackBonus)).toEqual([5, 5, 5, 7, 7, 9, 9, 10, 10, 11]);
+  });
+
+  it('casts a spell the reader can cast, a cantrip whatever their slots', () => {
+    expect(readScroll({ level: 3, onClassList: true, highestSlot: 3 })).toEqual({ outcome: 'cast', saveDc: 15, attackBonus: 7 });
+    expect(readScroll({ level: 0, onClassList: true, highestSlot: 0 })).toEqual({ outcome: 'cast', saveDc: 13, attackBonus: 5 });
+  });
+
+  it('asks for a check of DC 10 + the level above the reader\'s slots, and a failure loses the spell', () => {
+    expect(readScroll({ level: 5, onClassList: true, highestSlot: 3 })).toEqual({ outcome: 'check', dc: 15 });
+    expect(readScroll({ level: 5, onClassList: true, highestSlot: 3, check: 15 })).toEqual({ outcome: 'cast', saveDc: 17, attackBonus: 9 });
+    expect(readScroll({ level: 5, onClassList: true, highestSlot: 3, check: 14 })).toEqual({ outcome: 'failed', dc: 15 });
+  });
+
+  it('is unintelligible off the reader\'s class list, and kept', () => {
+    const reading = readScroll({ level: 1, onClassList: false, highestSlot: 9 });
+    expect(reading).toEqual({ outcome: 'unintelligible' });
+    expect(scrollUsedUp(reading)).toBe(false);
+    expect(scrollUsedUp({ outcome: 'failed', dc: 12 })).toBe(true);
+    expect(scrollUsedUp({ outcome: 'check', dc: 12 })).toBe(false);
+  });
+
+  it('tells the class list from the library\'s, and says when it cannot', () => {
+    expect(onClassList(['Sorcerer', 'Wizard'], ['wizard'])).toBe(true);
+    expect(onClassList(['Cleric'], ['Fighter', 'Wizard'])).toBe(false);
+    expect(onClassList([], ['Wizard'])).toBeNull();
+  });
+
+  it('uses up one of the row, the row gone at none', () => {
+    const inventory: UseRow[] = [{ name: 'Spell Scroll (Light)', quantity: 2 }, { name: 'Rope' }];
+    expect(useUpOne(inventory, 0)).toEqual([{ name: 'Spell Scroll (Light)', quantity: 1 }, { name: 'Rope' }]);
+    expect(useUpOne([{ name: 'Spell Scroll (Light)' }, { name: 'Rope' }], 0)).toEqual([{ name: 'Rope' }]);
+  });
+});

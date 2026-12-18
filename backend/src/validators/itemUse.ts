@@ -1,0 +1,53 @@
+// Added for Mistwarden on 2026-12-18 (C4).
+/**
+ * The payloads of the item-use events (services/itemUse.ts): a shot's
+ * ammunition, the ammunition recovered after a battle, a spell cast from a
+ * wand or staff, a Spell Scroll read. Every place is an index into the
+ * character's inventory, checked against the row's name where the client
+ * sends one, so a list changed in between is refused, not misread.
+ */
+
+import { z } from 'zod';
+
+const id = z.string().min(1).max(100);
+const place = z.number().int().min(0).max(10000);
+const name = z.string().trim().min(1).max(200);
+
+/** `item.ammo.spend`: one attack with the weapon at `weaponIndex` fires a piece of `ammoIndex` (else the server picks); `spend: false` keeps it in suggest mode. */
+export const AmmoSpendSchema = z.object({
+  characterId: id,
+  weaponIndex: place,
+  weaponName: name.optional(),
+  ammoIndex: place.optional(),
+  spend: z.boolean().optional(),
+}).strict();
+export type AmmoSpend = z.infer<typeof AmmoSpendSchema>;
+
+/** `item.ammo.recover`: the minute's search after the battle. */
+export const AmmoRecoverSchema = z.object({ characterId: id }).strict();
+export type AmmoRecover = z.infer<typeof AmmoRecoverSchema>;
+
+/** `item.charges.cast`: cast `spell` from the item at `itemIndex` for `charges` (its cost where unset); `spend: false` keeps them in suggest mode. */
+export const ChargesCastSchema = z.object({
+  characterId: id,
+  itemIndex: place,
+  itemName: name.optional(),
+  spell: name,
+  charges: z.number().int().min(0).max(100).optional(),
+  spend: z.boolean().optional(),
+}).strict();
+export type ChargesCast = z.infer<typeof ChargesCastSchema>;
+
+/**
+ * `item.scroll.read`: read the Spell Scroll at `itemIndex`. Where the spell is above what the reader can cast, the server
+ * rolls the ability check (d20 + the spellcasting ability modifier) in `mode`; `onClassList` is the GM's word where the
+ * library does not say which lists hold the spell.
+ */
+export const ScrollReadSchema = z.object({
+  characterId: id,
+  itemIndex: place,
+  itemName: name.optional(),
+  mode: z.enum(['normal', 'advantage', 'disadvantage']).optional(),
+  onClassList: z.boolean().optional(),
+}).strict();
+export type ScrollRead = z.infer<typeof ScrollReadSchema>;

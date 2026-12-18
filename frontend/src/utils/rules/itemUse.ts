@@ -1,0 +1,378 @@
+// Added for Mistwarden on 2026-12-18 (C4).
+/**
+ * Using up what a 5E inventory holds (SRD 5.1): the ammunition a ranged
+ * attack fires, the charges an item spends to cast a spell, and a Spell
+ * Scroll read. Pure functions over inventory rows; the server spends with
+ * them (services/itemUse.ts: item.ammo.spend, item.ammo.recover,
+ * item.charges.cast, item.scroll.read).
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED FILE — it exists in
+ *   backend/src/utils/rules/itemUse.ts
+ *   frontend/src/utils/rules/itemUse.ts
+ * byte for byte. backend/src/utils/rules/__tests__/itemUse.test.ts compares
+ * the two.
+ * ---------------------------------------------------------------------------
+ *
+ * Rules (SRD 5.1):
+ * - Weapon Properties, Ammunition: each attack with the weapon expends one
+ *   piece; at the end of the battle half the expended ammunition is
+ *   recovered by taking a minute to search the battlefield.
+ * - Magic Items, Activating an Item, Spells: a spell cast from an item is
+ *   cast at its lowest level and spends no slot, unless the item says
+ *   otherwise; an item that uses the wielder's spellcasting ability uses
+ *   theirs, +0 for a creature without one, the proficiency bonus applying.
+ * - Each wand's and staff's own text: the spells, their charges, the save DC
+ *   (the item's, or the wielder's).
+ * - Spell Scroll: cast only from a scroll whose spell is on the reader's class
+ *   list; one of a higher level than the reader can normally cast asks for an
+ *   ability check with the spellcasting ability, DC 10 + the spell's level,
+ *   and a failure takes the spell off the scroll; cast or failed, the scroll
+ *   is gone. The spell's level gives its save DC and attack bonus.
+ *
+ * shortcut: which ammunition a weapon fires is read off the names (a bow arrows, a crossbow bolts, a sling bullets, a blowgun needles); the SRD names the pairs only in its item names. A weapon of another name takes any ammunition row, the first that has some.
+ * shortcut: half the expended ammunition is rounded down; the SRD sections read state no rounding for it.
+ */
+
+import { srdChargedItem } from './effects/chargedItems';
+
+/** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
+export interface UseRow {
+  name: string;
+  quantity?: number;
+  kind?: string;
+  subtype?: string;
+  properties?: readonly string[];
+  bonus?: number;
+  libraryBonus?: number;
+  rarity?: string;
+  consumable?: boolean;
+  charges?: { max: number; used: number; recharge: string; rechargeRoll?: string };
+  /** Ammunition fired from this row since its last recovery. */
+  ammoSpent?: number;
+  /** The spells the item casts, where its row names its own (an item not in SRD_ITEM_SPELLS). */
+  itemSpells?: ItemSpellList;
+  /** A Spell Scroll's spell, where its row names it. */
+  scroll?: { spell: string; level?: number };
+}
+
+export type UseOutcome<T extends object> = ({ ok: true } & T) | { ok: false; error: string };
+
+const lower = (s: string) => s.trim().toLowerCase();
+/** A row's count: an unset quantity is one. */
+export const quantityOf = (row: Pick<UseRow, 'quantity'>): number => (typeof row.quantity === 'number' && Number.isFinite(row.quantity) ? Math.max(0, Math.floor(row.quantity)) : 1);
+
+// ---------------------------------------------------------------------------
+// Ammunition
+// ---------------------------------------------------------------------------
+
+/** The four kinds of ammunition of the SRD's Adventuring Gear. */
+export type AmmoKind = 'arrow' | 'bolt' | 'bullet' | 'needle';
+export const AMMO_KIND_NAMES: Readonly<Record<AmmoKind, string>> = { arrow: 'arrows', bolt: 'crossbow bolts', bullet: 'sling bullets', needle: 'blowgun needles' };
+
+/** Whether a weapon row has the ammunition property ("Ammunition (range 80/320)"). */
+export const usesAmmunition = (row: Pick<UseRow, 'properties'>): boolean => (row.properties ?? []).some((p) => /^\s*ammunition\b/i.test(p));
+
+/** The ammunition a weapon fires, by its name ("+1 Longbow", "Light Crossbow"); null where the name names no SRD ranged weapon. */
+export function weaponAmmoKind(row: Pick<UseRow, 'name'>): AmmoKind | null {
+  const name = lower(row.name);
+  if (/crossbow/.test(name)) return 'bolt';
+  if (/\b(short|long)?bow\b/.test(name)) return 'arrow';
+  if (/\bsling\b/.test(name)) return 'bullet';
+  if (/\bblowgun\b/.test(name)) return 'needle';
+  return null;
+}
+
+/**
+ * The kind of ammunition a row holds, or null for a row that is none: "Arrows", "+1 Crossbow bolts", "Arrow of Slaying"
+ * by its name (not "Arrow-Catching Shield"); a row whose subtype says ammunition by a kind's word anywhere in its name.
+ */
+export function ammoKindOf(row: Pick<UseRow, 'name' | 'subtype'>): AmmoKind | null {
+  const name = lower(row.name).replace(/^\+\d+\s+/, '');
+  const lead = /^(arrows?|(crossbow )?bolts?|(sling )?bullets?|(blowgun )?needles?)(?![\w-])/.exec(name);
+  const word = lead ? lead[1] : /\bammunition\b/i.test(row.subtype ?? '') ? name : null;
+  if (!word) return null;
+  if (/\barrows?\b/.test(word)) return 'arrow';
+  if (/\bbolts?\b/.test(word)) return 'bolt';
+  if (/\bbullets?\b/.test(word)) return 'bullet';
+  if (/\bneedles?\b/.test(word)) return 'needle';
+  return null;
+}
+
+/** A magic row (a bonus or a rarity), fired only when picked. */
+const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common');
+
+/** What firing a weapon once takes, and from where. */
+export interface AmmoSpend {
+  /** The ammunition row spent from; null when none was left (nothing is spent). */
+  index: number | null;
+  /** The inventory after the shot: the row one fewer and one more expended; the inventory itself where nothing was spent. */
+  inventory: UseRow[];
+  /** Pieces left in the row. */
+  left: number;
+  warning?: string;
+}
+
+/**
+ * One attack with the weapon at `weaponIndex` fires one piece of ammunition (SRD 5.1, Ammunition). The row is `chosen`
+ * where the caller names one, else the first plain row of the kind the weapon fires that has some, then the first magic
+ * one. None left is no refusal: nothing is spent and the answer warns, as the table decides (the sheet's limits are soft).
+ * A row at none stays in the list, so half its pieces can come back (recoverAmmunition).
+ */
+export function spendAmmunition(inventory: readonly UseRow[], weaponIndex: number, chosen?: number | null): UseOutcome<AmmoSpend> {
+  const weapon = inventory[weaponIndex];
+  if (!weapon) return { ok: false, error: 'No item at that place in the inventory' };
+  if (!usesAmmunition(weapon)) return { ok: false, error: `${weapon.name} does not fire ammunition` };
+  const kind = weaponAmmoKind(weapon);
+  const wanted = kind ? AMMO_KIND_NAMES[kind] : 'ammunition';
+  let index: number | null = null;
+  if (chosen !== undefined && chosen !== null) {
+    const row = inventory[chosen];
+    const rowKind = row ? ammoKindOf(row) : null;
+    if (!row || !rowKind) return { ok: false, error: 'That item is no ammunition' };
+    if (kind && rowKind !== kind) return { ok: false, error: `${weapon.name} fires ${wanted}, not ${AMMO_KIND_NAMES[rowKind]}` };
+    if (quantityOf(row) === 0) return { ok: true, index: null, inventory: [...inventory], left: 0, warning: `No ${row.name} left` };
+    index = chosen;
+  } else {
+    const fits = inventory.map((row, i) => ({ row, i })).filter(({ row }) => quantityOf(row) > 0 && (kind ? ammoKindOf(row) === kind : ammoKindOf(row) !== null));
+    const pick = fits.find(({ row }) => !isMagic(row)) ?? fits[0];
+    if (!pick) return { ok: true, index: null, inventory: [...inventory], left: 0, warning: `No ${wanted} left for ${weapon.name}` };
+    index = pick.i;
+  }
+  const row = inventory[index]!;
+  const left = quantityOf(row) - 1;
+  const spent = (typeof row.ammoSpent === 'number' && row.ammoSpent > 0 ? Math.floor(row.ammoSpent) : 0) + 1;
+  const next = inventory.map((r, i) => (i === index ? { ...r, quantity: left, ammoSpent: spent } : r));
+  return { ok: true, index, inventory: next, left, ...(left === 0 && { warning: `That was the last of the ${row.name}` }) };
+}
+
+/** What a search after the battle brought back, row by row. */
+export interface AmmoRecovered { index: number; name: string; count: number }
+
+/**
+ * A minute's search after the battle (SRD 5.1, Ammunition): each row gets back half the pieces fired from it since its
+ * last recovery (rounded down), and its count of pieces fired starts over. The inventory itself where none was fired.
+ */
+export function recoverAmmunition(inventory: readonly UseRow[]): { inventory: UseRow[]; recovered: AmmoRecovered[] } {
+  const recovered: AmmoRecovered[] = [];
+  const next = inventory.map((row, index) => {
+    if (typeof row.ammoSpent !== 'number' || row.ammoSpent <= 0) return row;
+    const count = Math.floor(row.ammoSpent / 2);
+    recovered.push({ index, name: row.name, count });
+    const { ammoSpent: _spent, ...rest } = row;
+    return { ...rest, quantity: quantityOf(row) + count };
+  });
+  return { inventory: recovered.length ? next : [...inventory], recovered };
+}
+
+// ---------------------------------------------------------------------------
+// Items that cast spells
+// ---------------------------------------------------------------------------
+
+/** A spell an item casts: its level for `charges` charges; `perCharge`, one level higher for each charge more, up to `maxLevel` (9 where unset). */
+export interface ItemSpell { name: string; level: number; charges: number; perCharge?: true; maxLevel?: number }
+
+/**
+ * The spells of an item, and whose numbers they use: `item`, the save DC (and attack bonus) the item's text gives, none
+ * where it gives none; `wielder`, the spell save DC, spell attack bonus and spellcasting ability modifier of who casts.
+ */
+export interface ItemSpellList { spells: readonly ItemSpell[]; from: 'item' | 'wielder'; saveDc?: number; attackBonus?: number }
+
+const spell = (name: string, level: number, charges: number, more?: { perCharge?: true; maxLevel?: number }): ItemSpell => ({ name, level, charges, ...more });
+
+/**
+ * SRD 5.1 wands and staffs that cast spells, by name in lower case: each spell at the level its charges cast it (the
+ * spell's own level where the text names none). Their charges are in effects/chargedItems.ts. Left out, as their
+ * effects are no spell cast: Wand of Fear, Wand of Paralysis, Wand of Wonder.
+ */
+export const SRD_ITEM_SPELLS: Readonly<Record<string, ItemSpellList>> = {
+  'wand of magic missiles': { from: 'item', spells: [spell('Magic Missile', 1, 1, { perCharge: true })] },
+  'wand of fireballs': { from: 'item', saveDc: 15, spells: [spell('Fireball', 3, 1, { perCharge: true })] },
+  'wand of lightning bolts': { from: 'item', saveDc: 15, spells: [spell('Lightning Bolt', 3, 1, { perCharge: true })] },
+  'wand of web': { from: 'item', saveDc: 15, spells: [spell('Web', 2, 1)] },
+  'wand of magic detection': { from: 'item', spells: [spell('Detect Magic', 1, 1)] },
+  'wand of polymorph': { from: 'item', saveDc: 15, spells: [spell('Polymorph', 4, 1)] },
+  'wand of binding': { from: 'item', saveDc: 17, spells: [spell('Hold Monster', 5, 5), spell('Hold Person', 2, 2)] },
+  'staff of healing': { from: 'wielder', spells: [spell('Cure Wounds', 1, 1, { perCharge: true, maxLevel: 4 }), spell('Lesser Restoration', 2, 2), spell('Mass Cure Wounds', 5, 5)] },
+  'staff of fire': { from: 'wielder', spells: [spell('Burning Hands', 1, 1), spell('Fireball', 3, 3), spell('Wall of Fire', 4, 4)] },
+  'staff of frost': { from: 'wielder', spells: [spell('Cone of Cold', 5, 5), spell('Fog Cloud', 1, 1), spell('Ice Storm', 4, 4), spell('Wall of Ice', 6, 4)] },
+  'staff of charming': { from: 'wielder', spells: [spell('Charm Person', 1, 1), spell('Command', 1, 1), spell('Comprehend Languages', 1, 1)] },
+  'staff of swarming insects': { from: 'wielder', spells: [spell('Giant Insect', 4, 4), spell('Insect Plague', 5, 5)] },
+  'staff of the woodlands': {
+    from: 'wielder',
+    spells: [
+      spell('Animal Friendship', 1, 1), spell('Awaken', 5, 5), spell('Barkskin', 2, 2), spell('Locate Animals or Plants', 2, 2),
+      spell('Speak with Animals', 1, 1), spell('Speak with Plants', 3, 3), spell('Wall of Thorns', 6, 6), spell('Pass without Trace', 2, 0),
+    ],
+  },
+  'staff of power': {
+    from: 'wielder',
+    spells: [
+      spell('Cone of Cold', 5, 5), spell('Fireball', 5, 5), spell('Globe of Invulnerability', 6, 6), spell('Hold Monster', 5, 5), spell('Levitate', 2, 2),
+      spell('Lightning Bolt', 5, 5), spell('Magic Missile', 1, 1), spell('Ray of Enfeeblement', 2, 1), spell('Wall of Force', 5, 5),
+    ],
+  },
+  'staff of the magi': {
+    from: 'wielder',
+    spells: [
+      spell('Conjure Elemental', 5, 7), spell('Dispel Magic', 3, 3), spell('Fireball', 7, 7), spell('Flaming Sphere', 2, 2), spell('Ice Storm', 4, 4),
+      spell('Invisibility', 2, 2), spell('Knock', 2, 2), spell('Lightning Bolt', 7, 7), spell('Passwall', 5, 5), spell('Plane Shift', 7, 7),
+      spell('Telekinesis', 5, 5), spell('Wall of Fire', 4, 4), spell('Web', 2, 2),
+      spell('Arcane Lock', 2, 0), spell('Detect Magic', 1, 0), spell('Enlarge/Reduce', 2, 0), spell('Light', 0, 0), spell('Mage Hand', 0, 0),
+      spell('Protection from Evil and Good', 1, 0),
+    ],
+  },
+};
+
+/** SRD 5.1 items whose text asks for a d20 when the last charge is spent (and what a 1 or a 20 does: the item's text). */
+export const SRD_LAST_CHARGE_D20: ReadonlySet<string> = new Set([
+  'wand of magic missiles', 'wand of fireballs', 'wand of lightning bolts', 'wand of web', 'wand of paralysis', 'wand of polymorph', 'wand of binding',
+  'wand of fear', 'wand of wonder', 'wand of enemy detection', 'staff of healing', 'staff of fire', 'staff of frost', 'staff of charming',
+  'staff of swarming insects', 'staff of the woodlands', 'staff of power', 'staff of the magi', 'staff of striking',
+]);
+
+/** The spells an item casts: its row's own list, else the SRD's by its name; undefined for an item that casts none. */
+export const itemSpellsOf = (row: Pick<UseRow, 'name' | 'itemSpells'>): ItemSpellList | undefined => row.itemSpells ?? SRD_ITEM_SPELLS[lower(row.name)];
+
+/** The wielder's numbers, as the sheet works them out (rules/fifthEdition.ts): a creature without a spellcasting ability has +0 and its proficiency bonus. */
+export interface WielderNumbers { saveDc: number; attackBonus: number; abilityModifier: number }
+
+/** A spell cast from an item: at what level, for how many charges, with whose numbers. */
+export interface ItemCast {
+  spell: string;
+  level: number;
+  charges: number;
+  from: 'item' | 'wielder';
+  saveDc?: number;
+  attackBonus?: number;
+  /** The wielder's spellcasting ability modifier, where the item uses it (a Staff of Healing's Cure Wounds). */
+  abilityModifier?: number;
+}
+
+/**
+ * Casting `spellName` from the item: `charges` where the caller names how many (only a spell that grows with charges takes
+ * more than its cost), else its cost. Refused for a spell the item does not cast, too few charges for it, or a level past
+ * the spell's limit. Charges are spent by spendItemCharges.
+ */
+export function itemSpellCast(row: Pick<UseRow, 'name' | 'itemSpells'>, spellName: string, wielder: WielderNumbers, charges?: number): UseOutcome<ItemCast> {
+  const list = itemSpellsOf(row);
+  if (!list) return { ok: false, error: `${row.name} casts no spells` };
+  const found = list.spells.find((s) => lower(s.name) === lower(spellName));
+  if (!found) return { ok: false, error: `${row.name} does not cast ${spellName}` };
+  const n = charges ?? found.charges;
+  if (!Number.isInteger(n) || n < 0) return { ok: false, error: 'Charges are a whole number' };
+  let level = found.level;
+  if (found.perCharge) {
+    if (n < found.charges) return { ok: false, error: `${found.name} takes at least ${found.charges} charge${found.charges === 1 ? '' : 's'}` };
+    level = found.level + (n - found.charges);
+    const max = found.maxLevel ?? 9;
+    if (level > max) return { ok: false, error: `${row.name} casts ${found.name} at level ${max} at most` };
+  } else if (n !== found.charges) {
+    return { ok: false, error: `${found.name} takes ${found.charges} charge${found.charges === 1 ? '' : 's'}` };
+  }
+  const numbers = list.from === 'wielder'
+    ? { saveDc: wielder.saveDc, attackBonus: wielder.attackBonus, abilityModifier: wielder.abilityModifier }
+    : { ...(list.saveDc !== undefined && { saveDc: list.saveDc }), ...(list.attackBonus !== undefined && { attackBonus: list.attackBonus }) };
+  return { ok: true, spell: found.name, level, charges: n, from: list.from, ...numbers };
+}
+
+/** A row's charges as stored, else (none stored) the SRD's full charges for its name (effects/chargedItems.ts); undefined for an item without. */
+export function chargesOf(row: Pick<UseRow, 'name' | 'charges'>): UseRow['charges'] | undefined {
+  if (row.charges && Number.isInteger(row.charges.max) && Number.isInteger(row.charges.used)) return row.charges;
+  const srd = srdChargedItem(row.name);
+  return srd ? { ...srd.charges, used: 0 } : undefined;
+}
+
+/** The row after spending charges, what is left, and whether its text asks for a d20 now (its last charge spent). */
+export interface ChargeSpend<R> { row: R; left: number; lastChargeD20: boolean }
+
+/** Spends `n` charges of the row (none for `n` 0); refused for a row without charges or with fewer than `n` left, as the sheet's Spend refuses. */
+export function spendItemCharges<R extends Pick<UseRow, 'name' | 'charges'>>(row: R, n: number): UseOutcome<ChargeSpend<R>> {
+  if (!Number.isInteger(n) || n < 0) return { ok: false, error: 'Charges are a whole number' };
+  const charges = chargesOf(row);
+  if (!charges) return { ok: false, error: `${row.name} has no charges` };
+  const left = Math.max(0, charges.max - charges.used);
+  if (left < n) return { ok: false, error: `${row.name} has ${left} charge${left === 1 ? '' : 's'} left` };
+  if (n === 0) return { ok: true, row, left, lastChargeD20: false };
+  const after = left - n;
+  return { ok: true, row: { ...row, charges: { ...charges, used: charges.used + n } }, left: after, lastChargeD20: after === 0 && SRD_LAST_CHARGE_D20.has(lower(row.name)) };
+}
+
+// ---------------------------------------------------------------------------
+// Spell Scroll
+// ---------------------------------------------------------------------------
+
+/** The Spell Scroll table: save DC and attack bonus by the spell's level, cantrip first. */
+export const SPELL_SCROLL_NUMBERS: ReadonlyArray<{ saveDc: number; attackBonus: number }> = [
+  { saveDc: 13, attackBonus: 5 }, { saveDc: 13, attackBonus: 5 }, { saveDc: 13, attackBonus: 5 },
+  { saveDc: 15, attackBonus: 7 }, { saveDc: 15, attackBonus: 7 },
+  { saveDc: 17, attackBonus: 9 }, { saveDc: 17, attackBonus: 9 },
+  { saveDc: 18, attackBonus: 10 }, { saveDc: 18, attackBonus: 10 },
+  { saveDc: 19, attackBonus: 11 },
+];
+
+/** A level as an item's text writes it: "Cantrip", "3rd level", "Level 3", "3"; null for none. */
+export function levelWord(text: string | undefined): number | null {
+  const t = lower(text ?? '');
+  if (/\bcantrip\b/.test(t)) return 0;
+  const m = /\b([1-9])(?:st|nd|rd|th)?[- ]level\b/.exec(t) ?? /\blevel\s*([1-9])\b/.exec(t) ?? /^([1-9])$/.exec(t);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * A Spell Scroll's spell: the row's own (`scroll`), else read off its name, "Spell Scroll (Fireball)" or "Spell Scroll:
+ * Fireball", with the level its subtype or the name's brackets give ("Level 3", "3rd Level"). Null for a row that is no
+ * Spell Scroll; a null spell for a blank one ("Spell Scroll (1st Level)"), a null level where none is written.
+ */
+export function scrollSpellOf(row: Pick<UseRow, 'name' | 'subtype' | 'scroll'>): { spell: string | null; level: number | null } | null {
+  if (row.scroll) return { spell: row.scroll.spell, level: row.scroll.level ?? null };
+  const m = /^\s*spell scroll\b\s*(?:\(\s*(.+?)\s*\)|[:\u2013\u2014-]\s*(.+?))?\s*$/i.exec(row.name);
+  if (!m) return null;
+  const inner = m[1] ?? m[2] ?? '';
+  const innerLevel = levelWord(inner);
+  const spellName = innerLevel !== null && /^(cantrip|[1-9](st|nd|rd|th)?[- ]level|level\s*[1-9])$/i.test(inner) ? null : inner || null;
+  return { spell: spellName, level: levelWord(row.subtype) ?? innerLevel };
+}
+
+/** What reading a Spell Scroll comes to. */
+export type ScrollReading =
+  /** Not on the reader's class list: the scroll is unintelligible and stays. */
+  | { outcome: 'unintelligible' }
+  /** Above what the reader can cast: an ability check with the spellcasting ability against `dc` decides. */
+  | { outcome: 'check'; dc: number }
+  /** Cast, with the scroll's numbers; the scroll is gone. */
+  | { outcome: 'cast'; saveDc: number; attackBonus: number }
+  /** The check failed: the spell is gone from the scroll with no other effect, and the scroll with it. */
+  | { outcome: 'failed'; dc: number };
+
+/**
+ * Reading a scroll of a level-`level` spell (0 a cantrip) by a reader whose highest spell slot is `highestSlot` (0 for
+ * none). `check` is the ability check's total, once rolled. A scroll is used up on `cast` and `failed` alone.
+ */
+export function readScroll(input: { level: number; onClassList: boolean; highestSlot: number; check?: number }): ScrollReading {
+  const level = Math.min(9, Math.max(0, Math.floor(input.level)));
+  if (!input.onClassList) return { outcome: 'unintelligible' };
+  const cast = { outcome: 'cast' as const, ...SPELL_SCROLL_NUMBERS[level]! };
+  if (level === 0 || level <= input.highestSlot) return cast;
+  const dc = 10 + level;
+  if (input.check === undefined) return { outcome: 'check', dc };
+  return input.check >= dc ? cast : { outcome: 'failed', dc };
+}
+
+/** Whether a scroll's reading uses it up. */
+export const scrollUsedUp = (reading: ScrollReading): boolean => reading.outcome === 'cast' || reading.outcome === 'failed';
+
+/** The inventory with one of the row at `index` used up: one fewer, the row gone at none (as the sheet's Use does). */
+export function useUpOne(inventory: readonly UseRow[], index: number): UseRow[] {
+  const row = inventory[index];
+  if (!row) return [...inventory];
+  const left = quantityOf(row) - 1;
+  return left > 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: left } : r)) : inventory.filter((_, i) => i !== index);
+}
+
+/** Whether `spellClasses` (a library spell's lists, "Wizard") names one of the reader's classes; null where the spell names none, so it cannot be told. */
+export function onClassList(spellClasses: readonly string[], readerClasses: readonly string[]): boolean | null {
+  if (!spellClasses.length) return null;
+  const mine = new Set(readerClasses.map(lower).filter(Boolean));
+  return spellClasses.some((c) => mine.has(lower(c)));
+}
