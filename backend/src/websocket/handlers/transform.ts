@@ -17,8 +17,9 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
   const member = (): FormMember => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
 
   /**
-   * CHARACTER.FORM.START — `{ characterId, creatureId, source }`, `source` `{ kind: 'feature' }` (a use of the
-   * sheet's transforming feature, Wild Shape) or `{ kind: 'spell', name, casterCharacterId? }` (Polymorph, True Polymorph).
+   * CHARACTER.FORM.START: the character takes a creature's shape from the Creature Library, by a feature use or a spell; the character's owner or the GM, never a spectator.
+   * Takes `{ characterId, creatureId, source }`, `source` `{ kind: 'feature' }` (a use of the sheet's transforming
+   * feature, Wild Shape) or `{ kind: 'spell', name, casterCharacterId? }` (Polymorph, True Polymorph).
    * Answered `{ ok: true, form, view }` or `{ ok: false, error }`.
    */
   socket.on('character.form.start', async (data: unknown, ackArg?: unknown) => {
@@ -26,6 +27,7 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (socket.role === 'SPECTATOR') return refuse('A spectator cannot change a character');
       if (!withinCeiling(socket, 'character.form.start', ack)) return;
       const parsed = FormStartSchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is no form to take');
@@ -38,12 +40,13 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
     }
   });
 
-  /** CHARACTER.FORM.REVERT — `{ characterId }`: back to the character's own shape. Answered `{ ok: true }` or `{ ok: false, error }`. */
+  /** CHARACTER.FORM.REVERT: back to the character's own shape; the character's owner or the GM, never a spectator. Takes `{ characterId }`, answered `{ ok: true }` or `{ ok: false, error }`. */
   socket.on('character.form.revert', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (socket.role === 'SPECTATOR') return refuse('A spectator cannot change a character');
       if (!withinCeiling(socket, 'character.form.revert', ack)) return;
       const parsed = FormCharacterSchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Name the character');
@@ -56,12 +59,13 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
     }
   });
 
-  /** CHARACTER.FORM.VIEW — `{ characterId }`: the form and its values over the sheet. Answered `{ ok: true, form, view, remainingRounds }`. */
+  /** CHARACTER.FORM.VIEW: the form and its values over the sheet; the character's owner or the GM, never a spectator. Takes `{ characterId }`, answered `{ ok: true, form, view, remainingRounds }`. */
   socket.on('character.form.view', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (socket.role === 'SPECTATOR') return refuse('A spectator cannot change a character');
       if (!withinCeiling(socket, 'character.form.view', ack)) return;
       const parsed = FormCharacterSchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Name the character');

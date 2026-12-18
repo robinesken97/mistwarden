@@ -1422,9 +1422,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `atmosphere.track.ended` | Any member | any member's player finished the track { version, assetId } or video { version, videoId }. |
 | `authenticate` | Any member | — |
 | `character.die.grant` | Any member | CHARACTER.DIE.GRANT: a 5E character's feature grants its die (Bardic Inspiration) to a character of the same campaign. |
-| `character.form.revert` | GM, or the character's owner, never a spectator | CHARACTER.FORM.REVERT: back to the character's own shape. |
-| `character.form.start` | GM, or the character's owner, never a spectator | CHARACTER.FORM.START: the character takes a creature's shape from the Creature Library (a feature use, or a spell). |
-| `character.form.view` | GM, or the character's owner, never a spectator | CHARACTER.FORM.VIEW: the form and its values over the sheet. |
+| `character.form.revert` | Any member | CHARACTER.FORM.REVERT: back to the character's own shape; the character's owner or the GM, never a spectator. |
+| `character.form.start` | Any member | CHARACTER.FORM.START: the character takes a creature's shape from the Creature Library, by a feature use or a spell; the character's owner or the GM, never a spectator. |
+| `character.form.view` | Any member | CHARACTER.FORM.VIEW: the form and its values over the sheet; the character's owner or the GM, never a spectator. |
 | `character.hitdice.spend` | GM, or the character's owner, never a spectator | spend one 5E hit die. |
 | `character.hp.temporary` | GM, or the character's owner, never a spectator | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
 | `character.hp.update` | GM, or the character's owner, never a spectator | — |
