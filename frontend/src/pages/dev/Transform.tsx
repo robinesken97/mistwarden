@@ -137,7 +137,7 @@ useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t]))
 
 const up = (el: Element | null | undefined, css: string) => el?.closest(css) ?? null;
 /** Markers sit on the part's top left corner; `right`: on its top right, where the part's own title would be under the left one. */
-const RIGHT = new Set([5]);
+const RIGHT = new Set([5, 8, 9]);
 const MARKERS: Array<[number, () => Element | null]> = [
   [1, () => document.querySelector('[data-form-band]')],
   [2, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
@@ -146,6 +146,8 @@ const MARKERS: Array<[number, () => Element | null]> = [
   [5, () => Array.from(document.querySelectorAll('h3')).find((e) => e.textContent?.trim() === 'Actions')?.parentElement ?? null],
   [6, () => Array.from(document.querySelectorAll('[data-side] [data-row-item], [data-side] .row, [data-side] li')).find((e) => /Tamsin/.test(e.textContent ?? '') && /HP/.test(e.textContent ?? '') && !/Ilse/.test(e.textContent ?? '')) ?? null],
   [7, () => document.querySelector('[data-form-token]')],
+  [8, () => document.querySelector('[data-equipment-places]')],
+  [9, () => Array.from(document.querySelectorAll('h3')).find((e) => e.textContent?.trim().startsWith('All Skills'))?.parentElement ?? null],
 ];
 function Marks() {
   const [boxes, setBoxes] = useState<Array<{ n: number; x: number; y: number }>>([]);
