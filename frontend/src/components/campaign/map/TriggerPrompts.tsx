@@ -30,6 +30,11 @@ import { Who, What } from '@/components/ui/FeedLine';
 import { Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import DcPart from '@/components/ui/DcPart';
+import { DieIcon } from '@/components/ui/DieButton';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
+import { cn } from '@/utils/cn';
 import StatusPill from '@/components/ui/StatusPill';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { triggerParts } from './areaWords';
@@ -44,24 +49,28 @@ export interface TriggerCardState {
   outcome: AreaDamageEvent | null;
 }
 
-/** The save as the log says it, DC first: "DC 14 DEX save 9 fails", or the one to roll. */
-function saveWords(save: AreaDamageEvent['save']): string | null {
-  if (!save) return null;
-  const head = `${save.dc !== null ? `DC ${save.dc} ` : ''}${save.ability.toUpperCase()} save`;
-  if (save.total === undefined || save.total === null) return head;
-  return `${head} ${save.total} ${save.passed ? 'succeeds' : 'fails'}`;
+/** The save as the log says it, DC first: "[target] DC 14 [DEX] save [d20] 9 fails", or the one to roll. Its parts are the save card's (DcPart, AbilityWord) and the log's d20. */
+function SaveWords({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
+  const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(save.ability)];
+  const rolled = save.total !== undefined && save.total !== null;
+  return (
+    <>
+      {save.dc !== null && <DcPart dc={save.dc} />}<AbilityWord ability={ability} className={save.dc !== null ? 'ml-3' : undefined} /> save
+      {rolled && <> <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total} {save.passed ? 'succeeds' : 'fails'}</span></>}
+    </>
+  );
 }
 
 /** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
   const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
-  const save = saveWords(outcome.save);
+  const save = outcome.save ? <SaveWords save={outcome.save} /> : null;
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
-    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>{save ? `, ${save}` : ''}.</>;
+    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>{save && <>, {save}</>}.</>;
   }
   return (
     <>
-      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>{save ? `, ${save}` : ''}.
+      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>{save && <>, {save}</>}.
     </>
   );
 }
@@ -133,8 +142,8 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
       primary={{ label: 'Resolve', onClick: () => void answer('resolve'), disabled: busy }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
-      {fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it</Hint>}
-      <Hint>Skip lets it pass. You can also roll by hand from the dice tray</Hint>
+      {fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
+      <Hint>Skip lets it pass. You can also roll by hand from the dice tray.</Hint>
     </PromptCard>
   );
 }

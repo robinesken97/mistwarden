@@ -55,7 +55,7 @@ export default function TokenTransferConfirmation({
           className="[&>.row-ring]:h-[.7em]! supports-[vertical-align:1cap]:[&>.row-ring]:h-[1cap]! [&>.row-ring]:self-start! [&>.row-ring]:[align-content:unsafe_center]!"
           lead={<AlertTriangle className="size-5 text-accent-ink" aria-hidden="true" />}
           title={<>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}</>}
-          line={<>Select which to transfer to. <span className="font-medium">{targetMap.name}</span></>}
+          line={<>Select which to transfer to <span className="font-medium">{targetMap.name}</span>.</>}
         />
 
         <div className="grid grid-cols-2 gap-3">

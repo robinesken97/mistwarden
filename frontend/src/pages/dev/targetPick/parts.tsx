@@ -9,7 +9,7 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { Ruler, Target } from 'lucide-react';
+import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
 import SharedAbilityWord from '@/components/ui/AbilityWord';
 import Tooltip from '@/components/ui/Tooltip';
@@ -83,20 +83,12 @@ export function Dist({ ft, children }: { ft: number | string; children?: ReactNo
   );
 }
 
-/** A 16 px symbol lifted onto the capitals of the line it stands in (Safari 17 has no `cap` unit: .35 em is their middle there). */
-export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+export { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 
 /** The same for a 14 px symbol (a damage or die symbol in a second line). */
 export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
 
-/** "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The concentric target is lucide's. */
-export function DcPart({ dc, className }: { dc: number; className?: string }) {
-  return (
-    <span data-dc="" className={cn('whitespace-nowrap', className)}>
-      <Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />DC {dc}
-    </span>
-  );
-}
+export { default as DcPart } from '@/components/ui/DcPart';
 
 /** The second line of a row as parts with the short hairlines between them (the library rows' own line 2). */
 export function Parts({ parts }: { parts: ReactNode[] }) {

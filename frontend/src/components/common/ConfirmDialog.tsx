@@ -115,7 +115,8 @@ export default function ConfirmDialog({
       }
     >
       <div className="space-y-u12">
-        <p className="text-sm text-ink-secondary">{message}</p>
+        {/* First line trimmed to its capitals, so the head's 24 px are ink to ink (Safari 17 keeps its 5 px of leading, no harm). */}
+        <p className="text-sm text-ink-secondary [text-box:trim-start_cap_alphabetic]">{message}</p>
         {children}
       </div>
     </Modal>
