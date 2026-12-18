@@ -61,12 +61,19 @@ export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly s
 }
 
 /**
- * The symbol of a number of the right column, in the 22 px slot left of it, 6 px before the number: the damage type's, else the plain dice
+ * The box gap between a symbol and its number, one token for the result column and the damage column (Robin 18.12., 06b: the same gap
+ * on both sides). Measured in ink, not in boxes: a damage symbol's drawing carries 2.5 px of air in its 16 px box and the plain dice
+ * symbol's 1 px, so 4 px beside the damage symbol and 6 px beside the dice are both about 7.3 px between the drawn symbol and the digits.
+ */
+export const SYMBOL_GAP = { typed: { gap: 'gap-1', mr: 'mr-1' }, plain: { gap: 'gap-1.5', mr: 'mr-1.5' } } as const;
+
+/**
+ * The symbol of a number of the right column, in the 22 px slot left of it, SYMBOL_GAP before the number: the damage type's, else the plain dice
  * (a roll without a solid, as the ring's). Decorative. `flow`: in the line instead of the slot, so symbol and number are one group.
  */
 export function SlotSymbol({ type, flow = false }: { type?: DamageType | null; flow?: boolean }) {
   return (
-    <span aria-hidden="true" className={cn('flex items-center', flow ? 'mr-1.5' : 'absolute inset-y-0 right-full mr-1.5')}>
+    <span aria-hidden="true" className={cn('flex items-center', !flow && 'absolute inset-y-0 right-full', (type ? SYMBOL_GAP.typed : SYMBOL_GAP.plain).mr)}>
       {type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}
     </span>
   );
@@ -203,7 +210,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
   // players, when you are the GM, who has no GM to see it), and the one you
   // are reading as GM is somebody else's.
   const secretTitle = isCurrentUser
-    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it'
+    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it.'
     : 'A player rolled this secretly; you see it as DM';
   const secretWhose = isCurrentUser ? '' : ' (DM view)';
 

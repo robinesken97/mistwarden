@@ -254,7 +254,7 @@ function CastPicker({ spell, spellcasting, live, held, build, preview, cantrip, 
           {heal && (
             <RollEntry expression={heal.plain} headline={rollHeadline(heal.plain)} at={level !== null ? `at ${levelName(level)}` : undefined}
               label={`Roll healing ${heal.expression} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(heal.expression, heal.purpose))} dieAttrs={sheetRoll}>
-              {dieForExpression(heal.plain) === null ? (auto ? 'Healing. It is added with the cast' : 'Healing') : auto ? 'Healing. Tap the die to roll it, it also rolls with the cast' : 'Healing. Tap the die to roll it'}
+              {dieForExpression(heal.plain) === null ? (auto ? 'Healing. It is added with the cast.' : 'Healing') : auto ? 'Healing. Tap the die to roll it, it also rolls with the cast.' : 'Healing. Tap the die to roll it.'}
             </RollEntry>
           )}
           {heal && (heal.chips.length > 0 || heal.notes.length > 0) && (

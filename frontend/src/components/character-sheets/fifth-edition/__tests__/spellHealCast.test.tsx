@@ -63,7 +63,7 @@ describe('casting a healing spell', () => {
   it('rolls no heal with the cast unless Spell slots on cast is auto: the die rolls it', () => {
     const { cast, roll } = open(['Disciple of Life'], { mode: 'manual' });
     fireEvent.click(screen.getByRole('radio', { name: '2nd' }));
-    expect(screen.getByText('Healing. Tap the die to roll it')).toBeInTheDocument();
+    expect(screen.getByText('Healing. Tap the die to roll it.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Roll healing 2d8+3+4 for Cure Wounds' }));
     expect(roll).toHaveBeenCalledWith('2d8+3+4', 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)');
     fireEvent.click(screen.getByRole('button', { name: 'Cast Cure Wounds' }));
@@ -102,7 +102,7 @@ describe('casting a healing spell', () => {
   it('a flat heal (Heal, 70) shows its number with no die to tap', () => {
     open([], { spells: [{ name: 'Heal', level: 6, prepared: true, librarySpellId: 'h' }], slots: { 6: { total: 1, expended: 0 } }, name: 'Heal' });
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
-    expect(picker).toHaveTextContent('70at 6th levelHealing. It is added with the cast');
+    expect(picker).toHaveTextContent('70at 6th levelHealing. It is added with the cast.');
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
   });
   it('names nine levels by their number, so they fit one row', () => {

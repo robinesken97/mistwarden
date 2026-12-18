@@ -45,9 +45,9 @@ function SaveLine({ face, bonus }: { face: number; bonus: number }) {
   );
 }
 
-/** "[DEX] save [target] DC 15": the save and its DC once, in a card's head (Robin 18.12., 04/05). */
+/** "[target] DC 15 [DEX] save": the DC and the save once, in a card's head, the DC first as everywhere (Robin 18.12., 04/05, 06c). */
 function SaveHead({ ability, dc }: { ability: Ab; dc: number }) {
-  return <span className="whitespace-nowrap"><AbilityWord ability={ability} /> save<DcPart dc={dc} className="ml-3" /></span>;
+  return <span className="whitespace-nowrap"><DcPart dc={dc} /><AbilityWord ability={ability} className="ml-3" /> save</span>;
 }
 
 /** A term's symbol in the breakdown. shortcut: lucide placeholders for items and spells (Shirt, Sparkles) until Robin has picked them. */
@@ -184,7 +184,7 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       title="Saving throw"
       countdown={{ left, total: 60 }}
       lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</>}
-      note={<><AbilityWord ability={ability} /> save against DC {dc}. {s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}</>}
+      note={<><DcPart dc={dc} /><AbilityWord ability={ability} className="ml-3" /> save. {s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}</>}
       row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn" className="w-full justify-center">Your save</StatusPill> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}
       secondary={{ label: 'Let it fail', onClick: () => {} }}
