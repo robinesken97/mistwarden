@@ -384,6 +384,22 @@ export async function scaleAreas(
 }
 
 /**
+ * The map's areas again, where one follows a token, after the tokens its players are sent may have changed (a token
+ * hidden or shown, a light or wall that changed their sight: websocket/shared.ts broadcastMapData): an area whose token
+ * a player is no longer sent leaves their list, and one whose token they now are joins it (followSentTo). A no-op, one
+ * count, for a map with no following area; best-effort.
+ */
+export async function resendFollowingAreas(campaignId: string, mapId: string): Promise<void> {
+  try {
+    if ((await prisma.mapArea.count({ where: { mapId, followTokenId: { not: null } } })) === 0) return;
+  } catch (error) {
+    logger.warn('Following areas not sent again; the change stands', { err: error, mapId });
+    return;
+  }
+  await resendAreas(campaignId, mapId);
+}
+
+/**
  * Send everyone who may read a map its areas again, as each may be sent
  * them, as `areas:state`: after Edit Map has moved them, and after a role
  * change that alters which a member may have. Read and sent under the map's

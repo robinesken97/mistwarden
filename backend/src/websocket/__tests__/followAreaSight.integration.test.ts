@@ -3,7 +3,9 @@
  * An area that follows a token is sent to a player only with that token
  * (services/mapAreas.ts followSentTo): placed, asked for, and sent again as
  * the token moves. The GM gets every one. An area that follows nobody, or a
- * token the player is sent, reaches them as before.
+ * token the player is sent, reaches them as before. A token hidden after its
+ * area was sent takes the area off the player's list as the map is sent
+ * again (broadcastMapData), and a later move of it sends them nothing.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -14,6 +16,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { followSentTo, resendAreas } from '../../services/mapAreas';
+import { broadcastMapData } from '../shared';
+import { getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
 
@@ -54,6 +58,13 @@ async function addedDuring(socket: ClientSocket, act: () => Promise<unknown>): P
   await sleep(300);
   socket.off('area:added', on);
   return got;
+}
+/** Move a token as the GM drags it; the follow hook runs after the move is told. */
+async function move(tokenId: string, x: number, y: number): Promise<void> {
+  const moved = waitForEvent(gm, 'token.moved');
+  gm.emit('token.move.start', { tokenId, mapId });
+  gm.emit('token.move.end', { tokenId, mapId, x, y });
+  await moved;
 }
 const setLurker = (visible: boolean) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
   tok(hero, 2, 2, { controlledBy: playerId, type: 'player' }),
@@ -123,6 +134,30 @@ describe('an area that follows a token, for a player', () => {
     });
     expect(toPlayer).toHaveLength(2);
     expect(await asked(player)).toHaveLength(2);
+  });
+});
+
+describe('a token hidden after its area was sent', () => {
+  it('takes the area off the player\'s list as the map is sent again, and a later move of it sends them nothing', async () => {
+    await setLurker(true);
+    let id = '';
+    expect(await addedDuring(player, async () => { id = (await place({ followTokenId: lurker })).id!; })).toEqual([id]);
+    // The GM hides it: the map goes out again (as the token routes send it), and the areas with it.
+    const map = await setLurker(false);
+    const state = waitForEvent<State>(player, 'areas:state');
+    await broadcastMapData(getSocketInstance(), campaignId, map);
+    expect((await state).areas.map((a) => a.id)).toEqual([]);
+    // It moves on: the area follows it on the GM's list, and the player gets no area at all.
+    const states: State[] = [];
+    const onState = (e: State) => states.push(e);
+    player.on('areas:state', onState);
+    const added = await addedDuring(player, () => move(lurker, 12, 12));
+    await sleep(300);
+    player.off('areas:state', onState);
+    expect(added).toEqual([]);
+    expect(states.flatMap((st) => st.areas.map((a) => a.id))).toEqual([]);
+    expect(await asked(player)).toEqual([]);
+    expect(await asked(gm)).toEqual([id]);
   });
 });
 
