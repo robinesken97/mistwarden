@@ -42,6 +42,19 @@ describe('attunedInPlace', () => {
     expect(pickEquipment).toHaveBeenCalledWith('attuned', null, { index: 1, name: 'Cloak of Protection' });
   });
 
+  it('on: at the limit the switch stays a switch, off and disabled, the reason on its second line; an attuned one stays switchable', () => {
+    const full: FifthEditionInventoryItem[] = [
+      { name: 'Ring of Protection', kind: 'ring', quantity: 1, requiresAttunement: true, attuned: true },
+      { name: 'Cloak of Protection', kind: 'wondrous', quantity: 1, requiresAttunement: true },
+    ];
+    render(<InventoryList inventory={full} attunedInPlace attunementMax={1} live={{ pickEquipment: vi.fn() } as unknown as SheetLive} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Details of Cloak of Protection/ }));
+    expect(screen.getByRole('switch', { name: /Cloak of Protection/ })).toBeDisabled();
+    expect(screen.getByText('Limit reached, 1 of 1 attuned')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Details of Ring of Protection/ }));
+    expect(screen.getByRole('switch', { name: /Ring of Protection/ })).toBeEnabled();
+  });
+
   it('off: no switch, the old hint', () => {
     render(<InventoryList inventory={ROWS} live={{ pickEquipment: vi.fn() } as unknown as SheetLive} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details of Cloak of Protection/ }));

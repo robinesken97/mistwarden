@@ -5,6 +5,15 @@
 import { Link2 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
+/** The same glyph as a 20 px symbol in the open row's leading slot (accent disc when attuned, the fill disc when not), so the row and the ring's badge read as one thing. */
+export function AttunementDisc({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className={cn('grid size-full place-items-center rounded-full', on ? 'bg-accent text-accent-text' : 'bg-fill text-ink-secondary')}>
+      <Link2 className="size-5" strokeWidth={2.5} />
+    </span>
+  );
+}
+
 export function AttunementBadge({ className }: { className?: string }) {
   return (
     <span data-attune-badge="" role="img" aria-label="Attuned" className={cn('grid size-4 place-items-center rounded-full bg-accent text-accent-text ring-2 ring-canvas', className)}>

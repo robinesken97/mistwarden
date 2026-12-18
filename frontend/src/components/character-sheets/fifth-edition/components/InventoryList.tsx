@@ -36,7 +36,7 @@ import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
 import ChargeSpend, { SpendAsk } from './ChargeSpend';
-import { AttunementBadge } from './AttunementBadge';
+import { AttunementBadge, AttunementDisc } from './AttunementBadge';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { PlaceItemArea } from './PlaceSpellArea';
 import { makesArea } from '@/utils/itemAreas';
@@ -206,7 +206,8 @@ const ItemRow: React.FC<{
   const scales = uses && !!item.useRoll && !!item.useRollPerCharge;
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
   const actions = uses || consumable || attacks;
-  // Past the limit is the table's call (toggleAttune): the switch stays on, its line says why it is full.
+  // At the limit a not-yet-attuned item's switch stays a switch, off and disabled, its line says why (rules section 2); an attuned one can always be switched off.
+  // shortcut: the limit is the SRD's 3 for every table, upgrade when the campaign rules get a variant toggle for it.
   const attuneSwitch = !!attune && !!live && (item.requiresAttunement || item.attuned);
   const attuneLine = attune && (item.attuned ? `${attune.count} of ${attune.max} attuned` : attune.count >= attune.max ? `Limit reached, ${attune.count} of ${attune.max} attuned` : `Takes one of ${attune.max} places, ${attune.max - attune.count} free`);
   // An item that makes an area opens for its Place area (utils/itemAreas.ts), shown where the campaign page has a map.
@@ -245,8 +246,9 @@ const ItemRow: React.FC<{
         // In the text column: the 40 px symbol and its 12 px gap.
         <Block id={panelId} className="pb-2.5 pl-13">
           {attuneSwitch && (
-            // A pressable row is 44 px high, its text 34: -my gives the 5 px back, so the Block's 12 px is measured from the ink as for a Hint.
-            <Row flush className="-my-1.25" title="Attuned" line={attuneLine} trailing={<OnOff label={`Attuned: ${item.name}`} checked={!!item.attuned}
+            // A row with a ring (rules section 2): the attunement glyph leads, the switch trails, centred on the text block.
+            <Row flush lead={<AttunementDisc on={!!item.attuned} />} off={!item.attuned && attune!.count >= attune!.max} title="Attuned" line={attuneLine}
+              trailing={<OnOff label={`Attuned: ${item.name}`} checked={!!item.attuned} disabled={!item.attuned && attune!.count >= attune!.max}
               onChange={(on) => live!.pickEquipment('attuned', on ? null : { index, name: item.name }, on ? { index, name: item.name } : null)} />} />
           )}
           {unproficient && (
