@@ -1,21 +1,20 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
 // The cards of /dev/target-pick, steps 2 to 5, built from the app's own parts
-// (Row, RowGroup, Block, Button, StatusPill, PromptCard, OnOff, StateIcon, the
+// (Row, RowGroup, Block, Button, PromptCard, OnOff, StateIcon, the
 // damage symbols): the target pick, the save request as its owner sees it, the
 // GM's list while the saves come in, and the resolved result with what each
 // target takes. Nothing here is wired: the state is the fixture's.
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, ShieldCheck, Shirt, Sparkles, WandSparkles, X } from 'lucide-react';
+import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, ShieldCheck, Shirt, Sparkles, WandSparkles } from 'lucide-react';
 import { DieIcon } from '@/components/ui/DieButton';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
-import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
 import AutomationHint from '@/components/ui/AutomationHint';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
@@ -30,7 +29,8 @@ import { cn } from '@/utils/cn';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing } from './parts';
+import { OutcomeWord } from '@/components/campaign/DiceResult';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -185,7 +185,7 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       countdown={{ left, total: 60 }}
       lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</>}
       note={<><AbilityWord ability={ability} /> save against DC {dc}. {s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}</>}
-      row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn" className="w-full justify-center">Your save</StatusPill> }]} />}
+      row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: STATUS_SLOT, node: <span className="flex justify-center"><YourSaveWord /></span> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}
       secondary={{ label: 'Let it fail', onClick: () => {} }}
       className="w-full"
@@ -204,15 +204,9 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
 const STATUS_SLOT = 96;
 const ACTION_SLOT = 44;
 
-/** The save's outcome pill: the same look in the GM's list and in the result (a check, a cross, an hourglass), one slot width. */
+/** The save's outcome in the GM's list and in the result: the log's outcome word (Success, Fail) or the muted "Waiting", centred in one slot. No pill (Robin 18.12., step 4). */
 function OutcomePill({ outcome }: { outcome: 'success' | 'fail' | null | undefined }) {
-  return (
-    <span className="flex justify-center" style={{ width: STATUS_SLOT }}>
-      <StatusPill size="md" tone={outcome === 'success' ? 'ok' : outcome === 'fail' ? 'danger' : 'muted'} icon={outcome === 'success' ? Check : outcome === 'fail' ? X : Hourglass} className="w-full justify-center">
-        {outcome === 'success' ? 'Success' : outcome === 'fail' ? 'Fail' : 'Waiting'}
-      </StatusPill>
-    </span>
-  );
+  return <span className="flex justify-center" style={{ width: STATUS_SLOT }}>{outcome ? <OutcomeWord outcome={outcome} /> : <WaitingWord />}</span>;
 }
 
 export function SavesCard({ spell, event, waiting, left, opened = false, open: openFirst = [] }: { spell: SpellKey; event: CombatEvent; waiting: readonly string[]; left: number; /** The result card is open over the map: the buttons have nothing left to do. */ opened?: boolean; /** Rows whose breakdown is open (the picture's). */ open?: readonly string[] }) {

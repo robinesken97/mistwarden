@@ -10,10 +10,34 @@
 import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
 import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/effects/srdFeatures';
+import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema } from './effects';
 import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
+
+const choiceName = z.string().trim().min(1).max(CHOICE_TEXT_MAX);
+
+/** A choice of N options from a list (rules/effects/choices.ts FeatureChoice): each option a name, its prerequisites as data. */
+export const featureChoiceSchema = z.object({
+  name: choiceName,
+  count: formulaSchema,
+  options: z.array(z.object({
+    name: choiceName.refine((s) => !/[(),:]/.test(s), { message: 'An option name holds no parenthesis, comma or colon' }),
+    prereq: z.object({
+      level: z.number().int().min(1).max(20).optional(),
+      option: choiceName.optional(),
+      spell: choiceName.optional(),
+    }).strict().optional(),
+    detail: z.literal('required').optional(),
+  }).strict()).min(1).max(60)
+    .refine((options) => new Set(options.map((o) => o.name.toLowerCase())).size === options.length, { message: 'Each option once' }),
+  group: z.string().trim().min(1).max(40).optional(),
+  write: z.enum(CHOICE_WRITES).optional(),
+  prefix: z.string().max(40).optional(),
+  swap: z.literal('classLevel').optional(),
+  extend: z.literal(true).optional(),
+}).strict();
 
 export const featureMappingSchema = z.object({
   uses: z.object({
@@ -48,6 +72,7 @@ export const featureMappingSchema = z.object({
     level: z.number().int().min(1).max(20),
     spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
   }).strict()).min(1).max(20).optional(),
+  choice: featureChoiceSchema.optional(),
   // Mistwarden (2026-12-18): a transforming feature's limits by class level (srdFeatures.ts TransformLimits), so an instance's feature can widen them.
   transform: z.object({
     class: z.string().trim().min(1).max(60),

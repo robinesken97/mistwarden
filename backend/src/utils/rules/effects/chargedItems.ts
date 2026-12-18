@@ -11,7 +11,8 @@
  * (frontend ChargeSpend, sheetMechanics chargedUseRoll).
  *
  * shortcut: Staff of Healing's Cure Wounds adds the spellcasting ability modifier, which the row cannot know; the roll is the dice, the modifier is added by hand.
- * shortcut: a staff with several spells at different costs (Staff of Fire) is left out: one row holds one roll; add it once a row can hold more.
+ * A staff whose spells cost different charges (Staff of Fire) has its charges here and no roll: one row holds one roll.
+ * Its spells, and every listed item's, are in rules/itemUse.ts (SRD_ITEM_SPELLS), which spends these charges.
  */
 
 import type { DamageType } from './model';
@@ -41,6 +42,16 @@ export const SRD_CHARGED_ITEMS: Readonly<Record<string, ChargedItem>> = {
   'wand of paralysis': { charges: { max: 7, recharge: 'dawn', rechargeRoll: '1d6+1' } },
   'wand of magic detection': { charges: { max: 3, recharge: 'dawn', rechargeRoll: '1d3' } },
   'wand of secrets': { charges: { max: 3, recharge: 'dawn', rechargeRoll: '1d3' } },
+  // Mistwarden (2026-12-18, C4): charges only; their spells are in rules/itemUse.ts.
+  'wand of polymorph': { charges: { max: 7, recharge: 'dawn', rechargeRoll: '1d6+1' } },
+  'wand of binding': { charges: { max: 7, recharge: 'dawn', rechargeRoll: '1d6+1' } },
+  'staff of fire': { charges: { max: 10, recharge: 'dawn', rechargeRoll: '1d6+4' } },
+  'staff of frost': { charges: { max: 10, recharge: 'dawn', rechargeRoll: '1d6+4' } },
+  'staff of charming': { charges: { max: 10, recharge: 'dawn', rechargeRoll: '1d8+2' } },
+  'staff of swarming insects': { charges: { max: 10, recharge: 'dawn', rechargeRoll: '1d6+4' } },
+  'staff of the woodlands': { charges: { max: 10, recharge: 'dawn', rechargeRoll: '1d6+4' } },
+  'staff of power': { charges: { max: 20, recharge: 'dawn', rechargeRoll: '2d8+4' } },
+  'staff of the magi': { charges: { max: 50, recharge: 'dawn', rechargeRoll: '4d6+2' } },
 };
 
 /** The SRD charges and roll of an item by its name, or undefined for one not in the table. */

@@ -143,6 +143,7 @@ import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type 
 import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { burningSideArea } from './map/spellWalls';
+import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
 
@@ -3071,6 +3072,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Wall of Fire's burning side: a trigger beside the DM's wall, on the same clock (map/spellWalls.ts).
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);
+    // Faerie Fire's outline: a light following each token in the area, on the same clock (map/spellLights.ts).
+    if (isGM && !trigger && areaChoices.tokenLight && areaFrame) for (const light of tokenLightAreas(placed, areaFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
