@@ -22,7 +22,7 @@
 
 import { useEffect, useState } from 'react';
 import { Droplet, EyeOff, Users } from 'lucide-react';
-import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
+import { AREA_ELEMENTS, AREA_LIMITS, type AreaDamageWhen, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { ABILITY_KEYS, ABILITY_LABELS, fifthEditionSpellSaveDC, type AbilityKey } from '@/utils/rules/fifthEdition';
@@ -109,6 +109,13 @@ export function useAreaChoices() {
   const [sight, setSight] = useState<PresetEffect | null>(null);
   // Wall of Fire's burning side (utils/spellAreaPresets.ts), placed as a trigger beside the DM's wall (map/spellWalls.ts).
   const [burningSide, setBurningSide] = useState<BurningSide | null>(null);
+  // D2: a foot inside costs this many feet (Plant Growth, Wall of Thorns: 4), with Difficult terrain; null: double.
+  const [movementCost, setMovementCost] = useState<number | null>(null);
+  // D2: when its dice are dealt (Spike Growth per 5 ft moved, Flaming Sphere at a turn's end), from its spell.
+  const [damageWhen, setDamageWhen] = useState<AreaDamageWhen>('enter');
+  // D2: the spell needs concentration, and whose holds the area (a character id): it ends with that concentration.
+  const [concentration, setConcentration] = useState(false);
+  const [concentrationOf, setConcentrationOf] = useState<string | null>(null);
   // Faerie Fire's outline (utils/spellAreaPresets.ts): a light on each token in the area, which the DM's placement adds (map/spellLights.ts).
   const [tokenLight, setTokenLight] = useState<TokenLight | null>(null);
   // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
@@ -126,6 +133,10 @@ export function useAreaChoices() {
     setSpellId(aoe.spellId);
     setSpell({ spellId: aoe.spellId, label: aoe.label, about: aoe.about });
     setDifficult(!!aoe.difficult);
+    setMovementCost(aoe.movementCost ?? null);
+    setConcentration(!!aoe.concentration);
+    if (!aoe.concentration) setConcentrationOf(null);
+    setDamageWhen(aoe.zone?.damageWhen ?? 'enter');
     setFromItem(aoe.fromItem ?? null);
     // A wall spell's wall: the DM's switches start as the spell's wall blocks (zone() sends them for the DM's line only).
     setBlocksSight(!!aoe.wall?.blocksSight);
@@ -166,6 +177,9 @@ export function useAreaChoices() {
       saveAbility: deals ? saveAbility : null,
       saveDc: deals && saveAbility ? saveDc : null,
       difficultTerrain: difficult,
+      movementCost: difficult ? movementCost : null,
+      damageWhen: deals ? damageWhen : 'enter',
+      concentrationOf,
       ...(isGM && shape === 'line' && { blocksSight, blocksMovement }),
     };
   };
@@ -196,7 +210,16 @@ export function useAreaChoices() {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
     element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
     /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
-    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); setTokenLight(null); } },
+    setSpellId: (id: string | null) => {
+      setSpellId(id);
+      if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); setMovementCost(null); setDamageWhen('enter'); setConcentration(false); setTokenLight(null); }
+    },
+    /** Feet a foot inside costs, with Difficult terrain (Plant Growth: 4); null: double. */
+    movementCost,
+    /** When the dice are dealt (constants/areaLimits.ts AREA_DAMAGE_WHEN), from the spell. */
+    damageWhen,
+    /** Whether the spell needs concentration, and whose holds the area. */
+    concentration, concentrationOf, setConcentrationOf,
     /** What the area does to sight (heavily obscured, magical darkness, a light), from its spell; null for nothing. */
     sight,
     /** A wall spell's burning side, which the DM's placement adds as a trigger (map/spellWalls.ts). */
@@ -250,6 +273,8 @@ export default function SpellAreaCard({
   // A player may have an area follow only a token they control (the server's rule); an object is never followed.
   const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
   const followed = followable.find((t) => t.id === choices.followTokenId);
+  // Whose concentration may hold it: a character's token, a player's own only (the server's rule, services/areaConcentration.ts).
+  const casters = followable.filter((t, i, all) => !!t.characterId && all.findIndex((o) => o.characterId === t.characterId) === i);
   const casterDc = useCasterDc(followed);
   // The DM's list holds the triggers too, so a kept one can be ended (p10).
   const placed = areas.areas;
@@ -408,6 +433,14 @@ export default function SpellAreaCard({
                 {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
               </Select>
             </BlockRow>
+            {(choices.concentration || choices.concentrationOf) && (
+              <BlockRow label="Concentration" hint="Ends when this caster's concentration ends">
+                <Select aria-label="Concentration" value={choices.concentrationOf ?? ''} onChange={(e) => choices.setConcentrationOf(e.target.value || null)} className={GHOST_IN_ROW}>
+                  <option value="" data-hint="Ends by hand or its clock">Nobody</option>
+                  {casters.map((t) => <option key={t.characterId} value={t.characterId!}>{tokenDisplayName(t)}</option>)}
+                </Select>
+              </BlockRow>
+            )}
           </BlockRows>
         </Block>
         <Block className={GROUP}>
@@ -437,10 +470,14 @@ export default function SpellAreaCard({
             </div>
           )}
           {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
-          <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm.</Hint>
+          <Hint>{choices.effect === 'damage' && choices.damageWhen === 'moved'
+            ? 'Damage: rolled for every 5 ft a creature moves inside it.'
+            : choices.effect === 'damage' && choices.damageWhen === 'turnEnd'
+              ? 'Damage: to a creature that ends its turn within reach, or that its caster rams with it.'
+              : 'Slowed: speed halved inside it. Damage: the spell\'s roll is suggested, you confirm.'}</Hint>
           <BlockRows ruleFirst>
             {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
-            <BlockRow label="Difficult terrain" hint="Moving through it costs double">
+            <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet` : 'Moving through it costs double'}>
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
           </BlockRows>

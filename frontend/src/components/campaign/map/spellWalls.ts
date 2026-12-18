@@ -4,8 +4,8 @@
 // adds beside the wall, as long as the wall and as deep as the spell says,
 // on the side to the right of the direction the wall was aimed. A creature
 // moving into it sets it off (backend services/areaTriggers.ts), and the
-// card offers its dice and save. It keeps the wall's clock, so both end
-// together.
+// card offers its dice and save. It keeps the wall's clock and the
+// concentration that holds it, so both end together.
 //
 // shortcut: the SRD deals the burning side's dice to a creature that ends
 // its turn there; a trigger fires as one moves in. Aim the wall the other way
@@ -24,7 +24,7 @@ const BURNING = ' (burning side)';
  * as placed: its anchor, aim, length and width, and the label, spell, clock and save DC it keeps.
  */
 export function burningSideArea(
-  wall: AreaSpec & Pick<NewArea, 'label' | 'spellId' | 'remainingRounds' | 'saveDc'>,
+  wall: AreaSpec & Pick<NewArea, 'label' | 'spellId' | 'remainingRounds' | 'saveDc' | 'concentrationOf'>,
   frame: AreaFrame,
   side: BurningSide,
 ): NewArea | null {
@@ -55,6 +55,8 @@ export function burningSideArea(
     followTokenId: null,
     effect: 'none',
     remainingRounds: wall.remainingRounds ?? null,
+    // The wall's concentration holds its burning side too: both end together.
+    concentrationOf: wall.concentrationOf ?? null,
     damage: side.damage,
     damageType: side.damageType,
     saveAbility: side.saveAbility,

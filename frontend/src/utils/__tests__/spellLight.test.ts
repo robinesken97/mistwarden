@@ -91,4 +91,10 @@ describe('Faerie Fire', () => {
     const [light] = areaLights([{ id: 'l', ...lights[0], audience: 'ALL', kind: 'area', effect: lights[0].effect! }], FRAME);
     expect([light.brightRadius * 5, light.dimRadius * 5]).toEqual([0, 10]);
   });
+
+  it('holds each light by the cube\'s concentration, so they end with it', () => {
+    const inside = token('goblin', 10, 9);
+    expect(tokenLightAreas({ ...cube, concentrationOf: 'druid' }, FRAME, [inside], faerie.tokenLight!)[0].concentrationOf).toBe('druid');
+    expect(tokenLightAreas(cube, FRAME, [inside], faerie.tokenLight!)[0].concentrationOf).toBeNull();
+  });
 });

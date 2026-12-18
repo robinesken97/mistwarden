@@ -5,7 +5,7 @@
 // placement adds, for each token whose centre is in the area, an area of
 // the light's effect and radius following that token, so the light moves
 // with it (utils/areaGeometry.ts areaLights). Each keeps the spell, its clock
-// and its audience, so all end together.
+// its audience and its caster's concentration, so all end together.
 //
 // shortcut: every token in the area is outlined; the DM erases the light of
 // a creature that made its save.
@@ -21,10 +21,11 @@ const OUTLINE = ' (outline)';
 
 /**
  * The areas of light a placed spell area puts on the tokens in it, as area:add takes them. `area` is the area as
- * placed: its outline, and the label, spell, look, audience and clock the lights keep.
+ * placed: its outline, and the label, spell, look, audience, clock and
+ * concentration the lights keep.
  */
 export function tokenLightAreas<T extends CentredToken & { id: string }>(
-  area: AreaSpec & Pick<NewArea, 'label' | 'spellId' | 'remainingRounds' | 'audience' | 'element'>,
+  area: AreaSpec & Pick<NewArea, 'label' | 'spellId' | 'remainingRounds' | 'audience' | 'element' | 'concentrationOf'>,
   frame: AreaFrame,
   tokens: readonly T[],
   light: TokenLight,
@@ -48,6 +49,8 @@ export function tokenLightAreas<T extends CentredToken & { id: string }>(
       audience: area.audience ?? 'ALL',
       followTokenId: token.id,
       remainingRounds: area.remainingRounds ?? null,
+      // The area's concentration holds each light too: they end with it (services/areaConcentration.ts).
+      concentrationOf: area.concentrationOf ?? null,
       effect: light.effect,
       damage: null,
       damageType: null,

@@ -5,7 +5,7 @@
 
 import { createContext } from 'react';
 import type { AoEConfig } from '@/components/campaign/map/layers';
-import type { AreaElement } from '@/constants/areaLimits';
+import type { AreaDamageWhen, AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
@@ -111,6 +111,10 @@ export interface SpellAoE {
   about?: { level: number; school: string | null; parts: string[] };
   /** Its squares are difficult terrain while it lasts (DIFFICULT_TERRAIN_SPELLS); the card's switch starts here. */
   difficult?: boolean;
+  /** Feet each foot inside costs, more than difficult terrain's 2 (Plant Growth: 4; utils/spellAreaPresets.ts). */
+  movementCost?: number;
+  /** The spell needs concentration: the card asks whose concentration holds the area (backend services/areaConcentration.ts). */
+  concentration?: boolean;
   /** A wall spell's wall (utils/spellAreaPresets.ts): the DM's line blocks what it blocks; Wall of Fire's burning side is a trigger beside it. */
   wall?: PresetWall;
   /** Placed from an inventory item (utils/itemAreas.ts): the card's From item shows its symbol, name, meta line and note. */
@@ -138,6 +142,8 @@ export interface SpellZone {
    * obscured, Darkness magical darkness, Light a light. Left out, its dice decide: damage where it has some.
    */
   effect?: PresetEffect;
+  /** When the dice are dealt where not on entering and at a turn's start (utils/spellAreaPresets.ts): Spike Growth, Flaming Sphere. */
+  damageWhen?: Exclude<AreaDamageWhen, 'enter'>;
 }
 
 const ROUNDS_PER: Record<string, number> = { round: 1, minute: 10, hour: 600, day: 14400 };
@@ -181,7 +187,7 @@ export function placedArea(spell: Pick<SpellSummary, 'name' | 'area'>): SpellAre
  * (utils/spellAreaPresets.ts): by default the SRD table's for its name; a stored text's reading where the table has none.
  */
 export function spellAoE(
-  spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'element'> & Partial<Pick<SpellSummary, 'level' | 'school' | 'duration' | 'damage' | 'saveAbility'>>,
+  spell: Pick<SpellSummary, 'id' | 'name' | 'area' | 'element'> & Partial<Pick<SpellSummary, 'level' | 'school' | 'duration' | 'damage' | 'saveAbility' | 'concentration'>>,
   preset: SpellAreaPreset | null = srdAreaPreset(spell.name),
 ): SpellAoE | null {
   const area = spell.area ?? preset?.area ?? null;
@@ -202,6 +208,8 @@ export function spellAoE(
     spellId: spell.id,
     difficult: DIFFICULT_TERRAIN_SPELLS.has(spell.name.trim().toLowerCase()) || preset?.difficult === true,
     ...(preset?.wall && { wall: preset.wall }),
+    ...(preset?.movementCost && { movementCost: preset.movementCost }),
+    ...(spell.concentration && { concentration: true }),
     ...(preset?.tokenLight && { tokenLight: preset.tokenLight }),
     zone: {
       rounds: durationRounds(spell.duration),
@@ -209,6 +217,7 @@ export function spellAoE(
       damageType: dice && (DAMAGE_TYPES as readonly string[]).includes(dice.type) ? dice.type as DamageType : null,
       saveAbility: save,
       ...(preset?.effect && { effect: preset.effect }),
+      ...(preset?.damageWhen && { damageWhen: preset.damageWhen }),
     },
     ...(spell.level !== undefined && {
       about: { level: spell.level, school: spell.school ?? null, parts: [areaInBrief(area), durationInBrief(spell.duration)].filter((p): p is string => !!p) },

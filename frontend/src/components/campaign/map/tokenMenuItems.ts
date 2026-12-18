@@ -45,6 +45,8 @@ export interface TokenMenuActions {
   remove: (token: Token) => void;
   /** Opens the Teleport card for the token (p08). */
   teleport?: (token: Token) => void;
+  /** Opens Push or pull for the token: forced movement (D2, map/PushDialog.tsx). */
+  push?: (token: Token) => void;
 }
 
 /** The viewer, what they may do with this token, and the table around it. */
@@ -85,6 +87,8 @@ export interface TokenMenuView {
   mayDismount?: boolean;
   /** The viewer may move the token, so may teleport it by a spell (p08); off by default. */
   mayTeleport?: boolean;
+  /** The viewer may push or pull the token: the GM, or a player with a creature of theirs to push it from (D2); off by default. */
+  mayPush?: boolean;
 }
 
 /** What the token menu is built from: the view, and what its items do. */
@@ -130,6 +134,12 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   if (ctx.mayTeleport && act.teleport) {
     const teleport = act.teleport;
     items.push(command('teleport', 'Teleport', () => teleport(token), { tone: 'accent' }));
+  }
+
+  // Forced movement (D2): pushed away from or pulled toward a creature, without its own movement.
+  if (ctx.mayPush && act.push) {
+    const push = act.push;
+    items.push(command('push', 'Push or pull...', () => push(token)));
   }
 
   // The GM's Size, after the turns: ½ × ½ (Tiny) to 4 × 4, and a size set

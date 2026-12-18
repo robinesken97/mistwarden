@@ -5,6 +5,7 @@
  * spell of 3rd level or lower; Darkness ends light of 2nd level or lower.
  */
 import { areaDispelOf, dispelPlan, dispelledRefusal, SRD_AREA_DISPELS, type AreaSpell } from '../spellLight';
+import { holdsArea } from '../areaConcentration';
 import type { AreaFrame } from '../../utils/areaGeometry';
 
 const frame: AreaFrame = { width: 40, height: 40, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
@@ -66,5 +67,15 @@ describe('dispelPlan', () => {
     expect(dispelPlan(sphere('daylight', 'light', 500, 500, 60), SPELLS.daylight, [byHand, trigger], spellOf, frame)).toEqual({ ends: [] });
     expect(dispelPlan(sphere(null, 'light', 500, 500, 20), null, [darkness], spellOf, frame)).toEqual({ ends: [] });
     expect(dispelPlan(sphere('light', 'light', 1900, 1900, 20), SPELLS.light, [darkness], spellOf, frame)).toEqual({ ends: [] });
+  });
+});
+
+describe('Faerie Fire outlines and concentration', () => {
+  // The token lights carry the cube's caster (frontend map/spellLights.ts); without a library spell the sheet's
+  // concentration is matched against the light's label, "<spell> (outline)".
+  it('holds an outline light by the caster\'s concentration on Faerie Fire, and lets it go with it', () => {
+    expect(holdsArea({ concentration: { spell: 'Faerie Fire' } }, { spellId: null, label: 'Faerie Fire (outline)' }, null)).toBe(true);
+    expect(holdsArea({ concentration: { spell: 'Moonbeam' } }, { spellId: null, label: 'Faerie Fire (outline)' }, null)).toBe(false);
+    expect(holdsArea({ concentration: null }, { spellId: null, label: 'Faerie Fire (outline)' }, null)).toBe(false);
   });
 });
