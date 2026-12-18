@@ -126,7 +126,8 @@ beforeEach(async () => {
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   await prisma.character.update({ where: { id: pcId }, data: { data: toJson(sheet('Aldra')) } });
   await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(sheet('Brannoc')) } });
-  await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+  await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)), npc: null } });
+  await prisma.character.update({ where: { id: pcId }, data: { npc: null } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, playersSeeDefenses: false, automation: {} } });
   await quiet();
   for (const who of WHO) heard[who] = [];
@@ -165,6 +166,7 @@ describe('a player\'s attack', () => {
       expect(JSON.stringify(heard[who])).not.toMatch(HIDDEN_LEAK);
     }
     expect(JSON.stringify(heard.gm)).toMatch(AC_LEAK);
+    expect(JSON.stringify(heard.gm)).toMatch(HIDDEN_LEAK);
   });
 
   it('shows players the Armor Class once the GM turns playersSeeTargetNumbers on', async () => {
@@ -295,6 +297,26 @@ describe('a player\'s attack', () => {
       const data = (await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { deathSaves: { failures: number } };
       expect(data.deathSaves.failures).toBe(failures);
     }
+  });
+});
+
+describe('what 0 hit points does to a sheet', () => {
+  /** An orc's hit takes `target`'s sheet from 5 hit points to 0: what the GM's event proposes for it. */
+  async function dropped(sheetId: string, target: string, npc: boolean | null): Promise<string | undefined> {
+    await prisma.character.update({ where: { id: sheetId }, data: { npc, data: toJson({ ...sheet('Any'), hp: { maximum: 400, current: 5, temporary: 0 } }) } });
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: target });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    return last('gm', eventId!)?.targets[0].consequences?.[0]?.kind;
+  }
+
+  it('reads the mark: a GM\'s sheet marked a PC goes down (death saves), a player\'s sheet marked an NPC is killed', async () => {
+    expect(await dropped(npcId, 'warden', false)).toBe('down');
+    expect(await dropped(pcId, 'pc', true)).toBe('killed');
+  });
+
+  it('judges a sheet not marked yet by its owner\'s role, as before', async () => {
+    expect(await dropped(npcId, 'warden', null)).toBe('killed');
+    expect(await dropped(pcId, 'pc', null)).toBe('down');
   });
 });
 

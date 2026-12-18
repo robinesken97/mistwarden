@@ -59,7 +59,8 @@ beforeAll(async () => {
   // The NPC's token is on the table with its bar on: players may read its sheet's hit points (services/sheetHp.ts), so a hit reaches them.
   const map = await prisma.map.create({ data: {
     campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
-    tokens: [{ id: 'npc', name: 'Npc', characterId: npcCharId, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, controlledBy: null, hp: null, showHpBar: true }],
+    tokens: [{ id: 'npc', name: 'Npc', characterId: npcCharId, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, controlledBy: null, hp: null, showHpBar: true },
+    { id: 'own', name: 'Own', characterId: ownCharId, imageUrl: '', position: { x: 2, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, controlledBy: ownerId, hp: null, showHpBar: true }],
   } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
   await prisma.campaignMembership.createMany({ data: [
@@ -85,6 +86,7 @@ afterAll(async () => {
 
 describe('who is sent a defense', () => {
   beforeEach(() => setting(false));
+  afterEach(() => prisma.character.updateMany({ where: { campaignId }, data: { npc: null } }));
 
   it('an NPC hit with its bar on: the GM is told, no player is, and the players still get the hit points', async () => {
     const seen = await hitAndCollect(npcCharId, socketHit(npcCharId));
@@ -117,5 +119,21 @@ describe('who is sent a defense', () => {
     expect(seen.gm?.defense).toMatchObject({ level: 'resistance' });
     expect(seen.owner).not.toHaveProperty('defense');
     expect(seen.other).not.toHaveProperty('defense');
+  });
+
+  it('follows the sheet\'s mark, not its owner: a GM\'s sheet marked a PC tells every member', async () => {
+    await prisma.character.update({ where: { id: npcCharId }, data: { npc: false } });
+    const seen = await hitAndCollect(npcCharId, socketHit(npcCharId));
+    for (const event of [seen.gm, seen.owner, seen.other]) expect(event?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
+  });
+
+  it('follows the sheet\'s mark, not its owner: a player\'s sheet marked an NPC tells the GM alone, the others the hit points only', async () => {
+    await prisma.character.update({ where: { id: ownCharId }, data: { npc: true } });
+    const seen = await hitAndCollect(ownCharId, socketHit(ownCharId));
+    expect(seen.gm?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
+    for (const event of [seen.owner, seen.other]) {
+      expect(event?.hp.current).toBe(16);
+      expect(event).not.toHaveProperty('defense');
+    }
   });
 });
