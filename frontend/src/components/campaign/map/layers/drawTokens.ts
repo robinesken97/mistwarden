@@ -7,7 +7,7 @@
 // predicate; animation progress uses the caller-provided `now`.
 // ============================================
 
-import { TOKEN_HUES, HP_HUES, hpTier, hueColour, tokenKind } from '@/utils/tokenColours';
+import { TOKEN_HUES, HP_HUES, dispositionCue, hpTier, hueColour, tokenKind } from '@/utils/tokenColours';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
@@ -74,6 +74,8 @@ export interface TokenDrawState {
   pulsePhase: number;
   /** Ring thickness (Robin 18.12., round 2): A the first version's, B the thicker one. Only the dev page sets it; A until Robin picks. */
   ringWeight?: RingWeight;
+  /** A creature's disposition as a glyph disc on its name plate, beside the rim's colour (colour alone fails colour blindness). Only the dev page sets it until Robin picks. */
+  dispositionCue?: boolean;
   /**
    * Token the user is pointing at from the initiative tracker: a light wash over it and a small pointer
    * mark at its upper left, no ring (a ring would be a third kind beside the selection and the turn).
@@ -801,10 +803,16 @@ export function drawTokens(
     const plateName = masked ? '?' : token.name.trim();
     // The primary selected token only: names under a whole selection would crowd each other.
     const named = state.hoverTokenId === token.id || state.selectedTokenId === token.id;
-    if (plateName && !compact && (state.nameMode === 'always' || (state.nameMode === 'hover' && named))) {
+    const nameShown = !!plateName && (state.nameMode === 'always' || (state.nameMode === 'hover' && named));
+    // The disposition cue rides on the plate; where the name is not shown the plate is the disc alone.
+    const cue = state.dispositionCue ? dispositionCue(effectiveType, token.disposition) : null;
+    if (!compact && (nameShown || cue)) {
       plates.push({
-        x: centerX, y: underneath, name: plateName,
-        marks: { nameHidden: isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, elevation: masked ? undefined : token.elevation, active },
+        x: centerX, y: underneath, name: nameShown ? plateName : '',
+        marks: {
+          nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers,
+          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined,
+        },
       });
     }
   }

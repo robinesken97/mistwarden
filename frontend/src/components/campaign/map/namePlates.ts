@@ -10,6 +10,7 @@
 import { drawStateGlyph } from './stateBadges';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { themeRgb } from './themeRgb';
+import { TOKEN_HUES, type DispositionValue } from '@/utils/tokenColours';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
 export type TokenNameMode = (typeof TOKEN_NAME_MODES)[number];
@@ -136,6 +137,14 @@ const MARK = 14;
 const WING = 14;
 const WING_GAP = 4;
 export const ELEVATION_INK = 'rgb(129, 170, 230)';
+/** The disposition cue at the plate's left end: an 18 px disc concentric with the round end (2 px in), 4 px before the name. */
+const CUE = 18;
+const CUE_INSET = (22 - CUE) / 2;
+const CUE_GAP = 4;
+/** The cue's glyph by disposition [pending: Robin's reference pictures; lucide swords and handshake, the minus for neither side]. */
+const CUE_GLYPH = { hostile: 'swords', friendly: 'handshake', neutral: 'minus' } as const;
+/** White on the red and the green disc, the map's dark on the yellow one. */
+const cueInk = (d: DispositionValue): string => (d === 'neutral' ? themeRgb('bg-base', '20 20 19') : '#ffffff');
 
 /** Each name as it fits a plate, with its width: measured once, not every frame. */
 const fitted = new Map<string, { text: string; width: number }>();
@@ -174,6 +183,8 @@ export interface NamePlateMarks {
   elevation?: number;
   /** It is this token's turn: the plate is filled in the palette's gold, its name in the map's dark. */
   active?: boolean;
+  /** A creature's disposition as a disc with a glyph at the plate's left end; a plate with no name is the disc alone. */
+  disposition?: DispositionValue;
 }
 
 /**
@@ -191,7 +202,10 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const height = flying ? String(marks.elevation) : '';
   const heightW = flying ? ctx.measureText(height).width : 0;
   const mark = marks.nameHidden ? MARK : 0;
-  const w = width + PAD_X * 2 + mark + (flying ? WING_GAP * 2 + WING + heightW : 0);
+  const cue = marks.disposition ? CUE_INSET + CUE + CUE_GAP - PAD_X : 0;
+  // No name: the disc alone, the plate's round end all round it.
+  const bare = !!marks.disposition && text === '';
+  const w = bare ? NAME_PLATE_HEIGHT : width + PAD_X * 2 + cue + mark + (flying ? WING_GAP * 2 + WING + heightW : 0);
   const left = -w / 2;
   const h = NAME_PLATE_HEIGHT;
   const cy = h / 2;
@@ -207,13 +221,21 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.strokeStyle = marks.active ? 'rgba(0, 0, 0, 0.18)' : marks.tokenHidden ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.18)';
   ctx.lineWidth = 1;
   ctx.stroke();
+  if (marks.disposition) {
+    // A dark ring round the disc stands it off the gold plate and the dark one alike.
+    const cx = left + CUE_INSET + CUE / 2;
+    const tone = themeRgb(`token-${marks.disposition}`, TOKEN_HUES[marks.disposition]);
+    ctx.beginPath(); ctx.arc(cx, cy, CUE / 2 + 1, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, CUE / 2, 0, Math.PI * 2); ctx.fillStyle = tone; ctx.fill();
+    drawStateGlyph(ctx, CUE_GLYPH[marks.disposition], cx, cy, CUE * 0.84, cueInk(marks.disposition), 1.5);
+  }
   if (marks.nameHidden) {
     ctx.setLineDash([3, 2]);
     ctx.strokeStyle = 'rgba(217, 180, 74, 0.95)';
     ctx.stroke();
     ctx.setLineDash([]);
     // A crossed eye: an almond, its pupil, and a stroke through both.
-    const ex = left + PAD_X + 5;
+    const ex = left + PAD_X + cue + 5;
     ctx.strokeStyle = 'rgba(244, 241, 234, 0.85)';
     ctx.beginPath();
     ctx.ellipse(ex, cy, 5, 3, 0, 0, Math.PI * 2);
@@ -229,8 +251,8 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.textBaseline = 'alphabetic';
   const ink = marks.active ? themeRgb('bg-base', '20 20 19') : PLATE_INK;
   ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
-  const nameX = left + PAD_X + mark;
-  ctx.fillText(text, nameX, cy + capHeight / 2);
+  const nameX = left + PAD_X + cue + mark;
+  if (!bare) ctx.fillText(text, nameX, cy + capHeight / 2);
   if (flying) {
     const wingX = nameX + width + WING_GAP + WING / 2;
     drawStateGlyph(ctx, 'wing', wingX, cy, WING, ink);

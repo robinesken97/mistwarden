@@ -52,6 +52,7 @@ import StatusPill from '@/components/ui/StatusPill';
 import { RowText, RowGroup, Row } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
+import { dispositionWord } from '@/utils/tokenColours';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
@@ -139,7 +140,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                 <RowText
                   title={<span className="text-brand-ink">{token.name}</span>}
                   tag={TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
-                  line={token.disposition ? <span className="capitalize">{token.disposition}</span> : undefined}
+                  line={token.disposition ? <span>{dispositionWord(token.disposition)}</span> : undefined}
                 />
               </button>
               {/*

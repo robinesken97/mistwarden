@@ -18,8 +18,14 @@ const CELL_PX = Number(query.get('cell')) || 64;
 const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
 const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
 const ACTING_SELECTED = query.get('sel') === 'acting';
+// ?scene=gesinnung: the disposition cue (2 players, 2 allies, 2 indifferent NPCs, 3 enemies, all pictures, art in the rim's own colour on purpose);
+// &edge=1 adds the hard cases (an acting enemy, a hidden name, a hidden and a flying token); &cue=0 draws it without the cue, &names=hover|never hides the names.
+const DISPOSITION_SCENE = query.get('scene') === 'gesinnung';
+const EDGE = query.get('edge') === '1';
+const CUE = query.get('cue') !== '0';
+const NAME_MODE = query.get('names') === 'hover' ? 'hover' : query.get('names') === 'never' ? 'never' : 'always';
 // ?act=ghoul lets the hostile NPC act, ?peek=<id|none> and ?hover=<id> pick the token the tracker and the mouse point at.
-const ACTING_ID = query.get('act') === 'ghoul' ? 'ghoul' : 'maren';
+const ACTING_ID = query.get('act') === 'ghoul' || (DISPOSITION_SCENE && EDGE) ? 'ghoul' : 'maren';
 const PEEK_ID = query.get('peek') === 'none' ? null : (query.get('peek') ?? 'goblin');
 const HOVER_ID = query.get('hover');
 
@@ -34,7 +40,26 @@ const hp = (current: number, max: number) => ({ hp: { current, max, temp: 0 }, s
 const col = (f: number) => Math.round(f * (COLS - 1));
 const row = (f: number) => Math.round(f * (ROWS - 1));
 const ACTING_AT = { col: col(0.1), row: row(0.2) };
-const TOKENS: Token[] = [
+const SCENE_DISPOSITION: Token[] = [
+  token('maren', 'Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.1), row(0.2), hp(21, 28)),
+  token('tamsin', 'Tamsin', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.3), row(0.2), hp(17, 17)),
+  // Allies: one with red art, one plain.
+  token('odo', 'Odo', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.55), row(0.2), hp(9, 9)),
+  token('brindle', 'Brindle', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.8), row(0.2), hp(12, 12)),
+  // Indifferent NPCs: one with yellow art (the rim's colour), one with green art.
+  token('mira', 'Mira', TokenDisposition.NEUTRAL, TokenType.NPC, col(0.1), row(0.7), hp(6, 6)),
+  token('hob', 'Hob', TokenDisposition.NEUTRAL, TokenType.NPC, col(0.3), row(0.7), hp(8, 8)),
+  // Enemies: red art, green art, a plain one.
+  token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.7), hp(5, 7)),
+  token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.7), row(0.7), hp(14, 22)),
+  token('cultist', 'Cultist', TokenDisposition.HOSTILE, TokenType.NPC, col(0.85), row(0.7), hp(8, 8)),
+  ...(EDGE ? [
+    token('ambusher', 'Ambusher', TokenDisposition.HOSTILE, TokenType.NPC, col(0.1), row(0.45), { visible: false, ...hp(11, 11) }),
+    token('wisp', 'Wisp', TokenDisposition.NEUTRAL, TokenType.NPC, col(0.3), row(0.45), { elevation: 20, ...hp(3, 3) }),
+    token('envoy', 'Envoy', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.55), row(0.45), { nameHidden: true, ...hp(10, 10) }),
+  ] : []),
+];
+const TOKENS: Token[] = DISPOSITION_SCENE ? SCENE_DISPOSITION : [
   token(ACTING_ID, 'Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ACTING_AT.col, ACTING_AT.row),
   token('tamsin', 'Tamsin', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.3), row(0.2)),
   token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.2), { conditions: ['Prone', 'Poisoned', 'Blessed', 'Hasted', 'Concentrating'], ...hp(14, 22) }),
@@ -56,6 +81,12 @@ const PORTRAITS: Record<string, [string, string, string, string]> = {
   cultist: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
   wraith: ['#9fb4c9', '#4c5d73', '#dfe8f0', '#26303d'],
   goblin: ['#d8553a', '#7a2517', '#7fa84a', '#2b1a10'],
+  // The disposition scene: art in the colour of the wrong rim on purpose (a red ally, a green and a yellow enemy or NPC).
+  brindle: ['#d65a4a', '#8a2a22', '#e8c4a4', '#4a1a14'],
+  mira: ['#f4d65a', '#c9a02a', '#e8c9a8', '#5a3a14'],
+  hob: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  envoy: ['#5a7fb8', '#2a3f66', '#e6c8a8', '#15203a'],
+  wisp: ['#c8dcf0', '#7a98b8', '#f4f8fc', '#33445a'],
 };
 /** A 256 px portrait drawn on a canvas, which drawImage takes like a picture. */
 function portrait(id: string): HTMLImageElement {
@@ -116,9 +147,9 @@ export default function TurnRing() {
       const state: TokenDrawState = {
         tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
-        spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: ACTING_ID, pulsePhase: 0,
-        peekTokenId: PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
-        symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: true, ringWeight: WEIGHT,
+        spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
+        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
+        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, ringWeight: WEIGHT, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
     };

@@ -23,6 +23,7 @@ import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
 import { optionalRulesOf, type OptionalRules } from '@/utils/rules/optionalRules';
 
@@ -96,7 +97,7 @@ export const forgetHeldTargets = () => held.clear();
 const DISPOSITION: Record<TargetDisposition, { word: string; tone: 'danger' | 'ok' | 'muted' }> = {
   hostile: { word: 'Hostile', tone: 'danger' },
   friendly: { word: 'Friendly', tone: 'ok' },
-  neutral: { word: 'Neutral', tone: 'muted' },
+  neutral: { word: DISPOSITION_WORDS.neutral, tone: 'muted' },
 };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
