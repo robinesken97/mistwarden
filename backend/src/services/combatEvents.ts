@@ -153,7 +153,8 @@ async function castingOf(campaignId: string, request: CombatRequest, sheet: unkn
   if (!request.spell) return 'Casting options go with a spell';
   if (sheet === null) return 'Casting options need the caster\'s 5E sheet';
   const row = await spellRowOf(campaignId, request.spell);
-  const level = request.spell.slotLevel ?? row?.level ?? 0;
+  // The level it is cast at: the slot's, never below the spell's own (a 6th-level spell is no 3rd-level one for Overchannel).
+  const level = Math.max(request.spell.slotLevel ?? 0, row?.level ?? 0);
   const save = request.kind === 'save';
   const metamagic = c.metamagic ?? [];
   const area = save ? request.area !== undefined || !!row?.area : !!row?.area;

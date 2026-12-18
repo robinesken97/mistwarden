@@ -29,6 +29,7 @@ let gm: ClientSocket, alice: ClientSocket;
 const heard: CombatEventSent[] = [];
 const BLAST = `Blast ${runId}`;
 const CHARM = `Charm ${runId}`;
+const HIGH = `Flare ${runId}`;
 
 // Charisma 20 (+5): a spell save DC of 16 or more, Careful Spell protects up to 5.
 const caster = {
@@ -60,6 +61,8 @@ const ask = async (payload: Record<string, unknown>) => {
   return alice.timeout(10000).emitWithAck('combat.request', { kind: 'save', mapId, actorTokenId: 'pc', ability: 'dex', ...payload }) as Promise<Ack>;
 };
 const fire = { expression: '4d6', parts: [{ expression: '4d6', type: 'fire' }] };
+// Thirty dice: at least five of them low, all but certainly (Empowered Spell's five).
+const many = { expression: '30d4', parts: [{ expression: '30d4', type: 'fire' }] };
 async function resolved(id: string): Promise<CombatEventSent> {
   for (let i = 0; i < 100; i++) {
     const event = heard.filter((e) => e.id === id).at(-1);
@@ -81,6 +84,7 @@ beforeAll(async () => {
   ] });
   await prisma.spellTemplate.createMany({ data: [
     { name: BLAST, campaignId, level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'half' },
+    { name: HIGH, campaignId, level: 6, school: 'Evocation', classes: ['Wizard'], range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'half' },
     { name: CHARM, campaignId, level: 2, school: 'Enchantment', classes: ['Sorcerer', 'Wizard'], range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'none' },
   ] });
   mapId = (await prisma.map.create({
@@ -107,10 +111,14 @@ afterAll(async () => {
 
 describe('Metamagic on a save', () => {
   it('Careful Spell: the creature named passes with no roll and takes half; Empowered Spell joins it', async () => {
-    const ack = await ask({ targetTokenIds: ['a', 'b'], damage: fire, spell: { name: BLAST, slotLevel: 3 }, casting: { metamagic: ['Careful Spell', 'Empowered Spell'], careful: ['a'] } });
+    const ack = await ask({ targetTokenIds: ['a', 'b'], damage: many, spell: { name: BLAST, slotLevel: 3 }, casting: { metamagic: ['Careful Spell', 'Empowered Spell'], careful: ['a'] } });
     expect(ack).toMatchObject({ ok: true });
     const event = await resolved(ack.eventId!);
     expect(event.options).toEqual(['Careful Spell', 'Empowered Spell']);
+    // Empowered Spell: up to the Charisma modifier (5) of the low dice rolled again, named in the roll.
+    const damage = await prisma.diceRoll.findUniqueOrThrow({ where: { id: event.damage!.rollId! } });
+    expect((damage.breakdown as { rolls: Array<{ rerolls?: Array<{ reason: string }> }> }).rolls[0].rerolls).toEqual(Array(5).fill(expect.objectContaining({ reason: 'Empowered Spell' })));
+    expect(damage.purpose).toMatch(/Empowered Spell/);
     const careful = targetOf(event, 'a');
     expect(careful).toMatchObject({ outcome: 'success', passedBy: 'Careful Spell', damage: { half: true } });
     expect(careful.roll).toBeUndefined();
@@ -163,5 +171,7 @@ describe('Sculpt Spells and Overchannel', () => {
     expect(event.options).toEqual(['Overchannel']);
     expect(event.damage).toMatchObject({ total: 24, parts: [{ amount: 24, type: 'fire' }] });
     expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: BLAST, slotLevel: 6 }, casting: { overchannel: true } })).toMatchObject({ ok: false, error: expect.stringMatching(/1st to 5th/) });
+    // A 6th-level spell sent with a lower slot is still one of 6th level.
+    expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: HIGH, slotLevel: 3 }, casting: { overchannel: true } })).toMatchObject({ ok: false, error: expect.stringMatching(/1st to 5th/) });
   });
 });

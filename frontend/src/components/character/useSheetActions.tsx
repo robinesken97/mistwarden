@@ -352,7 +352,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const how = innate ? { source: innate.source, ...(innate.level > 0 ? { level: innate.level } : {}) }
       : request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
     // Casting options (rules/effects/castingOptions.ts): Metamagic's sorcery points go with the slot; Overchannel counts its uses to the long rest.
+    // Both follow the slot rule as the slot does: spent in auto, when the player said yes in suggest, never in manual (the line still names them).
     const metamagic = request.metamagic ?? [];
+    const counts = request.spend;
     const castLevel = request.slotLevel ?? request.spellLevel;
     // Overchannel's uses before this one, read off the sheet each time the change is applied: the stored sheet, the freshest, counts most.
     let overchannelBefore = sheetNow.overchannelUsed ?? 0;
@@ -360,9 +362,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const change = (sheet: FifthEditionCharacterData) => {
       // An innate spell spends its own use, not a slot.
       const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
-      const paid = sheetAfterMetamagic(spent, metamagic, castLevel);
+      const paid = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
       if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, paid.overchannelUsed ?? 0);
-      const counted = request.overchannel ? { ...paid, overchannelUsed: (paid.overchannelUsed ?? 0) + 1 } : paid;
+      const counted = request.overchannel && counts ? { ...paid, overchannelUsed: (paid.overchannelUsed ?? 0) + 1 } : paid;
       return concentrates ? startConcentration(counted, concentrates).sheet : counted;
     };
     // Overchannel: the cast's own damage roll at its most.
@@ -372,7 +374,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : request.damage;
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
     // Returned, so the Cast button waits for it (a double click casts once).
-    return (spends || concentrates || (innate && request.spend) || options.length > 0 ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
+    return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return;
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
@@ -382,12 +384,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
         const rolls = [damage && rollText(damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
         await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.');
-        // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given).
+        // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
+        // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says). By hand, only said.
         const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
         if (selfDice) {
-          const selfTotal = await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`);
+          const selfTotal = counts ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
+          const untyped = { type: undefined, applied: inForce };
           if (selfTotal === null) await say(lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`));
-          else if (selfTotal > 0 && await move((sheet) => changeHitPoints(sheet, 'damage', selfTotal, false, inForce), 'The Overchannel damage could not be saved.')) {
+          else if (selfTotal > 0 && await move((sheet) => changeHitPointsWithDeathSaves(sheet, 'damage', selfTotal, automation, false, untyped).sheet, 'The Overchannel damage could not be saved.')) {
             await say(lineText('uses', OVERCHANNEL, `takes ${selfTotal} necrotic damage`, rollText(selfDice, selfTotal)));
           }
         }

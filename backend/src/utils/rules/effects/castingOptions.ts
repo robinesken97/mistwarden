@@ -209,17 +209,22 @@ export function empoweredReroll(count: number, reason = 'Empowered Spell'): (sid
 /** The classes that cast rituals (each a Ritual Casting feature in SRD 5.1), and which of their spells: any listed, or only those prepared. */
 const RITUAL_CLASSES: Record<string, 'listed' | 'prepared'> = { bard: 'listed', wizard: 'listed', cleric: 'prepared', druid: 'prepared' };
 
+/** The warlock invocation whose book holds rituals (SRD 5.1, Eldritch Invocations). */
+const RITUAL_BOOK = 'Book of Ancient Secrets';
+
 /**
  * Whether a spell on the sheet may be cast as a ritual (10 minutes longer, no slot): it has the ritual tag, and the
  * class it is listed for (else any of the sheet's classes) casts rituals of it: a wizard any in its spellbook, a bard any
- * it knows, a cleric or druid only those prepared. A sheet without such a class casts it as a ritual where it lists a
- * feature named Ritual Casting (a feat or homebrew written that way), any listed spell.
+ * it knows, a cleric or druid only those prepared. Besides, a feature lets any listed ritual be cast as one: Book of
+ * Ancient Secrets, or any other feature with "ritual" in its name (a feat or homebrew written that way). "Ritual Casting"
+ * itself is the class feature above, so it counts this way only on a sheet without such a class.
  */
 export function ritualCastable(sheet: unknown, spell: { ritual?: boolean; prepared?: boolean; alwaysPrepared?: boolean; class?: string }): boolean {
   if (!spell.ritual) return false;
   const own = spell.class?.trim().toLowerCase();
   const classes = sheetClassLevels(sheet).map((c) => c.name.trim().toLowerCase()).filter((c) => !own || c === own);
   const rules = classes.flatMap((c) => (RITUAL_CLASSES[c] ? [RITUAL_CLASSES[c]] : []));
-  if (rules.length === 0) return hasFeature(sheet, 'Ritual Casting');
-  return rules.some((rule) => rule === 'listed' || !!spell.prepared || !!spell.alwaysPrepared);
+  if (rules.some((rule) => rule === 'listed' || !!spell.prepared || !!spell.alwaysPrepared)) return true;
+  const names = collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name));
+  return names.some((n) => n === baseFeatureName(RITUAL_BOOK) || (/\britual/.test(n) && (n !== 'ritual casting' || rules.length === 0)));
 }

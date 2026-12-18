@@ -24,7 +24,7 @@ import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes'
 import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import {
-  innateSpells, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable, sheetModifiers,
+  extendedDuration, innateSpells, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable, sheetModifiers,
   spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -223,7 +223,8 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   });
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
-  const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep, { metamagic, overchannel })); onClose(); };
+  // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
+  const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep, { metamagic: picked, overchannel: overchannel && overchannels })); onClose(); };
   const afterSlot = (level: number | null, spend: boolean) => (asksToEnd ? setStep({ kind: 'concentration', level, spend }) : send(level, spend));
   const choose = (level: number) => (mode === 'ask' ? setStep({ kind: 'slot', level }) : afterSlot(level, mode === 'spend'));
   commit.current = step.kind === 'level' && chosen ? () => (chosen === 'ritual' ? afterSlot(null, false) : choose(Number(chosen))) : null;
@@ -494,6 +495,8 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
     const at = innate ? innate.level : slotLevel;
     const metamagic = options?.metamagic ?? [];
     const overchannel = options?.overchannel === true;
+    // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
+    const lasts = metamagic.includes('Extended Spell') ? extendedDuration(duration) ?? duration : duration;
     // Overchannel rolls the damage with the cast (at its most), at the spell's own level too.
     const raised = at !== null && (at > spell.level || overchannel) && linked?.damage
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel })[0] : undefined;
@@ -511,7 +514,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
       } } : {}), ritual: !innate && slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
       ...(innate ? { innate: { key: innate.key, source: innate.source, level: innate.level } } : {}),
       ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(at!), ...grown.terms.map(spellTermText)].join(', ')), damageParts: typedPart(grown) } } : {}),
-      ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
+      ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(lasts ? { duration: lasts } : {}) }, keepConcentration } : {}),
     };
   };
   // A cantrip and an innate spell cast at once, unless the rules ask something first: to end the concentration held, or (innate, with a count) whether to spend its use.

@@ -11,9 +11,11 @@ import {
 } from '../effects';
 import { collectSheetFeatures } from '../../featureEntries';
 import { rollDice } from '../../dice-parser';
+import { damageByType, withDamageParts } from '../effects/damageParts';
+import { DiceRollSchema } from '../../../validators/dice';
 
-const fireball: CastFacts = { level: 3, range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S, M (a tiny ball of bat guano and sulfur)', save: true, damage: true, area: true };
-const hold: CastFacts = { level: 2, range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S, M (a small, straight piece of iron)', save: true };
+const fireball: CastFacts = { level: 3, range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S, M (a pinch of soot)', save: true, damage: true, area: true };
+const hold: CastFacts = { level: 2, range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S, M (a bent nail)', save: true };
 const touch: CastFacts = { level: 0, range: 'Touch', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', damage: true };
 
 describe('Metamagic', () => {
@@ -116,6 +118,14 @@ describe('Sculpt Spells and Overchannel', () => {
     expect(rollDice(maximizedDice('8d6+3')).total).toBe(51);
   });
 
+  it('a maximized roll with its damage type passes the dice check and keeps its type (the sheet\'s Overchannel roll)', () => {
+    const expression = maximizedDice('8d6');
+    const sent = { expression, purpose: 'Fireball damage (Overchannel: most damage)', kind: 'damage', damageParts: [{ expression, type: 'fire' }] };
+    expect(DiceRollSchema.safeParse(sent).success).toBe(true);
+    const rolled = rollDice(expression);
+    expect(damageByType({ result: rolled.total, kind: 'damage', breakdown: withDamageParts(rolled, sent.damageParts) })).toEqual([{ amount: 48, type: 'fire' }]);
+  });
+
   it('hurts the caster from the second use: 2d12 per level, then one d12 per level more', () => {
     expect(overchannelSelfDamage(3, 0)).toBeNull();
     expect(overchannelSelfDamage(3, 1)).toBe('6d12');
@@ -139,5 +149,13 @@ describe('rituals', () => {
     expect(ritualCastable(multi, { ...spell, class: 'Wizard' })).toBe(true);
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }] }, spell)).toBe(false);
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }], featuresAndTraits: [{ name: 'Ritual Casting', description: '' }] }, spell)).toBe(true);
+  });
+
+  it('a feature that gives rituals adds to the class rule: a feat named for rituals, Book of Ancient Secrets; a cleric\'s own Ritual Casting does not', () => {
+    const feat = { name: 'Ritual Adept (homebrew)', description: '' };
+    expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }], featuresAndTraits: [feat] }, spell)).toBe(true);
+    expect(ritualCastable({ classes: [{ name: 'Warlock', level: 3 }], featuresAndTraits: [{ name: 'Book of Ancient Secrets', description: '' }] }, spell)).toBe(true);
+    expect(ritualCastable({ classes: [{ name: 'Cleric', level: 3 }], featuresAndTraits: [feat] }, spell)).toBe(true);
+    expect(ritualCastable({ classes: [{ name: 'Cleric', level: 3 }], featuresAndTraits: [{ name: 'Ritual Casting', description: '' }] }, spell)).toBe(false);
   });
 });
