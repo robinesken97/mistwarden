@@ -119,7 +119,7 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
 
 /** A row for a stat block trait's hook: on the token, from nobody, never named to a player. */
 const traitRow = (tokenId: string, trait: string): HookRow => ({
-  id: `statblock:${tokenId}:${trait}`, targetTokenId: tokenId, targetCharacterId: null, sourceCharacterId: null, hidden: true,
+  id: `statblock:${tokenId}:${trait}`, targetTokenId: tokenId, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: true,
 });
 const traitEffect = (trait: string): Effect => ({ name: trait, source: { kind: 'feature', name: trait }, modifiers: [] });
 

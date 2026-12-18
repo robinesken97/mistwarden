@@ -79,7 +79,7 @@ export interface TurnChange {
 }
 
 /** What a hook reads of the row it is on. A stat block's own trait has no row: services/creatureCombat.ts gives one of these. */
-export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'hidden'>;
+export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'sourceTokenId' | 'hidden'>;
 
 export interface Hooked { row: HookRow; effect: Effect; hook: TurnHook }
 
@@ -153,6 +153,8 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true, data: true, gameSystem: true } })
     : null;
   const tellIt = (text: string) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null);
+  // Only for a creature at 0 hit points (a generic aura's `zeroHpRegain`, effects/aura.ts): nothing above it.
+  if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   const a = hook.action;
   if ('prompt' in a) return tellIt(a.prompt);
   if ('tempHp' in a) {
@@ -183,6 +185,19 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/** Whether a creature has 0 hit points: a character's sheet, else a token's own (one that keeps none is never at 0). */
+async function atZeroHp(campaignId: string, who: { characterId: string | null; tokenId: string | null }): Promise<boolean> {
+  if (who.characterId) {
+    const c = await prisma.character.findFirst({ where: { id: who.characterId, campaignId }, select: { data: true, gameSystem: true } });
+    const hp = c ? (sheetAsRead(c.gameSystem, c.data) as { hp?: { current?: unknown } } | null)?.hp : undefined;
+    return typeof hp?.current === 'number' && hp.current <= 0;
+  }
+  if (!who.tokenId) return false;
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } });
+  const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === who.tokenId);
+  return !!token?.hp && typeof token.hp.current === 'number' && token.hp.current <= 0;
 }
 
 type SaveAction = Extract<HookAction, { save: unknown }>;
