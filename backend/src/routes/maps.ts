@@ -2906,7 +2906,7 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     const role = req.campaignMembership!.role;
     const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
-    return res.status(200).json({ areas: await areasFor(id, role) });
+    return res.status(200).json({ areas: await areasFor(id, role, req.session?.userId) });
   } catch (error) {
     logger.error('Error fetching areas', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas' });

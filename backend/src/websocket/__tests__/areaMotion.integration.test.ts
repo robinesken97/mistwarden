@@ -25,6 +25,7 @@ import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '.
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { onAreaTurn, passAreaTime, type AreaDamageEvent } from '../../services/areaZones';
+import { areasFor, resendAreas } from '../../services/mapAreas';
 import { clearRammed } from '../../services/areaMove';
 import { clearOffers } from '../../services/reactions';
 import { notifyCharacterChanged } from '../utils';
@@ -36,11 +37,13 @@ const runId = randomUUID().slice(0, 8);
 let server: WsTestServer;
 let gmId: string;
 let playerId: string;
+let otherId: string;
 let campaignId: string;
 let mapId: string;
 let charId: string;
 let gm: ClientSocket;
 let player: ClientSocket;
+let other: ClientSocket;
 
 type Answer = { ok: boolean; error?: string; id?: string; moved?: boolean; result?: Record<string, unknown> };
 const FRAME = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
@@ -94,14 +97,15 @@ const concentrateOn = (spell: string | null) => prisma.character.update({
 });
 
 beforeAll(async () => {
-  const users = await Promise.all(['gm', 'p'].map((name) =>
+  const users = await Promise.all(['gm', 'p', 'o'].map((name) =>
     prisma.user.create({ data: { email: `motion-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Motion ${name}` } })));
-  [gmId, playerId] = users.map((u) => u.id);
+  [gmId, playerId, otherId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Motion ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   charId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Brann' }) } })).id;
   await prisma.campaignMembership.createMany({ data: [
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [charId] },
+    { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson([]),
@@ -110,6 +114,7 @@ beforeAll(async () => {
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
   player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  other = await server.connectAndAuth(await server.loginAs(otherId), campaignId);
 });
 
 beforeEach(async () => {
@@ -127,6 +132,7 @@ beforeEach(async () => {
 afterAll(async () => {
   gm?.disconnect();
   player?.disconnect();
+  other?.disconnect();
   await server?.close();
   clearState(campaignId);
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
@@ -135,7 +141,7 @@ afterAll(async () => {
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
-  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
   await prisma.$disconnect();
 });
 
@@ -398,4 +404,43 @@ describe.each(WALLS)('%s', (name, rounds, concentration) => {
       expect(await areas()).toHaveLength(1);
     });
   }
+});
+
+/**
+ * Coordinator, #406: whose concentration holds an area reaches the GM and the caster's own player, and no other
+ * player, who might not be sent the caster's token (hidden, unseen, on another plane).
+ */
+describe('the caster an area names', () => {
+  type Sent = { area: { id: string; concentrationOf: string | null } };
+  type State = { areas: Array<{ id: string; concentrationOf: string | null }> };
+
+  it('goes to the GM and the caster\'s player, never to another player', async () => {
+    await concentrateOn('Wall of Fire');
+    await setTokens([brann(), tok('cultist', 6, 5)]);
+    const heard = [gm, player, other].map((s) => waitForEvent<Sent>(s, 'area:added'));
+    const placed = await call(gm, 'area:add', { mapId, area: {
+      shape: 'line', anchorX: 100, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Wall of Fire', remainingRounds: 10, concentrationOf: charId,
+    } });
+    expect(placed).toMatchObject({ ok: true });
+    const [toGm, toPlayer, toOther] = await Promise.all(heard);
+    expect(toGm.area.concentrationOf).toBe(charId);
+    expect(toPlayer.area.concentrationOf).toBe(charId);
+    expect(toOther.area.concentrationOf).toBeNull();
+
+    // areas:state, as Edit Map and a moving area resend it, and as a page asks for it.
+    const resent = [gm, player, other].map((s) => waitForEvent<State>(s, 'areas:state'));
+    await resendAreas(campaignId, mapId);
+    const [gmState, playerState, otherState] = await Promise.all(resent);
+    expect(gmState.areas.find((a) => a.id === placed.id)?.concentrationOf).toBe(charId);
+    expect(playerState.areas.find((a) => a.id === placed.id)?.concentrationOf).toBe(charId);
+    expect(otherState.areas.find((a) => a.id === placed.id)?.concentrationOf).toBeNull();
+    const asked = waitForEvent<State>(other, 'areas:state');
+    other.emit('areas:request', { mapId });
+    expect((await asked).areas.find((a) => a.id === placed.id)?.concentrationOf).toBeNull();
+
+    // GET /maps/:id/areas.
+    expect((await areasFor(mapId, 'PLAYER', otherId)).find((a) => a.id === placed.id)?.concentrationOf).toBeNull();
+    expect((await areasFor(mapId, 'PLAYER', playerId)).find((a) => a.id === placed.id)?.concentrationOf).toBe(charId);
+    expect((await areasFor(mapId, 'GM', gmId)).find((a) => a.id === placed.id)?.concentrationOf).toBe(charId);
+  });
 });
