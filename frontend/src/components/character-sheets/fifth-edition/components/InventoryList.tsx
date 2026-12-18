@@ -178,7 +178,7 @@ const ItemRow: React.FC<{
   // The meta line's facts (itemMeta's schema), then what one of it is worth; the exact number is in the open row.
   const parts = [
     ...metaNodes(inventoryParts(item, linked).filter((part) => part.text !== dropKind)),
-    ...(item.value ? [<Price key="value" costCp={Math.round(item.value * 100)} small className="flex! [&>i]:-my-1" />] : []),
+    ...(item.value ? [<Price key="value" costCp={Math.round(item.value * 100)} className="flex! [&>i]:-my-1" />] : []),
   ];
   const details = [
     // Weight only where the campaign tracks encumbrance (mock itemvar 23).

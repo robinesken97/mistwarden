@@ -97,6 +97,11 @@ export const SAMPLES: Sample[] = [
   { id: 'typed', caption: 'No campaign, typed by hand', offline: true, pack: true, inventory: [{ name: 'Longsword', equipped: true, value: 15 }, { name: 'Shield', equipped: true }, { name: 'Chain Mail', equipped: true }, { name: 'Amulet of Health', requiresAttunement: true, attuned: true, equipped: true }, { name: 'Old signet ring', equippable: true, equipped: true, value: 5 }, { name: 'Rope', quantity: 1 }] },
 ];
 
+/** Samples of /dev/vergleich only (R8c: four rows of the inventory), not in the plain gallery. */
+export const VERGLEICH_SAMPLES: Sample[] = [
+  { id: 'rows4', caption: 'Dagger, Flame Tongue, Greatsword, Plate Armor', inventory: [row('dagger', { quantity: 2 }), row('flame', { ...both, hand: 'main' }), row('great'), row('plate', on)], pack: true },
+];
+
 /** An effect in force on one sample, for the numbers the tiles show. */
 const effectOn = (id: string, name: string, modifiers: unknown[]): EffectView => ({
   id: `fx-${id}`, targetCharacterId: id, remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false,
@@ -141,7 +146,7 @@ const characterOf = (sample: Sample): Character => ({
   } as unknown as FifthEditionCharacterData,
 }) as unknown as Character;
 
-const STORED = new Map([...SAMPLES, ...TILE_SAMPLES].map((sample) => [sample.id, characterOf(sample)]));
+const STORED = new Map([...SAMPLES, ...TILE_SAMPLES, ...VERGLEICH_SAMPLES].map((sample) => [sample.id, characterOf(sample)]));
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   listCampaignItems: async () => ITEMS,
@@ -181,6 +186,9 @@ const fightSocket = {
     return { ok: true as const, economy: { action: false, bonus: false, reaction: false, movementFt: 0 }, cost, spent: ownTurn && (cost === 'action' || cost === 'bonus'), ...(said && { warning: said }) };
   },
 } as unknown as typeof socketClient;
+
+/** A sample's sheet data (/dev/vergleich computes the numbers of its own blocks from it). */
+export const sampleData = (sample: Sample) => STORED.get(sample.id)!.data as unknown as FifthEditionCharacterData;
 
 export function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);

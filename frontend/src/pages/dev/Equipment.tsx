@@ -200,7 +200,7 @@ export function Inventory({ worn }: { worn: Worn }) {
                     </button>
                   )}
                   name={it.name}
-                  parts={[...metaNodes(itemMeta(it.facts)), ...(it.cost === null ? [] : [<Price key="value" costCp={it.cost} small className="flex! [&>i]:-my-1" />])]}
+                  parts={[...metaNodes(itemMeta(it.facts)), ...(it.cost === null ? [] : [<Price key="value" costCp={it.cost} className="flex! [&>i]:-my-1" />])]}
                   slots={[{ width: (count[it.name] ?? it.quantity ?? 1) < 100 ? 40 : 52, node: <span className={EDGE_SELECT}><QuantitySelect value={count[it.name] ?? it.quantity ?? 1} onChange={(n) => setCount({ ...count, [it.name]: n })} aria-label={`Quantity of ${it.name}`} /></span> }]} />
               ))}
             </ul>

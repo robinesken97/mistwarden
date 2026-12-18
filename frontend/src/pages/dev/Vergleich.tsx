@@ -18,8 +18,10 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
+import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { TIMELINE_SHORT } from './RailDice';
-import { SAMPLES, Sheet } from './EquipmentSheet';
+import { SAMPLES, Sheet, VERGLEICH_SAMPLES, sampleData } from './EquipmentSheet';
+import ProficiencyColumns from './ProficiencyColumns';
 
 const params = new URLSearchParams(window.location.search);
 const Q = params.get('q') ?? 'R2';
@@ -62,6 +64,10 @@ const CSS = `
 .vgl-sym .library-row-parts svg { width: var(--vs) !important; height: var(--vs) !important; }
 .vgl-sym .library-row-parts i { width: var(--vs); height: var(--vs); margin-block: calc((10px - var(--vs)) / 2); }
 .vgl-sym .library-row-parts span.relative.inline-flex { vertical-align: calc(.5cap - var(--vs) / 2) !important; margin-block: calc((14px - var(--vs)) / 2); }
+/* R8c: the shared row line now draws damage symbols at 18 and its coin at 14 (LibraryRow ROW_SYMBOL, Price). The left side pins today's look back (14 / 12) for the picture; mock-only. */
+.vgl-old14 .library-row-parts .mr-1.inline-block { vertical-align: calc(.5cap - 7px) !important; }
+.vgl-old14 .library-row-parts svg { width: .875rem !important; height: .875rem !important; }
+.vgl-old14 .library-row-parts i { width: .75rem; height: .75rem; }
 /* R12: the proficiency mark as circle-check-big on saves and on the Armor, Weapons and Tools labels; skill rows keep their dots. */
 .vgl-prof [data-save-pip] { width: 14px; height: 14px; border: 0; border-radius: 0; background: var(--sheet-accent); -webkit-mask: ${CHECK_BIG} center / contain no-repeat; mask: ${CHECK_BIG} center / contain no-repeat; }
 .vgl-prof [data-save-pip=none] { background: transparent; }
@@ -138,6 +144,7 @@ function GroupedProficiencies({ children }: { children: ReactNode }) {
   return <div ref={ref}>{children}</div>;
 }
 
+const ROWS4 = VERGLEICH_SAMPLES[0];
 const TOOLS = SAMPLES.find((sample) => sample.id === 'tools') ?? SAMPLES[0];
 const Tag = ({ children }: { children: ReactNode }) => <span className="vgl-tag">{children}</span>;
 
@@ -239,7 +246,7 @@ function Page() {
       const R8W = (Math.min(window.innerWidth - 48, 960) - 24) / 2;
       const weapons = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Weapons\s*4$/), byText(root, /^Rings\s*1$/)];
       return <Pair items={[
-        { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+        { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, cls: 'vgl-old14', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
         { tag: 'VORSCHLAG: Symbole 24, Zahlen 14', width: R8W, cls: 'vgl-sym', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
       ]} />;
     }
@@ -247,8 +254,25 @@ function Page() {
       const R8W = (Math.min(window.innerWidth - 48, 960) - 24) / 2;
       const weapons = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Weapons\s*4$/), byText(root, /^Rings\s*1$/)];
       return <Pair items={[
-        { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+        { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, cls: 'vgl-old14', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
         { tag: 'VORSCHLAG: Symbole 20, Zahlen 14', width: R8W, cls: 'vgl-sym vgl-sym20', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+      ]} />;
+    }
+    case 'R8c': {
+      const R8W = (Math.min(window.innerWidth - 48, 960) - 24) / 2;
+      const rows = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Weapons\s*3$/), [...root.querySelectorAll('.library-row')].pop() ?? null];
+      return <Pair items={[
+        { tag: 'HEUTE: Symbole 14, Münze 12', width: R8W, cls: 'vgl-old14', node: <Crop pick={rows}><Sheet sample={ROWS4} /></Crop> },
+        { tag: 'AUSWAHL: Symbole 18, Münze 14', width: R8W, node: <Crop pick={rows}><Sheet sample={ROWS4} /></Crop> },
+      ]} />;
+    }
+    case 'R12c': {
+      // One column of the sheet's two-column grid, as for R8: the block's real width on iPad and Mac.
+      const W = (Math.min(window.innerWidth - 48, 960) - 24) / 2;
+      const prof = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Proficiencies\s*&\s*Senses$/), byText(root, /^Conditions\b/)?.parentElement ?? null];
+      return <Pair items={[
+        { tag: 'HEUTE: Kommatext', width: W, node: <Crop pick={prof}><Sheet sample={TOOLS} whole /></Crop> },
+        { tag: 'AUSWAHL: drei Spalten', width: W, node: <div className="py-2" data-sheet-root style={sheetAccentVariables(undefined)}><ProficiencyColumns data={sampleData(TOOLS)} /></div> },
       ]} />;
     }
     case 'R12b': {
