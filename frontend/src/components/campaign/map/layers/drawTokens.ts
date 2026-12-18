@@ -7,7 +7,7 @@
 // predicate; animation progress uses the caller-provided `now`.
 // ============================================
 
-import { TOKEN_HUES, HP_HUES, dispositionCue, hpTier, hueColour, tokenKind } from '@/utils/tokenColours';
+import { TOKEN_HUES, dispositionCue, hueColour, tokenKind } from '@/utils/tokenColours';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
@@ -22,7 +22,7 @@ import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
 import { themeRgb } from '../themeRgb';
-import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -754,8 +754,8 @@ export function drawTokens(
     // tokens follow the character sheet. Shared with the hover panel so the
     // two cannot disagree about what a viewer may see.
     const hpSource = visibleTokenHp(token, state.characterHpCache, isGM);
-    // The HP bar sits just above the token (2 px), its name plate just under it
-    // (3 px, 12 when it flies), as the approved mock places them.
+    // The HP bar sits just above the token, its name plate just under it
+    // (both 3 px, the plate's 12 when it flies), as the approved mock places them.
     const tokenTop = displayMode === 'full-art' ? tokenY : centerY - radius;
     const tokenBottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
     /** Where a name plate starts: under the token. */
@@ -765,10 +765,15 @@ export function drawTokens(
       hang.below > 0 ? (hang.below + 2) / zoom : 0,
       active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
     );
-    const hpFill = hpSource ? hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, hpSource.current / hpSource.max)))]) : '';
+    const hpFill = hpSource ? hpFillColour(Math.max(0, Math.min(1, hpSource.current / hpSource.max))) : '';
     if (hpSource && !compact) {
       const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
-      const barTop = tokenTop - (Math.max(OVER_TOKEN_GAP * scale, hang.above + 1, markAbove + 1) + hpBarHeight(state.hpNumbers) * scale) / zoom;
+      // As the plate stands under the token: 2 px clear of a badge or mark, and above an acting token's gold ring.
+      const barRoom = Math.max(
+        Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2) / zoom,
+        active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
+      );
+      const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
       // The GM is shown whether the players see a creature's hit points (Robin, 2026-12-13: real HP or nothing).
       const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? visibleTokenHp(token, state.characterHpCache, false) !== null : undefined;

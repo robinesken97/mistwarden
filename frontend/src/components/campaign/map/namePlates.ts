@@ -10,7 +10,7 @@
 import { drawStateGlyph } from './stateBadges';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { themeRgb } from './themeRgb';
-import { TOKEN_HUES, type DispositionValue } from '@/utils/tokenColours';
+import { HP_HUES, TOKEN_HUES, hpTier, hueColour, type DispositionValue } from '@/utils/tokenColours';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
 export type TokenNameMode = (typeof TOKEN_NAME_MODES)[number];
@@ -41,8 +41,8 @@ export function setHpNumbersShown(shown: boolean): void {
 /** The room between the token and its name plate, in screen pixels at full size; a flying token's plate hangs lower. */
 export const UNDER_TOKEN_GAP = 3;
 export const UNDER_FLYING_TOKEN_GAP = 12;
-/** The room between the HP bar and the token under it. */
-export const OVER_TOKEN_GAP = 2;
+/** The room between the HP bar and the token under it: the plate's, so the bar and the plate stand equally far off. */
+export const OVER_TOKEN_GAP = UNDER_TOKEN_GAP;
 
 /**
  * How big a token's bar, plate and badges are drawn: the mock's sizes where
@@ -127,6 +127,9 @@ export function drawLabelPlate(
 }
 
 const FONT = plateFont(12);
+/** The name plate's body and inset rim: the HP bar under the same look. */
+const NAME_FILL = 'rgba(35, 33, 38, 0.88)';
+const NAME_RIM = 'rgba(255, 255, 255, 0.18)';
 /** A name plate at full size: 22 px tall, its text 12 px, 6 px in from each end. */
 export const NAME_PLATE_HEIGHT = 22;
 const PAD_X = 6;
@@ -212,13 +215,13 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(left, 0, w, h, h / 2);
   else ctx.rect(left, 0, w, h);
-  ctx.fillStyle = marks.active ? themeRgb('warning-ink', '232 156 24') : marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : 'rgba(35, 33, 38, 0.88)';
+  ctx.fillStyle = marks.active ? themeRgb('warning-ink', '232 156 24') : marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : NAME_FILL;
   ctx.fill();
   // The mock's inset edge: a 1 px line just inside the pill.
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(left + 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
   else ctx.rect(left + 0.5, 0.5, w - 1, h - 1);
-  ctx.strokeStyle = marks.active ? 'rgba(0, 0, 0, 0.18)' : marks.tokenHidden ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.18)';
+  ctx.strokeStyle = marks.active ? 'rgba(0, 0, 0, 0.18)' : marks.tokenHidden ? 'rgba(255, 255, 255, 0.9)' : NAME_RIM;
   ctx.lineWidth = 1;
   ctx.stroke();
   if (marks.disposition) {
@@ -262,12 +265,19 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.restore();
 }
 
-/** The HP bar at full size: 12 px tall with its numbers in 10 px, 6 px without; at least 36 px wide. */
+/** The HP bar at full size: 12 px tall with its numbers in 10 px, 6 px without; at least 36 px wide. It wears the name plate's look: the same pill, body and inset rim. */
 const HP_BAR_HEIGHT = 12;
 const HP_BAR_THIN = 6;
 const HP_BAR_MIN = 36;
-const HP_FONT = "700 10px 'Inter', system-ui, sans-serif";
-const HP_TRACK = '#17161b';
+const HP_FONT = "600 10px 'Inter', system-ui, sans-serif";
+
+/** The bar's fill by tier, from the theme (the lime of 'good' has no palette colour yet). */
+const HP_PALETTE: Partial<Record<keyof typeof HP_HUES, string>> = { full: 'success-ink', low: 'warning-ink', critical: 'token-hostile' };
+export function hpFillColour(share: number): string {
+  const tier = hpTier(share);
+  const key = HP_PALETTE[tier];
+  return key ? themeRgb(key, HP_HUES[tier]) : hueColour(HP_HUES[tier]);
+}
 /** Temporary hit points: their own pill after the bar, "+x" in dark ink. */
 export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
 const TEMP_HP_INK = 'rgb(27, 26, 29)';
@@ -286,11 +296,22 @@ const pill = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
   else ctx.rect(x, y, w, h);
 };
 
+/** The plate's 1 px rim just inside a pill at x, 0, w, h. */
+const rim = (ctx: CanvasRenderingContext2D, x: number, w: number, h: number) => {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x + 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
+  else ctx.rect(x + 0.5, 0.5, w - 1, h - 1);
+  ctx.strokeStyle = NAME_RIM;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+};
+
 /**
- * An HP bar centred on `x`, its top at `y` (map units), at `zoom`, as wide
- * as the token's disc (`discPx` on screen) and `scale` times its full size:
- * a dark track, the part left in `fill`, with `numbers` the current and
- * maximum written in it, and temporary hit points as "+x" in a pill of their
+ * An HP bar centred on `x`, its top at `y` (map units), at `zoom`, `scale`
+ * times its full size, in the name plate's look (pill, dark body, inset rim)
+ * but as wide as the token's disc (`discPx` on screen), whatever the name or
+ * figures, so bars compare across tokens of one size: the part left in
+ * `fill`, with `numbers` the current and maximum written in it, and temporary hit points as "+x" in a pill of their
  * own after it (damage takes them first). With `playersSee` (the GM's
  * screen, a creature's bar), an eye left of the bar says whether the players
  * are sent these hit points: green, or grey and struck through.
@@ -306,16 +327,13 @@ export function drawHpBar(
   // The GM's eye takes the bar's left end, so it stays over the token's own
   // square and never on a neighbour's bar (the app's disc fills its square).
   const eye = playersSee === undefined ? 0 : HP_EYE_ROOM;
-  // Never under the 36 px the numbers need: on a small disc the eye goes out past its edge.
+  // Tied to the token's width, never to the figures', so the bars of equal tokens compare; never under the 36 px the numbers need: on a small disc the eye goes out past its edge.
   const w = Math.max(HP_BAR_MIN, discPx / scale - eye);
   const left = -(w + eye) / 2 + eye;
   const middle = left + w / 2;
-  // The mock's 1 px dark edge round the track.
-  pill(ctx, left - 1, -1, w + 2, h + 2);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-  ctx.fill();
+  // The plate's body; the part left is clipped to the pill, then the plate's 1 px inset rim over both.
   pill(ctx, left, 0, w, h);
-  ctx.fillStyle = HP_TRACK;
+  ctx.fillStyle = NAME_FILL;
   ctx.fill();
   const share = hp.max > 0 ? Math.max(0, Math.min(1, hp.current / hp.max)) : 0;
   if (share > 0) {
@@ -325,19 +343,20 @@ export function drawHpBar(
     ctx.fillRect(left, 0, w * share, h);
     ctx.restore();
   }
+  rim(ctx, left, w, h);
   ctx.font = HP_FONT;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
   const cap = ctx.measureText('8').actualBoundingBoxAscent || 7.3;
   const baseline = (h + cap) / 2;
   if (numbers) {
-    // Light figures on a dark edge, readable on every fill colour and on the track.
+    // Plate ink on a dark edge, readable on every fill colour and on the track.
     const label = `${hp.current}/${hp.max}`;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     ctx.strokeText(label, middle, baseline);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = PLATE_INK;
     ctx.fillText(label, middle, baseline);
   }
   if (playersSee !== undefined) {
@@ -350,6 +369,7 @@ export function drawHpBar(
     pill(ctx, tx, 0, tw, h);
     ctx.fillStyle = TEMP_HP_PILL;
     ctx.fill();
+    rim(ctx, tx, tw, h);
     if (numbers) {
       ctx.fillStyle = TEMP_HP_INK;
       ctx.fillText(label, tx + tw / 2, baseline);
