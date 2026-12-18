@@ -507,3 +507,37 @@ describe('normaliseCreatureName', () => {
     expect(normaliseCreatureName('Élan Wisp')).toBe('elanwisp');
   });
 });
+
+// Added for Mistwarden on 2026-12-18.
+describe('readStatBlockMarkdown, what the dry run says', () => {
+  const challenge = '**Challenge** 1/4 (50 XP)';
+
+  it('reads a Challenge line left unbolded or labelled Challenge Rating or CR', () => {
+    for (const line of ['Challenge 1/2 (100 XP)', '**Challenge Rating** 1/2 (100 XP)', '**CR:** 1/2 (100 XP)']) {
+      const row = creature(GOBLIN.replace(challenge, line));
+      expect([row.creature.challengeRating, row.creature.statBlock.xp, row.warnings]).toEqual(['1/2', 100, []]);
+    }
+  });
+
+  it('says a block with no Challenge line, and not one whose rating is a dash', () => {
+    expect(creature(GOBLIN.replace(challenge, '')).warnings).toEqual(['No Challenge line: stored without a rating']);
+    expect(creature(GOBLIN.replace(challenge, '**Challenge** —')).warnings).toEqual([]);
+  });
+
+  it('says an entry that stops mid-sentence and stray characters, by the entry\'s name, changing neither', () => {
+    const markdown = GOBLIN.replace('slashing damage.', 'slashing damage, and the').replace('Hide action', 'Hide ~ action');
+    const row = creature(markdown);
+    expect(row.creature.statBlock.actions?.[0].description).toBe('Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage, and the');
+    expect(row.warnings).toEqual([
+      '"Nimble Escape": Stray characters, not changed: "~"',
+      '"Scimitar": Text ends mid-sentence ("…it: 5 (1d6 + 2) slashing damage, and the"): check the book, nothing was added',
+    ]);
+  });
+
+  it('drops a paragraph of an entry printed twice, and says so', () => {
+    const twice = 'The goblin can take the Disengage or Hide action as a bonus action on each of its turns.';
+    const row = creature(GOBLIN.replace(twice, `${twice}\n\n${twice}`));
+    expect(row.creature.statBlock.traits?.[0].description).toBe(twice);
+    expect(row.warnings).toEqual([expect.stringMatching(/^"Nimble Escape": Dropped a paragraph printed twice/)]);
+  });
+});
